@@ -7,7 +7,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 3. **Folder:** `C:\Users\HUAWEI\Downloads\youtubeiq`, local git repo, tickets as markdown in `tickets/`, no GitHub.
 4. **Version 1 scope:** A1 Competitors, A2 Outliers + A15 Trend Alerts, A3 Most Viewed, A4 Keywords + rank checker + tag extractor. Week 2 decided after using v1.
 5. **Own channel:** Agent Desk only.
-6. **Competitors:** Claude finds 10 niche channels (AI agents / Claude tools for non-coders) + Kevin Stratvert + Dan Martell; user approves the list before tracking.
+6. **Competitors:** Claude finds 10 niche channels (AI agents / Claude tools for non-coders) + Kevin Stratvert + Dan Martell; user approves the list before tracking. Approved 2026-12-07: `docs/competitors.md`.
 7. **YouTube data:** Data API v3 + Analytics API (free, 10,000 units/day, resets midnight Pacific).
    - Keyword searches capped at 50/day (100 units each), each cached 24 h.
    - View checks: videos under 7 days hourly, 7-30 days every 6 h, older daily.
