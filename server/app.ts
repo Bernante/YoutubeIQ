@@ -4,6 +4,7 @@ import { extname, resolve, sep } from 'node:path';
 import { ChannelNotFoundError, createChannels, InputError } from './channels.ts';
 import { loadConfig } from './config.ts';
 import { createJobs } from './jobs.ts';
+import { listOutliers, parseFilters } from './outliers.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
 import { openStore } from './store.ts';
 import { createTracker } from './tracker.ts';
@@ -128,6 +129,7 @@ export function createApp(deps: AppDeps) {
       if (sort !== 'views' && sort !== 'vph') throw new BadRequestError('sort must be views or vph');
       return sendJson(res, 200, { videos: tracker.listVideos({ sort, channelId: url.searchParams.get('channel') ?? undefined }) });
     }
+    if (req.method === 'GET' && path === '/api/outliers') return sendJson(res, 200, listOutliers(tracker.videos(), parseFilters(url.searchParams)));
     const videoMatch = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]+)$/);
     if (videoMatch) {
       const video = tracker.getVideo(videoMatch[1]);

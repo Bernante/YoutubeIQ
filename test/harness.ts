@@ -49,12 +49,14 @@ export async function startTestApp(opts: {
   now?: string;
   fixtures?: Record<string, unknown> | Responder;
   webRoot?: string;
+  /** A database file (e.g. one in an older layout); default: a fresh in-memory one. */
+  dbPath?: string;
 } = {}) {
   const clock = fakeClock(opts.now ?? '2026-12-18T12:00:00Z');
   const net = fakeFetch(opts.fixtures);
   const deps: AppDeps = {
     env: opts.env ?? TEST_ENV,
-    dbPath: ':memory:',
+    dbPath: opts.dbPath ?? ':memory:',
     now: clock.now,
     fetch: net.fetch,
     webRoot: opts.webRoot,

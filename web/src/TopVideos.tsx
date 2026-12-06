@@ -1,19 +1,8 @@
 import { useEffect, useState } from 'react';
 import { PlaySquare } from 'lucide-react';
+import { length, n, OutlierScore, type Video } from './video.tsx';
 
-type Video = {
-  id: string; title: string; channelTitle: string; publishedAt: string; durationSec: number; isShort: boolean;
-  thumbnail: string | null; views: number; likes: number | null; comments: number | null; vph: number | null; checkedAt: string;
-};
 type Sort = 'views' | 'vph';
-
-const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-const n = (x: number | null) => (x === null ? '–' : compact.format(x));
-
-function length(sec: number) {
-  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = String(sec % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
-}
 
 /** Top videos of the tracked channels, sorted by views or views per hour. `reload` changes when channels change. */
 export function TopVideos({ reload }: { reload: number }) {
@@ -56,7 +45,7 @@ export function TopVideos({ reload }: { reload: number }) {
           <thead>
             <tr>
               <th>Video</th><th>Published</th><th className="num">Length</th>
-              <th className="num">Views</th><th className="num">Likes</th><th className="num">Comments</th><th className="num">VPH</th>
+              <th className="num">Views</th><th className="num">Likes</th><th className="num">Comments</th><th className="num">VPH</th><th className="num">Outlier</th>
             </tr>
           </thead>
           <tbody>
@@ -79,6 +68,7 @@ export function TopVideos({ reload }: { reload: number }) {
                 <td className="num">{n(v.likes)}</td>
                 <td className="num">{n(v.comments)}</td>
                 <td className="num strong">{n(v.vph)}</td>
+                <td className="num"><OutlierScore video={v} /></td>
               </tr>
             ))}
           </tbody>

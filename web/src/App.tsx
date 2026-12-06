@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Flame, Gauge, Search, TrendingUp, Users, type LucideIcon } from 'lucide-react';
 import { Competitors } from './Competitors.tsx';
+import { Outliers } from './Outliers.tsx';
 
 type Page = { id: string; label: string; icon: LucideIcon; empty?: string };
 
 const PAGES: Page[] = [
   { id: 'competitors', label: 'Competitors', icon: Users },
-  { id: 'outliers', label: 'Outliers', icon: TrendingUp, empty: 'Outliers appear once tracked channels have videos.' },
+  { id: 'outliers', label: 'Outliers', icon: TrendingUp },
   { id: 'most-viewed', label: 'Most Viewed', icon: Flame, empty: 'Most Viewed fills in after the first hourly run.' },
   { id: 'keywords', label: 'Keywords', icon: Search, empty: 'Keyword research is not built yet.' },
 ];
@@ -69,7 +70,7 @@ export function App() {
           <QuotaCounter />
         </header>
         <main className="content">
-          {page.id === 'competitors' ? <Competitors /> : (
+          {page.id === 'competitors' ? <Competitors /> : page.id === 'outliers' ? <Outliers /> : (
             <div className="empty">
               <page.icon size={32} aria-hidden />
               <p>{page.empty}</p>

@@ -8,7 +8,7 @@ export function fakeChannel(n: number, handle: string, title = `Channel ${n}`): 
 
 export type FakeVideo = {
   id: string; channelId: string; title: string; publishedAt: string; durationSec: number;
-  views: number; likes: number; comments: number; tags?: string[]; upcoming?: boolean;
+  views: number; likes: number | null; comments: number; tags?: string[]; description?: string; upcoming?: boolean;
 };
 
 let videoSeq = 0;
@@ -39,12 +39,12 @@ function videoItem(v: FakeVideo) {
   return {
     id: v.id,
     snippet: {
-      title: v.title, publishedAt: v.publishedAt, channelId: v.channelId, tags: v.tags,
+      title: v.title, description: v.description ?? '', publishedAt: v.publishedAt, channelId: v.channelId, tags: v.tags,
       liveBroadcastContent: v.upcoming ? 'upcoming' : 'none',
       thumbnails: { medium: { url: `https://i.ytimg.example/${v.id}.jpg` } },
     },
     contentDetails: { duration: isoDuration(v.durationSec) },
-    statistics: { viewCount: String(v.views), likeCount: String(v.likes), commentCount: String(v.comments) },
+    statistics: { viewCount: String(v.views), ...(v.likes === null ? {} : { likeCount: String(v.likes) }), commentCount: String(v.comments) },
   };
 }
 

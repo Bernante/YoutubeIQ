@@ -23,6 +23,7 @@ export type VideoInfo = {
   id: string;
   channelId: string;
   title: string;
+  description: string;
   publishedAt: string;
   durationSec: number;
   tags: string[];
@@ -101,6 +102,7 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
           id: v.id,
           channelId: v.snippet.channelId,
           title: v.snippet.title,
+          description: v.snippet.description ?? '',
           publishedAt: v.snippet.publishedAt,
           durationSec: durationSeconds(v.contentDetails?.duration),
           tags: v.snippet.tags ?? [],
