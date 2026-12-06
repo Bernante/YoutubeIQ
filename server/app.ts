@@ -1,9 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
+import { ChannelNotFoundError, createChannels, InputError } from './channels.ts';
 import { loadConfig } from './config.ts';
-import { createQuotaLedger } from './quota.ts';
+import { createQuotaLedger, QuotaExceededError } from './quota.ts';
 import { openStore } from './store.ts';
+import { createYouTube, YouTubeError } from './youtube.ts';
 
 export type AppDeps = {
   env: Record<string, string | undefined>;
@@ -47,19 +49,70 @@ async function sendStatic(res: http.ServerResponse, webRoot: string, urlPath: st
   }
 }
 
+const MAX_BODY = 64 * 1024;
+
+class BadRequestError extends Error {}
+
+async function readJson(req: http.IncomingMessage): Promise<any> {
+  let size = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new BadRequestError('Request body too large');
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new BadRequestError('Body must be JSON'); }
+}
+
+/** Maps known errors to HTTP answers; anything else is a 500. */
+function sendError(res: http.ServerResponse, err: unknown) {
+  const message = err instanceof Error ? err.message : String(err);
+  if (err instanceof InputError || err instanceof BadRequestError) return sendJson(res, 400, { error: message });
+  if (err instanceof ChannelNotFoundError) return sendJson(res, 404, { error: message });
+  if (err instanceof QuotaExceededError) return sendJson(res, 429, { error: message });
+  if (err instanceof YouTubeError) return sendJson(res, 502, { error: message });
+  console.error(err);
+  sendJson(res, 500, { error: 'Something went wrong. See the server log.' });
+}
+
 function sendJson(res: http.ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(body));
 }
 
 export function createApp(deps: AppDeps) {
-  loadConfig(deps.env);
+  const config = loadConfig(deps.env);
   const db = openStore(deps.dbPath);
   const quota = createQuotaLedger(db, deps.now);
+  const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
+  const channels = createChannels({ db, youtube, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
+
+  async function api(req: http.IncomingMessage, res: http.ServerResponse, path: string) {
+    if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, quota.status());
+    if (req.method === 'GET' && path === '/api/channels') return sendJson(res, 200, channels.list());
+    if (req.method === 'POST' && path === '/api/channels') {
+      const { input } = await readJson(req);
+      if (typeof input !== 'string') throw new BadRequestError('Send { "input": "<URL, @handle or channel ID>" }');
+      const result = await channels.add(input);
+      return sendJson(res, result.status === 'added' ? 201 : 200, result);
+    }
+    if (req.method === 'POST' && path === '/api/channels/bulk') {
+      const { text } = await readJson(req);
+      if (typeof text !== 'string') throw new BadRequestError('Send { "text": "<one channel per line>" }');
+      return sendJson(res, 200, await channels.addMany(text));
+    }
+    const removeMatch = req.method === 'DELETE' && path.match(/^\/api\/channels\/([\w-]+)$/);
+    if (removeMatch) {
+      if (!channels.remove(removeMatch[1])) return notFound(res);
+      res.writeHead(204).end();
+      return;
+    }
+    notFound(res);
+  }
 
   const server = http.createServer((req, res) => {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
-    if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, quota.status());
+    if (path.startsWith('/api/')) return void api(req, res, path).catch((err) => sendError(res, err));
     if (req.method === 'GET' && deps.webRoot && !path.startsWith('/api/')) return void sendStatic(res, deps.webRoot, path);
     notFound(res);
   });

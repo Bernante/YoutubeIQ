@@ -1,4 +1,4 @@
-export const REQUIRED_ENV = ['YOUTUBE_API_KEY', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'] as const;
+export const REQUIRED_ENV = ['YOUTUBE_API_KEY', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'AGENT_DESK_HANDLE'] as const;
 
 export type Config = Record<(typeof REQUIRED_ENV)[number], string>;
 

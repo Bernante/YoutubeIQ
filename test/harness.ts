@@ -5,12 +5,16 @@ export const TEST_ENV = {
   YOUTUBE_API_KEY: 'test-youtube-key',
   TELEGRAM_BOT_TOKEN: 'test-bot-token',
   TELEGRAM_CHAT_ID: 'test-chat-id',
+  AGENT_DESK_HANDLE: '@agentdesk',
 };
+
+/** Answers a request with a JSON body, a Response, or undefined (= 404). */
+export type Responder = (url: URL, init?: RequestInit) => unknown;
 
 export type FetchCall = { url: string; init?: RequestInit };
 
-/** Stand-in for global fetch: answers from saved JSON by URL prefix, records every call. */
-export function fakeFetch(fixtures: Record<string, unknown> = {}) {
+/** Stand-in for global fetch: answers from saved JSON (by URL prefix, or a Responder), records every call. */
+export function fakeFetch(fixtures: Record<string, unknown> | Responder = {}) {
   const calls: FetchCall[] = [];
   const telegram: unknown[] = [];
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
@@ -20,9 +24,11 @@ export function fakeFetch(fixtures: Record<string, unknown> = {}) {
       telegram.push(init?.body ? JSON.parse(String(init.body)) : null);
       return Response.json({ ok: true, result: {} });
     }
-    const key = Object.keys(fixtures).find((prefix) => url.startsWith(prefix));
-    if (key === undefined) return new Response(`no fixture for ${url}`, { status: 404 });
-    return Response.json(fixtures[key]);
+    const body = typeof fixtures === 'function'
+      ? fixtures(new URL(url), init)
+      : fixtures[Object.keys(fixtures).find((prefix) => url.startsWith(prefix)) ?? ''];
+    if (body === undefined) return new Response(`no fixture for ${url}`, { status: 404 });
+    return body instanceof Response ? body : Response.json(body);
   };
   return { fetch: fetch as typeof globalThis.fetch, calls, telegram };
 }
@@ -40,7 +46,7 @@ export function fakeClock(start: string | Date) {
 export async function startTestApp(opts: {
   env?: Record<string, string | undefined>;
   now?: string;
-  fixtures?: Record<string, unknown>;
+  fixtures?: Record<string, unknown> | Responder;
   webRoot?: string;
 } = {}) {
   const clock = fakeClock(opts.now ?? '2026-12-18T12:00:00Z');
@@ -63,6 +69,15 @@ export async function startTestApp(opts: {
     calls: net.calls,
     telegram: net.telegram,
     raw: (path: string) => globalThis.fetch(url + path),
+    send: async (method: string, path: string, body?: unknown) => {
+      const res = await globalThis.fetch(url + path, {
+        method,
+        headers: body === undefined ? {} : { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const text = await res.text();
+      return { status: res.status, body: text ? JSON.parse(text) : null };
+    },
     get: async (path: string) => {
       const res = await globalThis.fetch(url + path);
       return { status: res.status, body: await res.json() as any };

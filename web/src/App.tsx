@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Flame, Gauge, Search, TrendingUp, Users, type LucideIcon } from 'lucide-react';
+import { Competitors } from './Competitors.tsx';
 
 type Page = { id: string; label: string; icon: LucideIcon; empty: string };
 
 const PAGES: Page[] = [
-  { id: 'competitors', label: 'Competitors', icon: Users, empty: 'No channels tracked yet. Adding channels comes next.' },
+  { id: 'competitors', label: 'Competitors', icon: Users, empty: '' },
   { id: 'outliers', label: 'Outliers', icon: TrendingUp, empty: 'Outliers appear once tracked channels have videos.' },
   { id: 'most-viewed', label: 'Most Viewed', icon: Flame, empty: 'Most Viewed fills in after the first hourly run.' },
   { id: 'keywords', label: 'Keywords', icon: Search, empty: 'Keyword research is not built yet.' },
@@ -34,7 +35,8 @@ function QuotaCounter() {
         .catch(() => setFailed(true));
     load();
     const timer = setInterval(load, 60_000);
-    return () => clearInterval(timer);
+    addEventListener('quota-changed', load);
+    return () => { clearInterval(timer); removeEventListener('quota-changed', load); };
   }, []);
 
   const fmt = (n: number) => n.toLocaleString('en-US');
@@ -67,10 +69,12 @@ export function App() {
           <QuotaCounter />
         </header>
         <main className="content">
-          <div className="empty">
-            <page.icon size={32} aria-hidden />
-            <p>{page.empty}</p>
-          </div>
+          {page.id === 'competitors' ? <Competitors /> : (
+            <div className="empty">
+              <page.icon size={32} aria-hidden />
+              <p>{page.empty}</p>
+            </div>
+          )}
         </main>
       </div>
     </div>
