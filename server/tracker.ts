@@ -55,7 +55,8 @@ export function createTracker(deps: { db: DatabaseSync; youtube: YouTube; now: (
   function store(videos: VideoInfo[], takenAt: string) {
     for (const v of videos) {
       if (v.upcoming) continue; // scheduled premiere: not published yet, picked up once it is
-      insertVideo.run(v.id, v.channelId, v.title, v.publishedAt, v.durationSec, v.durationSec <= SHORT_MAX_SEC ? 1 : 0,
+      // Duration 0 = live stream or unknown length: not a Short.
+      insertVideo.run(v.id, v.channelId, v.title, v.publishedAt, v.durationSec, v.durationSec > 0 && v.durationSec <= SHORT_MAX_SEC ? 1 : 0,
         JSON.stringify(v.tags), v.thumbnail, takenAt);
       insertSnapshot.run(v.id, takenAt, v.views, v.likes, v.comments);
     }

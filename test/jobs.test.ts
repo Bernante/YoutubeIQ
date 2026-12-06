@@ -190,7 +190,7 @@ test('a channel\'s tags export as CSV, most used first, safe to open in a spread
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type') ?? '', /text\/csv/);
   assert.match(res.headers.get('content-disposition') ?? '', /attachment; filename="nateherk-tags\.csv"/);
-  assert.equal(await res.text(), [
+  assert.equal(await res.text(), '﻿' + [
     '"tag","videos"',
     '"claude","2"',
     `"'=HYPERLINK(""x"")","1"`,
@@ -199,4 +199,30 @@ test('a channel\'s tags export as CSV, most used first, safe to open in a spread
     '',
   ].join('\r\n'));
   assert.equal((await h.raw('/api/channels/UCnope/tags.csv')).status, 404);
+});
+
+test('a run killed by Task Scheduler (1 h limit) does not block the next hour\'s run', async (t) => {
+  const ch = fakeChannel(1, '@a');
+  const yt = fakeYouTube([ch], [fakeVideo(ch, hoursBefore(3))]);
+  let hang = false;
+  const h = await startTestApp({ now: NOW, fixtures: (url, init) => (hang ? new Promise(() => {}) : yt(url, init)) });
+  t.after(h.close);
+  await h.send('POST', '/api/channels', { input: ch.id });
+  hang = true;
+  void h.app.jobs.run('hourly'); // never finishes, like a killed process that never released its lock
+  hang = false;
+  h.clock.advance(HOUR + 5 * 60_000); // the next scheduled run, 65 min later
+  assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
+  const { body } = await h.get('/api/jobs');
+  assert.deepEqual(body.runs.map((r: any) => r.status), ['ok', 'error']);
+  assert.match(body.runs[1].detail, /did not finish/);
+});
+
+test('a live stream (duration 0) is not counted as a Short', async (t) => {
+  const ch = fakeChannel(1, '@a');
+  const live = fakeVideo(ch, hoursBefore(1), { durationSec: 0 });
+  const h = await setup([ch], [live]);
+  t.after(h.close);
+  await h.app.jobs.run('hourly');
+  assert.equal((await h.get(`/api/videos/${live.id}`)).body.isShort, false);
 });

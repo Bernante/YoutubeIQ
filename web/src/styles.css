@@ -72,8 +72,8 @@ h1 { font: 600 20px/1.2 'Space Grotesk', Inter, sans-serif; margin: 0; }
 .channel-cell img, .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); flex-shrink: 0; }
 .channel-title { font-weight: 600; }
 .badge { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--accent-2); color: var(--ground); font-size: 11px; font-weight: 700; }
-.icon-btn { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 6px; border-radius: 6px; }
-.icon-btn:hover { background: var(--surface-2); }
+.icon-btn { display: inline-flex; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 6px; border-radius: 6px; }
+.icon-btn:hover { background: var(--surface-2); color: var(--ink); }
 
 .card-tools { display: flex; align-items: center; gap: 12px; }
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -87,6 +87,4 @@ h1 { font: 600 20px/1.2 'Space Grotesk', Inter, sans-serif; margin: 0; }
 .kind--short { color: var(--accent-2); font-weight: 600; }
 .table .strong { color: var(--accent); font-weight: 700; }
 .actions { white-space: nowrap; }
-.icon-btn { display: inline-flex; }
-.icon-btn:hover { color: var(--ink); }
 .icon-btn--danger:hover { color: var(--danger); }

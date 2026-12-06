@@ -5,7 +5,9 @@ import type { YouTube } from './youtube.ts';
 export const JOB_NAMES = ['hourly', 'daily'] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 
-const STALE_LOCK_MS = 2 * 3_600_000; // a run that crashed without releasing its lock
+// Task Scheduler kills a run after 1 h (install-tasks.ps1), so an older lock belongs to a killed or crashed run.
+const STALE_LOCK_MS = 61 * 60_000;
+const NOT_FINISHED = 'Run did not finish (stopped after 1 h, crashed, or the laptop shut down).';
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
@@ -16,7 +18,11 @@ export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; tracker: 
   const work: Record<JobName, () => Promise<string[]>> = {
     async hourly() {
       const errors = await deps.tracker.pollUploads();
-      await deps.tracker.snapshotDue();
+      try {
+        await deps.tracker.snapshotDue();
+      } catch (err) {
+        errors.push(`View checks: ${err instanceof Error ? err.message : err}`); // keep the upload errors too
+      }
       return errors;
     },
     async daily() {
@@ -24,19 +30,23 @@ export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; tracker: 
     },
   };
 
-  /** True when this run got the lock. One statement, so two processes can't both get it. */
-  function lock(name: JobName): boolean {
-    const staleBefore = new Date(deps.now().getTime() - STALE_LOCK_MS).toISOString();
+  /** True when this run got the lock (stamped `at`). One statement, so two processes can't both get it. */
+  function lock(name: JobName, at: string): boolean {
+    const staleBefore = new Date(Date.parse(at) - STALE_LOCK_MS).toISOString();
     const { changes } = db.prepare(`
       INSERT INTO job_locks (name, acquired_at) VALUES (?, ?)
-      ON CONFLICT (name) DO UPDATE SET acquired_at = excluded.acquired_at WHERE acquired_at < ?`).run(name, iso(), staleBefore);
+      ON CONFLICT (name) DO UPDATE SET acquired_at = excluded.acquired_at WHERE acquired_at < ?`).run(name, at, staleBefore);
+    if (changes > 0) {
+      // Earlier runs still marked running never finished; say so in the log.
+      db.prepare(`UPDATE job_runs SET status = 'error', detail = ? WHERE name = ? AND status = 'running'`).run(NOT_FINISHED, name);
+    }
     return changes > 0;
   }
 
   /** Runs a job unless the same job is already running; every run is logged in job_runs. */
   async function run(name: JobName): Promise<JobResult> {
     const startedAt = iso();
-    if (!lock(name)) {
+    if (!lock(name, startedAt)) {
       db.prepare(`INSERT INTO job_runs (name, started_at, finished_at, status, detail) VALUES (?, ?, ?, 'skipped', ?)`)
         .run(name, startedAt, startedAt, 'Another run of this job is still going.');
       return { status: 'skipped', units: 0, detail: 'Another run of this job is still going.' };
@@ -50,7 +60,8 @@ export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; tracker: 
     } catch (err) {
       result = { status: 'error', units: 0, detail: err instanceof Error ? err.message : String(err) };
     } finally {
-      db.prepare('DELETE FROM job_locks WHERE name = ?').run(name);
+      // Only our own lock: a later run may have taken it over if this one ran too long.
+      db.prepare('DELETE FROM job_locks WHERE name = ? AND acquired_at = ?').run(name, startedAt);
     }
     result.units = deps.youtube.unitsSpent() - unitsBefore;
     db.prepare('UPDATE job_runs SET finished_at = ?, status = ?, units = ?, detail = ? WHERE id = ?')
