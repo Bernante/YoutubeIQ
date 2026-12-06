@@ -119,3 +119,50 @@ test('a YouTube API error is passed on with its message', async (t) => {
   assert.equal(res.status, 502);
   assert.match(res.body.error, /API key not valid/);
 });
+
+test('malformed requests get a 400, not a server error', async (t) => {
+  const h = await app();
+  t.after(h.close);
+  assert.equal((await h.send('POST', '/api/channels', { input: 'https://www.youtube.com/%' })).status, 400);
+  assert.equal((await h.send('POST', '/api/channels', null)).status, 400);
+  assert.equal((await h.send('POST', '/api/channels/bulk', null)).status, 400);
+});
+
+test('other websites cannot call the API: non-JSON posts and foreign hosts are refused', async (t) => {
+  const h = await app();
+  t.after(h.close);
+  // What a hidden form on another site can send without a CORS preflight.
+  const form = await h.raw('/api/channels/bulk', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{"text":"@nateherk"}' });
+  assert.equal(form.status, 415);
+  // DNS-rebinding: a page on evil.example resolved to 127.0.0.1 sends its own Host.
+  const rebind = await h.raw('/api/channels', { headers: { host: 'evil.example:4545' } });
+  assert.equal(rebind.status, 403);
+  assert.equal(h.calls.length, 0);
+});
+
+test('bulk add takes at most 100 lines', async (t) => {
+  const h = await app();
+  t.after(h.close);
+  const res = await h.send('POST', '/api/channels/bulk', { text: Array.from({ length: 101 }, (_, i) => `@ch${i}xx`).join('\n') });
+  assert.equal(res.status, 400);
+  assert.equal(h.calls.length, 0);
+});
+
+test('when YouTube cannot be reached, the error says so', async (t) => {
+  const h = await startTestApp({ fixtures: () => { throw new TypeError('fetch failed'); } });
+  t.after(h.close);
+  const res = await h.send('POST', '/api/channels', { input: '@nateherk' });
+  assert.equal(res.status, 502);
+  assert.match(res.body.error, /Can't reach YouTube/);
+});
+
+test('two adds of the same new channel at once end with one tracked channel', async (t) => {
+  const h = await app();
+  t.after(h.close);
+  const [a, b] = await Promise.all([
+    h.send('POST', '/api/channels', { input: '@nateherk' }),
+    h.send('POST', '/api/channels', { input: nate.id }),
+  ]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 201]);
+  assert.equal((await h.get('/api/channels')).body.channels.length, 1);
+});

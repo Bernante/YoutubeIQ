@@ -1,3 +1,4 @@
+import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createApp, type AppDeps } from '../server/app.ts';
 
@@ -68,7 +69,20 @@ export async function startTestApp(opts: {
     clock,
     calls: net.calls,
     telegram: net.telegram,
-    raw: (path: string) => globalThis.fetch(url + path),
+    /** Raw HTTP request (node:http, so tests can set any header, including Host). */
+    raw: (path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
+      new Promise<{ status: number; headers: Headers; text: () => Promise<string> }>((resolve, reject) => {
+        const req = http.request(url + path, { method: init.method ?? 'GET', headers: init.headers }, (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c) => chunks.push(c)).on('end', () => resolve({
+            status: res.statusCode ?? 0,
+            headers: new Headers(Object.entries(res.headers).map(([k, v]) => [k, String(v)])),
+            text: async () => Buffer.concat(chunks).toString('utf8'),
+          }));
+        });
+        req.on('error', reject);
+        req.end(init.body);
+      }),
     send: async (method: string, path: string, body?: unknown) => {
       const res = await globalThis.fetch(url + path, {
         method,

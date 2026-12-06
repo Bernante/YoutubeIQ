@@ -5,6 +5,7 @@ export class InputError extends Error {}
 export class ChannelNotFoundError extends Error {}
 
 const CHANNEL_ID = /^UC[\w-]{22}$/;
+const MAX_BULK_LINES = 100;
 const HANDLE = /^@?[\w.-]{3,30}$/;
 
 /** Turns what the user typed (URL, @handle or channel ID) into a lookup for channels.list. */
@@ -14,7 +15,8 @@ export function parseChannelInput(raw: string): ChannelRef {
   if (/youtube\.com|youtu\.be/i.test(input)) {
     let url: URL;
     try { url = new URL(/^https?:\/\//i.test(input) ? input : 'https://' + input); } catch { throw new InputError(`Not a valid URL: ${input}`); }
-    const [first, second] = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    let first: string | undefined, second: string | undefined;
+    try { [first, second] = url.pathname.split('/').filter(Boolean).map(decodeURIComponent); } catch { throw new InputError(`Not a valid URL: ${input}`); }
     if (first?.startsWith('@') && HANDLE.test(first)) return { handle: first };
     if (first === 'channel' && second && CHANNEL_ID.test(second)) return { id: second };
     throw new InputError(`Can't read a channel from ${input}. Use the channel's @handle or its /channel/UC… address.`);
@@ -70,7 +72,9 @@ export function createChannels(deps: { db: DatabaseSync; youtube: YouTube; now: 
   /** One channel per line; blank lines skipped. Lines run one by one so each gets its own result. */
   async function addMany(text: string) {
     const report = { added: [] as string[], alreadyTracked: [] as string[], failed: [] as { line: string; error: string }[] };
-    for (const line of text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length > MAX_BULK_LINES) throw new InputError(`Add at most ${MAX_BULK_LINES} channels at once (got ${lines.length}).`);
+    for (const line of lines) {
       try {
         const { status } = await add(line);
         (status === 'added' ? report.added : report.alreadyTracked).push(line);

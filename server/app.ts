@@ -53,7 +53,22 @@ const MAX_BODY = 64 * 1024;
 
 class BadRequestError extends Error {}
 
-async function readJson(req: http.IncomingMessage): Promise<any> {
+class ForbiddenError extends Error {}
+class UnsupportedMediaError extends Error {}
+
+/**
+ * Only this laptop's own page may call the API. A foreign Host means DNS rebinding; a non-JSON POST is what a
+ * hidden form on another website can send without a CORS preflight (and we never answer preflights).
+ */
+function guardApi(req: http.IncomingMessage) {
+  const host = (req.headers.host ?? '').replace(/:\d+$/, '');
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) throw new ForbiddenError('Forbidden host');
+  const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  if (req.method === 'POST' && type !== 'application/json') throw new UnsupportedMediaError('Send JSON (content-type: application/json)');
+}
+
+/** Reads a JSON object body (max 64 KB); anything else is a 400. */
+async function readJson(req: http.IncomingMessage): Promise<Record<string, unknown>> {
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
@@ -61,13 +76,18 @@ async function readJson(req: http.IncomingMessage): Promise<any> {
     if (size > MAX_BODY) throw new BadRequestError('Request body too large');
     chunks.push(chunk);
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new BadRequestError('Body must be JSON'); }
+  let body: unknown;
+  try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new BadRequestError('Body must be JSON'); }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new BadRequestError('Body must be a JSON object');
+  return body as Record<string, unknown>;
 }
 
 /** Maps known errors to HTTP answers; anything else is a 500. */
 function sendError(res: http.ServerResponse, err: unknown) {
   const message = err instanceof Error ? err.message : String(err);
   if (err instanceof InputError || err instanceof BadRequestError) return sendJson(res, 400, { error: message });
+  if (err instanceof ForbiddenError) return sendJson(res, 403, { error: message });
+  if (err instanceof UnsupportedMediaError) return sendJson(res, 415, { error: message });
   if (err instanceof ChannelNotFoundError) return sendJson(res, 404, { error: message });
   if (err instanceof QuotaExceededError) return sendJson(res, 429, { error: message });
   if (err instanceof YouTubeError) return sendJson(res, 502, { error: message });
@@ -88,6 +108,7 @@ export function createApp(deps: AppDeps) {
   const channels = createChannels({ db, youtube, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, path: string) {
+    guardApi(req);
     if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, quota.status());
     if (req.method === 'GET' && path === '/api/channels') return sendJson(res, 200, channels.list());
     if (req.method === 'POST' && path === '/api/channels') {
@@ -113,7 +134,7 @@ export function createApp(deps: AppDeps) {
   const server = http.createServer((req, res) => {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
     if (path.startsWith('/api/')) return void api(req, res, path).catch((err) => sendError(res, err));
-    if (req.method === 'GET' && deps.webRoot && !path.startsWith('/api/')) return void sendStatic(res, deps.webRoot, path);
+    if (req.method === 'GET' && deps.webRoot) return void sendStatic(res, deps.webRoot, path);
     notFound(res);
   });
 

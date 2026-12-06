@@ -25,7 +25,12 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     deps.quota.charge(units);
     const url = new URL(API + endpoint);
     for (const [k, v] of Object.entries({ ...params, key: deps.apiKey })) url.searchParams.set(k, v);
-    const res = await deps.fetch(url);
+    let res: Response;
+    try {
+      res = await deps.fetch(url);
+    } catch (err) {
+      throw new YouTubeError(`Can't reach YouTube (${err instanceof Error ? err.message : err}). Check the internet connection.`);
+    }
     const body = await res.json().catch(() => null);
     if (!res.ok) throw new YouTubeError(`YouTube API error: ${body?.error?.message ?? `HTTP ${res.status}`}`);
     return body;

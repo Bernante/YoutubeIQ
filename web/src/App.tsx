@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Flame, Gauge, Search, TrendingUp, Users, type LucideIcon } from 'lucide-react';
 import { Competitors } from './Competitors.tsx';
 
-type Page = { id: string; label: string; icon: LucideIcon; empty: string };
+type Page = { id: string; label: string; icon: LucideIcon; empty?: string };
 
 const PAGES: Page[] = [
-  { id: 'competitors', label: 'Competitors', icon: Users, empty: '' },
+  { id: 'competitors', label: 'Competitors', icon: Users },
   { id: 'outliers', label: 'Outliers', icon: TrendingUp, empty: 'Outliers appear once tracked channels have videos.' },
   { id: 'most-viewed', label: 'Most Viewed', icon: Flame, empty: 'Most Viewed fills in after the first hourly run.' },
   { id: 'keywords', label: 'Keywords', icon: Search, empty: 'Keyword research is not built yet.' },
