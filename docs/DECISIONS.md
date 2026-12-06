@@ -24,7 +24,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 12. **Studio live views (Week 3):** option 1, read only what is shown on the user's own Studio page. No hidden Studio requests.
 13. **Look:** same layout, page structure, tabs, filters, table columns, card types and dark theme as vidIQ, measured side by side at the same window size. Own name, Lucide icons, Agent Desk mint/amber on navy, Space Grotesk + Inter. No vidIQ logo, icons, graphics or code.
 14. **Build:** React + Vite, plain CSS, Node 24 + `node:sqlite` server.
-15. **Never:** REA, decompiling or network capture on vidIQ (their terms, Section 5 (u)(v)(y)).
+15. **Reverse engineering (changed 2026-12-07):** REA, decompiling and network capture on vidIQ are allowed. Known risk: vidIQ terms, Section 5 (u)(v)(y), forbid it (account ban, legal risk).
 
 ## Order of work from 2026-12-18
 
