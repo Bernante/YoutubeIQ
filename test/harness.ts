@@ -9,7 +9,7 @@ export const TEST_ENV = {
   AGENT_DESK_HANDLE: '@agentdesk',
 };
 
-/** Answers a request with a JSON body, a Response, or undefined (= 404). */
+/** Answers a request with a JSON body, a Response, or undefined (= 404); may return a Promise of those. */
 export type Responder = (url: URL, init?: RequestInit) => unknown;
 
 export type FetchCall = { url: string; init?: RequestInit };
@@ -25,9 +25,9 @@ export function fakeFetch(fixtures: Record<string, unknown> | Responder = {}) {
       telegram.push(init?.body ? JSON.parse(String(init.body)) : null);
       return Response.json({ ok: true, result: {} });
     }
-    const body = typeof fixtures === 'function'
+    const body = await (typeof fixtures === 'function'
       ? fixtures(new URL(url), init)
-      : fixtures[Object.keys(fixtures).find((prefix) => url.startsWith(prefix)) ?? ''];
+      : fixtures[Object.keys(fixtures).find((prefix) => url.startsWith(prefix)) ?? '']);
     if (body === undefined) return new Response(`no fixture for ${url}`, { status: 404 });
     return body instanceof Response ? body : Response.json(body);
   };

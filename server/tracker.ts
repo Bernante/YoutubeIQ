@@ -1,0 +1,130 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { QuotaExceededError } from './quota.ts';
+import type { VideoInfo, YouTube } from './youtube.ts';
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const SHORT_MAX_SEC = 180; // shortcut: the API has no Short flag; 3 min or less counts as a Short. Revisit if often wrong.
+// Runs start a few seconds late or early; without slack an "hourly" video would be skipped every other run.
+const SLACK = 10 * 60_000;
+
+/** How often a video's views are checked, by its age (DECISIONS #7). */
+export function snapshotInterval(ageMs: number): number {
+  if (ageMs < 7 * DAY) return HOUR;
+  if (ageMs < 30 * DAY) return 6 * HOUR;
+  return DAY;
+}
+
+export type VideoSort = 'views' | 'vph';
+
+type VideoRow = {
+  id: string; channel_id: string; channel_title: string; title: string; published_at: string; duration_sec: number;
+  is_short: number; thumbnail: string | null; views: number; likes: number | null; comments: number | null;
+  taken_at: string; prev_views: number | null; prev_taken_at: string | null;
+};
+
+/** Views per hour from the two latest snapshots; with only one, from the publish time. */
+function vph(r: VideoRow): number | null {
+  const [fromViews, fromTime] = r.prev_taken_at ? [r.prev_views!, r.prev_taken_at] : [0, r.published_at];
+  const hours = (Date.parse(r.taken_at) - Date.parse(fromTime)) / HOUR;
+  return hours > 0 ? Math.round((r.views - fromViews) / hours) : null;
+}
+
+const LATEST = `
+  WITH ranked AS (
+    SELECT s.*, ROW_NUMBER() OVER (PARTITION BY video_id ORDER BY taken_at DESC) AS rn FROM video_snapshots s
+  )
+  SELECT v.id, v.channel_id, c.title AS channel_title, v.title, v.published_at, v.duration_sec, v.is_short, v.thumbnail,
+         s1.views, s1.likes, s1.comments, s1.taken_at, s2.views AS prev_views, s2.taken_at AS prev_taken_at
+  FROM videos v
+  JOIN channels c ON c.id = v.channel_id
+  JOIN ranked s1 ON s1.video_id = v.id AND s1.rn = 1
+  LEFT JOIN ranked s2 ON s2.video_id = v.id AND s2.rn = 2`;
+
+export function createTracker(deps: { db: DatabaseSync; youtube: YouTube; now: () => Date }) {
+  const { db, youtube } = deps;
+  const insertVideo = db.prepare(`
+    INSERT INTO videos (id, channel_id, title, published_at, duration_sec, is_short, tags, thumbnail, first_seen_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (id) DO UPDATE SET title = excluded.title, tags = excluded.tags, thumbnail = excluded.thumbnail`);
+  const insertSnapshot = db.prepare(`
+    INSERT INTO video_snapshots (video_id, taken_at, views, likes, comments) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT DO NOTHING`);
+  const knownVideo = db.prepare('SELECT 1 FROM videos WHERE id = ?');
+
+  function store(videos: VideoInfo[], takenAt: string) {
+    for (const v of videos) {
+      if (v.upcoming) continue; // scheduled premiere: not published yet, picked up once it is
+      insertVideo.run(v.id, v.channelId, v.title, v.publishedAt, v.durationSec, v.durationSec <= SHORT_MAX_SEC ? 1 : 0,
+        JSON.stringify(v.tags), v.thumbnail, takenAt);
+      insertSnapshot.run(v.id, takenAt, v.views, v.likes, v.comments);
+    }
+  }
+
+  /** New uploads of every tracked channel (1 unit per channel + 1 per 50 new videos). Errors are per channel. */
+  async function pollUploads(): Promise<string[]> {
+    const errors: string[] = [];
+    const channels = db.prepare('SELECT id, title, uploads_playlist FROM channels').all() as { id: string; title: string; uploads_playlist: string }[];
+    for (const c of channels) {
+      try {
+        const uploads = await youtube.getUploads(c.uploads_playlist);
+        const fresh = uploads.filter((u) => u.publishedAt && !knownVideo.get(u.videoId)).map((u) => u.videoId);
+        if (fresh.length) store(await youtube.getVideos(fresh), deps.now().toISOString());
+      } catch (err) {
+        if (err instanceof QuotaExceededError) throw err;
+        errors.push(`${c.title}: ${(err as Error).message}`);
+      }
+    }
+    return errors;
+  }
+
+  /** Snapshots every video whose check is due, 50 per videos.list call. */
+  async function snapshotDue(): Promise<number> {
+    const now = deps.now().getTime();
+    const rows = db.prepare(`
+      SELECT v.id, v.published_at, MAX(s.taken_at) AS last FROM videos v
+      JOIN video_snapshots s ON s.video_id = v.id GROUP BY v.id`).all() as { id: string; published_at: string; last: string }[];
+    const due = rows
+      .filter((r) => now - Date.parse(r.last) >= snapshotInterval(now - Date.parse(r.published_at)) - SLACK)
+      .map((r) => r.id);
+    if (due.length) store(await youtube.getVideos(due), new Date(now).toISOString());
+    return due.length;
+  }
+
+  function toVideo(r: VideoRow) {
+    return {
+      id: r.id, title: r.title, channelId: r.channel_id, channelTitle: r.channel_title, publishedAt: r.published_at,
+      durationSec: r.duration_sec, isShort: r.is_short === 1, thumbnail: r.thumbnail,
+      views: r.views, likes: r.likes, comments: r.comments, vph: vph(r), checkedAt: r.taken_at,
+    };
+  }
+
+  function listVideos(opts: { sort: VideoSort; channelId?: string; limit?: number }) {
+    const rows = (opts.channelId
+      ? db.prepare(`${LATEST} WHERE v.channel_id = ?`).all(opts.channelId)
+      : db.prepare(LATEST).all()) as VideoRow[];
+    const key = opts.sort === 'vph' ? (v: ReturnType<typeof toVideo>) => v.vph ?? -1 : (v: ReturnType<typeof toVideo>) => v.views;
+    return rows.map(toVideo).sort((a, b) => key(b) - key(a)).slice(0, opts.limit ?? 100);
+  }
+
+  function getVideo(id: string) {
+    const row = db.prepare(`${LATEST} WHERE v.id = ?`).get(id) as VideoRow | undefined;
+    if (!row) return null;
+    const snapshots = db.prepare('SELECT taken_at AS takenAt, views, likes, comments FROM video_snapshots WHERE video_id = ? ORDER BY taken_at')
+      .all(id);
+    return { ...toVideo(row), snapshots };
+  }
+
+  /** Every tag used by a channel's stored videos, with how many videos use it, most used first. */
+  function channelTags(channelId: string) {
+    const counts = new Map<string, number>();
+    for (const { tags } of db.prepare('SELECT tags FROM videos WHERE channel_id = ?').all(channelId) as { tags: string }[]) {
+      for (const tag of new Set(JSON.parse(tags) as string[])) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, videos]) => ({ tag, videos }));
+  }
+
+  return { pollUploads, snapshotDue, listVideos, getVideo, channelTags };
+}
+
+export type Tracker = ReturnType<typeof createTracker>;

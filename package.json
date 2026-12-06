@@ -10,7 +10,11 @@
     "build": "vite build",
     "dev:web": "vite",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --disable-warning=ExperimentalWarning \"test/**/*.test.ts\""
+    "test": "node --test --disable-warning=ExperimentalWarning \"test/**/*.test.ts\"",
+    "job:hourly": "node --disable-warning=ExperimentalWarning server/job.ts hourly",
+    "job:daily": "node --disable-warning=ExperimentalWarning server/job.ts daily",
+    "tasks:install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-tasks.ps1",
+    "tasks:remove": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/remove-tasks.ps1"
   },
   "dependencies": {
     "lucide-react": "^1.88.0",

@@ -3,8 +3,10 @@ import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { ChannelNotFoundError, createChannels, InputError } from './channels.ts';
 import { loadConfig } from './config.ts';
+import { createJobs } from './jobs.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
 import { openStore } from './store.ts';
+import { createTracker } from './tracker.ts';
 import { createYouTube, YouTubeError } from './youtube.ts';
 
 export type AppDeps = {
@@ -95,6 +97,12 @@ function sendError(res: http.ServerResponse, err: unknown) {
   sendJson(res, 500, { error: 'Something went wrong. See the server log.' });
 }
 
+/** CSV with quoted fields; cells starting with = + - @ get a ' so spreadsheets don't run them as formulas. */
+export function toCsv(rows: string[][]): string {
+  const cell = (v: string) => '"' + (/^[=+\-@\t\r]/.test(v) ? "'" + v : v).replace(/"/g, '""') + '"';
+  return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
 function sendJson(res: http.ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(body));
@@ -106,11 +114,34 @@ export function createApp(deps: AppDeps) {
   const quota = createQuotaLedger(db, deps.now);
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
   const channels = createChannels({ db, youtube, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
+  const tracker = createTracker({ db, youtube, now: deps.now });
+  const jobs = createJobs({ db, youtube, tracker, now: deps.now });
 
-  async function api(req: http.IncomingMessage, res: http.ServerResponse, path: string) {
+  async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req);
+    const path = url.pathname;
     if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, quota.status());
     if (req.method === 'GET' && path === '/api/channels') return sendJson(res, 200, channels.list());
+    if (req.method === 'GET' && path === '/api/videos') {
+      const sort = url.searchParams.get('sort') ?? 'views';
+      if (sort !== 'views' && sort !== 'vph') throw new BadRequestError('sort must be views or vph');
+      return sendJson(res, 200, { videos: tracker.listVideos({ sort, channelId: url.searchParams.get('channel') ?? undefined }) });
+    }
+    const videoMatch = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]+)$/);
+    if (videoMatch) {
+      const video = tracker.getVideo(videoMatch[1]);
+      return video ? sendJson(res, 200, video) : notFound(res);
+    }
+    if (req.method === 'GET' && path === '/api/jobs') return sendJson(res, 200, { runs: jobs.recentRuns() });
+    const tagsMatch = req.method === 'GET' && path.match(/^\/api\/channels\/([\w-]+)\/tags\.csv$/);
+    if (tagsMatch) {
+      const channel = channels.list().channels.find((c) => c.id === tagsMatch[1]);
+      if (!channel) return notFound(res);
+      const name = (channel.handle || channel.id).replace(/[^\w.-]/g, '') + '-tags.csv';
+      res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${name}"` });
+      res.end(toCsv([['tag', 'videos'], ...tracker.channelTags(channel.id).map((t) => [t.tag, String(t.videos)])]));
+      return;
+    }
     if (req.method === 'POST' && path === '/api/channels') {
       const { input } = await readJson(req);
       if (typeof input !== 'string') throw new BadRequestError('Send { "input": "<URL, @handle or channel ID>" }');
@@ -133,7 +164,7 @@ export function createApp(deps: AppDeps) {
 
   const server = http.createServer((req, res) => {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
-    if (path.startsWith('/api/')) return void api(req, res, path).catch((err) => sendError(res, err));
+    if (path.startsWith('/api/')) return void api(req, res, new URL(req.url ?? '/', 'http://localhost')).catch((err) => sendError(res, err));
     if (req.method === 'GET' && deps.webRoot) return void sendStatic(res, deps.webRoot, path);
     notFound(res);
   });
@@ -141,6 +172,7 @@ export function createApp(deps: AppDeps) {
   return {
     server,
     quota,
+    jobs,
     close: () => new Promise<void>((resolve) => server.close(() => { db.close(); resolve(); })),
   };
 }

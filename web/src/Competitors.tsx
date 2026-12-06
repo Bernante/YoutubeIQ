@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, Trash2, Users } from 'lucide-react';
+import { Download, Plus, Trash2, Users } from 'lucide-react';
+import { TopVideos } from './TopVideos.tsx';
 
 type Channel = {
   id: string; title: string; handle: string; thumbnail: string | null;
@@ -31,9 +32,10 @@ export function Competitors() {
   const [bulk, setBulk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [version, setVersion] = useState(0); // bumps when channels change, so the video list reloads
 
   const load = useCallback(() => {
-    api<ChannelList>('GET', '/api/channels').then((l) => { setList(l); setLoadError(null); }, (e: Error) => setLoadError(e.message));
+    api<ChannelList>('GET', '/api/channels').then((l) => { setList(l); setLoadError(null); setVersion((x) => x + 1); }, (e: Error) => setLoadError(e.message));
   }, []);
   useEffect(load, [load]);
 
@@ -130,8 +132,11 @@ export function Competitors() {
                   <td className="num">{c.subscribers === null ? 'hidden' : compact.format(c.subscribers)}</td>
                   <td className="num">{compact.format(c.views)}</td>
                   <td className="num">{c.videoCount.toLocaleString('en-US')}</td>
-                  <td className="num">
-                    <button className="icon-btn" onClick={() => remove(c)} aria-label={`Remove ${c.title}`} title="Stop tracking">
+                  <td className="num actions">
+                    <a className="icon-btn" href={`/api/channels/${c.id}/tags.csv`} download aria-label={`Download ${c.title} tags as CSV`} title="Export tags (CSV)">
+                      <Download size={16} aria-hidden />
+                    </a>
+                    <button className="icon-btn icon-btn--danger" onClick={() => remove(c)} aria-label={`Remove ${c.title}`} title="Stop tracking">
                       <Trash2 size={16} aria-hidden />
                     </button>
                   </td>
@@ -141,6 +146,8 @@ export function Competitors() {
           </table>
         )}
       </section>
+
+      <TopVideos reload={version} />
     </div>
   );
 }

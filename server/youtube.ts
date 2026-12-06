@@ -17,12 +17,42 @@ export type ChannelInfo = {
   videoCount: number;
 };
 
+export type Upload = { videoId: string; publishedAt: string | null };
+
+export type VideoInfo = {
+  id: string;
+  channelId: string;
+  title: string;
+  publishedAt: string;
+  durationSec: number;
+  tags: string[];
+  thumbnail: string | null;
+  upcoming: boolean;
+  views: number;
+  likes: number | null;
+  comments: number | null;
+};
+
 const API = 'https://www.googleapis.com/youtube/v3/';
+const BATCH = 50; // videos.list takes at most 50 IDs per call
+
+/** ISO 8601 duration as YouTube sends it (PT1H2M3S, P1DT2H) to seconds. */
+export function durationSeconds(iso: string): number {
+  const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso ?? '');
+  if (!m) return 0;
+  const [d, h, min, s] = m.slice(1).map((x) => Number(x ?? 0));
+  return ((d * 24 + h) * 60 + min) * 60 + s;
+}
+
+const count = (x: string | undefined) => (x === undefined ? null : Number(x));
 
 /** The only code that calls the YouTube Data API. Every call is charged to the quota ledger first. */
 export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: string; quota: Quota }) {
+  let spent = 0;
+
   async function call(endpoint: string, params: Record<string, string>, units: number) {
     deps.quota.charge(units);
+    spent += units;
     const url = new URL(API + endpoint);
     for (const [k, v] of Object.entries({ ...params, key: deps.apiKey })) url.searchParams.set(k, v);
     let res: Response;
@@ -54,7 +84,38 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     };
   }
 
-  return { getChannel };
+  /** playlistItems.list (1 unit): the newest 50 uploads of a channel's uploads playlist. */
+  async function getUploads(playlistId: string): Promise<Upload[]> {
+    const body = await call('playlistItems', { part: 'contentDetails', maxResults: '50', playlistId }, 1);
+    return (body?.items ?? []).map((i: any) => ({ videoId: i.contentDetails.videoId, publishedAt: i.contentDetails.videoPublishedAt ?? null }));
+  }
+
+  /** videos.list, 1 unit per 50 IDs. Private or deleted videos are simply missing from the result. */
+  async function getVideos(ids: string[]): Promise<VideoInfo[]> {
+    const out: VideoInfo[] = [];
+    for (let i = 0; i < ids.length; i += BATCH) {
+      const body = await call('videos', { part: 'snippet,contentDetails,statistics', id: ids.slice(i, i + BATCH).join(','), maxResults: '50' }, 1);
+      for (const v of body?.items ?? []) {
+        const t = v.snippet.thumbnails ?? {};
+        out.push({
+          id: v.id,
+          channelId: v.snippet.channelId,
+          title: v.snippet.title,
+          publishedAt: v.snippet.publishedAt,
+          durationSec: durationSeconds(v.contentDetails?.duration),
+          tags: v.snippet.tags ?? [],
+          thumbnail: (t.medium ?? t.default)?.url ?? null,
+          upcoming: v.snippet.liveBroadcastContent === 'upcoming',
+          views: Number(v.statistics?.viewCount ?? 0),
+          likes: count(v.statistics?.likeCount),
+          comments: count(v.statistics?.commentCount),
+        });
+      }
+    }
+    return out;
+  }
+
+  return { getChannel, getUploads, getVideos, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;
