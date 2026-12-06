@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.ts';
@@ -26,4 +27,9 @@ try {
 }
 
 // 127.0.0.1 only: a personal tool, never reachable from the network.
-app.server.listen(PORT, '127.0.0.1', () => console.log(`youtubeIQ running at http://localhost:${PORT}`));
+app.server.listen(PORT, '127.0.0.1', () => {
+  const url = `http://localhost:${PORT}`;
+  console.log(`youtubeIQ running at ${url}`);
+  // Open the page in the default browser (Windows only; this tool runs on the user's laptop).
+  if (process.platform === 'win32') spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' }).unref();
+});

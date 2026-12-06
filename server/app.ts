@@ -25,21 +25,25 @@ const CONTENT_TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
+function notFound(res: http.ServerResponse) {
+  sendJson(res, 404, { error: 'not found' });
+}
+
 async function sendStatic(res: http.ServerResponse, webRoot: string, urlPath: string) {
   let file: string;
   try {
     file = resolve(webRoot, '.' + decodeURIComponent(urlPath === '/' ? '/index.html' : urlPath));
   } catch {
-    return sendJson(res, 404, { error: 'not found' }); // malformed %-escape
+    return notFound(res); // malformed %-escape
   }
   const root = resolve(webRoot);
-  if (!file.startsWith(root + sep)) return sendJson(res, 404, { error: 'not found' });
+  if (!file.startsWith(root + sep)) return notFound(res);
   try {
     const body = await readFile(file);
     res.writeHead(200, { 'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream' });
     res.end(body);
   } catch {
-    sendJson(res, 404, { error: 'not found' });
+    notFound(res);
   }
 }
 
@@ -57,7 +61,7 @@ export function createApp(deps: AppDeps) {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
     if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, quota.status());
     if (req.method === 'GET' && deps.webRoot && !path.startsWith('/api/')) return void sendStatic(res, deps.webRoot, path);
-    sendJson(res, 404, { error: 'not found' });
+    notFound(res);
   });
 
   return {

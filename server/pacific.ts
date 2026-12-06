@@ -20,7 +20,7 @@ export function pacificDay(date: Date): string {
 export function nextPacificMidnight(date: Date): Date {
   const { y, m, d } = parts(date);
   const guess = Date.UTC(y, m - 1, d + 1, 8); // 08:00 UTC is midnight PST or 01:00 PDT
-  const w = parts(new Date(guess));
-  const offset = Date.UTC(w.y, w.m - 1, w.d, w.h, w.min, w.s) - guess; // -8 h or -7 h
+  const wall = parts(new Date(guess));
+  const offset = Date.UTC(wall.y, wall.m - 1, wall.d, wall.h, wall.min, wall.s) - guess; // -8 h or -7 h
   return new Date(Date.UTC(y, m - 1, d + 1) - offset);
 }
