@@ -112,7 +112,9 @@ if ! cmp -s "$HERE/youtubeiq-receive" /usr/local/bin/youtubeiq-receive; then
   ok "installed /usr/local/bin/youtubeiq-receive"
 fi
 sudoers=$(mktemp)
-printf '%s ALL=(root) NOPASSWD: /usr/bin/systemctl restart youtubeiq.service\n' "$APP_USER" > "$sudoers"
+# reset-failed lets a rollback start the web server even after a broken release used up systemd's start limit.
+printf '%s ALL=(root) NOPASSWD: /usr/bin/systemctl reset-failed youtubeiq.service, /usr/bin/systemctl restart youtubeiq.service\n' \
+  "$APP_USER" > "$sudoers"
 if ! cmp -s "$sudoers" /etc/sudoers.d/youtubeiq-deploy; then
   visudo -cqf "$sudoers" || die "the sudo rule for deploys is not valid."
   install -m 440 "$sudoers" /etc/sudoers.d/youtubeiq-deploy

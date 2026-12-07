@@ -22,7 +22,8 @@ node --disable-warning=ExperimentalWarning --input-type=module \
   -e "await import('$new/server/boot.ts'); await import('$new/server/jobs.ts');" \
   || fail "the new code does not load. The running version is untouched."
 
-previous=$(readlink -f "$APP_DIR/current" || true)
+# The live release folder; empty on the first deploy (-e: only if 'current' exists and points somewhere real).
+previous=$(readlink -e "$APP_DIR/current" || true)
 # Points 'current' at a release in one step (a rename), so the app never sees a half-switched folder.
 switch_to() { ln -sfn "$1" "$APP_DIR/current.next" && mv -Tf "$APP_DIR/current.next" "$APP_DIR/current"; }
 port=$({ grep -E '^PORT=' "$APP_DIR/.env" || true; } | tail -1 | cut -d= -f2- | tr -d '\r"'\'' ')
@@ -34,14 +35,20 @@ answers() {
   done
   return 1
 }
-restart() { sudo -n /usr/bin/systemctl restart youtubeiq.service; }
+# A release that crashes at start makes systemd retry it until it hits the unit's start limit (5 in 5 minutes) and
+# then refuse restarts; reset-failed clears that, so going back to the previous release can always start.
+restart() { sudo -n /usr/bin/systemctl reset-failed youtubeiq.service && sudo -n /usr/bin/systemctl restart youtubeiq.service; }
+NO_RESTART="could not restart the web server (is /etc/sudoers.d/youtubeiq-deploy in place? run setup.sh)."
 
 switch_to "$new"
-restart
+if ! restart; then
+  [[ -z $previous ]] || switch_to "$previous"
+  fail "$NO_RESTART The running version is untouched."
+fi
 if ! answers; then
-  if [[ -n $previous && -d $previous && $previous != "$new" ]]; then
+  if [[ -n $previous && $previous != "$new" ]]; then
     switch_to "$previous"
-    restart
+    restart || fail "${sha:0:7} did not answer, and going back to ${previous##*/}: $NO_RESTART $LOGS"
     answers && fail "${sha:0:7} did not answer after the restart, so the server went back to ${previous##*/}. $LOGS"
     fail "${sha:0:7} did not answer, and ${previous##*/} did not either after going back. $LOGS"
   fi
