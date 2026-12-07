@@ -36,6 +36,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - Free-tier limits to respect: 30 GB disk, 1 GB outgoing data a month.
 18. **Backups (2026-12-07):** every night the SQLite file is copied to a Cloud Storage bucket in the same US region; 14 days of copies kept.
 19. **Switch-over (2026-12-07):** the laptop's SQLite file is copied to the server once, then the laptop jobs are removed (`npm run tasks:remove`). The server clock runs on the user's time zone (Asia/Manila); the daily job stays at 03:00 local, the quota reset stays at midnight Pacific (#7). Ticket 04 (daily job) is merged to `main` before switch-over.
+20. **Cloud move on hold (2026-12-07):** Google Cloud asks for a one-time $30 prepayment before billing can be turned on with the user's card (refundable when the billing account is closed; it becomes account credit). The user has no money for it now, so youtubeIQ stays on the laptop: the laptop's scheduled jobs keep running and `tasks:remove` is not run. #17–#19 stand for when the $30 is available: rerun `scripts/cloud-setup-wizard.sh`, which keeps the answers already given in the gitignored `server.env` and resumes at stage 5. The DuckDNS name `youtubeiq.duckdns.org` and the "youtubeIQ server" sign-in client are already made and kept.
 
 ## Order of work from 2026-12-18
 

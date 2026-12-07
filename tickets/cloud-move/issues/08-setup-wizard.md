@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (Sign in with Google), 05 (Server setup files), 06 (Nightly backup), 07 (Deploy on push to main).
 
-**Status:** ready-for-human. The wizard is built: run `bash scripts/cloud-setup-wizard.sh` in Git Bash from the youtubeiq folder. The boxes below the first three are ticked once the real run gets there.
+**Status:** ready-for-human, on hold (DECISIONS #20: Google asks a $30 prepayment; stages 1-4 done). The wizard is built: run `bash scripts/cloud-setup-wizard.sh` in Git Bash from the youtubeiq folder. The boxes below the first three are ticked once the real run gets there.
 
 **Engineering calls (2026-12-07):**
 - The wizard writes the server's settings to `server.env` (gitignored), never the laptop's `.env`, and deletes it at the end. `deploy/install.sh` puts it on the server as `/opt/youtubeiq/.env` and adds the deploy key.
