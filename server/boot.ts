@@ -1,19 +1,30 @@
 import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.ts';
 import { ConfigError } from './config.ts';
 
 export const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 
+/**
+ * The folder holding .env and data/. On the server it is YOUTUBEIQ_HOME (/opt/youtubeiq), which stays put while each
+ * deploy brings a new release folder of code; on the laptop it is the project folder itself.
+ */
+function appHome(): string {
+  const home = process.env.YOUTUBEIQ_HOME?.trim();
+  return home ? join(home, '/') : projectRoot;
+}
+
 /** Real-world wiring shared by the server and the scheduled jobs: .env, the data/ folder, live fetch and clock. */
 export function bootApp(opts: { webRoot?: string } = {}) {
-  const envFile = projectRoot + '.env';
+  const home = appHome();
+  const envFile = home + '.env';
   if (existsSync(envFile)) process.loadEnvFile(envFile);
-  mkdirSync(projectRoot + 'data', { recursive: true });
+  mkdirSync(home + 'data', { recursive: true });
   try {
     return createApp({
       env: process.env,
-      dbPath: projectRoot + 'data/youtubeiq.db',
+      dbPath: home + 'data/youtubeiq.db',
       now: () => new Date(),
       fetch: globalThis.fetch,
       webRoot: opts.webRoot,

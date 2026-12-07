@@ -10,8 +10,10 @@ StartLimitBurst=5
 [Service]
 User=youtubeiq
 Group=youtubeiq
-WorkingDirectory=/opt/youtubeiq
-# The app reads /opt/youtubeiq/.env and keeps its database in /opt/youtubeiq/data.
+# 'current' points at the live release folder (deploy/activate.sh switches it). .env and data/ stay in
+# YOUTUBEIQ_HOME, outside the releases, so every release uses the same settings and database.
+WorkingDirectory=/opt/youtubeiq/current
+Environment=YOUTUBEIQ_HOME=/opt/youtubeiq
 ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/main.ts
 Restart=on-failure
 RestartSec=5

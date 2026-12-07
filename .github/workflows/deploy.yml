@@ -1,0 +1,57 @@
+# Every push to main: typecheck, test and build here on GitHub, then send the release to the server.
+# The server only unpacks it, checks it loads, switches to it and restarts (deploy/activate.sh); if anything fails,
+# the running version stays (or comes back). The Actions tab shows whether the last deploy worked.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # "Run workflow" button: deploy main again by hand
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push waits for the one in progress instead of cutting it off.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      - name: Pack the release
+        # The server runs these files as they are; its code needs no npm packages, so no npm on the server.
+        run: tar -czf release.tgz server dist deploy package.json
+
+      - name: Send it to the server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_SSH_KEY" ] || [ -z "$DEPLOY_KNOWN_HOSTS" ]; then
+            echo "::notice::Tests passed. Not deployed: the DEPLOY_HOST, DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS secrets are not set yet (the setup wizard adds them)."
+            exit 0
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # The server's host key, saved by the wizard: connect only if the server proves it is the same machine.
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            "youtubeiq@$DEPLOY_HOST" "deploy $GITHUB_SHA" < release.tgz
+          echo "Deployed \`${GITHUB_SHA::7}\` to the server." >> "$GITHUB_STEP_SUMMARY"

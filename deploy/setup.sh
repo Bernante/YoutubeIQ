@@ -81,12 +81,15 @@ if ! id -u "$APP_USER" >/dev/null 2>&1; then
   # A system user with no password; deploys reach it with an SSH key (ticket 07).
   useradd --system --user-group --home-dir "$APP_DIR" --shell /bin/bash "$APP_USER"
 fi
-install -d -m 750 -o "$APP_USER" -g "$APP_USER" "$APP_DIR" "$APP_DIR/data"
+install -d -m 750 -o "$APP_USER" -g "$APP_USER" "$APP_DIR" "$APP_DIR/data" "$APP_DIR/releases"
+# GitHub's deploy key goes in authorized_keys (the wizard adds it, limited to youtubeiq-receive).
+install -d -m 700 -o "$APP_USER" -g "$APP_USER" "$APP_DIR/.ssh"
+[[ -f $APP_DIR/.ssh/authorized_keys ]] || install -m 600 -o "$APP_USER" -g "$APP_USER" /dev/null "$APP_DIR/.ssh/authorized_keys"
 if [[ -f $APP_DIR/.env ]]; then
   chown "$APP_USER:$APP_USER" "$APP_DIR/.env"
   chmod 600 "$APP_DIR/.env" # it holds the API keys and the Google client secret
 fi
-ok "$(stat -c '%U %a' "$APP_DIR") $APP_DIR, data/ for the database"
+ok "$(stat -c '%U %a' "$APP_DIR") $APP_DIR: data/ for the database, releases/ for the code, current -> the live release"
 
 # ── Firewall ───────────────────────────────────────────────────────────────
 # Only SSH, web (80) and HTTPS (443; UDP for HTTP/3) come in. The Node server's own port stays closed.
@@ -99,6 +102,24 @@ ufw allow 443/tcp >/dev/null
 ufw allow 443/udp >/dev/null
 ufw status | grep -q '^Status: active' || ufw --force enable >/dev/null
 ok "$(ufw status | head -1)"
+
+# ── Deploys ────────────────────────────────────────────────────────────────
+# Each push to main arrives over SSH as a release (ticket 07). The deploy key may only run youtubeiq-receive, and the
+# app user may only restart the web server as root.
+step "Deploys: receive command and restart permission"
+if ! cmp -s "$HERE/youtubeiq-receive" /usr/local/bin/youtubeiq-receive; then
+  install -m 755 "$HERE/youtubeiq-receive" /usr/local/bin/youtubeiq-receive
+  ok "installed /usr/local/bin/youtubeiq-receive"
+fi
+sudoers=$(mktemp)
+printf '%s ALL=(root) NOPASSWD: /usr/bin/systemctl restart youtubeiq.service\n' "$APP_USER" > "$sudoers"
+if ! cmp -s "$sudoers" /etc/sudoers.d/youtubeiq-deploy; then
+  visudo -cqf "$sudoers" || die "the sudo rule for deploys is not valid."
+  install -m 440 "$sudoers" /etc/sudoers.d/youtubeiq-deploy
+  ok "installed /etc/sudoers.d/youtubeiq-deploy"
+fi
+rm -f "$sudoers"
+ok "$(grep -c . "$APP_DIR/.ssh/authorized_keys") deploy key(s) in $APP_DIR/.ssh/authorized_keys"
 
 # ── systemd: web server and job timers ─────────────────────────────────────
 step "Services: web server, hourly job, daily job (03:00), backup (02:30)"
@@ -118,7 +139,7 @@ done
 systemctl enable youtubeiq.service "${TIMERS[@]}" >/dev/null 2>&1
 
 APP_READY=1
-for need in server/main.ts dist/index.html .env; do
+for need in current/server/main.ts current/dist/index.html .env; do
   [[ -e $APP_DIR/$need ]] || { APP_READY=0; ok "not started yet: $APP_DIR/$need is missing (the first deploy adds the code; the wizard adds .env)"; }
 done
 if [[ $APP_READY -eq 1 ]]; then

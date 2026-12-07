@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# The only command GitHub's deploy key may run on the server (setup.sh installs it as /usr/local/bin/youtubeiq-receive;
+# the key's line in /opt/youtubeiq/.ssh/authorized_keys forces it). GitHub Actions sends:
+#   ssh youtubeiq@SERVER "deploy <commit>" < release.tgz
+# It unpacks the release into /opt/youtubeiq/releases/<commit>, then runs that release's own deploy/activate.sh.
+set -euo pipefail
+
+RELEASES=/opt/youtubeiq/releases
+die() { printf 'DEPLOY FAILED: %s\n' "$*" >&2; exit 1; }
+
+read -r verb sha extra <<<"${SSH_ORIGINAL_COMMAND:-}" || true
+[[ ${verb:-} == deploy && ${sha:-} =~ ^[0-9a-f]{40}$ && -z ${extra:-} ]] || die "expected: deploy <40-character commit>"
+
+dir=$RELEASES/$sha
+incoming=$(mktemp -d "$RELEASES/.incoming-XXXXXX")
+trap 'rm -rf "$incoming"' EXIT
+tar -xzf - -C "$incoming" --no-same-owner || die "could not unpack the release."
+[[ -f $incoming/deploy/activate.sh ]] || die "the release has no deploy/activate.sh."
+# The same commit again (a re-run): its folder may be the live one, so keep it and only activate again.
+if [[ -d $dir ]]; then rm -rf "$incoming"; else mv "$incoming" "$dir"; fi
+trap - EXIT # exec below replaces this script, so its clean-up must already be done
+exec bash "$dir/deploy/activate.sh" "$sha"

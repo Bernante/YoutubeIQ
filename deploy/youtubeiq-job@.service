@@ -9,7 +9,10 @@ Wants=network-online.target
 Type=oneshot
 User=youtubeiq
 Group=youtubeiq
-WorkingDirectory=/opt/youtubeiq
+# 'current' points at the live release folder (deploy/activate.sh switches it). .env and data/ stay in
+# YOUTUBEIQ_HOME, outside the releases, so every release uses the same settings and database.
+WorkingDirectory=/opt/youtubeiq/current
+Environment=YOUTUBEIQ_HOME=/opt/youtubeiq
 ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/job.ts %i
 # Stop a run after 1 hour; the app treats a job lock older than 61 minutes as left over (server/jobs.ts).
 TimeoutStartSec=1h
