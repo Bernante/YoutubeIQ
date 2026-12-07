@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { bootApp, projectRoot } from './boot.ts';
 import { serverSettings } from './config.ts';
 
-// bootApp loads .env first and stops with a clear message if HOST, PORT or PUBLIC_URL is invalid.
+// bootApp loads .env first and stops with a clear message if PORT or PUBLIC_URL is invalid (HOST is passed to listen as is).
 const app = bootApp({ webRoot: projectRoot + 'dist' });
 const { host, port, publicUrl } = serverSettings(process.env);
 
