@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type http from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
-import { ConfigError, serverSettings } from './config.ts';
+import { ConfigError, LOCAL_HOSTS, serverSettings } from './config.ts';
 
 export type User = { email: string; role: 'owner' | 'member' };
 
@@ -41,11 +41,6 @@ function sameText(a: string, b: string): boolean {
 
 const emailList = (raw: string | undefined) => (raw ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
-/** True when the app runs on a public address: then every visitor must sign in with Google. */
-function isPublic(publicUrl: string): boolean {
-  const host = new URL(publicUrl).hostname;
-  return !['localhost', '127.0.0.1', '[::1]'].includes(host);
-}
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -63,7 +58,8 @@ a{display:inline-block;padding:10px 20px;border-radius:999px;background:#2FE0A0;
 
 export function createAuth(deps: { db: DatabaseSync; env: Record<string, string | undefined>; now: () => Date; fetch: typeof globalThis.fetch }) {
   const { publicUrl } = serverSettings(deps.env);
-  const enabled = isPublic(publicUrl);
+  // On a public address every visitor must sign in with Google; on localhost (the laptop) there is no sign-in.
+  const enabled = !LOCAL_HOSTS.includes(new URL(publicUrl).hostname);
   if (enabled) {
     const missing = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'OWNER_EMAIL'].filter((key) => !deps.env[key]?.trim());
     if (missing.length > 0) throw new ConfigError(`Missing in .env (needed for Google sign-in on ${publicUrl}): ${missing.join(', ')}.`);
@@ -157,7 +153,13 @@ export function createAuth(deps: { db: DatabaseSync; env: Record<string, string 
     if (!expected || !state || !sameText(state, expected) || !code) {
       return sendPage(res, 400, 'Sign-in expired', 'That sign-in link is old or was opened in another browser. Start again.', [clearState]);
     }
-    const email = await googleEmail(code);
+    let email: string | null;
+    try {
+      email = await googleEmail(code);
+    } catch (err) {
+      if (!(err instanceof SignInError)) throw err;
+      return sendPage(res, 502, 'Sign-in failed', err.message, [clearState]);
+    }
     if (!email || !allowed.has(email)) {
       return sendPage(res, 403, 'No access', `${email ?? 'This Google account'} has no access to youtubeIQ. Ask the owner to add it, or sign in with another account.`, [clearState]);
     }

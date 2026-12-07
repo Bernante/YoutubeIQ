@@ -3,8 +3,8 @@ import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { ChannelNotFoundError, createChannels, InputError, parseGrowthQuery } from './channels.ts';
 import { createAlerts, createTelegram } from './alerts.ts';
-import { createAuth, sendPage, SignInError } from './auth.ts';
-import { loadConfig, quotaWarnLevel, serverSettings } from './config.ts';
+import { createAuth, sendPage } from './auth.ts';
+import { loadConfig, LOCAL_HOSTS, quotaWarnLevel, serverSettings } from './config.ts';
 import { createJobs } from './jobs.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
@@ -62,8 +62,6 @@ class ForbiddenError extends Error {}
 class UnauthorizedError extends Error {}
 class UnsupportedMediaError extends Error {}
 
-const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
-
 /**
  * Only our own page may call the API: on localhost, or at the public address (PUBLIC_URL) on the server. A foreign
  * Host means DNS rebinding; a non-JSON POST is what a hidden form on another website can send without a CORS
@@ -100,7 +98,7 @@ function sendError(res: http.ServerResponse, err: unknown) {
   if (err instanceof UnsupportedMediaError) return sendJson(res, 415, { error: message });
   if (err instanceof ChannelNotFoundError) return sendJson(res, 404, { error: message });
   if (err instanceof QuotaExceededError) return sendJson(res, 429, { error: message });
-  if (err instanceof YouTubeError || err instanceof SignInError) return sendJson(res, 502, { error: message });
+  if (err instanceof YouTubeError) return sendJson(res, 502, { error: message });
   console.error(err);
   sendJson(res, 500, { error: 'Something went wrong. See the server log.' });
 }

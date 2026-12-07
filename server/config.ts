@@ -24,6 +24,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   return Object.fromEntries(REQUIRED_ENV.map((key) => [key, env[key]!.trim()])) as Config;
 }
 
+/** Host names that mean "this machine". */
+export const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
 export type ServerSettings = { host: string; port: number; publicUrl: string };
 
 /**

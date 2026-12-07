@@ -199,3 +199,16 @@ test('on the laptop no Google settings are needed and the one person there is th
   assert.deepEqual((await h.get('/api/me')).body, { email: null, role: 'owner' });
   assert.equal((await h.raw('/auth/login')).status, 404);
 });
+
+test('when Google fails, the visitor gets a page saying to try again, not raw error text', async (t) => {
+  const h = await startTestApp({
+    env: AUTH_ENV,
+    fixtures: (url) => (url.href === 'https://oauth2.googleapis.com/token' ? new Response('boom', { status: 500 }) : undefined),
+  });
+  t.after(h.close);
+  const back = await signIn(h);
+  assert.equal(back.status, 502);
+  assert.match(back.headers.get('content-type')!, /text\/html/);
+  assert.match(await back.text(), /Try again/);
+  assert.equal(sessionCookie(back), undefined);
+});
