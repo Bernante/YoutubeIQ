@@ -105,10 +105,12 @@ step "Services: web server, hourly job, daily job (03:00), backup (02:30)"
 UNITS=(youtubeiq.service youtubeiq-job@.service youtubeiq-hourly.timer youtubeiq-daily.timer youtubeiq-backup.timer)
 TIMERS=(youtubeiq-hourly.timer youtubeiq-daily.timer youtubeiq-backup.timer)
 UNITS_CHANGED=0
+SERVER_UNIT_CHANGED=0 # only a change to the web server's own unit needs it restarted
 for unit in "${UNITS[@]}"; do
   if ! cmp -s "$HERE/$unit" "/etc/systemd/system/$unit"; then
     install -m 644 "$HERE/$unit" "/etc/systemd/system/$unit"
     UNITS_CHANGED=1
+    [[ $unit != youtubeiq.service ]] || SERVER_UNIT_CHANGED=1
     ok "installed $unit"
   fi
 done
@@ -120,7 +122,7 @@ for need in server/main.ts dist/index.html .env; do
   [[ -e $APP_DIR/$need ]] || { APP_READY=0; ok "not started yet: $APP_DIR/$need is missing (the first deploy adds the code; the wizard adds .env)"; }
 done
 if [[ $APP_READY -eq 1 ]]; then
-  if [[ $UNITS_CHANGED -eq 1 ]] && systemctl is-active -q youtubeiq.service; then
+  if [[ $SERVER_UNIT_CHANGED -eq 1 ]] && systemctl is-active -q youtubeiq.service; then
     systemctl restart youtubeiq.service
   else
     systemctl start youtubeiq.service

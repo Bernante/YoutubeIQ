@@ -29,26 +29,35 @@ export function createBackup(deps: {
     }
   }
 
+  /** fetch, but a network failure names the step ("fetch failed" alone doesn't say what failed). */
+  async function call(step: string, url: string, init: RequestInit): Promise<Response> {
+    try {
+      return await deps.fetch(url, init);
+    } catch (err) {
+      throw new Error(`can't reach ${step} (${err instanceof Error ? err.message : String(err)}).`);
+    }
+  }
+
   async function vmToken(): Promise<string> {
-    const res = await deps.fetch(TOKEN_URL, { headers: { 'metadata-flavor': 'Google' } });
+    const res = await call('the server\'s Google token service', TOKEN_URL, { headers: { 'metadata-flavor': 'Google' } });
     if (!res.ok) throw new Error(`no Google token from the server (HTTP ${res.status}).`);
     return ((await res.json()) as { access_token: string }).access_token;
   }
 
-  /** Makes the copy and uploads it; returns the object's name. */
-  async function upload(): Promise<string> {
+  /** Makes the copy and uploads it. */
+  async function upload(): Promise<void> {
     const bucket = deps.bucket?.trim();
     if (!bucket) throw new Error('BACKUP_BUCKET is not set in .env.');
     const body = await snapshot();
     const name = `youtubeiq-${deps.now().toISOString().slice(0, 19).replaceAll(':', '-')}Z.db.gz`;
     const url = `${UPLOAD_URL}/${encodeURIComponent(bucket)}/o?uploadType=media&name=${encodeURIComponent(name)}`;
-    const res = await deps.fetch(url, {
+    const res = await call('Cloud Storage', url, {
       method: 'POST',
       headers: { authorization: `Bearer ${await vmToken()}`, 'content-type': 'application/gzip' },
-      body: new Uint8Array(body),
+      // A view of the same bytes, not a copy: the server has only 1 GB of memory.
+      body: new Uint8Array(body.buffer as ArrayBuffer, body.byteOffset, body.byteLength),
     });
     if (!res.ok) throw new Error(`Cloud Storage refused the upload (HTTP ${res.status}).`);
-    return name;
   }
 
   /** The nightly job: back up, and on failure send one Telegram message. Returns the problems for the job log. */

@@ -123,3 +123,15 @@ test('a failed backup is logged as an error and sends exactly one Telegram messa
     assert.match(message, c.expect, c.why);
   }
 });
+
+test('when the server has no network, the backup message says which step could not be reached', async (t) => {
+  const h = await startTestApp({
+    env: BACKUP_ENV, dbPath: tempDb(t).dbPath,
+    fixtures: (url) => { if (url.hostname === 'metadata.google.internal') throw new TypeError('fetch failed'); return undefined; },
+  });
+  t.after(h.close);
+  const result = await h.app.jobs.run('backup');
+  assert.equal(result.status, 'error');
+  assert.match(result.detail ?? '', /can't reach the server's Google token service \(fetch failed\)/);
+  assert.equal(h.telegram.length, 1);
+});
