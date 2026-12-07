@@ -1,0 +1,41 @@
+{
+  "enabledPlugins": {
+    "superpowers@superpowers-dev": true,
+    "humanizer@humanizer": true,
+    "graphify@graphify": true,
+    "mattpocock-skills@mattpocock": true,
+    "rea@rea": true
+  },
+  "extraKnownMarketplaces": {
+    "superpowers-dev": {
+      "source": {
+        "source": "github",
+        "repo": "obra/superpowers"
+      }
+    },
+    "humanizer": {
+      "source": {
+        "source": "github",
+        "repo": "blader/humanizer"
+      }
+    },
+    "graphify": {
+      "source": {
+        "source": "github",
+        "repo": "safishamsi/graphify"
+      }
+    },
+    "mattpocock": {
+      "source": {
+        "source": "github",
+        "repo": "mattpocock/skills"
+      }
+    },
+    "rea": {
+      "source": {
+        "source": "github",
+        "repo": "morluto/rea"
+      }
+    }
+  }
+}
