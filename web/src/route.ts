@@ -1,0 +1,19 @@
+/** Hash routes. Research tabs live at #/research/<tab>; the v1 Outliers and Keywords links redirect there. */
+export const TABS = ['for-you', 'keywords', 'videos', 'shorts', 'channels', 'thumbnails'] as const;
+export type Tab = (typeof TABS)[number];
+
+export const PAGES = ['chat', 'feed', 'optimize', 'race-to-4k', 'competitors', 'most-viewed'] as const;
+export type OtherPage = (typeof PAGES)[number];
+
+export type Route = { page: 'research'; tab: Tab } | { page: OtherPage };
+
+const OLD: Record<string, Tab> = { outliers: 'videos', keywords: 'keywords' };
+const HOME: Tab = 'videos'; // Feed becomes home later (LAYOUT.md section 4)
+
+export function parseRoute(hash: string): { route: Route; redirect?: string } {
+  const [page, tab] = hash.replace(/^#\/?/, '').split('/');
+  if ((PAGES as readonly string[]).includes(page) && tab === undefined) return { route: { page: page as OtherPage } };
+  if (page === 'research' && (TABS as readonly string[]).includes(tab)) return { route: { page, tab: tab as Tab } };
+  const to = Object.hasOwn(OLD, page) ? OLD[page] : HOME; // hasOwn: #/constructor must not reach Object's prototype
+  return { route: { page: 'research', tab: to }, redirect: '#/research/' + to };
+}

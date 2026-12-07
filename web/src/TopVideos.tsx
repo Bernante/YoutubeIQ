@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { PlaySquare } from 'lucide-react';
-import { length, n, OutlierScore, type Video } from './video.tsx';
+import { ago, n, OutlierScore, Skeletons, type Video } from './video.tsx';
 
 type Sort = 'views' | 'vph';
+type Period = 'week' | 'month' | 'all';
+const PERIOD_DAYS: Record<Period, number> = { week: 7, month: 30, all: Infinity };
 
-/** Top videos of the tracked channels, sorted by views or views per hour. `reload` changes when channels change. */
+/** Top videos of the tracked channels as 70 px rows, by views or views per hour. `reload` changes when channels change. */
 export function TopVideos({ reload }: { reload: number }) {
-  const [sort, setSort] = useState<Sort>('vph');
+  const [sort, setSort] = useState<Sort>('views');
+  const [period, setPeriod] = useState<Period>('month');
   const [videos, setVideos] = useState<Video[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -17,62 +20,42 @@ export function TopVideos({ reload }: { reload: number }) {
       .then((b: { videos: Video[] }) => { setVideos(b.videos); setError(null); }, (e: Error) => setError(e.message));
   }, [sort, reload]);
 
-  const checked = videos?.reduce<string | null>((max, v) => (max && max > v.checkedAt ? max : v.checkedAt), null);
+  const since = Date.now() - PERIOD_DAYS[period] * 86_400_000;
+  const shown = videos?.filter((v) => Date.parse(v.publishedAt) >= since).slice(0, 10);
 
   return (
     <section className="card">
-      <header className="card-head">
-        <h2>Top videos</h2>
-        <div className="card-tools">
-          {checked && <span className="hint">Checked {new Date(checked).toLocaleString()}</span>}
-          <div className="segmented" role="group" aria-label="Sort by">
-            {(['vph', 'views'] as Sort[]).map((s) => (
-              <button key={s} className={s === sort ? 'on' : ''} aria-pressed={s === sort} onClick={() => setSort(s)}>
-                {s === 'vph' ? 'Views per hour' : 'Views'}
-              </button>
-            ))}
-          </div>
-        </div>
-      </header>
+      <h2 className="card-title">Top Videos From Your Competitors</h2>
+      <div className="card-tools">
+        <select className="dropdown" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Metric">
+          <option value="views">Views</option><option value="vph">Views per hour</option>
+        </select>
+        <select className="dropdown" value={period} onChange={(e) => setPeriod(e.target.value as Period)} aria-label="Published">
+          <option value="week">This week</option><option value="month">This month</option><option value="all">All time</option>
+        </select>
+      </div>
       {error ? (
         <p className="notice notice--error">Couldn't load videos: {error}</p>
-      ) : !videos ? (
-        <p className="hint pad">Loading videos…</p>
-      ) : videos.length === 0 ? (
-        <div className="empty"><PlaySquare size={32} aria-hidden /><p>No videos yet. They appear after the first hourly run.</p></div>
+      ) : !shown ? (
+        <div className="list"><Skeletons count={4} className="bar-skeleton" /></div>
+      ) : shown.length === 0 ? (
+        <div className="empty empty--small"><PlaySquare size={24} aria-hidden /><p>No videos in this period yet.</p></div>
       ) : (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Video</th><th>Published</th><th className="num">Length</th>
-              <th className="num">Views</th><th className="num">Likes</th><th className="num">Comments</th><th className="num">VPH</th><th className="num">Outlier</th>
-            </tr>
-          </thead>
-          <tbody>
-            {videos.map((v) => (
-              <tr key={v.id}>
-                <td>
-                  <a className="video-cell" href={`https://www.youtube.com/watch?v=${v.id}`} target="_blank" rel="noreferrer">
-                    {v.thumbnail ? <img src={v.thumbnail} alt="" width={96} height={54} /> : <span className="thumb" />}
-                    <span>
-                      <span className="video-title">{v.title}</span>
-                      <span className="hint block">
-                        {v.channelTitle} · <span className={'kind' + (v.isShort ? ' kind--short' : '')}>{v.isShort ? 'Short' : 'Video'}</span>
-                      </span>
-                    </span>
-                  </a>
-                </td>
-                <td className="hint">{new Date(v.publishedAt).toLocaleDateString()}</td>
-                <td className="num">{length(v.durationSec)}</td>
-                <td className="num">{n(v.views)}</td>
-                <td className="num">{n(v.likes)}</td>
-                <td className="num">{n(v.comments)}</td>
-                <td className="num strong">{n(v.vph)}</td>
-                <td className="num"><OutlierScore video={v} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ol className="top-list">
+          {shown.map((v) => (
+            <li key={v.id}>
+              <a className="top-row" href={`https://www.youtube.com/watch?v=${v.id}`} target="_blank" rel="noreferrer">
+                {v.thumbnail ? <img src={v.thumbnail} alt="" width={96} height={54} /> : <span className="thumb" />}
+                <span className="top-text">
+                  <span className="top-title">{v.title}</span>
+                  <span className="meta">{v.channelTitle} • {v.isShort ? 'Short' : 'Video'} • {ago(v.publishedAt)}</span>
+                </span>
+                <span className="top-num"><strong>{n(sort === 'views' ? v.views : v.vph)}</strong><span className="meta">{sort === 'views' ? 'views' : 'VPH'}</span></span>
+                <OutlierScore video={v} />
+              </a>
+            </li>
+          ))}
+        </ol>
       )}
     </section>
   );

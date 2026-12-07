@@ -37,6 +37,14 @@ test('outlier score is views divided by the median of the channel\'s videos, hig
   ]);
 });
 
+test('minScore keeps only videos scored at least that high; unscored videos drop out', async (t) => {
+  const ch = fakeChannel(1, '@a');
+  const vids = uploads(ch, [1_000, 10_000, 2_000, 4_000, 3_000]); // scores 0.33 3.33 0.67 1.33 1
+  const h = await setup([ch], vids);
+  t.after(h.close);
+  assert.deepEqual(await scores(h, '?minScore=1'), [[vids[1].id, 3.33], [vids[3].id, 1.33], [vids[4].id, 1]]);
+});
+
 test('Shorts are scored only against the channel\'s Shorts, videos only against videos', async (t) => {
   const ch = fakeChannel(1, '@a');
   const longs = uploads(ch, [1_000, 1_000, 1_000, 1_000, 5_000]); // median 1,000
@@ -127,7 +135,8 @@ test('filters: minimum VPH, channel subscribers, publish dates, length and Short
   assert.deepEqual(await ids('?kind=short'), sorted(short));
   assert.deepEqual(await ids('?kind=video'), sorted(slow, fast));
   assert.deepEqual(await ids('?kind=video&minVph=100'), sorted(fast));
-  for (const bad of ['?minVph=abc', '?minVph=%20', '?kind=live', '?from=yesterday', '?from=2026-02-31', '?minSubs=-5']) {
+  assert.deepEqual(await ids('?minViews=3000'), sorted(fast, short));
+  for (const bad of ['?minViews=x', '?minScore=-1', '?minVph=abc', '?minVph=%20', '?kind=live', '?from=yesterday', '?from=2026-02-31', '?minSubs=-5']) {
     assert.equal((await h.get('/api/outliers' + bad)).status, 400, bad);
   }
 });

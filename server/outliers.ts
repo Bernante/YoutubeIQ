@@ -48,7 +48,7 @@ export function outlierScores(videos: Scorable[]): Map<string, number | null> {
   return out;
 }
 
-type Listable = Filterable & { outlierScore: number | null; views: number; checkedAt: string };
+type Listable = Filterable & { checkedAt: string };
 
 /** Outliers list: filtered, highest score first, videos without a score last; plus when the data was last checked. */
 export function listOutliers<T extends Listable>(videos: T[], filters: OutlierFilters) {
@@ -59,14 +59,14 @@ export function listOutliers<T extends Listable>(videos: T[], filters: OutlierFi
 }
 
 export type OutlierFilters = {
-  minVph?: number; minSubs?: number; maxSubs?: number; minSec?: number; maxSec?: number;
+  minViews?: number; minScore?: number; minVph?: number; minSubs?: number; maxSubs?: number; minSec?: number; maxSec?: number;
   from?: number; to?: number; kind?: 'short' | 'video';
 };
 
 /** Reads the Outliers filters from the query string. from / to are UTC days (YYYY-MM-DD); "to" includes its whole day. */
 export function parseFilters(q: URLSearchParams): OutlierFilters {
   const f: OutlierFilters = {};
-  for (const key of ['minVph', 'minSubs', 'maxSubs', 'minSec', 'maxSec'] as const) {
+  for (const key of ['minViews', 'minScore', 'minVph', 'minSubs', 'maxSubs', 'minSec', 'maxSec'] as const) {
     const raw = q.get(key);
     if (raw === null || raw === '') continue;
     const n = raw.trim() === '' ? NaN : Number(raw);
@@ -89,11 +89,13 @@ export function parseFilters(q: URLSearchParams): OutlierFilters {
   return f;
 }
 
-type Filterable = { vph: number | null; channelSubscribers: number | null; durationSec: number; publishedAt: string; isShort: boolean };
+type Filterable = { views: number; outlierScore: number | null; vph: number | null; channelSubscribers: number | null; durationSec: number; publishedAt: string; isShort: boolean };
 
 export function matches(v: Filterable, f: OutlierFilters): boolean {
   const published = Date.parse(v.publishedAt);
-  return (f.minVph === undefined || (v.vph ?? 0) >= f.minVph)
+  return (f.minViews === undefined || v.views >= f.minViews)
+    && (f.minScore === undefined || (v.outlierScore !== null && v.outlierScore >= f.minScore))
+    && (f.minVph === undefined || (v.vph ?? 0) >= f.minVph)
     && (f.minSubs === undefined || (v.channelSubscribers !== null && v.channelSubscribers >= f.minSubs))
     && (f.maxSubs === undefined || (v.channelSubscribers !== null && v.channelSubscribers <= f.maxSubs))
     && (f.minSec === undefined || v.durationSec >= f.minSec)

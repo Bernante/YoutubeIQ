@@ -1,26 +1,39 @@
-import { useEffect, useState } from 'react';
-import { Flame, Gauge, Search, TrendingUp, Users, type LucideIcon } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import {
+  Bot, ChevronDown, Flame, Gauge, MessageSquarePlus, Plus, Puzzle, Rss, Search, Sparkles, Telescope, Trophy, Users, type LucideIcon,
+} from 'lucide-react';
 import { Competitors } from './Competitors.tsx';
-import { Outliers } from './Outliers.tsx';
+import { Research } from './Research.tsx';
+import { parseRoute, type Route } from './route.ts';
+import { ComingSoon } from './video.tsx';
 
-type Page = { id: string; label: string; icon: LucideIcon; empty?: string };
+type NavItem = { page: Route['page']; label: string; icon: LucideIcon; soon?: string };
 
-const PAGES: Page[] = [
-  { id: 'competitors', label: 'Competitors', icon: Users },
-  { id: 'outliers', label: 'Outliers', icon: TrendingUp },
-  { id: 'most-viewed', label: 'Most Viewed', icon: Flame, empty: 'Most Viewed fills in after the first hourly run.' },
-  { id: 'keywords', label: 'Keywords', icon: Search, empty: 'Keyword research is not built yet.' },
+const NAV: NavItem[] = [
+  { page: 'chat', label: 'New Chat', icon: MessageSquarePlus, soon: 'The AI coach (A6) comes in a later ticket.' },
+  { page: 'feed', label: 'Feed', icon: Rss, soon: 'The Feed arrives in Week 2 and then becomes the home page.' },
+  { page: 'optimize', label: 'Optimize', icon: Sparkles, soon: 'Optimize (A16 + A8) comes in a later ticket.' },
+  { page: 'research', label: 'Research', icon: Telescope },
+  { page: 'race-to-4k', label: 'Race to 4K', icon: Trophy, soon: 'The YPP progress bar arrives in Week 2.' },
+];
+const MORE: NavItem[] = [
+  { page: 'competitors', label: 'Competitors', icon: Users },
+  { page: 'most-viewed', label: 'Most Viewed', icon: Flame, soon: 'Most Viewed (US charts) arrives with ticket 07.' },
 ];
 
-function usePage(): Page {
-  const read = () => PAGES.find((p) => '#/' + p.id === location.hash) ?? PAGES[0];
-  const [page, setPage] = useState(read);
+function useRoute(): Route {
+  const read = () => {
+    const { route, redirect } = parseRoute(location.hash);
+    if (redirect) history.replaceState(null, '', redirect); // old links (#/outliers, #/keywords) keep working
+    return route;
+  };
+  const [route, setRoute] = useState(read);
   useEffect(() => {
-    const onHash = () => setPage(read());
+    const onHash = () => setRoute(read());
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);
-  return page;
+  return route;
 }
 
 type Quota = { used: number; limit: number; resetsAt: string };
@@ -51,31 +64,61 @@ function QuotaCounter() {
   );
 }
 
+/** Research search box. Keyword search is ticket 08; for now it opens the Keywords tab. */
+function SearchBox() {
+  const submit = (e: FormEvent) => { e.preventDefault(); location.hash = '#/research/keywords'; };
+  return (
+    <form className="search" role="search" onSubmit={submit}>
+      <Search size={18} aria-hidden />
+      <input placeholder="Search keywords, videos or channels" aria-label="Search" />
+    </form>
+  );
+}
+
+function NavLink({ item, route }: { item: NavItem; route: Route }) {
+  const on = item.page === route.page;
+  return (
+    <a href={'#/' + item.page} className={'nav-item' + (on ? ' active' : '')} aria-current={on ? 'page' : undefined}>
+      <item.icon size={18} aria-hidden />
+      {item.label}
+    </a>
+  );
+}
+
 export function App() {
-  const page = usePage();
+  const route = useRoute();
+  const [moreOpen, setMoreOpen] = useState(true);
+  const item = [...NAV, ...MORE].find((i) => i.page === route.page)!;
+
   return (
     <div className="shell">
+      <div className="rail">
+        <a className="rail-mark" href="#/research/videos" aria-label="youtubeIQ home">IQ</a>
+        <a className="rail-btn" href="#/research/videos" aria-label="New research" title="New research"><Plus size={18} aria-hidden /></a>
+      </div>
       <nav className="sidebar" aria-label="Main">
-        <div className="brand">youtube<span>IQ</span></div>
-        {PAGES.map((p) => (
-          <a key={p.id} href={'#/' + p.id} className={'nav-item' + (p === page ? ' active' : '')} aria-current={p === page ? 'page' : undefined}>
-            <p.icon size={18} aria-hidden />
-            {p.label}
-          </a>
-        ))}
+        {NAV.map((i) => <NavLink key={i.page} item={i} route={route} />)}
+        <button className="pill-btn" disabled title="Coming in Week 3"><Puzzle size={16} aria-hidden /> Install extension</button>
+        <button className="pill-btn" disabled title="Coming in Week 3"><Bot size={16} aria-hidden /> Use youtubeIQ in Claude</button>
+        <button className={'nav-group' + (moreOpen ? ' open' : '')} aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+          More tools <ChevronDown size={16} aria-hidden />
+        </button>
+        {moreOpen && MORE.map((i) => <NavLink key={i.page} item={i} route={route} />)}
+        <div className="account">
+          <span className="account-avatar" aria-hidden>AD</span>
+          <span><strong>Agent Desk</strong><span className="faint block">@agentdesklab</span></span>
+        </div>
       </nav>
       <div className="main">
         <header className="topbar">
-          <h1>{page.label}</h1>
+          <h1>{item.label}</h1>
+          {route.page === 'research' && <SearchBox />}
           <QuotaCounter />
         </header>
         <main className="content">
-          {page.id === 'competitors' ? <Competitors /> : page.id === 'outliers' ? <Outliers /> : (
-            <div className="empty">
-              <page.icon size={32} aria-hidden />
-              <p>{page.empty}</p>
-            </div>
-          )}
+          {route.page === 'research' ? <Research tab={route.tab} />
+            : route.page === 'competitors' ? <Competitors />
+            : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}
         </main>
       </div>
     </div>

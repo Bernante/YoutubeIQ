@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, TrendingUp, X } from 'lucide-react';
-import { ViewsChart } from './ViewsChart.tsx';
-import { AdChip, length, n, OutlierScore, type Video } from './video.tsx';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowUpDown, ExternalLink, TrendingUp } from 'lucide-react';
+import { api } from './api.ts';
+import { VideoDialog } from './VideoDialog.tsx';
+import { AdChip, ago, length, n, ScoreBadge, Skeletons, type Video } from './video.tsx';
 
-type Kind = 'all' | 'video' | 'short';
-type Filters = { kind: Kind; minVph: string; subs: string; len: string; from: string; to: string };
+type Filters = { minViews: string; minScore: string; minVph: string; subs: string; len: string; from: string; to: string };
+type Sort = 'score' | 'views' | 'vph' | 'newest';
+export type Variant = 'videos' | 'shorts' | 'thumbnails';
 
 const SUBS: Record<string, [string, string]> = {
   any: ['Any size', ''], s: ['Under 10K', 'maxSubs=9999'], m: ['10K–100K', 'minSubs=10000&maxSubs=99999'],
@@ -13,15 +15,55 @@ const SUBS: Record<string, [string, string]> = {
 const LENGTHS: Record<string, [string, string]> = {
   any: ['Any length', ''], s: ['Under 4 min', 'maxSec=239'], m: ['4–20 min', 'minSec=240&maxSec=1200'], l: ['Over 20 min', 'minSec=1201'],
 };
-const START: Filters = { kind: 'all', minVph: '', subs: 'any', len: 'any', from: '', to: '' };
+const SCORES: Record<string, string> = { '': 'Any score', 2: '2x and up', 5: '5x and up', 13: '13x and up' };
+const SORTS: Record<Sort, string> = { score: 'Outlier score', views: 'Views', vph: 'Views/hour', newest: 'Newest' };
+const SORT_KEY: Record<Sort, (v: Video) => number> = {
+  score: (v) => v.outlierScore ?? -1, views: (v) => v.views, vph: (v) => v.vph ?? -1, newest: (v) => Date.parse(v.publishedAt),
+};
+const START: Filters = { minViews: '', minScore: '', minVph: '', subs: 'any', len: 'any', from: '', to: '' };
 
-function query(f: Filters) {
-  const q = new URLSearchParams({ kind: f.kind, minVph: f.minVph, from: f.from, to: f.to });
+function query(f: Filters, kind: 'video' | 'short') {
+  const q = new URLSearchParams({ kind, minViews: f.minViews, minScore: f.minScore, minVph: f.minVph, from: f.from, to: f.to });
   return [q.toString(), SUBS[f.subs][1], LENGTHS[f.len][1]].filter(Boolean).join('&');
 }
 
-export function Outliers() {
+/** Pill chip that opens a small popover under it; closes on Escape, a click outside or Done. */
+export function Chip({ label, value, children, onClear }: {
+  label: string; value?: string; children: ReactNode; onClear?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    addEventListener('mousedown', away);
+    addEventListener('keydown', esc);
+    return () => { removeEventListener('mousedown', away); removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <div className="chip-wrap" ref={ref}>
+      <button className={'chip' + (value ? ' on' : '')} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {value ? `${label}: ${value}` : label}
+      </button>
+      {open && (
+        <div className="popover" role="dialog" aria-label={label}>
+          {children}
+          <div className="popover-actions">
+            {onClear && <button className="btn btn--ghost" onClick={() => { onClear(); setOpen(false); }}>Clear</button>}
+            <button className="btn btn--primary" onClick={() => setOpen(false)}>Done</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Videos, Shorts and Thumbnails tabs: our outliers with pill filters, a sort chip and a card grid. */
+export function Outliers({ variant }: { variant: Variant }) {
+  const kind = variant === 'shorts' ? 'short' : 'video';
   const [filters, setFilters] = useState(START);
+  const [sort, setSort] = useState<Sort>('score');
   const [data, setData] = useState<{ videos: Video[]; updatedAt: string | null } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,117 +73,114 @@ export function Outliers() {
   useEffect(() => {
     const ctrl = new AbortController();
     setLoading(true);
-    // Wait until typing in Min VPH pauses; the old cards stay (dimmed) meanwhile so the page doesn't jump.
-    const timer = setTimeout(() => fetch('/api/outliers?' + query(filters), { signal: ctrl.signal })
-      .then((r) => (r.ok ? r.json() : r.json().then((b) => Promise.reject(new Error(b.error)))))
+    // Wait until typing pauses; the old cards stay (dimmed) meanwhile so the page doesn't jump.
+    const timer = setTimeout(() => api<{ videos: Video[]; updatedAt: string | null }>('GET', '/api/outliers?' + query(filters, kind), undefined, ctrl.signal)
       .then((d) => { setData(d); setError(null); setLoading(false); }, (e: Error) => {
         if (e.name !== 'AbortError') { setError(e.message); setLoading(false); }
       }), 300);
     return () => { clearTimeout(timer); ctrl.abort(); };
-  }, [filters]);
+  }, [filters, kind]);
+
+  const videos = data && (sort === 'score' ? data.videos : [...data.videos].sort((a, b) => SORT_KEY[sort](b) - SORT_KEY[sort](a)));
+  const dates = [filters.from, filters.to].filter(Boolean).join(' to ');
 
   return (
-    <div className="page page--wide">
-      <div className="filters" role="group" aria-label="Filters">
-        <div className="segmented" role="group" aria-label="Type">
-          {(['all', 'video', 'short'] as Kind[]).map((k) => (
-            <button key={k} className={k === filters.kind ? 'on' : ''} aria-pressed={k === filters.kind} onClick={() => set({ kind: k })}>
-              {k === 'all' ? 'All' : k === 'video' ? 'Videos' : 'Shorts'}
-            </button>
-          ))}
-        </div>
-        <label className="field">Min VPH
-          <input type="number" min={0} inputMode="numeric" value={filters.minVph} onChange={(e) => set({ minVph: e.target.value })} placeholder="0" />
-        </label>
-        <label className="field">Subscribers
-          <select value={filters.subs} onChange={(e) => set({ subs: e.target.value })}>
-            {Object.entries(SUBS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
+    <>
+      <div className="chip-row" role="group" aria-label="Filters">
+        <Chip label="Views" value={filters.minViews && `${n(Number(filters.minViews))}+`} onClear={() => set({ minViews: '' })}>
+          <label className="field">Minimum views
+            <input type="number" min={0} inputMode="numeric" value={filters.minViews} onChange={(e) => set({ minViews: e.target.value })} placeholder="0" autoFocus />
+          </label>
+        </Chip>
+        <Chip label="Outlier" value={filters.minScore && SCORES[filters.minScore]} onClear={() => set({ minScore: '' })}>
+          <label className="field">Outlier score
+            <select value={filters.minScore} onChange={(e) => set({ minScore: e.target.value })}>
+              {Object.entries(SCORES).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </label>
+        </Chip>
+        <Chip label="Views/hour" value={filters.minVph && `${filters.minVph}+`} onClear={() => set({ minVph: '' })}>
+          <label className="field">Minimum views per hour
+            <input type="number" min={0} inputMode="numeric" value={filters.minVph} onChange={(e) => set({ minVph: e.target.value })} placeholder="0" autoFocus />
+          </label>
+        </Chip>
+        <Chip label="Subscribers" value={filters.subs !== 'any' ? SUBS[filters.subs][0] : ''} onClear={() => set({ subs: 'any' })}>
+          <label className="field">Channel size
+            <select value={filters.subs} onChange={(e) => set({ subs: e.target.value })}>
+              {Object.entries(SUBS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </label>
+        </Chip>
+        <Chip label="Published" value={dates} onClear={() => set({ from: '', to: '' })}>
+          <label className="field">From <input type="date" value={filters.from} onChange={(e) => set({ from: e.target.value })} /></label>
+          <label className="field">To <input type="date" value={filters.to} onChange={(e) => set({ to: e.target.value })} /></label>
+        </Chip>
+        {variant !== 'shorts' && (
+          <Chip label="Video length" value={filters.len !== 'any' ? LENGTHS[filters.len][0] : ''} onClear={() => set({ len: 'any' })}>
+            <label className="field">Length
+              <select value={filters.len} onChange={(e) => set({ len: e.target.value })}>
+                {Object.entries(LENGTHS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
+              </select>
+            </label>
+          </Chip>
+        )}
+        {JSON.stringify(filters) !== JSON.stringify(START) && <button className="link-btn" onClick={() => setFilters(START)}>Reset</button>}
+        <span className="push" />
+        <label className="chip chip--outline sort">
+          <ArrowUpDown size={14} aria-hidden /> Sort:
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort by">
+            {Object.entries(SORTS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
         </label>
-        <label className="field">Length
-          <select value={filters.len} onChange={(e) => set({ len: e.target.value })}>
-            {Object.entries(LENGTHS).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
-          </select>
-        </label>
-        <label className="field">Published from
-          <input type="date" value={filters.from} onChange={(e) => set({ from: e.target.value })} />
-        </label>
-        <label className="field">Published to
-          <input type="date" value={filters.to} onChange={(e) => set({ to: e.target.value })} />
-        </label>
-        {query(filters) !== query(START) && <button className="btn btn--ghost" onClick={() => setFilters(START)}>Reset</button>}
-        {data?.updatedAt && <span className="hint push">Updated {new Date(data.updatedAt).toLocaleString()}</span>}
       </div>
 
       {error ? (
         <p className="notice notice--error">Couldn't load outliers: {error}</p>
-      ) : !data ? (
-        <p className="hint pad">Loading outliers…</p>
-      ) : data.videos.length === 0 ? (
+      ) : !videos ? (
+        <div className={'grid grid--' + variant} aria-busy><Skeletons count={variant === 'shorts' ? 5 : 8} className={'card-' + kind} /></div>
+      ) : videos.length === 0 ? (
         <div className="empty"><TrendingUp size={32} aria-hidden />
-          <p>{data.updatedAt ? 'No videos match these filters.' : 'Outliers appear once tracked channels have videos (after the first hourly run).'}</p>
+          <p>{data!.updatedAt ? 'No videos match these filters.' : 'Outliers appear once tracked channels have videos (after the first hourly run).'}</p>
         </div>
       ) : (
-        <ul className={'video-grid' + (loading ? ' is-loading' : '')} aria-busy={loading}>
-          {data.videos.map((v) => (
-            <li key={v.id}>
-              <button className="video-card" onClick={() => setOpen(v)}>
-                <span className="video-card-thumb">
-                  {v.thumbnail ? <img src={v.thumbnail} alt="" loading="lazy" /> : <span className="thumb" />}
-                  <span className="video-card-score"><OutlierScore video={v} /></span>
-                  <span className="video-card-len">{v.isShort ? 'Short' : length(v.durationSec)}</span>
-                </span>
-                <span className="video-title">{v.title}</span>
-                <span className="hint block">{v.channelTitle} · {n(v.channelSubscribers)} subs</span>
-                <span className="hint block">{n(v.views)} views · {n(v.vph)} VPH · {new Date(v.publishedAt).toLocaleDateString()}</span>
-              </button>
-            </li>
-          ))}
+        <ul className={'grid grid--' + variant + (loading ? ' is-loading' : '')} aria-busy={loading}>
+          {videos.map((v) => <li key={v.id}><VideoCard video={v} variant={variant} onOpen={() => setOpen(v)} /></li>)}
         </ul>
       )}
+      {data?.updatedAt && <p className="hint updated">Updated {new Date(data.updatedAt).toLocaleString()}</p>}
       {open && <VideoDialog video={open} onClose={() => setOpen(null)} />}
-    </div>
+    </>
   );
 }
 
-/** One video: its numbers and its views-over-time chart from our snapshots. */
-function VideoDialog({ video, onClose }: { video: Video; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const [snapshots, setSnapshots] = useState<{ takenAt: string; views: number }[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    fetch(`/api/videos/${video.id}`, { signal: ctrl.signal })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((d) => setSnapshots(d.snapshots), (e: Error) => { if (e.name !== 'AbortError') setError(e.message); });
-    return () => ctrl.abort();
-  }, [video.id]);
-
+function VideoCard({ video: v, variant, onOpen }: { video: Video; variant: Variant; onOpen: () => void }) {
   return (
-    <dialog ref={ref} className="dialog" aria-labelledby="video-dialog-title" onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}>
-      <header className="card-head">
-        <h2 id="video-dialog-title">{video.title}</h2>
-        <button className="icon-btn" onClick={() => ref.current?.close()} aria-label="Close"><X size={18} aria-hidden /></button>
-      </header>
-      <div className="dialog-body">
-        <p className="dialog-stats">
-          <OutlierScore video={video} />
-          <span>{video.views.toLocaleString('en-US')} views</span>
-          <span>{n(video.vph)} VPH</span>
-          <span>{n(video.likes)} likes</span>
-          <span>{n(video.comments)} comments</span>
-          <span className="hint">{video.channelTitle} · {new Date(video.publishedAt).toLocaleDateString()}</span>
-        </p>
-        {video.likelyAd && <p className="notice"><AdChip /> Very few likes per view or tagged as paid, so it is left out of outlier scores and alerts.</p>}
-        <h3 className="dialog-sub">Views over time</h3>
-        {error ? <p className="notice notice--error">Couldn't load the chart: {error}</p>
-          : !snapshots ? <p className="hint">Loading chart…</p>
-          : <ViewsChart snapshots={snapshots} />}
-        <a className="btn btn--ghost" href={`https://www.youtube.com/watch?v=${video.id}`} target="_blank" rel="noreferrer">
-          <ExternalLink size={16} aria-hidden /> Open on YouTube
+    <article className={'vcard vcard--' + (v.isShort ? 'short' : 'video')}>
+      <span className="vcard-thumb">
+        {v.thumbnail ? <img src={v.thumbnail} alt="" loading="lazy" /> : <span className="thumb" />}
+        <span className="vcard-corner">
+          {v.isShort && <span className="kind-chip">Short</span>}
+          {v.likelyAd && <AdChip />}
+        </span>
+        {!v.isShort && <span className="vcard-len">{length(v.durationSec)}</span>}
+        {variant === 'thumbnails' && <span className="vcard-overlay"><span className="pill-btn" title="Coming soon">Similar thumbnails</span></span>}
+      </span>
+      <span className="vcard-line">
+        {!v.likelyAd && <ScoreBadge score={v.outlierScore} />}{/* ads get no score; their chip is on the thumbnail */}
+        {v.isShort && <span className="vph-pill">{n(v.vph)} VPH</span>}
+        <a className="round-btn" href={`https://www.youtube.com/watch?v=${v.id}`} target="_blank" rel="noreferrer" aria-label={`Open ${v.title} on YouTube`} title="Open on YouTube">
+          <ExternalLink size={14} aria-hidden />
         </a>
-      </div>
-    </dialog>
+      </span>
+      <button className="vcard-title" onClick={onOpen}>{v.title}</button>
+      {v.isShort ? <>
+        <span className="meta">{v.channelTitle}</span>
+        <span className="meta">{n(v.channelSubscribers)} subscribers</span>
+        <span className="meta">{n(v.views)} views • {ago(v.publishedAt)}</span>
+      </> : <>
+        <span className="meta">{v.channelTitle} • {n(v.channelSubscribers)} subscribers</span>
+        <span className="meta">{n(v.views)} views • {n(v.vph)} VPH • {ago(v.publishedAt)}</span>
+      </>}
+    </article>
   );
 }
