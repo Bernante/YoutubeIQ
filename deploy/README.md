@@ -34,6 +34,7 @@ systemctl list-timers 'youtubeiq-*'             # when the jobs run next, and la
 sudo journalctl -u 'youtubeiq-job@*' -n 50      # the jobs' last log lines
 sudo systemctl start youtubeiq-job@hourly       # run the hourly job now
 sudo ufw status                                 # firewall: only 22, 80 and 443
+sudo apt-get install --only-upgrade nodejs caddy && sudo systemctl restart youtubeiq caddy   # update Node and Caddy (setup.sh never does)
 ```
 
 Google Cloud also has its own firewall in front of the server. The wizard allows HTTP and HTTPS there (the VM's "Allow HTTP/HTTPS traffic" boxes).

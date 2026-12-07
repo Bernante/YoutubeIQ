@@ -27,7 +27,6 @@ die() { printf '\nSTOPPED: %s\n' "$*" >&2; exit 1; }
 # ── Packages ───────────────────────────────────────────────────────────────
 step "Packages: Node $NODE_MAJOR, Caddy, git, sqlite3, firewall"
 export DEBIAN_FRONTEND=noninteractive
-NEED_APT_UPDATE=1
 
 # Adds an apt source (signing key + one-line list) unless it is already there.
 add_apt_source() {
@@ -44,7 +43,8 @@ add_apt_source() {
 }
 
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg git sqlite3 ufw >/dev/null
+# --no-upgrade: a re-run installs what is missing but never moves Node or Caddy to a new version under the running app.
+apt-get install -y -qq --no-upgrade ca-certificates curl gnupg git sqlite3 ufw >/dev/null
 NEED_APT_UPDATE=0
 install -d -m 755 /etc/apt/keyrings
 add_apt_source nodesource https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key /etc/apt/keyrings/nodesource.gpg \
@@ -52,7 +52,7 @@ add_apt_source nodesource https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.
 add_apt_source caddy-stable https://dl.cloudsmith.io/public/caddy/stable/gpg.key /etc/apt/keyrings/caddy-stable.gpg \
   "deb [signed-by=/etc/apt/keyrings/caddy-stable.gpg] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main"
 [[ $NEED_APT_UPDATE -eq 0 ]] || apt-get update -qq
-apt-get install -y -qq nodejs caddy >/dev/null
+apt-get install -y -qq --no-upgrade nodejs caddy >/dev/null
 [[ "$(node --version)" == v$NODE_MAJOR.* ]] || die "expected Node $NODE_MAJOR, got $(node --version)."
 ok "node $(node --version), $(caddy version | cut -d' ' -f1) caddy, git, sqlite3"
 
