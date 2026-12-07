@@ -141,7 +141,7 @@ export function App() {
         </header>
         <main className="content">
           {route.page === 'research' ? <Research tab={route.tab} />
-            : route.page === 'competitors' ? <Competitors isOwner={me?.role === 'owner'} />
+            : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}
         </main>
       </div>

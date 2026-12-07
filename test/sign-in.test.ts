@@ -5,37 +5,9 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.ts';
 import { ConfigError } from '../server/config.ts';
-import { startTestApp, TEST_ENV, type FetchCall } from './harness.ts';
+import { startTestApp, type FetchCall } from './harness.ts';
+import { AUTH_ENV, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
 
-const AUTH_ENV = {
-  ...TEST_ENV,
-  PUBLIC_URL: 'https://yiq.example',
-  GOOGLE_CLIENT_ID: 'test-client-id',
-  GOOGLE_CLIENT_SECRET: 'test-client-secret',
-  ALLOWED_EMAILS: 'Member@Gmail.com, second@gmail.com',
-  OWNER_EMAIL: 'owner@gmail.com',
-};
-
-/** Fake Google: the token endpoint answers any code, user info says whoever `who.email` is. */
-function fakeGoogle(who: { email: string; verified?: boolean }) {
-  return (url: URL) => {
-    if (url.href === 'https://oauth2.googleapis.com/token') return { access_token: 'test-access-token', token_type: 'Bearer', expires_in: 3599 };
-    if (url.href === 'https://openidconnect.googleapis.com/v1/userinfo') return { sub: '123', email: who.email, email_verified: who.verified ?? true };
-    return undefined;
-  };
-}
-
-type TestApp = Awaited<ReturnType<typeof startTestApp>>;
-
-/** Runs the whole Google round trip; returns the callback response. */
-async function signIn(h: TestApp, opts: { state?: string } = {}) {
-  const login = await h.raw('/auth/login');
-  const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-  const stateCookie = login.setCookies.find((c) => c.startsWith('yiq_state='))!.split(';')[0];
-  return h.raw(`/auth/callback?code=test-code&state=${opts.state ?? state}`, { headers: { cookie: stateCookie } });
-}
-
-const sessionCookie = (res: { setCookies: string[] }) => res.setCookies.find((c) => c.startsWith('yiq_session='))?.split(';')[0];
 
 test('on a public address, data requests without a sign-in are refused', async (t) => {
   const h = await startTestApp({ env: AUTH_ENV });

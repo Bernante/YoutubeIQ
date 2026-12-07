@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Download, Plus, Search, Trash2, Users } from 'lucide-react';
-import { api, quotaChanged, type Channel, type ChannelList } from './api.ts';
+import { api, quotaChanged, type Channel, type ChannelList, type Me } from './api.ts';
 import { CompetitorGrowth } from './CompetitorGrowth.tsx';
 import { TopVideos } from './TopVideos.tsx';
 import { n, Skeletons } from './video.tsx';
@@ -11,7 +11,7 @@ type Notice = { kind: 'ok' | 'error'; text: string };
  * Competitors page (LAYOUT.md 6): 746 px left column of cards, 320 px Add competitors card on the right.
  * Members see the same data; only the owner gets the add and remove controls (the server refuses them anyway).
  */
-export function Competitors({ isOwner }: { isOwner: boolean }) {
+export function Competitors({ role }: { role: Me['role'] | null }) {
   const [list, setList] = useState<ChannelList | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [version, setVersion] = useState(0); // bumps when channels change, so the video list reloads
@@ -27,12 +27,14 @@ export function Competitors({ isOwner }: { isOwner: boolean }) {
         <TopVideos reload={version} />
         <CompetitorGrowth reload={version} />
       </div>
-      <AddCompetitors list={list} loadError={loadError} reload={load} isOwner={isOwner} />
+      <AddCompetitors list={list} loadError={loadError} reload={load} role={role} />
     </div>
   );
 }
 
-function AddCompetitors({ list, loadError, reload, isOwner }: { list: ChannelList | null; loadError: string | null; reload: () => void; isOwner: boolean }) {
+/** `role` is null until /api/me answers; until then neither the owner's controls nor the member note show. */
+function AddCompetitors({ list, loadError, reload, role }: { list: ChannelList | null; loadError: string | null; reload: () => void; role: Me['role'] | null }) {
+  const isOwner = role === 'owner';
   const [input, setInput] = useState('');
   const [bulk, setBulk] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -78,8 +80,8 @@ function AddCompetitors({ list, loadError, reload, isOwner }: { list: ChannelLis
 
   return (
     <section className="card col-side">
-      <h2 className="card-title">{isOwner ? 'Add competitors' : 'Competitors'}</h2>
-      {!isOwner && <p className="hint">Only the owner can add or remove competitors.</p>}
+      <h2 className="card-title">{role === 'member' ? 'Competitors' : 'Add competitors'}</h2>
+      {role === 'member' && <p className="hint">Only the owner can add or remove competitors.</p>}
       {isOwner && <form className="add-form" onSubmit={submit}>
         {bulk ? (
           <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={6} aria-label="Channels, one per line"

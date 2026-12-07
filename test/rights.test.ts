@@ -1,40 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestApp, TEST_ENV } from './harness.ts';
+import { startTestApp } from './harness.ts';
+import { AUTH_ENV, fakeGoogle, sessionCookie, signIn as googleSignIn } from './fake-google.ts';
 import { fakeChannel, fakeYouTube } from './fake-youtube.ts';
-
-const AUTH_ENV = {
-  ...TEST_ENV,
-  PUBLIC_URL: 'https://yiq.example',
-  GOOGLE_CLIENT_ID: 'test-client-id',
-  GOOGLE_CLIENT_SECRET: 'test-client-secret',
-  ALLOWED_EMAILS: 'member@gmail.com',
-  OWNER_EMAIL: 'owner@gmail.com',
-};
 
 const nate = fakeChannel(1, '@nateherk', 'Nate Herk | AI Automation');
 const mine = fakeChannel(2, '@AgentDesk', 'Agent Desk');
 
-/** An app on a public address, with fake Google (says whoever `who.email` is) and fake YouTube. */
+/** An app on a public address with fake Google and fake YouTube; `signIn(email)` returns that account's session cookie. */
 async function teamApp() {
   const who = { email: '' };
+  const google = fakeGoogle(who);
   const youtube = fakeYouTube([nate, mine]);
-  const h = await startTestApp({
-    env: AUTH_ENV,
-    fixtures: (url, init) => {
-      if (url.href === 'https://oauth2.googleapis.com/token') return { access_token: 'test-access-token' };
-      if (url.href === 'https://openidconnect.googleapis.com/v1/userinfo') return { email: who.email, email_verified: true };
-      return youtube(url, init);
-    },
-  });
-  /** Signs `email` in through the Google round trip and returns its session cookie. */
+  const h = await startTestApp({ env: AUTH_ENV, fixtures: (url, init) => google(url) ?? youtube(url, init) });
   async function signIn(email: string) {
     who.email = email;
-    const login = await h.raw('/auth/login');
-    const state = new URL(login.headers.get('location')!).searchParams.get('state')!;
-    const stateCookie = login.setCookies.find((c) => c.startsWith('yiq_state='))!.split(';')[0];
-    const back = await h.raw(`/auth/callback?code=test-code&state=${state}`, { headers: { cookie: stateCookie } });
-    return back.setCookies.find((c) => c.startsWith('yiq_session='))!.split(';')[0];
+    return sessionCookie(await googleSignIn(h))!;
   }
   /** A JSON request as the given session. */
   async function as(cookie: string, method: string, path: string, body?: unknown) {
@@ -98,5 +79,7 @@ test('a member sees every page the owner sees', async (t) => {
     assert.equal(asMember.status, 200, path);
     if (path !== '/api/me') assert.deepEqual(asMember.body, asOwner.body, path);
   }
+  // A single video: no videos are tracked here, so both get the same "not found", not a refusal.
+  assert.equal((await as(member, 'GET', '/api/videos/abc123')).status, 404);
   assert.deepEqual((await as(member, 'GET', '/api/me')).body, { email: 'member@gmail.com', role: 'member' });
 });

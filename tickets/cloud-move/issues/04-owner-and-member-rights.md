@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (Sign in with Google).
 
-**Status:** done
+**Status:** implemented
 
 - [x] One rights check before each API route: signed in for all `/api/*`, owner for add, bulk-add and remove competitors (and any later settings route).
 - [x] Members get a 403 with a plain message on owner-only routes.
