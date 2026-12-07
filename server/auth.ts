@@ -1,0 +1,172 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import type http from 'node:http';
+import type { DatabaseSync } from 'node:sqlite';
+import { ConfigError, serverSettings } from './config.ts';
+
+export type User = { email: string; role: 'owner' | 'member' };
+
+const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
+const GOOGLE_USERINFO = 'https://openidconnect.googleapis.com/v1/userinfo';
+const STATE_COOKIE = 'yiq_state';
+const SESSION_COOKIE = 'yiq_session';
+const SESSION_DAYS = 30;
+const DAY_MS = 86_400_000;
+const STATE_MAX_AGE = 10 * 60; // seconds to finish signing in at Google
+
+/** A cookie only our own pages can read: not scripts (HttpOnly), only over HTTPS (Secure), not sent by other sites' forms. */
+function cookie(name: string, value: string, maxAgeSeconds: number): string {
+  return `${name}=${value}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=Lax`;
+}
+
+const randomToken = () => randomBytes(32).toString('base64url');
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
+/** Google could not be reached or answered with an error. */
+export class SignInError extends Error {}
+
+function readCookies(req: http.IncomingMessage): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const eq = part.indexOf('=');
+    if (eq > 0) out.set(part.slice(0, eq).trim(), part.slice(eq + 1).trim());
+  }
+  return out;
+}
+
+function sameText(a: string, b: string): boolean {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+const emailList = (raw: string | undefined) => (raw ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+
+/** True when the app runs on a public address: then every visitor must sign in with Google. */
+function isPublic(publicUrl: string): boolean {
+  const host = new URL(publicUrl).hostname;
+  return !['localhost', '127.0.0.1', '[::1]'].includes(host);
+}
+
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A small page of our own (sign-in, no access): plain HTML in the app's dark look, no scripts. */
+export function sendPage(res: http.ServerResponse, status: number, title: string, message: string, cookies: string[] = [], action = { href: '/auth/login', label: 'Sign in with Google' }) {
+  res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': cookies, 'cache-control': 'no-store' });
+  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)} · youtubeIQ</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0B0F14;color:#E8EDF2;font:16px/1.5 system-ui,sans-serif}
+main{max-width:420px;padding:32px;border:1px solid #232C38;border-radius:16px;background:#141A22;text-align:center}
+h1{margin:0 0 8px;font-size:22px}p{margin:0 0 24px;color:#9AA6B2}
+a{display:inline-block;padding:10px 20px;border-radius:999px;background:#2FE0A0;color:#0B0F14;font-weight:600;text-decoration:none}</style></head>
+<body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><a href="${action.href}">${escapeHtml(action.label)}</a></main></body></html>`);
+}
+
+export function createAuth(deps: { db: DatabaseSync; env: Record<string, string | undefined>; now: () => Date; fetch: typeof globalThis.fetch }) {
+  const { publicUrl } = serverSettings(deps.env);
+  const enabled = isPublic(publicUrl);
+  if (enabled) {
+    const missing = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'OWNER_EMAIL'].filter((key) => !deps.env[key]?.trim());
+    if (missing.length > 0) throw new ConfigError(`Missing in .env (needed for Google sign-in on ${publicUrl}): ${missing.join(', ')}.`);
+  }
+  const clientId = deps.env.GOOGLE_CLIENT_ID?.trim() ?? '';
+  const clientSecret = deps.env.GOOGLE_CLIENT_SECRET?.trim() ?? '';
+  const owner = emailList(deps.env.OWNER_EMAIL)[0] ?? '';
+  const allowed = new Set([...emailList(deps.env.ALLOWED_EMAILS), owner].filter(Boolean));
+  const { db } = deps;
+  const findSession = db.prepare('SELECT email, expires_at FROM sessions WHERE token_hash = ?');
+  const insertSession = db.prepare('INSERT INTO sessions (token_hash, email, created_at, expires_at) VALUES (?, ?, ?, ?)');
+  const deleteSession = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
+  const extendSession = db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?');
+  const redirectUri = publicUrl + '/auth/callback';
+
+  function redirect(res: http.ServerResponse, location: string, cookies: string[] = []) {
+    res.writeHead(302, { location, 'set-cookie': cookies, 'cache-control': 'no-store' });
+    res.end();
+  }
+
+  /** Sends the visitor to Google; the one-time state ties Google's answer to this browser. */
+  function login(res: http.ServerResponse) {
+    const state = randomToken();
+    const to = new URL(GOOGLE_AUTH);
+    to.search = new URLSearchParams({
+      client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: 'openid email profile', state, prompt: 'select_account',
+    }).toString();
+    redirect(res, to.href, [cookie(STATE_COOKIE, state, STATE_MAX_AGE)]);
+  }
+
+  /** Handles /auth/* pages; false when the path is not one of them. */
+  async function handle(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<boolean> {
+    if (!enabled || req.method !== 'GET') return false;
+    if (url.pathname === '/auth/login') return login(res), true;
+    if (url.pathname === '/auth/callback') return await callback(req, res, url), true;
+    return false;
+  }
+
+  const roleOf = (email: string): User['role'] => (email === owner ? 'owner' : 'member');
+
+  /**
+   * The signed-in user for this request, or null. The allowlist is checked every time, so removing an email ends
+   * access. A visit pushes the session (and the browser cookie, via `res`) to 30 days from now, at most once a day.
+   */
+  function user(req: http.IncomingMessage, res?: http.ServerResponse): User | null {
+    const token = readCookies(req).get(SESSION_COOKIE);
+    if (!token) return null;
+    const row = findSession.get(hashToken(token)) as { email: string; expires_at: string } | undefined;
+    if (!row) return null;
+    if (Date.parse(row.expires_at) <= deps.now().getTime() || !allowed.has(row.email)) {
+      deleteSession.run(hashToken(token));
+      return null;
+    }
+    const now = deps.now().getTime();
+    if (Date.parse(row.expires_at) - now < (SESSION_DAYS - 1) * DAY_MS) {
+      extendSession.run(new Date(now + SESSION_DAYS * DAY_MS).toISOString(), hashToken(token));
+      res?.setHeader('set-cookie', cookie(SESSION_COOKIE, token, SESSION_DAYS * 86_400));
+    }
+    return { email: row.email, role: roleOf(row.email) };
+  }
+
+  /** Ends this browser's session; the cleared cookie goes out with the next response. */
+  function logout(req: http.IncomingMessage, res: http.ServerResponse) {
+    const token = readCookies(req).get(SESSION_COOKIE);
+    if (token) deleteSession.run(hashToken(token));
+    res.setHeader('set-cookie', cookie(SESSION_COOKIE, '', 0));
+  }
+
+  /** Swaps Google's one-time code for the account's verified email. */
+  async function googleEmail(code: string): Promise<string | null> {
+    const tokenRes = await deps.fetch(GOOGLE_TOKEN, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: 'authorization_code' }).toString(),
+    });
+    if (!tokenRes.ok) throw new SignInError(`Google sign-in failed (token ${tokenRes.status}). Try again.`);
+    const { access_token } = await tokenRes.json() as { access_token?: string };
+    if (!access_token) throw new SignInError('Google sign-in failed (no token). Try again.');
+    const infoRes = await deps.fetch(GOOGLE_USERINFO, { headers: { authorization: `Bearer ${access_token}` } });
+    if (!infoRes.ok) throw new SignInError(`Google sign-in failed (user info ${infoRes.status}). Try again.`);
+    const info = await infoRes.json() as { email?: string; email_verified?: boolean };
+    return info.email && info.email_verified === true ? info.email.trim().toLowerCase() : null;
+  }
+
+  /** Google sends the visitor back here with a one-time code; an allowed, verified email gets a session. */
+  async function callback(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
+    const clearState = cookie(STATE_COOKIE, '', 0);
+    const expected = readCookies(req).get(STATE_COOKIE);
+    const state = url.searchParams.get('state');
+    const code = url.searchParams.get('code');
+    if (!expected || !state || !sameText(state, expected) || !code) {
+      return sendPage(res, 400, 'Sign-in expired', 'That sign-in link is old or was opened in another browser. Start again.', [clearState]);
+    }
+    const email = await googleEmail(code);
+    if (!email || !allowed.has(email)) {
+      return sendPage(res, 403, 'No access', `${email ?? 'This Google account'} has no access to youtubeIQ. Ask the owner to add it, or sign in with another account.`, [clearState]);
+    }
+    const token = randomToken();
+    const now = deps.now();
+    insertSession.run(hashToken(token), email, now.toISOString(), new Date(now.getTime() + SESSION_DAYS * DAY_MS).toISOString());
+    redirect(res, '/', [clearState, cookie(SESSION_COOKIE, token, SESSION_DAYS * 86_400)]);
+  }
+
+  return { enabled, user, handle, logout };
+}
+export type Auth = ReturnType<typeof createAuth>;

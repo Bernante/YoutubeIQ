@@ -3,6 +3,7 @@ import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { ChannelNotFoundError, createChannels, InputError, parseGrowthQuery } from './channels.ts';
 import { createAlerts, createTelegram } from './alerts.ts';
+import { createAuth, sendPage, SignInError } from './auth.ts';
 import { loadConfig, quotaWarnLevel, serverSettings } from './config.ts';
 import { createJobs } from './jobs.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
@@ -58,6 +59,7 @@ const MAX_BODY = 64 * 1024;
 class BadRequestError extends Error {}
 
 class ForbiddenError extends Error {}
+class UnauthorizedError extends Error {}
 class UnsupportedMediaError extends Error {}
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
@@ -93,11 +95,12 @@ async function readJson(req: http.IncomingMessage): Promise<Record<string, unkno
 function sendError(res: http.ServerResponse, err: unknown) {
   const message = err instanceof Error ? err.message : String(err);
   if (err instanceof InputError || err instanceof BadRequestError) return sendJson(res, 400, { error: message });
+  if (err instanceof UnauthorizedError) return sendJson(res, 401, { error: message });
   if (err instanceof ForbiddenError) return sendJson(res, 403, { error: message });
   if (err instanceof UnsupportedMediaError) return sendJson(res, 415, { error: message });
   if (err instanceof ChannelNotFoundError) return sendJson(res, 404, { error: message });
   if (err instanceof QuotaExceededError) return sendJson(res, 429, { error: message });
-  if (err instanceof YouTubeError) return sendJson(res, 502, { error: message });
+  if (err instanceof YouTubeError || err instanceof SignInError) return sendJson(res, 502, { error: message });
   console.error(err);
   sendJson(res, 500, { error: 'Something went wrong. See the server log.' });
 }
@@ -118,6 +121,7 @@ export function createApp(deps: AppDeps) {
   const config = loadConfig(deps.env);
   const allowedHosts = [...new Set([...LOCAL_HOSTS, new URL(serverSettings(deps.env).publicUrl).hostname])];
   const db = openStore(deps.dbPath);
+  const auth = createAuth({ db, env: deps.env, now: deps.now, fetch: deps.fetch });
   const quota = createQuotaLedger(db, deps.now);
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
   const channels = createChannels({ db, youtube, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
@@ -128,7 +132,16 @@ export function createApp(deps: AppDeps) {
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req, allowedHosts);
+    // On the laptop (no public address) there is no sign-in: the one person at the keyboard is the owner.
+    const user = auth.enabled ? auth.user(req, res) : { email: null, role: 'owner' as const };
+    if (!user) throw new UnauthorizedError('Sign in first.');
     const path = url.pathname;
+    if (req.method === 'GET' && path === '/api/me') return sendJson(res, 200, user);
+    if (req.method === 'POST' && path === '/api/logout') {
+      auth.logout(req, res);
+      res.writeHead(204).end();
+      return;
+    }
     if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, quota.status());
     if (req.method === 'GET' && path === '/api/channels') return sendJson(res, 200, channels.list());
     if (req.method === 'GET' && path === '/api/channels/growth') return sendJson(res, 200, channels.growth(parseGrowthQuery(url.searchParams)));
@@ -175,8 +188,19 @@ export function createApp(deps: AppDeps) {
 
   const server = http.createServer((req, res) => {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+    if (path.startsWith('/auth/')) {
+      return void auth.handle(req, res, new URL(req.url ?? '/', 'http://localhost'))
+        .then((handled) => { if (!handled) notFound(res); })
+        .catch((err) => sendError(res, err));
+    }
     if (path.startsWith('/api/')) return void api(req, res, new URL(req.url ?? '/', 'http://localhost')).catch((err) => sendError(res, err));
-    if (req.method === 'GET' && deps.webRoot) return void sendStatic(res, deps.webRoot, path);
+    if (req.method === 'GET' && deps.webRoot) {
+      if (auth.enabled && !auth.user(req, res)) {
+        if (path === '/' || path === '/index.html') return sendPage(res, 200, 'Sign in', 'Sign in with your Google account to continue.');
+        return sendJson(res, 401, { error: 'Sign in first.' });
+      }
+      return void sendStatic(res, deps.webRoot, path);
+    }
     notFound(res);
   });
 

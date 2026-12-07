@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  Bot, ChevronDown, Flame, Gauge, MessageSquarePlus, Plus, Puzzle, Rss, Search, Sparkles, Telescope, Trophy, Users, type LucideIcon,
+  Bot, ChevronDown, Flame, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
+import { api, type Me } from './api.ts';
 import { Competitors } from './Competitors.tsx';
 import { Research } from './Research.tsx';
 import { parseRoute, type Route } from './route.ts';
@@ -20,6 +21,20 @@ const MORE: NavItem[] = [
   { page: 'competitors', label: 'Competitors', icon: Users },
   { page: 'most-viewed', label: 'Most Viewed', icon: Flame, soon: 'Most Viewed (US charts) arrives with ticket 07.' },
 ];
+
+/** On the server: who is signed in, and a way out. On the laptop (no sign-in) it shows nothing. */
+function SignedIn() {
+  const [me, setMe] = useState<Me | null>(null);
+  useEffect(() => { api<Me>('GET', '/api/me').then(setMe, () => {}); }, []);
+  if (!me?.email) return null;
+  const signOut = () => api('POST', '/api/logout', {}).finally(() => location.assign('/'));
+  return (
+    <div className="signed-in">
+      <span className="faint" title={me.role === 'owner' ? 'Owner' : 'Member'}>{me.email}</span>
+      <button className="icon-btn" onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={16} aria-hidden /></button>
+    </div>
+  );
+}
 
 function useRoute(): Route {
   const read = () => {
@@ -110,6 +125,7 @@ export function App() {
           <span className="account-avatar" aria-hidden>AD</span>
           <span><strong>Agent Desk</strong><span className="faint block">@agentdesklab</span></span>
         </div>
+        <SignedIn />
       </nav>
       <div className="main">
         <header className="topbar">

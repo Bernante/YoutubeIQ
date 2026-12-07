@@ -128,6 +128,12 @@ export function openStore(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS alert_history (
       video_id TEXT PRIMARY KEY
     );
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,       -- sha256 of the cookie value: a copied database can't be used to sign in
+      email      TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL
+    );
   `);
   addAdTagged(db);
   addChannelSnapshots(db);

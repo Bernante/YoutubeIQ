@@ -5,15 +5,17 @@ import { ConfigError, serverSettings } from '../server/config.ts';
 import { startTestApp, TEST_ENV } from './harness.ts';
 
 test('with a public address set, the API answers on that host and still refuses foreign hosts', async (t) => {
-  const h = await startTestApp({ env: { ...TEST_ENV, PUBLIC_URL: 'https://youtubeiq.duckdns.org' } });
+  const env = { ...TEST_ENV, PUBLIC_URL: 'https://youtubeiq.duckdns.org', GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', OWNER_EMAIL: 'owner@gmail.com' };
+  const h = await startTestApp({ env });
   t.after(h.close);
 
+  // Accepted hosts get past the host check to the sign-in check (401); foreign hosts stop at the host check (403).
   const viaCaddy = await h.raw('/api/channels', { headers: { host: 'youtubeiq.duckdns.org' } });
-  assert.equal(viaCaddy.status, 200);
+  assert.equal(viaCaddy.status, 401);
   const upperCase = await h.raw('/api/channels', { headers: { host: 'YouTubeIQ.DuckDNS.org:443' } });
-  assert.equal(upperCase.status, 200);
+  assert.equal(upperCase.status, 401);
   const local = await h.raw('/api/channels', { headers: { host: 'localhost:4545' } });
-  assert.equal(local.status, 200);
+  assert.equal(local.status, 401);
 
   const foreign = await h.raw('/api/channels', { headers: { host: 'evil.example' } });
   assert.equal(foreign.status, 403);

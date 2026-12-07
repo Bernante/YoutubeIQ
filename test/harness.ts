@@ -76,12 +76,13 @@ export async function startTestApp(opts: {
     telegram: net.telegram,
     /** Raw HTTP request (node:http, so tests can set any header, including Host). */
     raw: (path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
-      new Promise<{ status: number; headers: Headers; text: () => Promise<string> }>((resolve, reject) => {
+      new Promise<{ status: number; headers: Headers; setCookies: string[]; text: () => Promise<string> }>((resolve, reject) => {
         const req = http.request(url + path, { method: init.method ?? 'GET', headers: init.headers }, (res) => {
           const chunks: Buffer[] = [];
           res.on('data', (c) => chunks.push(c)).on('end', () => resolve({
             status: res.statusCode ?? 0,
             headers: new Headers(Object.entries(res.headers).map(([k, v]) => [k, String(v)])),
+            setCookies: res.headers['set-cookie'] ?? [],
             text: async () => Buffer.concat(chunks).toString('utf8'),
           }));
         });
