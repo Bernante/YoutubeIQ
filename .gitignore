@@ -4,3 +4,9 @@ data/
 *.db
 
 dist/
+
+# Made by scripts/cloud-setup-wizard.sh; they hold secrets.
+server.env
+server-setup.tgz
+deploy_key
+deploy_key.pub

@@ -54,6 +54,6 @@ sudo ufw status                                 # firewall: only 22, 80 and 443
 sudo apt-get install --only-upgrade nodejs caddy && sudo systemctl restart youtubeiq caddy   # update Node and Caddy (setup.sh never does)
 ```
 
-The backup signs in to Cloud Storage as the VM itself (its service account), so no key file is kept on the server. For that the VM needs the **Storage: Read Write** access scope, and its service account needs the **Storage Object Creator** role on the bucket. The bucket lives in `us-central1`, like the VM.
+The backup signs in to Cloud Storage as the VM itself (its service account), so no key file is kept on the server. For that the VM needs the **Storage: Read Write** access scope, and its service account needs two roles on the bucket: **Storage Object Creator** (add copies) and **Storage Object Viewer** (list and download them for a restore). Neither lets it delete or overwrite a copy. The bucket lives in `us-central1`, like the VM.
 
 Google Cloud also has its own firewall in front of the server. The wizard allows HTTP and HTTPS there (the VM's "Allow HTTP/HTTPS traffic" boxes).
