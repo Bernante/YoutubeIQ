@@ -292,7 +292,12 @@ stage "Before you start"
   exit 1
 }
 for tool in node curl ssh-keygen tar; do
-  command -v "$tool" >/dev/null 2>&1 || { warn "$tool is missing. Install it (Git for Windows has curl, ssh-keygen and tar), then run this again."; exit 1; }
+  command -v "$tool" >/dev/null 2>&1 || {
+    warn "$tool is missing here."
+    note "On Windows, run this in Git Bash, not PowerShell: in PowerShell, 'bash' may start a separate Linux (WSL) without Node."
+    note "Open Git Bash from the Start menu, cd into the youtubeiq folder, and run: bash scripts/cloud-setup-wizard.sh"
+    exit 1
+  }
 done
 say "This sets up youtubeIQ on a free Google Cloud server, step by step. It takes about an hour."
 say "You need: the Google account that owns youtubeIQ's Cloud project (the YouTube API one), Telegram, and GitHub."
