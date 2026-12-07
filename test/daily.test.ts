@@ -295,18 +295,12 @@ test('channel stats compare this week vs previous week, and omit incomplete week
     thisWeek: 21_000,
     previousWeek: 14_000,
     vsPreviousWeekPct: 50,
-    thisMonth: 49_000,
-    previousMonth: null,
-    vsPreviousMonthPct: null,
   });
   assert.deepEqual(vet.stats.subscribers, {
     total: 1_245,
     thisWeek: 35,
     previousWeek: 70,
     vsPreviousWeekPct: -50,
-    thisMonth: 245,
-    previousMonth: null,
-    vsPreviousMonthPct: null,
   });
 
   const chNew = body.channels.find((c: any) => c.id === newer.id);
@@ -315,8 +309,5 @@ test('channel stats compare this week vs previous week, and omit incomplete week
     thisWeek: 1_400,
     previousWeek: null,
     vsPreviousWeekPct: null,
-    thisMonth: null,
-    previousMonth: null,
-    vsPreviousMonthPct: null,
   });
 });

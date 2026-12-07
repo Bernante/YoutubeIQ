@@ -123,12 +123,9 @@ function compareStats(series: SnapshotRow[], metric: 'views' | 'subscribers' | '
   const latest = series.at(-1);
   const thisWeek = gain(7);
   const previousWeek = gain(7, 7);
-  const thisMonth = gain(28);
-  const previousMonth = gain(28, 28);
   return {
     total: latest ? snapValue(latest, metric) : null,
     thisWeek, previousWeek, vsPreviousWeekPct: percent(thisWeek, previousWeek),
-    thisMonth, previousMonth, vsPreviousMonthPct: percent(thisMonth, previousMonth),
   };
 }
 
