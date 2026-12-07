@@ -1,0 +1,26 @@
+# The youtubeIQ web server. Starts at boot, restarts if it crashes.
+[Unit]
+Description=youtubeIQ web server
+After=network-online.target
+Wants=network-online.target
+# A broken .env makes the app exit at once: stop retrying after 5 tries in 5 minutes instead of looping.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+User=youtubeiq
+Group=youtubeiq
+WorkingDirectory=/opt/youtubeiq
+# The app reads /opt/youtubeiq/.env and keeps its database in /opt/youtubeiq/data.
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/main.ts
+Restart=on-failure
+RestartSec=5
+# The app may write only its data folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/youtubeiq/data
+
+[Install]
+WantedBy=multi-user.target

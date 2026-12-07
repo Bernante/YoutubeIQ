@@ -1,0 +1,20 @@
+# One run of a youtubeIQ job: youtubeiq-job@hourly or youtubeiq-job@daily. Started by the timers.
+# systemd never starts a second copy while one is still running (and the app's job lock refuses it too).
+[Unit]
+Description=youtubeIQ %i job
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=youtubeiq
+Group=youtubeiq
+WorkingDirectory=/opt/youtubeiq
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/job.ts %i
+# Stop a run after 1 hour; the app treats a job lock older than 61 minutes as left over (server/jobs.ts).
+TimeoutStartSec=1h
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/youtubeiq/data

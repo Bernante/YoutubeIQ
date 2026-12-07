@@ -1,0 +1,13 @@
+# youtubeIQ's front door. setup.sh fills in the address (from PUBLIC_URL in .env) and the port (PORT, default 4545)
+# and installs the result as /etc/caddy/Caddyfile. Caddy gets and renews the HTTPS certificate by itself.
+__HOST__ {
+	encode zstd gzip
+	# The Node server listens on the loopback address only; Caddy keeps the visitor's Host header, which the app checks.
+	reverse_proxy 127.0.0.1:__PORT__
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
