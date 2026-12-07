@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { ChannelNotFoundError, createChannels, InputError } from './channels.ts';
-import { loadConfig } from './config.ts';
+import { createAlerts, createTelegram } from './alerts.ts';
+import { loadConfig, quotaWarnLevel } from './config.ts';
 import { createJobs } from './jobs.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
@@ -117,7 +118,9 @@ export function createApp(deps: AppDeps) {
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
   const channels = createChannels({ db, youtube, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const tracker = createTracker({ db, youtube, now: deps.now });
-  const jobs = createJobs({ db, youtube, tracker, now: deps.now });
+  const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
+  const alerts = createAlerts({ db, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
+  const jobs = createJobs({ db, youtube, tracker, alerts, now: deps.now });
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req);

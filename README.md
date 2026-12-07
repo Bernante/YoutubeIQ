@@ -11,6 +11,8 @@ Personal YouTube research tool for the Agent Desk channel. Plan and decisions: `
    ```
 
    It is safe to re-run: values already in `.env` are offered as defaults.
+
+   Optional: `QUOTA_WARN_UNITS=8000` in `.env` sets when Telegram gets the daily quota warning (1 to 10000, default 8000).
 2. `npm install`
 3. `npm start` (builds the page, starts http://localhost:4545 and opens it)
 

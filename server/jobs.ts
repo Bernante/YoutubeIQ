@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { Alerts } from './alerts.ts';
 import type { Tracker } from './tracker.ts';
 import type { YouTube } from './youtube.ts';
 
@@ -11,18 +12,26 @@ const NOT_FINISHED = 'Run did not finish (stopped after 1 h, crashed, or the lap
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; tracker: Tracker; now: () => Date }) {
+export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; tracker: Tracker; alerts: Alerts; now: () => Date }) {
   const { db } = deps;
   const iso = () => deps.now().toISOString();
 
   const work: Record<JobName, () => Promise<string[]>> = {
     async hourly() {
-      const errors = await deps.tracker.pollUploads();
-      try {
-        await deps.tracker.snapshotDue();
-      } catch (err) {
-        errors.push(`View checks: ${err instanceof Error ? err.message : err}`); // keep the upload errors too
-      }
+      // Each step runs even when an earlier one fails: with the quota used up, the warning matters most.
+      const errors: string[] = [];
+      const step = async (label: string, run: () => Promise<string[] | number>) => {
+        try {
+          const out = await run();
+          if (Array.isArray(out)) errors.push(...out);
+        } catch (err) {
+          errors.push(label + (err instanceof Error ? err.message : String(err)));
+        }
+      };
+      await step('', deps.tracker.pollUploads);
+      await step('View checks: ', deps.tracker.snapshotDue);
+      await step('Alerts: ', deps.alerts.sendOutlierAlerts);
+      await step('Quota warning: ', deps.alerts.sendQuotaWarning);
       return errors;
     },
     async daily() {

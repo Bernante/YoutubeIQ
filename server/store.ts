@@ -78,6 +78,16 @@ export function openStore(path: string): DatabaseSync {
       units       INTEGER NOT NULL DEFAULT 0,
       detail      TEXT
     );
+    CREATE TABLE IF NOT EXISTS alerts (
+      video_id TEXT PRIMARY KEY,         -- one alert per video, ever
+      day      TEXT NOT NULL,            -- Pacific day
+      status   TEXT NOT NULL,            -- sent | dropped (didn't fit in that day's 5)
+      at       TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS quota_warnings (
+      day     TEXT PRIMARY KEY,          -- Pacific day: one warning per day
+      sent_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS job_locks (
       name        TEXT PRIMARY KEY,
       acquired_at TEXT NOT NULL

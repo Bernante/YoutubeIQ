@@ -23,6 +23,9 @@ export function fakeFetch(fixtures: Record<string, unknown> | Responder = {}) {
     calls.push({ url, init });
     if (url.startsWith('https://api.telegram.org/')) {
       telegram.push(init?.body ? JSON.parse(String(init.body)) : null);
+      // A Responder may answer Telegram too (e.g. to make sends fail); otherwise every send succeeds.
+      const answer = typeof fixtures === 'function' ? await fixtures(new URL(url), init) : undefined;
+      if (answer !== undefined) return answer instanceof Response ? answer : Response.json(answer);
       return Response.json({ ok: true, result: {} });
     }
     const body = await (typeof fixtures === 'function'
