@@ -24,6 +24,7 @@ node --disable-warning=ExperimentalWarning --input-type=module \
 
 # The live release folder; empty on the first deploy (-e: only if 'current' exists and points somewhere real).
 previous=$(readlink -e "$APP_DIR/current" || true)
+was=${previous##*/}; was=${was:0:7} # its short name, for messages
 # Points 'current' at a release in one step (a rename), so the app never sees a half-switched folder.
 switch_to() { ln -sfn "$1" "$APP_DIR/current.next" && mv -Tf "$APP_DIR/current.next" "$APP_DIR/current"; }
 port=$({ grep -E '^PORT=' "$APP_DIR/.env" || true; } | tail -1 | cut -d= -f2- | tr -d '\r"'\'' ')
@@ -48,9 +49,9 @@ fi
 if ! answers; then
   if [[ -n $previous && $previous != "$new" ]]; then
     switch_to "$previous"
-    restart || fail "${sha:0:7} did not answer, and going back to ${previous##*/}: $NO_RESTART $LOGS"
-    answers && fail "${sha:0:7} did not answer after the restart, so the server went back to ${previous##*/}. $LOGS"
-    fail "${sha:0:7} did not answer, and ${previous##*/} did not either after going back. $LOGS"
+    restart || fail "${sha:0:7} did not answer, and going back to $was: $NO_RESTART $LOGS"
+    answers && fail "${sha:0:7} did not answer after the restart, so the server went back to $was. $LOGS"
+    fail "${sha:0:7} did not answer, and $was did not either after going back. $LOGS"
   fi
   fail "${sha:0:7} did not answer after the restart (there is no earlier version to go back to). $LOGS"
 fi
