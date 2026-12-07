@@ -23,3 +23,22 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   }
   return Object.fromEntries(REQUIRED_ENV.map((key) => [key, env[key]!.trim()])) as Config;
 }
+
+export type ServerSettings = { host: string; port: number; publicUrl: string };
+
+/**
+ * Where the server listens and the address people open (HOST, PORT, PUBLIC_URL in .env). Defaults keep the laptop
+ * setup: this machine only, port 4545. On the cloud server Caddy answers at PUBLIC_URL and forwards to HOST:PORT.
+ */
+export function serverSettings(env: Record<string, string | undefined>): ServerSettings {
+  const host = env.HOST?.trim() || '127.0.0.1';
+  const rawPort = env.PORT?.trim();
+  const port = rawPort ? Number(rawPort) : 4545;
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new ConfigError(`PORT in .env must be a whole number from 1 to 65535 (got ${rawPort}).`);
+  const rawUrl = env.PUBLIC_URL?.trim();
+  if (!rawUrl) return { host, port, publicUrl: `http://localhost:${port}` };
+  let url: URL;
+  try { url = new URL(rawUrl); } catch { throw new ConfigError(`PUBLIC_URL in .env must be a full address like https://youtubeiq.duckdns.org (got ${rawUrl}).`); }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new ConfigError(`PUBLIC_URL in .env must start with https:// (got ${rawUrl}).`);
+  return { host, port, publicUrl: url.origin };
+}

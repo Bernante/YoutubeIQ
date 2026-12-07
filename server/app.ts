@@ -3,7 +3,7 @@ import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { ChannelNotFoundError, createChannels, InputError, parseGrowthQuery } from './channels.ts';
 import { createAlerts, createTelegram } from './alerts.ts';
-import { loadConfig, quotaWarnLevel } from './config.ts';
+import { loadConfig, quotaWarnLevel, serverSettings } from './config.ts';
 import { createJobs } from './jobs.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
@@ -60,13 +60,16 @@ class BadRequestError extends Error {}
 class ForbiddenError extends Error {}
 class UnsupportedMediaError extends Error {}
 
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
 /**
- * Only this laptop's own page may call the API. A foreign Host means DNS rebinding; a non-JSON POST is what a
- * hidden form on another website can send without a CORS preflight (and we never answer preflights).
+ * Only our own page may call the API: on localhost, or at the public address (PUBLIC_URL) on the server. A foreign
+ * Host means DNS rebinding; a non-JSON POST is what a hidden form on another website can send without a CORS
+ * preflight (and we never answer preflights).
  */
-function guardApi(req: http.IncomingMessage) {
-  const host = (req.headers.host ?? '').replace(/:\d+$/, '');
-  if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) throw new ForbiddenError('Forbidden host');
+function guardApi(req: http.IncomingMessage, allowedHosts: string[]) {
+  const host = (req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
+  if (!allowedHosts.includes(host)) throw new ForbiddenError('Forbidden host');
   const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
   if (req.method === 'POST' && type !== 'application/json') throw new UnsupportedMediaError('Send JSON (content-type: application/json)');
 }
@@ -113,6 +116,7 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown) {
 
 export function createApp(deps: AppDeps) {
   const config = loadConfig(deps.env);
+  const allowedHosts = [...new Set([...LOCAL_HOSTS, new URL(serverSettings(deps.env).publicUrl).hostname])];
   const db = openStore(deps.dbPath);
   const quota = createQuotaLedger(db, deps.now);
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
@@ -123,7 +127,7 @@ export function createApp(deps: AppDeps) {
   const jobs = createJobs({ db, youtube, channels, tracker, alerts, now: deps.now });
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
-    guardApi(req);
+    guardApi(req, allowedHosts);
     const path = url.pathname;
     if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, quota.status());
     if (req.method === 'GET' && path === '/api/channels') return sendJson(res, 200, channels.list());
