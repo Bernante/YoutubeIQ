@@ -11,6 +11,7 @@
 - [ ] Overall 0-100 score from our own formula (suggestion rank + competition), explained on the page.
 - [ ] Every `search.list` result cached 24 h; a repeat search within 24 h costs 0 units.
 - [ ] Max 50 searches per Pacific-time day; the 51st is refused with a clear message; "searches left" shown.
+- [ ] The 50 is one count for the whole team (owner and members together), not 50 per person (`docs/DECISIONS.md` #16, cloud-move ticket 04). Members may search: do not add the search routes to `OWNER_ONLY` in `server/app.ts`.
 - [ ] A "costs 100 units" note next to buttons that spend search quota.
 - [ ] Saved tab: save and unsave keywords; saved keywords survive restarts and the 30-day cleanup.
 - [ ] Word count per keyword; a plain note that there is no real search volume.

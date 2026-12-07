@@ -22,10 +22,15 @@ const MORE: NavItem[] = [
   { page: 'most-viewed', label: 'Most Viewed', icon: Flame, soon: 'Most Viewed (US charts) arrives with ticket 07.' },
 ];
 
-/** On the server: who is signed in, and a way out. On the laptop (no sign-in) it shows nothing. */
-function SignedIn() {
+/** Who is signed in and their role; null until the server answers. */
+function useMe(): Me | null {
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => { api<Me>('GET', '/api/me').then(setMe, () => {}); }, []);
+  return me;
+}
+
+/** On the server: who is signed in, and a way out. On the laptop (no sign-in) it shows nothing. */
+function SignedIn({ me }: { me: Me | null }) {
   if (!me?.email) return null;
   const signOut = () => api('POST', '/api/logout', {}).finally(() => location.assign('/'));
   return (
@@ -103,6 +108,7 @@ function NavLink({ item, route }: { item: NavItem; route: Route }) {
 
 export function App() {
   const route = useRoute();
+  const me = useMe();
   const [moreOpen, setMoreOpen] = useState(true);
   const item = [...NAV, ...MORE].find((i) => i.page === route.page)!;
 
@@ -125,7 +131,7 @@ export function App() {
           <span className="account-avatar" aria-hidden>AD</span>
           <span><strong>Agent Desk</strong><span className="faint block">@agentdesklab</span></span>
         </div>
-        <SignedIn />
+        <SignedIn me={me} />
       </nav>
       <div className="main">
         <header className="topbar">
@@ -135,7 +141,7 @@ export function App() {
         </header>
         <main className="content">
           {route.page === 'research' ? <Research tab={route.tab} />
-            : route.page === 'competitors' ? <Competitors />
+            : route.page === 'competitors' ? <Competitors isOwner={me?.role === 'owner'} />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}
         </main>
       </div>

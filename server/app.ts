@@ -63,6 +63,16 @@ class UnauthorizedError extends Error {}
 class UnsupportedMediaError extends Error {}
 
 /**
+ * Routes that change what the whole team tracks. Only OWNER_EMAIL may call them; members view and search
+ * (vidIQ's team model: an admin plus members). Later settings routes belong in this list too.
+ */
+const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
+  ['POST', /^\/api\/channels$/],
+  ['POST', /^\/api\/channels\/bulk$/],
+  ['DELETE', /^\/api\/channels\/[^/]+$/],
+];
+
+/**
  * Only our own page may call the API: on localhost, or at the public address (PUBLIC_URL) on the server. A foreign
  * Host means DNS rebinding; a non-JSON POST is what a hidden form on another website can send without a CORS
  * preflight (and we never answer preflights).
@@ -134,6 +144,9 @@ export function createApp(deps: AppDeps) {
     const user = auth.enabled ? auth.user(req, res) : { email: null, role: 'owner' as const };
     if (!user) throw new UnauthorizedError('Sign in first.');
     const path = url.pathname;
+    if (user.role !== 'owner' && OWNER_ONLY.some(([method, route]) => method === req.method && route.test(path))) {
+      throw new ForbiddenError('Only the owner can do this.');
+    }
     if (req.method === 'GET' && path === '/api/me') return sendJson(res, 200, user);
     if (req.method === 'POST' && path === '/api/logout') {
       auth.logout(req, res);

@@ -4,10 +4,10 @@
 
 **Blocked by:** 03 (Sign in with Google).
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] One rights check before each API route: signed in for all `/api/*`, owner for add, bulk-add and remove competitors (and any later settings route).
-- [ ] Members get a 403 with a plain message on owner-only routes.
-- [ ] The Competitors page hides add, bulk-add and remove controls for members, using `/api/me`.
-- [ ] Keyword searches stay open to members; the 50-a-day limit stays one team-wide count (DECISIONS #16), noted on `v1-data-core` ticket 08.
-- [ ] Tests at the HTTP seam: owner allowed, member refused on each owner-only route, member allowed on read routes.
+- [x] One rights check before each API route: signed in for all `/api/*`, owner for add, bulk-add and remove competitors (and any later settings route).
+- [x] Members get a 403 with a plain message on owner-only routes.
+- [x] The Competitors page hides add, bulk-add and remove controls for members, using `/api/me`.
+- [x] Keyword searches stay open to members; the 50-a-day limit stays one team-wide count (DECISIONS #16), noted on `v1-data-core` ticket 08.
+- [x] Tests at the HTTP seam: owner allowed, member refused on each owner-only route, member allowed on read routes.

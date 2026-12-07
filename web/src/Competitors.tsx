@@ -7,8 +7,11 @@ import { n, Skeletons } from './video.tsx';
 
 type Notice = { kind: 'ok' | 'error'; text: string };
 
-/** Competitors page (LAYOUT.md 6): 746 px left column of cards, 320 px Add competitors card on the right. */
-export function Competitors() {
+/**
+ * Competitors page (LAYOUT.md 6): 746 px left column of cards, 320 px Add competitors card on the right.
+ * Members see the same data; only the owner gets the add and remove controls (the server refuses them anyway).
+ */
+export function Competitors({ isOwner }: { isOwner: boolean }) {
   const [list, setList] = useState<ChannelList | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [version, setVersion] = useState(0); // bumps when channels change, so the video list reloads
@@ -24,12 +27,12 @@ export function Competitors() {
         <TopVideos reload={version} />
         <CompetitorGrowth reload={version} />
       </div>
-      <AddCompetitors list={list} loadError={loadError} reload={load} />
+      <AddCompetitors list={list} loadError={loadError} reload={load} isOwner={isOwner} />
     </div>
   );
 }
 
-function AddCompetitors({ list, loadError, reload }: { list: ChannelList | null; loadError: string | null; reload: () => void }) {
+function AddCompetitors({ list, loadError, reload, isOwner }: { list: ChannelList | null; loadError: string | null; reload: () => void; isOwner: boolean }) {
   const [input, setInput] = useState('');
   const [bulk, setBulk] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -75,8 +78,9 @@ function AddCompetitors({ list, loadError, reload }: { list: ChannelList | null;
 
   return (
     <section className="card col-side">
-      <h2 className="card-title">Add competitors</h2>
-      <form className="add-form" onSubmit={submit}>
+      <h2 className="card-title">{isOwner ? 'Add competitors' : 'Competitors'}</h2>
+      {!isOwner && <p className="hint">Only the owner can add or remove competitors.</p>}
+      {isOwner && <form className="add-form" onSubmit={submit}>
         {bulk ? (
           <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={6} aria-label="Channels, one per line"
             placeholder={'One channel per line:\n@nateherk\nhttps://www.youtube.com/@KevinStratvert\nUC…'} />
@@ -95,7 +99,7 @@ function AddCompetitors({ list, loadError, reload }: { list: ChannelList | null;
           </button>
         </div>
         <span className="hint">1 quota unit per channel</span>
-      </form>
+      </form>}
       {notice && <p className={'notice notice--' + notice.kind} role="status">{notice.text}</p>}
       <h3 className="label">Tracked{list ? ` (${list.channels.length})` : ''}</h3>
       {loadError ? <p className="notice notice--error">Couldn't load channels: {loadError}</p>
@@ -115,9 +119,11 @@ function AddCompetitors({ list, loadError, reload }: { list: ChannelList | null;
                 <a className="icon-btn" href={`/api/channels/${c.id}/tags.csv`} download aria-label={`Download ${c.title} tags as CSV`} title="Export tags (CSV)">
                   <Download size={16} aria-hidden />
                 </a>
-                <button className="icon-btn icon-btn--danger" onClick={() => remove(c)} aria-label={`Remove ${c.title}`} title="Stop tracking">
-                  <Trash2 size={16} aria-hidden />
-                </button>
+                {isOwner && (
+                  <button className="icon-btn icon-btn--danger" onClick={() => remove(c)} aria-label={`Remove ${c.title}`} title="Stop tracking">
+                    <Trash2 size={16} aria-hidden />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
