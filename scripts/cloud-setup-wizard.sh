@@ -232,6 +232,22 @@ cloud_shell() {
   note "If Cloud Shell asks to authorize, click Authorize. Wait until its prompt (\$) comes back."
 }
 
+# open_url URL (replaces the library's): on Windows, explorer.exe opens the browser but always reports failure, so
+# its exit code is ignored there. Elsewhere, as the library does it.
+open_url() {
+  local url="$1"
+  printf '  %s↗ opening%s %s\n' "$GREEN" "$RESET" "$url"
+  if command -v explorer.exe >/dev/null 2>&1 && ! command -v wslview >/dev/null 2>&1; then
+    explorer.exe "$url" >/dev/null 2>&1 || true
+    return 0
+  fi
+  { if   command -v wslview  >/dev/null 2>&1; then wslview "$url"
+    elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$url"
+    elif command -v open     >/dev/null 2>&1; then open "$url"
+    else false; fi
+  } >/dev/null 2>&1 || warn "couldn't open a browser, so visit it manually: $url"
+}
+
 # open_cloud_shell: opens Google Cloud Shell (a terminal in the browser) for the project.
 open_cloud_shell() { open_url "https://shell.cloud.google.com/?project=$GCP_PROJECT&show=terminal"; }
 
