@@ -4,11 +4,11 @@
 
 **Blocked by:** 05 (Server setup files).
 
-**Status:** ready-for-agent
+**Status:** implemented
 
-- [ ] Backup uses SQLite's online backup (or `VACUUM INTO`), never a raw file copy.
-- [ ] Upload uses the VM's service account; no key file on disk.
-- [ ] Bucket lifecycle rule deletes objects older than 14 days.
-- [ ] A nightly systemd timer runs it; failure sends one Telegram message.
-- [ ] Restore steps are written and were followed once on a test copy.
-- [ ] Test: the backup function produces a complete, readable copy of a database that is being written to.
+- [x] Backup uses SQLite's online backup (or `VACUUM INTO`), never a raw file copy.
+- [x] Upload uses the VM's service account; no key file on disk.
+- [x] Bucket lifecycle rule deletes objects older than 14 days.
+- [x] A nightly systemd timer runs it; failure sends one Telegram message.
+- [x] Restore steps are written and were followed once on a test copy.
+- [x] Test: the backup function produces a complete, readable copy of a database that is being written to.

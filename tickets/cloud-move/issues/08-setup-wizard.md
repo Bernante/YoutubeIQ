@@ -9,4 +9,5 @@
 - [ ] Each step says exactly where to click and what to copy, and checks the result before moving on.
 - [ ] The DuckDNS check with Google sign-in comes before any other Google sign-in step; if it fails, the wizard switches to the "buy a domain" route.
 - [ ] No secret is printed, logged or committed.
+- [ ] Backup bucket (ticket 06): create it in `us-central1`; apply `deploy/backup-lifecycle.json`; give the VM's service account **Storage Object Creator** on it; create the VM with the **Storage: Read Write** access scope (or change it while the VM is stopped); put the bucket name in `.env` as `BACKUP_BUCKET`. Then follow `deploy/RESTORE.md` once on the real server to confirm the download step.
 - [ ] At the end: the dashboard opens at the HTTPS address, sign-in works for the owner and one member, a test Telegram message reaches the group, and a manual backup lands in the bucket.

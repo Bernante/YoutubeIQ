@@ -1,4 +1,5 @@
-// Entry point for Windows Task Scheduler: node server/job.ts hourly|daily
+// Entry point for the scheduler (systemd timers on the server, Task Scheduler on the laptop):
+//   node server/job.ts hourly|daily|backup
 import { bootApp } from './boot.ts';
 import { JOB_NAMES, type JobName } from './jobs.ts';
 

@@ -1,0 +1,13 @@
+# Copies the database to the Cloud Storage bucket at 02:30 Manila time, before the 03:00 daily job's cleanup.
+# Persistent: a night missed while the server was off runs at boot.
+[Unit]
+Description=youtubeIQ nightly backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 Asia/Manila
+Persistent=true
+AccuracySec=1min
+Unit=youtubeiq-job@backup.service
+
+[Install]
+WantedBy=timers.target

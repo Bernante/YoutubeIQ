@@ -101,8 +101,9 @@ ufw status | grep -q '^Status: active' || ufw --force enable >/dev/null
 ok "$(ufw status | head -1)"
 
 # ── systemd: web server and job timers ─────────────────────────────────────
-step "Services: web server, hourly job, daily job (03:00)"
-UNITS=(youtubeiq.service youtubeiq-job@.service youtubeiq-hourly.timer youtubeiq-daily.timer)
+step "Services: web server, hourly job, daily job (03:00), backup (02:30)"
+UNITS=(youtubeiq.service youtubeiq-job@.service youtubeiq-hourly.timer youtubeiq-daily.timer youtubeiq-backup.timer)
+TIMERS=(youtubeiq-hourly.timer youtubeiq-daily.timer youtubeiq-backup.timer)
 UNITS_CHANGED=0
 for unit in "${UNITS[@]}"; do
   if ! cmp -s "$HERE/$unit" "/etc/systemd/system/$unit"; then
@@ -112,7 +113,7 @@ for unit in "${UNITS[@]}"; do
   fi
 done
 [[ $UNITS_CHANGED -eq 0 ]] || systemctl daemon-reload
-systemctl enable youtubeiq.service youtubeiq-hourly.timer youtubeiq-daily.timer >/dev/null 2>&1
+systemctl enable youtubeiq.service "${TIMERS[@]}" >/dev/null 2>&1
 
 APP_READY=1
 for need in server/main.ts dist/index.html .env; do
@@ -124,7 +125,7 @@ if [[ $APP_READY -eq 1 ]]; then
   else
     systemctl start youtubeiq.service
   fi
-  systemctl start youtubeiq-hourly.timer youtubeiq-daily.timer
+  systemctl start "${TIMERS[@]}"
   ok "web server $(systemctl is-active youtubeiq.service); next hourly run: $(systemctl show -p NextElapseUSecRealtime --value youtubeiq-hourly.timer)"
 fi
 

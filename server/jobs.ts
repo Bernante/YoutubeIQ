@@ -1,11 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Alerts } from './alerts.ts';
+import type { Backup } from './backup.ts';
 import type { Channels } from './channels.ts';
 import { pruneYouTubeData } from './store.ts';
 import type { Tracker } from './tracker.ts';
 import type { YouTube } from './youtube.ts';
 
-export const JOB_NAMES = ['hourly', 'daily'] as const;
+export const JOB_NAMES = ['hourly', 'daily', 'backup'] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 
 // The scheduler stops a run after 1 h (install-tasks.ps1 on the laptop, TimeoutStartSec in deploy/youtubeiq-job@.service
@@ -15,7 +16,7 @@ const NOT_FINISHED = 'Run did not finish (stopped after 1 h, crashed, or the lap
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; channels: Channels; tracker: Tracker; alerts: Alerts; now: () => Date }) {
+export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; channels: Channels; tracker: Tracker; alerts: Alerts; backup: Backup; now: () => Date }) {
   const { db } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -48,6 +49,7 @@ export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; channels:
         ['Cleanup: ', () => pruneYouTubeData(db, deps.now())],
       ]);
     },
+    backup: () => deps.backup.run(),
   };
 
   /** True when this run got the lock (stamped `at`). One statement, so two processes can't both get it. */
