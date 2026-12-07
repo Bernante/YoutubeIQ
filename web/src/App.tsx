@@ -78,9 +78,10 @@ function SearchBox() {
 function NavLink({ item, route }: { item: NavItem; route: Route }) {
   const on = item.page === route.page;
   return (
-    <a href={'#/' + item.page} className={'nav-item' + (on ? ' active' : '')} aria-current={on ? 'page' : undefined}>
+    <a href={'#/' + item.page} className={'nav-item' + (on ? ' active' : '')} aria-current={on ? 'page' : undefined}
+      aria-label={item.label} title={item.label}>
       <item.icon size={18} aria-hidden />
-      {item.label}
+      <span>{item.label}</span>
     </a>
   );
 }
@@ -91,7 +92,7 @@ export function App() {
   const item = [...NAV, ...MORE].find((i) => i.page === route.page)!;
 
   return (
-    <div className="shell">
+    <div className={route.page === 'competitors' ? 'shell shell--competitors' : 'shell'}>
       <div className="rail">
         <a className="rail-mark" href="#/research/videos" aria-label="youtubeIQ home">IQ</a>
         <a className="rail-btn" href="#/research/videos" aria-label="New research" title="New research"><Plus size={18} aria-hidden /></a>
@@ -100,8 +101,9 @@ export function App() {
         {NAV.map((i) => <NavLink key={i.page} item={i} route={route} />)}
         <button className="pill-btn" disabled title="Coming in Week 3"><Puzzle size={16} aria-hidden /> Install extension</button>
         <button className="pill-btn" disabled title="Coming in Week 3"><Bot size={16} aria-hidden /> Use youtubeIQ in Claude</button>
-        <button className={'nav-group' + (moreOpen ? ' open' : '')} aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
-          More tools <ChevronDown size={16} aria-hidden />
+        <button className={'nav-group' + (moreOpen ? ' open' : '')} aria-expanded={moreOpen} aria-label="More tools"
+          onClick={() => setMoreOpen(!moreOpen)}>
+          <span>More tools</span> <ChevronDown size={16} aria-hidden />
         </button>
         {moreOpen && MORE.map((i) => <NavLink key={i.page} item={i} route={route} />)}
         <div className="account">

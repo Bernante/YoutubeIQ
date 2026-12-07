@@ -107,11 +107,11 @@ test('each run is logged with the units it spent', async (t) => {
   const before = (await h.get('/api/quota')).body.used;
   const hourly = await h.app.jobs.run('hourly');
   const daily = await h.app.jobs.run('daily');
-  // 2 uploads lists + one videos.list per channel with new videos.
-  assert.deepEqual([hourly.status, hourly.units, daily.status, daily.units], ['ok', 4, 'ok', 0]);
-  assert.equal((await h.get('/api/quota')).body.used - before, 4);
+  // Hourly: 2 uploads lists + 2 videos.list. Daily: 1 batched channels.list for both channels.
+  assert.deepEqual([hourly.status, hourly.units, daily.status, daily.units], ['ok', 4, 'ok', 1]);
+  assert.equal((await h.get('/api/quota')).body.used - before, 5);
   const { body } = await h.get('/api/jobs');
-  assert.deepEqual(body.runs.map((r: any) => [r.name, r.status, r.units]), [['daily', 'ok', 0], ['hourly', 'ok', 4]]);
+  assert.deepEqual(body.runs.map((r: any) => [r.name, r.status, r.units]), [['daily', 'ok', 1], ['hourly', 'ok', 4]]);
   assert.ok(body.runs.every((r: any) => r.startedAt && r.finishedAt));
 });
 

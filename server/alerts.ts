@@ -48,9 +48,9 @@ export function createAlerts(deps: {
   async function sendOutlierAlerts(): Promise<string[]> {
     const at = deps.now().toISOString();
     const day = pacificDay(deps.now());
-    const done = new Set((db.prepare('SELECT video_id FROM alerts').all() as { video_id: string }[]).map((r) => r.video_id));
+    const seen = db.prepare('SELECT 1 FROM alerts WHERE video_id = ? UNION ALL SELECT 1 FROM alert_history WHERE video_id = ?');
     const candidates = deps.tracker.videos()
-      .filter((v) => v.outlierScore !== null && v.outlierScore >= MIN_SCORE && v.views >= MIN_VIEWS && !done.has(v.id))
+      .filter((v) => v.outlierScore !== null && v.outlierScore >= MIN_SCORE && v.views >= MIN_VIEWS && !seen.get(v.id, v.id))
       .sort((a, b) => b.outlierScore! - a.outlierScore! || b.views - a.views);
     let left = MAX_PER_DAY - (db.prepare(`SELECT COUNT(*) AS n FROM alerts WHERE day = ? AND status = 'sent'`).get(day) as { n: number }).n;
     for (const v of candidates) {

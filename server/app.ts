@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
-import { ChannelNotFoundError, createChannels, InputError } from './channels.ts';
+import { ChannelNotFoundError, createChannels, InputError, parseGrowthQuery } from './channels.ts';
 import { createAlerts, createTelegram } from './alerts.ts';
 import { loadConfig, quotaWarnLevel } from './config.ts';
 import { createJobs } from './jobs.ts';
@@ -120,13 +120,14 @@ export function createApp(deps: AppDeps) {
   const tracker = createTracker({ db, youtube, now: deps.now });
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
   const alerts = createAlerts({ db, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
-  const jobs = createJobs({ db, youtube, tracker, alerts, now: deps.now });
+  const jobs = createJobs({ db, youtube, channels, tracker, alerts, now: deps.now });
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req);
     const path = url.pathname;
     if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, quota.status());
     if (req.method === 'GET' && path === '/api/channels') return sendJson(res, 200, channels.list());
+    if (req.method === 'GET' && path === '/api/channels/growth') return sendJson(res, 200, channels.growth(parseGrowthQuery(url.searchParams)));
     if (req.method === 'GET' && path === '/api/videos') {
       const sort = url.searchParams.get('sort') ?? 'views';
       if (sort !== 'views' && sort !== 'vph') throw new BadRequestError('sort must be views or vph');

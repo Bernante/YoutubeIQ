@@ -141,7 +141,7 @@ function Channels() {
                 {c.thumbnail ? <img src={c.thumbnail} alt="" width={56} height={56} /> : <span className="avatar avatar--56" />}
                 <span className="ccard-text">
                   <a className="ccard-name" href={`https://www.youtube.com/channel/${c.id}`} target="_blank" rel="noreferrer">{c.title}</a>
-                  <span className="meta">{c.subscribers === null ? 'hidden' : n(c.subscribers)} subscribers · {n(c.views)} views</span>
+                  <span className="meta">{c.views === null ? 'Stats unavailable' : `${c.subscribers === null ? 'Hidden' : n(c.subscribers)} subscribers · ${n(c.views)} views`}</span>
                 </span>
                 <span className="track-pill" title="Already a tracked competitor"><Users size={12} aria-hidden /> Tracked</span>
               </li>

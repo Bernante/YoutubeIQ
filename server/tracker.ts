@@ -86,9 +86,9 @@ export function createTracker(deps: { db: DatabaseSync; youtube: YouTube; now: (
     const now = deps.now().getTime();
     const rows = db.prepare(`
       SELECT v.id, v.published_at, MAX(s.taken_at) AS last FROM videos v
-      JOIN video_snapshots s ON s.video_id = v.id GROUP BY v.id`).all() as { id: string; published_at: string; last: string }[];
+      LEFT JOIN video_snapshots s ON s.video_id = v.id GROUP BY v.id`).all() as { id: string; published_at: string; last: string | null }[];
     const due = rows
-      .filter((r) => now - Date.parse(r.last) >= snapshotInterval(now - Date.parse(r.published_at)) - SLACK)
+      .filter((r) => r.last === null || now - Date.parse(r.last) >= snapshotInterval(now - Date.parse(r.published_at)) - SLACK)
       .map((r) => r.id);
     if (due.length) store(await youtube.getVideos(due), new Date(now).toISOString());
     return due.length;
