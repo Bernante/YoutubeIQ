@@ -232,6 +232,9 @@ cloud_shell() {
   note "If Cloud Shell asks to authorize, click Authorize. Wait until its prompt (\$) comes back."
 }
 
+# open_cloud_shell: opens Google Cloud Shell (a terminal in the browser) for the project.
+open_cloud_shell() { open_url "https://shell.cloud.google.com/?project=$GCP_PROJECT&show=terminal"; }
+
 # ask_until KEY "Prompt" REGEX "what is wrong": asks again until the answer matches REGEX.
 ask_until() {
   while true; do
@@ -338,6 +341,7 @@ step "Under 'Authorized redirect URIs', click 'Add URI' and paste (it is on your
 printf '      %s%s/auth/callback%s\n' "$BOLD" "$PUBLIC_URL" "$RESET"
 to_clipboard "$PUBLIC_URL/auth/callback" || true
 step "Click Create."
+note "Running the wizard again and the client already exists? Don't make another: answer y, then press Enter twice to keep the saved values."
 if ! confirm "Did Google save it and show 'OAuth client created'?"; then
   say ""
   warn "Google refused the DuckDNS address. The fallback is your own domain (about \$10 a year):"
@@ -365,14 +369,21 @@ write_env OWNER_EMAIL "$(printf '%s' "$OWNER_EMAIL" | tr '[:upper:]' '[:lower:]'
 ask_until ALLOWED_EMAILS "Teammates' Gmails, separated by commas (Enter for none yet):" '^([^@ ,]+@[^@ ,]+\.[A-Za-z]+(, *[^@ ,]+@[^@ ,]+\.[A-Za-z]+)*)?$' \
   "Write them like a@gmail.com, b@gmail.com"
 write_env ALLOWED_EMAILS "$(printf '%s' "$ALLOWED_EMAILS" | tr '[:upper:]' '[:lower:]')"
-note "Later: to add someone, add them in both places and restart the app (see deploy/README.md)."
+note "Later, to add someone: add them to Google's test users and to ALLOWED_EMAILS on the server (deploy/README.md, Handy commands)."
 pause
 
 # ── 5 ─────────────────────────────────────────────────────────────────────
 stage "Create the server"
 say "In Cloud Shell (Google's terminal in the browser) we create the free e2-micro server in Iowa,"
 say "with a fixed IP address, a 30 GB standard disk and HTTP/HTTPS open."
-open_url "https://shell.cloud.google.com/?project=$GCP_PROJECT&show=terminal"
+say ""
+say "First, billing: Google makes any server, even a free one, only for a project with a billing account."
+open_url "https://console.cloud.google.com/billing/linkedaccount?project=$GCP_PROJECT"
+step "If the page says the project has no billing account, click 'Link a billing account' and pick or create one"
+note "(creating one asks for a card; the e2-micro, its disk and its IP stay free within the limits below)."
+confirm "Does the page show a billing account linked to the project?" \
+  || { warn "Creating the server fails without one. Link it, then run the wizard again."; exit 1; }
+open_cloud_shell
 cloud_shell "gcloud config set project $GCP_PROJECT
 gcloud services enable compute.googleapis.com storage.googleapis.com
 gcloud compute addresses describe $VM-ip --region=$REGION >/dev/null 2>&1 || gcloud compute addresses create $VM-ip --region=$REGION
@@ -439,7 +450,7 @@ if curl -fsS -o /dev/null -X POST "https://api.telegram.org/bot$token/sendMessag
 else
   warn "Telegram refused the test message. Check the bot is still in the group."
 fi
-note "If the group is ever upgraded (Telegram says 'supergroup'), its number changes: run this stage again."
+note "If the group is ever upgraded (Telegram says 'supergroup'), its number changes: put the new one in TELEGRAM_CHAT_ID on the server (deploy/README.md, Handy commands)."
 pause
 
 # ── 8 ─────────────────────────────────────────────────────────────────────
@@ -450,7 +461,7 @@ ask_until BACKUP_BUCKET "Bucket name (Enter keeps the suggestion):" '^[a-z0-9][a
 [[ $BACKUP_BUCKET == "$(_existing BACKUP_BUCKET)" ]] || write_env BACKUP_BUCKET "$BACKUP_BUCKET"
 say "Nightly copies of the database go to the bucket $BACKUP_BUCKET in Iowa; copies older than 14 days are deleted."
 say "The server may add copies and read them back, but not delete or change them."
-open_url "https://shell.cloud.google.com/?project=$GCP_PROJECT&show=terminal"
+open_cloud_shell
 cloud_shell "B=$BACKUP_BUCKET
 gcloud storage buckets describe gs://\$B >/dev/null 2>&1 || gcloud storage buckets create gs://\$B --location=$REGION --default-storage-class=STANDARD --uniform-bucket-level-access --public-access-prevention
 echo '{\"rule\":[{\"action\":{\"type\":\"Delete\"},\"condition\":{\"age\":14}}]}' > lifecycle.json && gcloud storage buckets update gs://\$B --lifecycle-file=lifecycle.json && rm lifecycle.json
@@ -484,11 +495,11 @@ find "$staging" -type f -exec sed -i 's/\r$//' {} +
 tar -czf server-setup.tgz -C "$staging" deploy server.env deploy_key.pub
 rm -rf "$staging"
 printf '  %s✓ packed%s server-setup.tgz (it holds secrets; it is deleted again below)\n' "$GREEN" "$RESET"
-open_url "https://shell.cloud.google.com/?project=$GCP_PROJECT&show=terminal"
+open_cloud_shell
 step "In Cloud Shell, open the ⋮ (More) menu at the top, choose Upload, and upload server-setup.tgz from this folder:"
 note "$(pwd -W 2>/dev/null || pwd)"
 pause "Press Enter once it is uploaded"
-cloud_shell "gcloud compute scp server-setup.tgz $VM:~ --zone=$ZONE && gcloud compute ssh $VM --zone=$ZONE --command='rm -rf yiq-setup && mkdir yiq-setup && tar -xzf server-setup.tgz -C yiq-setup && rm server-setup.tgz && sudo bash yiq-setup/deploy/install.sh; rm -rf yiq-setup'; rm -f server-setup.tgz"
+cloud_shell "cd ~ && gcloud compute scp server-setup.tgz $VM:~ --zone=$ZONE && gcloud compute ssh $VM --zone=$ZONE --command='rm -rf yiq-setup && mkdir yiq-setup && tar -xzf server-setup.tgz -C yiq-setup && rm server-setup.tgz && sudo bash yiq-setup/deploy/install.sh; rm -rf yiq-setup'; rm -f ~/server-setup.tgz"
 note "The first time, gcloud makes an SSH key for you: press Enter at its questions (no passphrase needed)."
 note "It takes a few minutes and ends with a line HOST KEY: ssh-ed25519 AAAA…"
 ask_until SERVER_HOST_KEY "Paste the part after 'HOST KEY: ' (ssh-ed25519 AAAA…):" '^ssh-ed25519 [A-Za-z0-9+/]+=*$' \
@@ -529,7 +540,7 @@ until confirm "Did it finish with a green tick, and does the last step say 'Live
   confirm "Wait for another run?" || exit 1
 done
 say "Now start the hourly, daily and backup timers (setup.sh runs once more, from the deployed code):"
-open_url "https://shell.cloud.google.com/?project=$GCP_PROJECT&show=terminal"
+open_cloud_shell
 cloud_shell "gcloud compute ssh $VM --zone=$ZONE --command='sudo bash /opt/youtubeiq/current/deploy/setup.sh && systemctl list-timers \"youtubeiq-*\" --no-pager'"
 pause "Press Enter once it lists the three timers"
 
@@ -537,7 +548,7 @@ pause "Press Enter once it lists the three timers"
 stage "Check it all works"
 open_url "$PUBLIC_URL"
 step "Sign in with $OWNER_EMAIL. You should see youtubeIQ with your email at the bottom left."
-confirm "Signed in as the owner?" || warn "Check the address in stage 3, and that you are a test user (stage 4)."
+confirm "Signed in as the owner?" || warn "Check the address in stage 3 and that you are a test user (stage 4). If Google itself refuses the address, use the own-domain route: run the wizard again with your domain at stage 2."
 step "Ask a teammate on the list to sign in (or try a member account on your phone, on mobile data)."
 confirm "Did the member get in?" || note "Skipped for now. The member must be in both lists of stage 4."
 say "Last: make a backup now, then bring it back as a test copy (deploy/RESTORE.md, steps 1-3)."

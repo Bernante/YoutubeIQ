@@ -38,13 +38,16 @@ Every push to `main` runs `.github/workflows/deploy.yml` on GitHub: typecheck, t
 |---|---|
 | `DEPLOY_HOST` | The server's address (its external IP or the DuckDNS name). |
 | `DEPLOY_SSH_KEY` | The private half of a key made only for deploys. Its public half is in `/opt/youtubeiq/.ssh/authorized_keys` as `restrict,command="/usr/local/bin/youtubeiq-receive" ssh-ed25519 AAAA… github-deploy`, so it can deploy and nothing else. |
-| `DEPLOY_KNOWN_HOSTS` | The server's own SSH host key (`ssh-keyscan`), checked against its fingerprint: GitHub connects only if the server proves it is the same machine. |
+| `DEPLOY_KNOWN_HOSTS` | `<address> ssh-ed25519 AAAA…`: the server's own SSH host key, which `install.sh` prints on the server itself. GitHub connects only if the server proves it is the same machine. |
 
 Until the secrets exist, a push still runs the tests and says "Not deployed". To go back to an earlier release by hand: `sudo -u youtubeiq bash /opt/youtubeiq/releases/<commit>/deploy/activate.sh <commit>`.
 
 ## Handy commands (on the server)
 
+Open a terminal on the server with the **SSH** button on its row in Google Cloud (Compute Engine → VM instances).
+
 ```bash
+sudo nano /opt/youtubeiq/.env && sudo systemctl restart youtubeiq   # change a setting (ALLOWED_EMAILS, TELEGRAM_CHAT_ID, …); Ctrl+O saves, Ctrl+X leaves
 sudo systemctl status youtubeiq                 # is the web server running?
 sudo journalctl -u youtubeiq -n 50              # its last 50 log lines
 systemctl list-timers 'youtubeiq-*'             # when the jobs run next, and last ran
