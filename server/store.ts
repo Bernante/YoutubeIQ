@@ -1,14 +1,46 @@
 import { DatabaseSync } from 'node:sqlite';
 import { adTagged } from './outliers.ts';
 
+export function transaction<T>(db: DatabaseSync, write: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = write();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+function addChannelSnapshots(db: DatabaseSync) {
+  const exists = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'channel_snapshots'");
+  if (exists.get()) return;
+  transaction(db, () => {
+    if (exists.get()) return;
+    db.exec(`
+      CREATE TABLE channel_snapshots (
+        channel_id  TEXT NOT NULL REFERENCES channels (id) ON DELETE CASCADE,
+        day         TEXT NOT NULL,         -- UTC YYYY-MM-DD
+        taken_at    TEXT NOT NULL,
+        subscribers INTEGER,
+        views       INTEGER NOT NULL,
+        video_count INTEGER NOT NULL,
+        PRIMARY KEY (channel_id, day)
+      );
+      INSERT INTO channel_snapshots (channel_id, day, taken_at, subscribers, views, video_count)
+      SELECT id, substr(stats_at, 1, 10), stats_at, subscribers, views, video_count FROM channels WHERE stats_at <> '';
+    `);
+  });
+}
+
 /** Databases made before ticket 05 lack videos.ad_tagged: add it, filled from the stored titles and tags. */
 function addAdTagged(db: DatabaseSync) {
   const has = () => (db.prepare('PRAGMA table_info(videos)').all() as { name: string }[]).some((c) => c.name === 'ad_tagged');
   if (has()) return;
   // One transaction: a crash can't leave the column without its backfill; IMMEDIATE + re-check stops the
   // server and a scheduled job from migrating twice.
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  transaction(db, () => {
     if (!has()) {
       db.exec('ALTER TABLE videos ADD COLUMN ad_tagged INTEGER NOT NULL DEFAULT 0');
       // Descriptions were not stored then; the next view check of each video (within a day) adds them.
@@ -17,11 +49,7 @@ function addAdTagged(db: DatabaseSync) {
         if (adTagged(v.title, JSON.parse(v.tags), '')) set.run(v.id);
       }
     }
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
 
 /** Opens the SQLite store (a file path, or ':memory:' in tests) and makes sure the schema exists. */
@@ -92,7 +120,31 @@ export function openStore(path: string): DatabaseSync {
       name        TEXT PRIMARY KEY,
       acquired_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS keyword_cache (
+      cache_key  TEXT PRIMARY KEY,
+      payload    TEXT NOT NULL,
+      fetched_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS alert_history (
+      video_id TEXT PRIMARY KEY
+    );
   `);
   addAdTagged(db);
+  addChannelSnapshots(db);
   return db;
+}
+
+/** Prune fetched stats and the alert log. Keep the IDs needed to avoid notifying twice. */
+export function pruneYouTubeData(db: DatabaseSync, now: Date) {
+  const cutoff = new Date(now.getTime() - 30 * 86_400_000).toISOString();
+  return transaction(db, () => {
+    db.prepare('INSERT OR IGNORE INTO alert_history SELECT video_id FROM alerts WHERE at < ?').run(cutoff);
+    db.prepare('DELETE FROM alerts WHERE at < ?').run(cutoff);
+    db.prepare('DELETE FROM keyword_cache WHERE fetched_at < ?').run(cutoff);
+    db.prepare('DELETE FROM channel_snapshots WHERE taken_at < ?').run(cutoff);
+    db.prepare('DELETE FROM video_snapshots WHERE taken_at < ?').run(cutoff);
+    // Preserve tracked channel identities. Empty stats_at marks unavailable stats for the legacy NOT NULL columns.
+    db.prepare(`UPDATE channels SET subscribers = NULL, views = 0, video_count = 0, stats_at = ''
+      WHERE stats_at <> '' AND stats_at < ?`).run(cutoff);
+  });
 }

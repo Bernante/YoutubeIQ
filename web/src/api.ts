@@ -16,6 +16,6 @@ export const quotaChanged = () => dispatchEvent(new Event('quota-changed'));
 
 export type Channel = {
   id: string; title: string; handle: string; thumbnail: string | null;
-  subscribers: number | null; views: number; videoCount: number; isMine: boolean;
+  subscribers: number | null; views: number | null; videoCount: number | null; isMine: boolean;
 };
 export type ChannelList = { channels: Channel[]; updatedAt: string | null };

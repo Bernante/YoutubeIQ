@@ -272,5 +272,47 @@ button { font: inherit; }
 .chart-tip span { color: var(--muted); }
 .chart-table summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 8px; }
 
+.growth-head, .growth-controls { flex-wrap: wrap; }
+.growth-controls { display: flex; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.growth-select { max-width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--ink); font: inherit; cursor: pointer; }
+.growth-controls .segmented button { cursor: pointer; text-transform: capitalize; }
+.growth-head .segmented button { cursor: pointer; }
+.growth-switch { display: inline-flex; gap: 7px; align-items: center; cursor: pointer; }
+.growth-switch input { accent-color: var(--accent); }
+.growth-empty { display: grid; place-items: center; min-height: 160px; color: var(--muted); text-align: center; }
+.growth-scroll { overflow-x: auto; }
+.growth-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-top: 8px; color: var(--muted); font-size: 12px; }
+.growth-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.growth-chart svg { min-width: 410px; }
+.growth-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.growth-table th[scope="row"] { height: 44px; background: transparent; color: var(--ink); border-bottom: 1px solid var(--line); white-space: normal; }
+.growth-table :is(th, td) { padding: 0 10px; }
+.growth-table .num { white-space: nowrap; }
+.growth-table .gain { color: var(--accent); }
+.growth-table .loss { color: var(--danger); }
+
+@media (max-width: 1416px) {
+  .two-col { grid-template-columns: minmax(0, 746px) 320px; margin-right: 16px; }
+}
+@media (max-width: 1080px) {
+  .two-col { grid-template-columns: minmax(0, 746px); }
+}
+@media (max-width: 900px) {
+  .shell--competitors .rail, .shell--competitors .sidebar .pill-btn,
+  .shell--competitors .sidebar :is(.nav-item, .nav-group, .account) span { display: none; }
+  .shell--competitors .sidebar { width: 54px; padding: 8px 4px; }
+  .shell--competitors .sidebar :is(.nav-item, .nav-group, .account) { width: 100%; justify-content: center; }
+  .shell--competitors .sidebar .account-avatar { display: grid; }
+}
+@media (max-width: 540px) {
+  .two-col { margin-right: 8px; }
+  .two-col .card { min-width: 0; padding: 12px; }
+  .two-col .card-tools { flex-wrap: wrap; }
+  .shell--competitors .content { padding-left: 8px; }
+  .shell--competitors .topbar { padding: 0 8px; }
+  .shell--competitors .topbar h1 { font-size: 20px; }
+  .shell--competitors .quota { padding: 4px 6px; font-size: 11px; }
+}
+
 .updated { margin-top: 16px; }
 .chip-row + .hint { margin: -12px 0 16px; }

@@ -90,6 +90,9 @@ test('a video is alerted only once, even when it keeps growing', async (t) => {
     h.clock.set(day);
     await h.app.jobs.run('hourly');
   }
+  h.clock.set('2027-01-19T21:00:00Z');
+  assert.equal((await h.app.jobs.run('daily')).status, 'ok');
+  assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
   assert.deepEqual(titles(h), ['grower']);
 });
 

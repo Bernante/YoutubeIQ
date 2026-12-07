@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Download, LineChart, Plus, Search, Trash2, Users } from 'lucide-react';
+import { Download, Plus, Search, Trash2, Users } from 'lucide-react';
 import { api, quotaChanged, type Channel, type ChannelList } from './api.ts';
+import { CompetitorGrowth } from './CompetitorGrowth.tsx';
 import { TopVideos } from './TopVideos.tsx';
-import { ComingSoon, n, Skeletons } from './video.tsx';
+import { n, Skeletons } from './video.tsx';
 
 type Notice = { kind: 'ok' | 'error'; text: string };
 
@@ -21,47 +22,10 @@ export function Competitors() {
     <div className="two-col">
       <div className="col-main">
         <TopVideos reload={version} />
-        <section className="card">
-          <header className="card-head">
-            <h2>Compare Performance</h2>
-            <div className="segmented" role="group" aria-label="Period">
-              {['30 Days', '60 Days', '12 Months'].map((p, i) => <button key={p} className={i === 0 ? 'on' : ''} disabled>{p}</button>)}
-            </div>
-          </header>
-          <ComingSoon icon={LineChart} title="Coming soon" text="Daily channel growth charts need the daily job (ticket 04)." />
-        </section>
-        <ChannelStats list={list} error={loadError} />
+        <CompetitorGrowth reload={version} />
       </div>
       <AddCompetitors list={list} loadError={loadError} reload={load} />
     </div>
-  );
-}
-
-function ChannelStats({ list, error }: { list: ChannelList | null; error: string | null }) {
-  const soon = <td className="num faint" title="Needs daily stats (ticket 04)">–</td>;
-  return (
-    <section className="card">
-      <header className="card-head">
-        <h2>Channel Stats</h2>
-        <span className="chip chip--outline">Views</span>
-      </header>
-      {error ? <p className="notice notice--error">Couldn't load channels: {error}</p> : (
-        <table className="table">
-          <thead>
-            <tr><th>Channel</th><th className="num">Total Views</th><th className="num">This Week</th><th className="num">vs Previous Week</th>
-              <th className="num">This Month</th><th className="num">vs Previous Month</th></tr>
-          </thead>
-          <tbody>
-            {!list ? <tr><td colSpan={6}><Skeletons count={3} className="bar-skeleton" /></td></tr>
-              : list.channels.length === 0 ? <tr><td colSpan={6} className="hint">No channels tracked yet.</td></tr>
-              : list.channels.map((c) => (
-                <tr key={c.id}><td>{c.title}</td><td className="num">{n(c.views)}</td>{soon}{soon}{soon}{soon}</tr>
-              ))}
-          </tbody>
-        </table>
-      )}
-      {list?.updatedAt && <p className="hint card-foot">Stats from {new Date(list.updatedAt).toLocaleString()}</p>}
-    </section>
   );
 }
 
@@ -145,7 +109,7 @@ function AddCompetitors({ list, loadError, reload }: { list: ChannelList | null;
                   {c.thumbnail ? <img src={c.thumbnail} alt="" width={32} height={32} /> : <span className="avatar" />}
                   <span className="channel-text">
                     <span className="channel-title">{c.title}{c.isMine && <span className="badge">Mine</span>}</span>
-                    <span className="meta">{c.subscribers === null ? 'hidden' : n(c.subscribers)} subscribers</span>
+                    <span className="meta">{c.views === null ? 'Stats unavailable' : `${c.subscribers === null ? 'Hidden' : n(c.subscribers)} subscribers`}</span>
                   </span>
                 </a>
                 <a className="icon-btn" href={`/api/channels/${c.id}/tags.csv`} download aria-label={`Download ${c.title} tags as CSV`} title="Export tags (CSV)">

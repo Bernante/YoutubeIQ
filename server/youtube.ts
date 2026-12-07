@@ -47,6 +47,19 @@ export function durationSeconds(iso: string): number {
 
 const count = (x: string | undefined) => (x === undefined ? null : Number(x));
 
+function toChannelInfo(c: any): ChannelInfo {
+  return {
+    id: c.id,
+    title: c.snippet.title,
+    handle: c.snippet.customUrl ?? '',
+    thumbnail: c.snippet.thumbnails?.default?.url ?? null,
+    uploadsPlaylist: c.contentDetails.relatedPlaylists.uploads,
+    subscribers: c.statistics.hiddenSubscriberCount ? null : Number(c.statistics.subscriberCount),
+    views: Number(c.statistics.viewCount),
+    videoCount: Number(c.statistics.videoCount),
+  };
+}
+
 /** The only code that calls the YouTube Data API. Every call is charged to the quota ledger first. */
 export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: string; quota: Quota }) {
   let spent = 0;
@@ -72,17 +85,17 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     const by: Record<string, string> = 'id' in ref ? { id: ref.id } : { forHandle: ref.handle };
     const body = await call('channels', { part: 'snippet,statistics,contentDetails', ...by }, 1);
     const c = body?.items?.[0];
-    if (!c) return null;
-    return {
-      id: c.id,
-      title: c.snippet.title,
-      handle: c.snippet.customUrl ?? '',
-      thumbnail: c.snippet.thumbnails?.default?.url ?? null,
-      uploadsPlaylist: c.contentDetails.relatedPlaylists.uploads,
-      subscribers: c.statistics.hiddenSubscriberCount ? null : Number(c.statistics.subscriberCount),
-      views: Number(c.statistics.viewCount),
-      videoCount: Number(c.statistics.videoCount),
-    };
+    return c ? toChannelInfo(c) : null;
+  }
+
+  /** channels.list in batches of 50 (1 unit per call). Missing/deleted channels are omitted. */
+  async function getChannels(ids: string[]): Promise<ChannelInfo[]> {
+    const out: ChannelInfo[] = [];
+    for (let i = 0; i < ids.length; i += BATCH) {
+      const body = await call('channels', { part: 'snippet,statistics,contentDetails', id: ids.slice(i, i + BATCH).join(','), maxResults: '50' }, 1);
+      for (const c of body?.items ?? []) out.push(toChannelInfo(c));
+    }
+    return out;
   }
 
   /** playlistItems.list (1 unit): the newest 50 uploads of a channel's uploads playlist. */
@@ -117,7 +130,7 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     return out;
   }
 
-  return { getChannel, getUploads, getVideos, unitsSpent: () => spent };
+  return { getChannel, getChannels, getUploads, getVideos, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;

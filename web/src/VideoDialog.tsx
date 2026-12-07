@@ -74,7 +74,8 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
         {channel?.thumbnail ? <img src={channel.thumbnail} alt="" width={24} height={24} /> : <span className="avatar avatar--24" />}
         <strong>{video.channelTitle}</strong>
         <span className="pill">{n(video.channelSubscribers)} subscribers</span>
-        {channel && channel.videoCount > 0 && <span className="pill">{n(Math.round(channel.views / channel.videoCount))} avg views</span>}
+        {channel && channel.views !== null && channel.videoCount && channel.videoCount > 0
+          ? <span className="pill">{n(Math.round(channel.views / channel.videoCount))} avg views</span> : null}
       </div>
       <h3 className="section-title">Quick Actions</h3>
       {notice && <p className="notice" role="status">{notice}</p>}

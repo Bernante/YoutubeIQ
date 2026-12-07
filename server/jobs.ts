@@ -1,5 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Alerts } from './alerts.ts';
+import type { Channels } from './channels.ts';
+import { pruneYouTubeData } from './store.ts';
 import type { Tracker } from './tracker.ts';
 import type { YouTube } from './youtube.ts';
 
@@ -12,30 +14,38 @@ const NOT_FINISHED = 'Run did not finish (stopped after 1 h, crashed, or the lap
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; tracker: Tracker; alerts: Alerts; now: () => Date }) {
+export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; channels: Channels; tracker: Tracker; alerts: Alerts; now: () => Date }) {
   const { db } = deps;
   const iso = () => deps.now().toISOString();
+
+  async function runSteps(steps: [string, () => Promise<string[] | number> | void][]): Promise<string[]> {
+    const errors: string[] = [];
+    for (const [label, run] of steps) {
+      try {
+        const out = await run();
+        if (Array.isArray(out)) errors.push(...out);
+      } catch (err) {
+        errors.push(label + (err instanceof Error ? err.message : String(err)));
+      }
+    }
+    return errors;
+  }
 
   const work: Record<JobName, () => Promise<string[]>> = {
     async hourly() {
       // Each step runs even when an earlier one fails: with the quota used up, the warning matters most.
-      const errors: string[] = [];
-      const step = async (label: string, run: () => Promise<string[] | number>) => {
-        try {
-          const out = await run();
-          if (Array.isArray(out)) errors.push(...out);
-        } catch (err) {
-          errors.push(label + (err instanceof Error ? err.message : String(err)));
-        }
-      };
-      await step('', deps.tracker.pollUploads);
-      await step('View checks: ', deps.tracker.snapshotDue);
-      await step('Alerts: ', deps.alerts.sendOutlierAlerts);
-      await step('Quota warning: ', deps.alerts.sendQuotaWarning);
-      return errors;
+      return runSteps([
+        ['', deps.tracker.pollUploads],
+        ['View checks: ', deps.tracker.snapshotDue],
+        ['Alerts: ', deps.alerts.sendOutlierAlerts],
+        ['Quota warning: ', deps.alerts.sendQuotaWarning],
+      ]);
     },
     async daily() {
-      return []; // filled in by ticket 04 (channel stats, 30-day cleanup)
+      return runSteps([
+        ['Channel stats: ', deps.channels.snapshotDaily],
+        ['Cleanup: ', () => pruneYouTubeData(db, deps.now())],
+      ]);
     },
   };
 
