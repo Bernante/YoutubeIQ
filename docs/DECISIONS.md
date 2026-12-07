@@ -4,7 +4,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 
 1. **Name:** youtubeIQ (personal use only; if ever published, "YouTube" can't be in a product name).
 2. **Start:** Friday 2026-12-18.
-3. **Folder:** `C:\Users\HUAWEI\Downloads\youtubeiq`, local git repo, tickets as markdown in `tickets/`, no GitHub.
+3. **Folder (changed 2026-12-07):** tickets as markdown in `tickets/`. Code lives on GitHub (`Bernante/YoutubeIQ`); every push to `main` deploys to the server through GitHub Actions (#17).
 4. **Version 1 scope:** A1 Competitors, A2 Outliers + A15 Trend Alerts, A3 Most Viewed, A4 Keywords + rank checker + tag extractor. Week 2 decided after using v1.
 5. **Own channel:** Agent Desk only.
 6. **Competitors:** Claude finds 10 niche channels (AI agents / Claude tools for non-coders) + Kevin Stratvert + Dan Martell; user approves the list before tracking. Approved 2026-12-07: `docs/competitors.md`.
@@ -12,19 +12,30 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - Keyword searches capped at 50/day (100 units each), each cached 24 h.
    - View checks: videos under 7 days hourly, 7-30 days every 6 h, older daily.
    - Rolling 30 days of stored stats (YouTube storage rule).
-8. **Runs on:** the laptop, Windows Task Scheduler. Gaps while the laptop is off are accepted.
-9. **AI:** `claude -p` on the user's Claude plan, no API key.
-   - Haiku 5.5: scores, tags, daily ideas. Sonnet 5.5: coach, scripts, reports. Opus 5.5: deep coach mode.
-   - Fallback: `codex exec` on the ChatGPT plan when Claude is at its limit.
+8. **Runs on (changed 2026-12-07):** a cloud server, not the laptop, so jobs never miss an hour and the dashboard opens from anywhere. Details in #17-#19. The laptop's Task Scheduler jobs are removed at switch-over.
+9. **AI (changed 2026-12-07):** Groq API key (`GROQ_API_KEY`), free tier first; paid tier with a spend cap only if the free limits get in the way. `claude -p` and the Codex fallback are dropped (several users now; the Claude plan is personal).
+   - Two model sizes, set in `.env`: `GROQ_MODEL_SMALL` (scores, tags, daily ideas) and `GROQ_MODEL_LARGE` (coach, scripts, reports). Model IDs picked once Groq's current list is checked.
    - Scheduled AI jobs run at night.
-   - Both limits hit: job waits, retries hourly, one Telegram message.
-   - TypeSafe for scoring/classifying steps only if it works without a paid key (Claude checks); else plain `claude -p`.
-10. **Alerts:** direct Telegram bot (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` in `.env`). Outlier alert at 3x+ channel median views and 1,000+ views, max 5 per day, strongest first. Also daily report links and quota warnings.
+   - Groq limit hit: job waits, retries hourly, one Telegram message.
+10. **Alerts:** direct Telegram bot (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` in `.env`). Since 2026-12-07 the chat is one Telegram group with the whole team. Outlier alert at 3x+ channel median views and 1,000+ views, max 5 per day, strongest first. Also daily report links and quota warnings.
 11. **Most Viewed:** US only; all categories + quick filters Science & Technology (28) and Entertainment (24). If YouTube has no chart for a category: fall back to all categories filtered by niche keywords, and say so on the page.
-12. **Studio live views (Week 3):** option 1, read only what is shown on the user's own Studio page. No hidden Studio requests.
+12. **Studio live views (Week 3):** option 1, read only what is shown on the user's own Studio page. No hidden Studio requests. Parked 2026-12-07: it needs the user's browser, so it can't run on the server; decide in week 3.
 13. **Look:** same layout, page structure, tabs, filters, table columns, card types and dark theme as vidIQ, measured side by side at the same window size. Own name, Lucide icons, Agent Desk mint/amber on navy, Space Grotesk + Inter. No vidIQ logo, icons, graphics or code.
-14. **Build:** React + Vite, plain CSS, Node 24 + `node:sqlite` server.
+14. **Build:** React + Vite, plain CSS, Node 24 + `node:sqlite` server. Kept on the cloud server (2026-12-07): the SQLite file sits on the server's own disk.
 15. **Reverse engineering (changed 2026-12-07):** REA, decompiling and network capture on vidIQ are allowed. Known risk: vidIQ terms, Section 5 (u)(v)(y), forbid it (account ban, legal risk).
+
+16. **Users and sign-in (2026-12-07):** several users, one shared team space (same Agent Desk channel, competitors, outliers, alerts).
+   - Sign in with Google. Two gates: the test users on the Google Cloud sign-in page (Audience, app in Testing) and the app's own `ALLOWED_EMAILS`, checked on every sign-in.
+   - `OWNER_EMAIL` adds or removes competitors and changes settings; members view everything and run keyword searches. More roles later if REA on vidIQ's Enterprise team roles shows something worth copying (follow-up, run from the laptop).
+   - The 50 keyword searches a day (#7) are one team-wide limit; the page shows how many are left today.
+   - Own-channel Analytics (later): the owner connects Agent Desk once; while the sign-in app is in Testing, Google expires that connection after 7 days, so the app sends a Telegram reminder before it runs out. Google's app review revisited later.
+17. **Hosting (2026-12-07):** Google Cloud free e2-micro VM in `us-central1` (Iowa), same Google Cloud project as the YouTube API.
+   - Web address: a free DuckDNS name with HTTPS from Caddy in front of the Node server. Check first that Google sign-in accepts the DuckDNS address; fallback: buy a domain (about $10/year).
+   - Hourly and daily jobs run from the server's own scheduler (systemd timers), not Windows Task Scheduler.
+   - Deploy: GitHub Actions on every push to `main`.
+   - Free-tier limits to respect: 30 GB disk, 1 GB outgoing data a month.
+18. **Backups (2026-12-07):** every night the SQLite file is copied to a Cloud Storage bucket in the same US region; 14 days of copies kept.
+19. **Switch-over (2026-12-07):** the laptop's SQLite file is copied to the server once, then the laptop jobs are removed (`npm run tasks:remove`). The server clock runs on the user's time zone (Asia/Manila); the daily job stays at 03:00 local, the quota reset stays at midnight Pacific (#7). Ticket 04 (daily job) is merged to `main` before switch-over.
 
 ## Order of work from 2026-12-18
 
