@@ -15,17 +15,17 @@ const DAY_MS = 86_400_000;
 const STATE_MAX_AGE = 10 * 60; // seconds to finish signing in at Google
 
 /** A cookie only our own pages can read: not scripts (HttpOnly), only over HTTPS (Secure), not sent by other sites' forms. */
-function cookie(name: string, value: string, maxAgeSeconds: number): string {
+export function cookie(name: string, value: string, maxAgeSeconds: number): string {
   return `${name}=${value}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-const randomToken = () => randomBytes(32).toString('base64url');
+export const randomToken = () => randomBytes(32).toString('base64url');
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /** Google could not be reached or answered with an error. */
 export class SignInError extends Error {}
 
-function readCookies(req: http.IncomingMessage): Map<string, string> {
+export function readCookies(req: http.IncomingMessage): Map<string, string> {
   const out = new Map<string, string>();
   for (const part of (req.headers.cookie ?? '').split(';')) {
     const eq = part.indexOf('=');
@@ -34,7 +34,7 @@ function readCookies(req: http.IncomingMessage): Map<string, string> {
   return out;
 }
 
-function sameText(a: string, b: string): boolean {
+export function sameText(a: string, b: string): boolean {
   const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }

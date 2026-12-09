@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, BookmarkCheck, Search } from 'lucide-react';
 import { api, quotaChanged } from './api.ts';
+import { TopSearchTerms } from './TopSearchTerms.tsx';
 import { ago, ComingSoon, n } from './video.tsx';
 
 /** One keyword's scores (server/keywords.ts, docs/keywords-rea.md). */
@@ -22,7 +23,8 @@ const COST = 'Costs 100 YouTube units: uses 1 of today\'s 50 keyword searches (f
 
 /** Keywords tab: the searched keyword's scores, its YouTube autocomplete ideas, and the team's saved keywords. */
 export function Keywords({ q }: { q?: string }) {
-  const [sub, setSub] = useState<'for-you' | 'saved'>('for-you');
+  // ?sub=top: where Google sends me back after "Connect my channel".
+  const [sub, setSub] = useState<'for-you' | 'top' | 'saved'>(() => (new URLSearchParams(location.hash.split('?')[1]).get('sub') === 'top' ? 'top' : 'for-you'));
   const [result, setResult] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Idea[] | null>(null);
@@ -58,7 +60,7 @@ export function Keywords({ q }: { q?: string }) {
     <>
       <div className="subtabs">
         <button className={'subtab' + (sub === 'for-you' ? ' on' : '')} onClick={() => setSub('for-you')}>For you</button>
-        <button className="subtab" disabled title="Needs your channel's search terms (Analytics API): later">Top Search Terms</button>
+        <button className={'subtab' + (sub === 'top' ? ' on' : '')} onClick={() => setSub('top')}>Top Search Terms</button>
         <button className="subtab" disabled title="Needs real search volume over time: later">Rising</button>
         <button className={'subtab' + (sub === 'saved' ? ' on' : '')} onClick={() => setSub('saved')}>Saved{saved?.length ? ` (${saved.length})` : ''}</button>
         <span className="push" />
@@ -68,7 +70,9 @@ export function Keywords({ q }: { q?: string }) {
       {sub === 'for-you' && result && <Summary score={result.keyword} />}
       {error && <p className="notice notice--error">{error}</p>}
 
-      {sub === 'for-you' && !q ? (
+      {sub === 'top' ? (
+        <TopSearchTerms savedSet={savedSet} toggleSave={toggleSave} />
+      ) : sub === 'for-you' && !q ? (
         <ComingSoon icon={Search} title="Search a topic" text={'Type a topic in the search box above. You get its scores and YouTube\'s autocomplete ideas. ' + COST} />
       ) : sub === 'saved' && saved?.length === 0 ? (
         <ComingSoon icon={Bookmark} title="No saved keywords yet" text="Use the bookmark on any keyword row to save it here. Saved keywords stay until you remove them." />

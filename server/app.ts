@@ -3,6 +3,7 @@ import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { ChannelNotFoundError, createChannels, InputError, parseGrowthQuery } from './channels.ts';
 import { createAlerts, createTelegram } from './alerts.ts';
+import { createAnalytics, PERIODS } from './analytics.ts';
 import { createAuth, sendPage } from './auth.ts';
 import { createBackup } from './backup.ts';
 import { loadConfig, LOCAL_HOSTS, quotaWarnLevel, serverSettings } from './config.ts';
@@ -72,6 +73,8 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['POST', /^\/api\/channels$/],
   ['POST', /^\/api\/channels\/bulk$/],
   ['DELETE', /^\/api\/channels\/[^/]+$/],
+  ['GET', /^\/api\/analytics\/(connect|callback)$/],
+  ['DELETE', /^\/api\/analytics\/connection$/],
 ];
 
 /**
@@ -140,6 +143,7 @@ export function createApp(deps: AppDeps) {
   const alerts = createAlerts({ db, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
   const backup = createBackup({ db, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
   const keywords = createKeywords({ db, youtube, fetch: deps.fetch, now: deps.now });
+  const analytics = createAnalytics({ db, env: deps.env, now: deps.now, fetch: deps.fetch });
   const jobs = createJobs({ db, youtube, channels, tracker, alerts, backup, now: deps.now });
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
@@ -188,6 +192,18 @@ export function createApp(deps: AppDeps) {
       const q = url.searchParams.get('q') ?? '';
       if (!q.trim()) throw new BadRequestError('Type a keyword (?q=...)');
       return sendJson(res, 200, await keywords.search(q));
+    }
+    if (req.method === 'GET' && path === '/api/analytics/connect') return analytics.connect(res);
+    if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url);
+    if (req.method === 'DELETE' && path === '/api/analytics/connection') {
+      await analytics.disconnect();
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET' && path === '/api/keywords/top-search-terms') {
+      const days = Number(url.searchParams.get('days') ?? 7);
+      if (!(PERIODS as readonly number[]).includes(days)) throw new BadRequestError('days must be 7, 28 or 90');
+      return sendJson(res, 200, await analytics.topSearchTerms(days));
     }
     if (req.method === 'GET' && path === '/api/jobs') return sendJson(res, 200, { runs: jobs.recentRuns() });
     const tagsMatch = req.method === 'GET' && path.match(/^\/api\/channels\/([\w-]+)\/tags\.csv$/);

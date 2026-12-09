@@ -137,6 +137,12 @@ export function openStore(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS alert_history (
       video_id TEXT PRIMARY KEY
     );
+    CREATE TABLE IF NOT EXISTS analytics_connection (
+      id            INTEGER PRIMARY KEY CHECK (id = 1),  -- one connected channel: mine
+      refresh_token TEXT NOT NULL,       -- Google read-only YouTube Analytics access; never sent to the page
+      status        TEXT NOT NULL,       -- ok | revoked (Google refused it: reconnect)
+      connected_at  TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,       -- sha256 of the cookie value: a copied database can't be used to sign in
       email      TEXT NOT NULL,

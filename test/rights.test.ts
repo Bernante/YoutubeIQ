@@ -101,3 +101,14 @@ test('members may search keywords, and owner and members share one count of 50 a
   assert.equal((await search(owner, 'one')).searchesLeft, 49);
   assert.equal((await search(member, 'two')).searchesLeft, 48);
 });
+
+test('only the owner can connect or disconnect the channel; members can read top search terms', async (t) => {
+  const { h, signIn, as } = await teamApp();
+  t.after(h.close);
+  const member = await signIn('member@gmail.com');
+  for (const [method, path] of [['GET', '/api/analytics/connect'], ['GET', '/api/analytics/callback'], ['DELETE', '/api/analytics/connection']]) {
+    const res = await as(member, method, path);
+    assert.equal(res.status, 403, `${method} ${path}`);
+  }
+  assert.deepEqual((await as(member, 'GET', '/api/keywords/top-search-terms')).body, { connected: false });
+});
