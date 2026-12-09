@@ -98,6 +98,11 @@ test('a session lasts 30 days from the last visit, and the browser cookie is ren
   const cookie = sessionCookie(await signIn(h))!;
   const DAY = 86_400_000;
 
+  h.clock.advance(DAY / 2); // the session is extended at most once a day
+  const early = await h.raw('/api/channels', { headers: { cookie } });
+  assert.equal(early.status, 200);
+  assert.equal(early.setCookies.find((c) => c.startsWith('yiq_session=')), undefined);
+
   h.clock.advance(20 * DAY);
   const visit = await h.raw('/api/channels', { headers: { cookie } });
   assert.equal(visit.status, 200);

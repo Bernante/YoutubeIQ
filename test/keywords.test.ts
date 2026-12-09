@@ -165,7 +165,7 @@ test('two searches at once for the 50th search: only one gets through', async (t
   assert.equal((await h.get('/api/keywords/limit')).body.used, 50);
 });
 
-test('a search YouTube fails on gives its count back', async (t) => {
+test('a search that YouTube fails gives its count back', async (t) => {
   const fake = fakeKeywords({ results: { 'topic 1': exampleResults() } });
   const h = await startTestApp({
     now: NOW,
@@ -175,7 +175,7 @@ test('a search YouTube fails on gives its count back', async (t) => {
   });
   t.after(h.close);
 
-  assert.notEqual((await h.get('/api/keywords?q=broken')).status, 200);
+  assert.equal((await h.get('/api/keywords?q=broken')).status, 502);
   assert.equal((await h.get('/api/keywords/limit')).body.used, 0);
   assert.equal((await h.get('/api/keywords?q=topic%201')).body.searchesLeft, 49);
 });
