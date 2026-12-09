@@ -135,24 +135,24 @@ export function createApp(deps: AppDeps) {
   const config = loadConfig(deps.env);
   const allowedHosts = [...new Set([...LOCAL_HOSTS, new URL(serverSettings(deps.env).publicUrl).hostname])];
   const db = openStore(deps.dbPath);
-  // New waiting-style store on the same handle; modules move onto it in tickets 02-03.
+  // Waiting-style store on the same handle; direct access goes in ticket 04.
   const store = createStore(db);
-  const auth = createAuth({ db, env: deps.env, now: deps.now, fetch: deps.fetch });
+  const auth = createAuth({ store, env: deps.env, now: deps.now, fetch: deps.fetch });
   const quota = createQuotaLedger(store, deps.now);
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
   const channels = createChannels({ store, youtube, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const tracker = createTracker({ store, youtube, now: deps.now });
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
   const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
-  const backup = createBackup({ db, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
-  const keywords = createKeywords({ db, youtube, fetch: deps.fetch, now: deps.now });
-  const analytics = createAnalytics({ db, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
+  const backup = createBackup({ store, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
+  const keywords = createKeywords({ store, youtube, fetch: deps.fetch, now: deps.now });
+  const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const jobs = createJobs({ store, youtube, channels, tracker, alerts, backup, analytics, now: deps.now });
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req, allowedHosts);
     // On the laptop (no public address) there is no sign-in: the one person at the keyboard is the owner.
-    const user = auth.enabled ? auth.user(req, res) : { email: null, role: 'owner' as const };
+    const user = auth.enabled ? await auth.user(req, res) : { email: null, role: 'owner' as const };
     if (!user) throw new UnauthorizedError('Sign in first.');
     const path = url.pathname;
     if (user.role !== 'owner' && OWNER_ONLY.some(([method, route]) => method === req.method && route.test(path))) {
@@ -160,7 +160,7 @@ export function createApp(deps: AppDeps) {
     }
     if (req.method === 'GET' && path === '/api/me') return sendJson(res, 200, user);
     if (req.method === 'POST' && path === '/api/logout') {
-      auth.logout(req, res);
+      await auth.logout(req, res);
       res.writeHead(204).end();
       return;
     }
@@ -178,19 +178,19 @@ export function createApp(deps: AppDeps) {
       const video = await tracker.getVideo(videoMatch[1]);
       return video ? sendJson(res, 200, video) : notFound(res);
     }
-    if (req.method === 'GET' && path === '/api/keywords/saved') return sendJson(res, 200, { keywords: keywords.saved() });
+    if (req.method === 'GET' && path === '/api/keywords/saved') return sendJson(res, 200, { keywords: await keywords.saved() });
     if (req.method === 'POST' && path === '/api/keywords/saved') {
       const { keyword } = await readJson(req);
-      const saved = typeof keyword === 'string' ? keywords.save(keyword) : null;
+      const saved = typeof keyword === 'string' ? await keywords.save(keyword) : null;
       if (!saved) throw new BadRequestError('Send { "keyword": "<the keyword>" }');
       return sendJson(res, 201, { keyword: saved });
     }
     if (req.method === 'DELETE' && path === '/api/keywords/saved') {
-      if (!keywords.unsave(url.searchParams.get('keyword') ?? '')) return notFound(res);
+      if (!(await keywords.unsave(url.searchParams.get('keyword') ?? ''))) return notFound(res);
       res.writeHead(204).end();
       return;
     }
-    if (req.method === 'GET' && path === '/api/keywords/limit') return sendJson(res, 200, keywords.limit());
+    if (req.method === 'GET' && path === '/api/keywords/limit') return sendJson(res, 200, await keywords.limit());
     if (req.method === 'GET' && path === '/api/keywords') {
       const q = url.searchParams.get('q') ?? '';
       if (!q.trim()) throw new BadRequestError('Type a keyword (?q=...)');
@@ -246,12 +246,15 @@ export function createApp(deps: AppDeps) {
         .catch((err) => sendError(res, err));
     }
     if (path.startsWith('/api/')) return void api(req, res, new URL(req.url ?? '/', 'http://localhost')).catch((err) => sendError(res, err));
-    if (req.method === 'GET' && deps.webRoot) {
-      if (auth.enabled && !auth.user(req, res)) {
-        if (path === '/' || path === '/index.html') return sendPage(res, 200, 'Sign in', 'Sign in with your Google account to continue.');
-        return sendJson(res, 401, { error: 'Sign in first.' });
-      }
-      return void sendStatic(res, deps.webRoot, path);
+    const webRoot = deps.webRoot;
+    if (req.method === 'GET' && webRoot) {
+      return void (async () => {
+        if (auth.enabled && !(await auth.user(req, res))) {
+          if (path === '/' || path === '/index.html') return sendPage(res, 200, 'Sign in', 'Sign in with your Google account to continue.');
+          return sendJson(res, 401, { error: 'Sign in first.' });
+        }
+        await sendStatic(res, webRoot, path);
+      })().catch((err) => sendError(res, err));
     }
     notFound(res);
   });

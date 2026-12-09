@@ -1,5 +1,5 @@
-import type { DatabaseSync } from 'node:sqlite';
 import { nextPacificMidnight, pacificDay } from './pacific.ts';
+import type { Store } from './store.ts';
 import type { VideoInfo, YouTube } from './youtube.ts';
 
 const SUGGEST = 'https://suggestqueries.google.com/complete/search';
@@ -61,33 +61,20 @@ export const SEARCH_LIMIT = 50;
 
 export class KeywordLimitError extends Error {}
 
-export function createKeywords(deps: { db: DatabaseSync; youtube: YouTube; fetch: typeof globalThis.fetch; now: () => Date }) {
-  const readCache = deps.db.prepare('SELECT payload, fetched_at FROM keyword_cache WHERE cache_key = ?');
-  const writeCache = deps.db.prepare(`INSERT INTO keyword_cache (cache_key, payload, fetched_at) VALUES (?, ?, ?)
-    ON CONFLICT (cache_key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at`);
+export function createKeywords(deps: { store: Store; youtube: YouTube; fetch: typeof globalThis.fetch; now: () => Date }) {
+  const { store } = deps;
   const cacheKey = (keyword: string) => 'kw:' + keyword;
-  const countOn = deps.db.prepare('SELECT count FROM keyword_searches WHERE day = ?');
-  // One conditional statement, so two requests at once can't both take the 50th search.
-  const take = deps.db.prepare(`INSERT INTO keyword_searches (day, count) VALUES (?, 1)
-    ON CONFLICT (day) DO UPDATE SET count = count + 1 WHERE count + 1 <= ${SEARCH_LIMIT}`);
-  const giveBack = deps.db.prepare('UPDATE keyword_searches SET count = count - 1 WHERE day = ? AND count > 0');
-
-  const saveRow = deps.db.prepare(`INSERT INTO saved_keywords (keyword, saved_at, score) VALUES (?, ?, ?)
-    ON CONFLICT (keyword) DO UPDATE SET score = coalesce(excluded.score, score)`);
-  const refreshSaved = deps.db.prepare('UPDATE saved_keywords SET score = ? WHERE keyword = ?');
-  const unsaveRow = deps.db.prepare('DELETE FROM saved_keywords WHERE keyword = ?');
-  const savedRows = deps.db.prepare('SELECT keyword, score FROM saved_keywords ORDER BY saved_at DESC, rowid DESC');
 
   /** Today's team-wide keyword searches (owner and members together, docs/DECISIONS.md #16). */
-  function limit() {
+  async function limit() {
     const t = deps.now();
-    const used = (countOn.get(pacificDay(t)) as { count: number } | undefined)?.count ?? 0;
+    const used = (await store.get<{ count: number }>('SELECT count FROM keyword_searches WHERE day = $1', [pacificDay(t)]))?.count ?? 0;
     return { used, limit: SEARCH_LIMIT, left: SEARCH_LIMIT - used, resetsAt: nextPacificMidnight(t).toISOString() };
   }
 
   /** A score fetched in the last 24 hours, or null. */
-  function cached(keyword: string): KeywordScore | null {
-    const row = readCache.get(cacheKey(keyword)) as { payload: string; fetched_at: string } | undefined;
+  async function cached(keyword: string): Promise<KeywordScore | null> {
+    const row = await store.get<{ payload: string; fetched_at: string }>('SELECT payload, fetched_at FROM keyword_cache WHERE cache_key = $1', [cacheKey(keyword)]);
     if (!row || deps.now().getTime() - Date.parse(row.fetched_at) >= CACHE_MS) return null;
     return JSON.parse(row.payload);
   }
@@ -108,10 +95,13 @@ export function createKeywords(deps: { db: DatabaseSync; youtube: YouTube; fetch
 
   /** From the cache when fresh (costs nothing), else one search.list + one videos.list (101 units). */
   async function score(keyword: string): Promise<KeywordScore> {
-    const hit = cached(keyword);
+    const hit = await cached(keyword);
     if (hit) return hit;
     const day = pacificDay(deps.now());
-    if (take.run(day).changes === 0) {
+    // One conditional statement, so two requests at once can't both take the 50th search.
+    const taken = await store.run(`INSERT INTO keyword_searches (day, count) VALUES ($1, 1)
+      ON CONFLICT (day) DO UPDATE SET count = keyword_searches.count + 1 WHERE keyword_searches.count + 1 <= ${SEARCH_LIMIT}`, [day]);
+    if (taken === 0) {
       throw new KeywordLimitError(`All ${SEARCH_LIMIT} keyword searches for today are used. They reset at midnight Pacific time; saved and recent keywords still open.`);
     }
     let total: number, videos: VideoInfo[];
@@ -120,12 +110,16 @@ export function createKeywords(deps: { db: DatabaseSync; youtube: YouTube; fetch
       total = found.total;
       videos = await deps.youtube.getVideos(found.ids);
     } catch (err) {
-      giveBack.run(day); // a failed search shouldn't use up one of the 50
+      // A failed search shouldn't use up one of the 50.
+      await store.run('UPDATE keyword_searches SET count = count - 1 WHERE day = $1 AND count > 0', [day]);
       throw err;
     }
     const scored = scoreKeyword(keyword, total, videos, deps.now());
-    writeCache.run(cacheKey(keyword), JSON.stringify(scored), scored.updatedAt);
-    refreshSaved.run(JSON.stringify(scored), keyword); // a saved keyword keeps its latest score past the cache's cleanup
+    await store.run(`INSERT INTO keyword_cache (cache_key, payload, fetched_at) VALUES ($1, $2, $3)
+      ON CONFLICT (cache_key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at`,
+    [cacheKey(keyword), JSON.stringify(scored), scored.updatedAt]);
+    // A saved keyword keeps its latest score past the cache's cleanup.
+    await store.run('UPDATE saved_keywords SET score = $1 WHERE keyword = $2', [JSON.stringify(scored), keyword]);
     return scored;
   }
 
@@ -138,28 +132,31 @@ export function createKeywords(deps: { db: DatabaseSync; youtube: YouTube; fetch
     for (const s of ideas.map(normalize)) {
       if (!s || seen.has(s)) continue;
       seen.add(s);
-      list.push({ keyword: s, words: wordCount(s), score: cached(s) });
+      list.push({ keyword: s, words: wordCount(s), score: await cached(s) });
     }
-    return { keyword: scored, ideas: list, searchesLeft: limit().left };
+    return { keyword: scored, ideas: list, searchesLeft: (await limit()).left };
   }
 
   /** Saves a keyword with its latest score, if it has one. Returns the normalized keyword, or null when blank. */
-  function save(raw: string): string | null {
+  async function save(raw: string): Promise<string | null> {
     const keyword = normalize(raw);
     if (!keyword) return null;
-    const score = cached(keyword);
-    saveRow.run(keyword, deps.now().toISOString(), score ? JSON.stringify(score) : null);
+    const score = await cached(keyword);
+    await store.run(`INSERT INTO saved_keywords (keyword, saved_at, score) VALUES ($1, $2, $3)
+      ON CONFLICT (keyword) DO UPDATE SET score = coalesce(excluded.score, saved_keywords.score)`,
+    [keyword, deps.now().toISOString(), score ? JSON.stringify(score) : null]);
     return keyword;
   }
 
   /** Saved keywords, newest first, each with its freshest score (null if never searched). */
-  function saved(): Idea[] {
-    return (savedRows.all() as { keyword: string; score: string | null }[]).map((r) => ({
-      keyword: r.keyword, words: wordCount(r.keyword), score: cached(r.keyword) ?? (r.score ? JSON.parse(r.score) : null),
-    }));
+  async function saved(): Promise<Idea[]> {
+    const rows = await store.all<{ keyword: string; score: string | null }>('SELECT keyword, score FROM saved_keywords ORDER BY saved_at DESC, rowid DESC');
+    return Promise.all(rows.map(async (r) => ({
+      keyword: r.keyword, words: wordCount(r.keyword), score: (await cached(r.keyword)) ?? (r.score ? JSON.parse(r.score) : null),
+    })));
   }
 
-  const unsave = (raw: string) => unsaveRow.run(normalize(raw)).changes > 0;
+  const unsave = async (raw: string) => (await store.run('DELETE FROM saved_keywords WHERE keyword = $1', [normalize(raw)])) > 0;
 
   return { search, limit, save, saved, unsave };
 }

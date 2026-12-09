@@ -1,11 +1,11 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import type http from 'node:http';
-import type { DatabaseSync } from 'node:sqlite';
 import type { Telegram } from './alerts.ts';
 import { cookie, randomToken, readCookies, sameText, sendPage } from './auth.ts';
 import { InputError } from './channels.ts';
 import { LOCAL_HOSTS, serverSettings } from './config.ts';
 import { pacificDay } from './pacific.ts';
+import type { Store } from './store.ts';
 import { YouTubeError } from './youtube.ts';
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -36,9 +36,9 @@ const cacheKey = (days: number) => CACHE_PREFIX + days;
  * from .env, then my channel's top YouTube-search terms. The refresh token is kept encrypted in the local database.
  */
 export function createAnalytics(deps: {
-  db: DatabaseSync; env: Record<string, string | undefined>; now: () => Date; fetch: typeof globalThis.fetch; telegram: Telegram;
+  store: Store; env: Record<string, string | undefined>; now: () => Date; fetch: typeof globalThis.fetch; telegram: Telegram;
 }) {
-  const { db } = deps;
+  const { store } = deps;
   const clientId = deps.env.YOUTUBE_OAUTH_CLIENT_ID?.trim() ?? '';
   const clientSecret = deps.env.YOUTUBE_OAUTH_CLIENT_SECRET?.trim() ?? '';
   const { publicUrl } = serverSettings(deps.env);
@@ -46,17 +46,9 @@ export function createAnalytics(deps: {
   // The key comes from .env, which is not in the database or its nightly backup, so a copied database can't be used.
   const key = createHash('sha256').update('youtubeiq analytics token|' + clientSecret).digest();
 
-  const readRow = db.prepare('SELECT refresh_token, status, connected_at, reminded_at FROM analytics_connection WHERE id = 1');
-  const writeRow = db.prepare(`INSERT INTO analytics_connection (id, refresh_token, status, connected_at, reminded_at) VALUES (1, ?, 'ok', ?, NULL)
-    ON CONFLICT (id) DO UPDATE SET refresh_token = excluded.refresh_token, status = 'ok', connected_at = excluded.connected_at, reminded_at = NULL`);
-  const setRevoked = db.prepare("UPDATE analytics_connection SET status = 'revoked' WHERE id = 1");
-  const setReminded = db.prepare('UPDATE analytics_connection SET reminded_at = ? WHERE id = 1');
-  const deleteRow = db.prepare('DELETE FROM analytics_connection WHERE id = 1');
-  const readCache = db.prepare('SELECT payload, fetched_at FROM keyword_cache WHERE cache_key = ?');
-  const writeCache = db.prepare(`INSERT INTO keyword_cache (cache_key, payload, fetched_at) VALUES (?, ?, ?)
-    ON CONFLICT (cache_key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at`);
-  const clearCache = db.prepare(`DELETE FROM keyword_cache WHERE cache_key LIKE '${CACHE_PREFIX}%'`);
   type Row = { refresh_token: string; status: string; connected_at: string; reminded_at: string | null };
+  const readRow = () => store.get<Row>('SELECT refresh_token, status, connected_at, reminded_at FROM analytics_connection WHERE id = 1');
+  const clearCache = () => store.run(`DELETE FROM keyword_cache WHERE cache_key LIKE '${CACHE_PREFIX}%'`);
   let cachedAccess: { token: string; expiresAt: number } | null = null;
 
   /** AES-256-GCM; stored as base64url(iv | tag | ciphertext). */
@@ -77,8 +69,8 @@ export function createAnalytics(deps: {
     }
   }
 
-  function markRevoked(): TopSearchTerms {
-    setRevoked.run();
+  async function markRevoked(): Promise<TopSearchTerms> {
+    await store.run("UPDATE analytics_connection SET status = 'revoked' WHERE id = 1");
     cachedAccess = null;
     return { connected: false, reconnect: true };
   }
@@ -134,8 +126,10 @@ export function createAnalytics(deps: {
     if (!body.refresh_token) {
       return sendPage(res, 502, 'Connect failed', `Google gave no lasting access (token ${tokenRes.status}). Try again.`, [clearState], back);
     }
-    writeRow.run(encrypt(body.refresh_token), deps.now().toISOString());
-    clearCache.run();
+    await store.run(`INSERT INTO analytics_connection (id, refresh_token, status, connected_at, reminded_at) VALUES (1, $1, 'ok', $2, NULL)
+      ON CONFLICT (id) DO UPDATE SET refresh_token = excluded.refresh_token, status = 'ok', connected_at = excluded.connected_at, reminded_at = NULL`,
+    [encrypt(body.refresh_token), deps.now().toISOString()]);
+    await clearCache();
     remember(body);
     redirect(res, BACK, [clearState]);
   }
@@ -170,10 +164,10 @@ export function createAnalytics(deps: {
   }
 
   async function topSearchTerms(days: number): Promise<TopSearchTerms> {
-    const row = readRow.get() as Row | undefined;
+    const row = await readRow();
     if (!row) return { connected: false };
     if (row.status === 'revoked') return { connected: false, reconnect: true };
-    const cached = readCache.get(cacheKey(days)) as { payload: string; fetched_at: string } | undefined;
+    const cached = await store.get<{ payload: string; fetched_at: string }>('SELECT payload, fetched_at FROM keyword_cache WHERE cache_key = $1', [cacheKey(days)]);
     if (cached && deps.now().getTime() - Date.parse(cached.fetched_at) < CACHE_MS) return JSON.parse(cached.payload);
 
     const now = deps.now();
@@ -197,15 +191,17 @@ export function createAnalytics(deps: {
     const body = await res.json() as { rows?: [string, number, number][] };
     const terms = (body.rows ?? []).map(([term, views, minutes]) => ({ term, views, minutes })).sort((a, b) => b.views - a.views);
     const result: TopSearchTerms = { connected: true, days, terms, updatedAt: now.toISOString() };
-    writeCache.run(cacheKey(days), JSON.stringify(result), now.toISOString());
+    await store.run(`INSERT INTO keyword_cache (cache_key, payload, fetched_at) VALUES ($1, $2, $3)
+      ON CONFLICT (cache_key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at`,
+    [cacheKey(days), JSON.stringify(result), now.toISOString()]);
     return result;
   }
 
   /** Forgets the channel here and asks Google to end the access (best effort: forgetting it here is what matters). */
   async function disconnect() {
-    const row = readRow.get() as Row | undefined;
-    deleteRow.run();
-    clearCache.run();
+    const row = await readRow();
+    await store.run('DELETE FROM analytics_connection WHERE id = 1');
+    await clearCache();
     cachedAccess = null;
     if (!row) return;
     let token: string;
@@ -215,12 +211,12 @@ export function createAnalytics(deps: {
 
   /** Daily job: one Telegram reminder per connection, a day before Google's 7-day Testing-mode limit. */
   async function remindReconnect() {
-    const row = readRow.get() as Row | undefined;
+    const row = await readRow();
     if (!row || row.status !== 'ok' || row.reminded_at) return;
     if (deps.now().getTime() - Date.parse(row.connected_at) < REMIND_AFTER_MS) return;
     await deps.telegram.send('youtubeIQ: reconnect your channel. Google ends the YouTube Analytics connection tomorrow (sign-in app in Testing mode). '
       + 'Open Research > Keywords > Top Search Terms and click Disconnect, then Connect my channel.');
-    setReminded.run(deps.now().toISOString());
+    await store.run('UPDATE analytics_connection SET reminded_at = $1 WHERE id = 1', [deps.now().toISOString()]);
   }
 
   return { connect, callback, topSearchTerms, disconnect, remindReconnect };

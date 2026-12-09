@@ -1,10 +1,10 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import type { Telegram } from './alerts.ts';
+import type { Store } from './store.ts';
 
 // On a Google Cloud VM the metadata server hands out a token for the VM's own service account: no key file on disk.
 const TOKEN_URL = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token';
@@ -15,14 +15,14 @@ const UPLOAD_URL = 'https://storage.googleapis.com/upload/storage/v1/b';
  * deletes copies older than 14 days (deploy/backup-lifecycle.json).
  */
 export function createBackup(deps: {
-  db: DatabaseSync; fetch: typeof globalThis.fetch; now: () => Date; bucket: string | undefined; telegram: Telegram;
+  store: Store; fetch: typeof globalThis.fetch; now: () => Date; bucket: string | undefined; telegram: Telegram;
 }) {
   /** A consistent copy taken while the app keeps running: SQLite's VACUUM INTO reads one snapshot, never a half-written file. */
   async function snapshot(): Promise<Buffer> {
     const dir = await mkdtemp(join(tmpdir(), 'youtubeiq-backup-'));
     try {
       const file = join(dir, 'youtubeiq.db');
-      deps.db.prepare('VACUUM INTO ?').run(file);
+      await deps.store.run('VACUUM INTO $1', [file]);
       return await promisify(gzip)(await readFile(file));
     } finally {
       await rm(dir, { recursive: true, force: true });

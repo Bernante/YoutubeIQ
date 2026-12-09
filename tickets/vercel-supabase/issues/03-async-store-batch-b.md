@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] These modules and their callers await database calls.
-- [ ] The 50-searches cap keeps its one-statement guarantee; a refunded search still gives the count back.
-- [ ] Sign-in sessions still extend at most once a day and end when an email leaves `ALLOWED_EMAILS`.
-- [ ] All existing tests pass; no test is weakened.
+- [x] These modules and their callers await database calls.
+- [x] The 50-searches cap keeps its one-statement guarantee; a refunded search still gives the count back.
+- [x] Sign-in sessions still extend at most once a day and end when an email leaves `ALLOWED_EMAILS`.
+- [x] All existing tests pass; no test is weakened.

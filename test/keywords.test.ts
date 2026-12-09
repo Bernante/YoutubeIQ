@@ -153,6 +153,33 @@ test('50 keyword searches a Pacific day: the 51st is refused, cached repeats sti
   assert.equal(next.body.searchesLeft, 49);
 });
 
+test('two searches at once for the 50th search: only one gets through', async (t) => {
+  const results: Record<string, FakeVideo[]> = {};
+  for (let i = 1; i <= 51; i++) results['topic ' + i] = exampleResults();
+  const h = await startTestApp({ now: NOW, fixtures: fakeKeywords({ results }) });
+  t.after(h.close);
+  for (let i = 1; i <= 49; i++) assert.equal((await h.get('/api/keywords?q=topic%20' + i)).status, 200);
+
+  const both = await Promise.all([h.get('/api/keywords?q=topic%2050'), h.get('/api/keywords?q=topic%2051')]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 429]);
+  assert.equal((await h.get('/api/keywords/limit')).body.used, 50);
+});
+
+test('a search YouTube fails on gives its count back', async (t) => {
+  const fake = fakeKeywords({ results: { 'topic 1': exampleResults() } });
+  const h = await startTestApp({
+    now: NOW,
+    fixtures: (url, init) => url.pathname === '/youtube/v3/search' && url.searchParams.get('q') === 'broken'
+      ? new Response('{"error":{"code":500}}', { status: 500 })
+      : fake(url, init),
+  });
+  t.after(h.close);
+
+  assert.notEqual((await h.get('/api/keywords?q=broken')).status, 200);
+  assert.equal((await h.get('/api/keywords/limit')).body.used, 0);
+  assert.equal((await h.get('/api/keywords?q=topic%201')).body.searchesLeft, 49);
+});
+
 test('saved keywords keep their last score and survive a restart and the 30-day cleanup; unsave removes them', async (t) => {
   const dbPath = join(tempDir('yiq-kw-'), 'youtubeiq.db');
   const fixtures = fakeKeywords({ results: { 'claude code': exampleResults() } });

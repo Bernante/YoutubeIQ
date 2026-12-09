@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type http from 'node:http';
-import type { DatabaseSync } from 'node:sqlite';
 import { ConfigError, LOCAL_HOSTS, serverSettings } from './config.ts';
+import type { Store } from './store.ts';
 
 export type User = { email: string; role: 'owner' | 'member' };
 
@@ -56,7 +56,7 @@ a{display:inline-block;padding:10px 20px;border-radius:999px;background:#2FE0A0;
 <body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><a href="${action.href}">${escapeHtml(action.label)}</a></main></body></html>`);
 }
 
-export function createAuth(deps: { db: DatabaseSync; env: Record<string, string | undefined>; now: () => Date; fetch: typeof globalThis.fetch }) {
+export function createAuth(deps: { store: Store; env: Record<string, string | undefined>; now: () => Date; fetch: typeof globalThis.fetch }) {
   const { publicUrl } = serverSettings(deps.env);
   // On a public address every visitor must sign in with Google; on localhost (the laptop) there is no sign-in.
   const enabled = !LOCAL_HOSTS.includes(new URL(publicUrl).hostname);
@@ -68,11 +68,8 @@ export function createAuth(deps: { db: DatabaseSync; env: Record<string, string 
   const clientSecret = deps.env.GOOGLE_CLIENT_SECRET?.trim() ?? '';
   const owner = emailList(deps.env.OWNER_EMAIL)[0] ?? '';
   const allowed = new Set([...emailList(deps.env.ALLOWED_EMAILS), owner].filter(Boolean));
-  const { db } = deps;
-  const findSession = db.prepare('SELECT email, expires_at FROM sessions WHERE token_hash = ?');
-  const insertSession = db.prepare('INSERT INTO sessions (token_hash, email, created_at, expires_at) VALUES (?, ?, ?, ?)');
-  const deleteSession = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
-  const extendSession = db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?');
+  const { store } = deps;
+  const deleteSession = (token: string) => store.run('DELETE FROM sessions WHERE token_hash = $1', [hashToken(token)]);
   const redirectUri = publicUrl + '/auth/callback';
 
   function redirect(res: http.ServerResponse, location: string, cookies: string[] = []) {
@@ -104,27 +101,27 @@ export function createAuth(deps: { db: DatabaseSync; env: Record<string, string 
    * The signed-in user for this request, or null. The allowlist is checked every time, so removing an email ends
    * access. A visit pushes the session (and the browser cookie, via `res`) to 30 days from now, at most once a day.
    */
-  function user(req: http.IncomingMessage, res?: http.ServerResponse): User | null {
+  async function user(req: http.IncomingMessage, res?: http.ServerResponse): Promise<User | null> {
     const token = readCookies(req).get(SESSION_COOKIE);
     if (!token) return null;
-    const row = findSession.get(hashToken(token)) as { email: string; expires_at: string } | undefined;
+    const row = await store.get<{ email: string; expires_at: string }>('SELECT email, expires_at FROM sessions WHERE token_hash = $1', [hashToken(token)]);
     if (!row) return null;
     if (Date.parse(row.expires_at) <= deps.now().getTime() || !allowed.has(row.email)) {
-      deleteSession.run(hashToken(token));
+      await deleteSession(token);
       return null;
     }
     const now = deps.now().getTime();
     if (Date.parse(row.expires_at) - now < (SESSION_DAYS - 1) * DAY_MS) {
-      extendSession.run(new Date(now + SESSION_DAYS * DAY_MS).toISOString(), hashToken(token));
+      await store.run('UPDATE sessions SET expires_at = $1 WHERE token_hash = $2', [new Date(now + SESSION_DAYS * DAY_MS).toISOString(), hashToken(token)]);
       res?.setHeader('set-cookie', cookie(SESSION_COOKIE, token, SESSION_DAYS * 86_400));
     }
     return { email: row.email, role: roleOf(row.email) };
   }
 
   /** Ends this browser's session; the cleared cookie goes out with the next response. */
-  function logout(req: http.IncomingMessage, res: http.ServerResponse) {
+  async function logout(req: http.IncomingMessage, res: http.ServerResponse) {
     const token = readCookies(req).get(SESSION_COOKIE);
-    if (token) deleteSession.run(hashToken(token));
+    if (token) await deleteSession(token);
     res.setHeader('set-cookie', cookie(SESSION_COOKIE, '', 0));
   }
 
@@ -165,7 +162,8 @@ export function createAuth(deps: { db: DatabaseSync; env: Record<string, string 
     }
     const token = randomToken();
     const now = deps.now();
-    insertSession.run(hashToken(token), email, now.toISOString(), new Date(now.getTime() + SESSION_DAYS * DAY_MS).toISOString());
+    await store.run('INSERT INTO sessions (token_hash, email, created_at, expires_at) VALUES ($1, $2, $3, $4)',
+      [hashToken(token), email, now.toISOString(), new Date(now.getTime() + SESSION_DAYS * DAY_MS).toISOString()]);
     redirect(res, '/', [clearState, cookie(SESSION_COOKIE, token, SESSION_DAYS * 86_400)]);
   }
 
