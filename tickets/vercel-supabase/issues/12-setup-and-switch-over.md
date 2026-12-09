@@ -1,0 +1,14 @@
+# 12: Setup wizard + switch-over
+
+**What to build:** A step-by-step wizard (`wizard` skill) for the parts only the owner can do: Supabase and Vercel accounts and settings, Google callback addresses, secrets. Then the switch-over: copy the laptop data into Supabase, run online for one full clean day, copy again, and turn off the laptop jobs. Ends with a by-hand checklist on the phone.
+
+**Blocked by:** 08 (Live deploys), 09 (Jobs on GitHub Actions), 10 (Nightly backup), 11 (Connect my channel online).
+
+**Status:** ready-for-human
+
+- [ ] Wizard: two Supabase projects in Singapore (production, preview) and their pooler addresses; Vercel project linked to the GitHub repo, region Singapore, wait-for-checks on, deployment protection on for previews; Vercel and GitHub secrets (`DATABASE_URL` per environment, `TOKEN_KEY`, `BACKUP_KEY`, `PUBLIC_URL`, Google client, `OWNER_EMAIL`, `ALLOWED_EMAILS`, YouTube and Telegram settings); Google Web client callbacks for the Vercel address. No secret is ever pasted in a chat or written to the repo.
+- [ ] `npm run migrate` on production, then the copy command from the laptop into production; row counts match.
+- [ ] Online for one full day: every hourly and the daily run ok in the job log; one backup artifact exists.
+- [ ] Copy again (only new rows), then `npm run tasks:remove` on the laptop.
+- [ ] Phone checklist: open the address, sign in, see competitors and outliers, run a keyword search, connect the channel, see Top Search Terms, sign out; a member account sees pages but not owner buttons.
+- [ ] DECISIONS and the memory note record the switch-over date and the live address.
