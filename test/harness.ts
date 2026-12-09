@@ -1,6 +1,21 @@
 import http from 'node:http';
+import { after } from 'node:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createApp, type AppDeps } from '../server/app.ts';
+
+const tempDirs: string[] = [];
+// Registered at load, so it runs after every test in the file: Windows can't delete a folder whose database is still open.
+after(() => { for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true }); });
+
+/** A fresh temp folder, deleted once the whole test file is done. */
+export function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
 
 export const TEST_ENV = {
   YOUTUBE_API_KEY: 'test-youtube-key',

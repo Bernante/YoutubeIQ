@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { tempDir } from './harness.ts';
 
 const jobScript = fileURLToPath(new URL('../server/job.ts', import.meta.url));
 
@@ -18,8 +18,7 @@ function runJob(name: string, env: Record<string, string>) {
 }
 
 test('on the server, .env and the database come from YOUTUBEIQ_HOME, which stays put while code releases change', async (t) => {
-  const home = mkdtempSync(join(tmpdir(), 'yiq-home-'));
-  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const home = tempDir('yiq-home-');
   writeFileSync(join(home, '.env'), 'YOUTUBE_API_KEY=k\nTELEGRAM_BOT_TOKEN=t\nTELEGRAM_CHAT_ID=c\nAGENT_DESK_HANDLE=@agentdesk\n');
 
   // With no channels tracked, the hourly job needs no network.

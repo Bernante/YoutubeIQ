@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
-import { startTestApp, TEST_ENV } from './harness.ts';
+import { startTestApp, tempDir, TEST_ENV } from './harness.ts';
 import { fakeChannel, fakeYouTube } from './fake-youtube.ts';
 
 const TOKEN_URL = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token';
@@ -43,8 +42,7 @@ function fakeCloud(opts: { tokenStatus?: number; uploadStatus?: number; onUpload
 
 /** A real database file in a fresh folder (the backup must work on the file the app uses, not an in-memory copy). */
 function tempDb(t: { after: (fn: () => void) => void }) {
-  const dir = mkdtempSync(join(tmpdir(), 'yiq-backup-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir('yiq-backup-');
   return { dir, dbPath: join(dir, 'youtubeiq.db') };
 }
 

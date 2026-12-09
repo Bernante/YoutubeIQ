@@ -1,11 +1,10 @@
 import { test } from 'node:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.ts';
 import { ConfigError } from '../server/config.ts';
-import { startTestApp, type FetchCall } from './harness.ts';
+import { startTestApp, tempDir, type FetchCall } from './harness.ts';
 import { AUTH_ENV, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
 
 
@@ -112,8 +111,7 @@ test('a session lasts 30 days from the last visit, and the browser cookie is ren
 });
 
 test('taking an email off ALLOWED_EMAILS ends that person\'s access at their next request', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'yiq-auth-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = tempDir('yiq-auth-');
   const dbPath = join(dir, 'youtubeiq.db');
 
   const before = await startTestApp({ env: AUTH_ENV, dbPath, fixtures: fakeGoogle({ email: 'second@gmail.com' }) });
@@ -139,8 +137,7 @@ test('signing out ends the session and clears the cookie', async (t) => {
 });
 
 test('a visitor who is not signed in gets the sign-in page instead of the app, and no app files', async (t) => {
-  const webRoot = mkdtempSync(join(tmpdir(), 'yiq-web-'));
-  t.after(() => rmSync(webRoot, { recursive: true, force: true }));
+  const webRoot = tempDir('yiq-web-');
   writeFileSync(join(webRoot, 'index.html'), '<!doctype html><title>youtubeIQ app</title>');
   writeFileSync(join(webRoot, 'app.js'), 'console.log(1)');
   const h = await startTestApp({ env: AUTH_ENV, webRoot, fixtures: fakeGoogle({ email: 'member@gmail.com' }) });
