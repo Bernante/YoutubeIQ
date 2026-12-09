@@ -60,3 +60,44 @@ Example: 572,871 searches gives 100 * 13.2585 / 15.4249 = 85.95 (vidIQ: 85.954).
 ## What this means for ticket 08
 
 We can copy the overall and volume formulas exactly. We cannot copy the monthly searches number that feeds volume, because YouTube does not publish it. Competition can be approximated from the top results we already fetch with `search.list` + `videos.list`: their age, views per hour, and how many are under 7 days old.
+
+# Keywords sub-tabs: For you, Top Search Terms, Rising (REA, 2026-12-09)
+
+Captured from app.vidiq.com (Free plan) in a separate debug Chrome (port 9333, own profile, user signed in). REA attached to the page (`list_browser_targets`, `analyze_web_bundle`, `inspect_web_page`); REA's `capture_browser_scenario` failed without a reason, so the replies were saved with a small CDP script (`Network.getResponseBody`) while it clicked each sub-tab.
+
+## For you
+
+Two calls on page load:
+
+| Call | Reply |
+|---|---|
+| `GET api.vidiq.com/pyapi/onboarding/topics?channel_id=<my channel>` | `{"detected_topics": ["🔐 Crypto Security", "🧩 Prompt Engineering", "💻 PC AI", "📈 Tech Business", "🤖 AI History"]}`: 5 topics vidIQ detected from my channel |
+| `GET api.vidiq.com/creators/channel/<id>/topics-prefs` | `{"categories": [], "keywords": []}`: my own picks (the "Manage" button); empty, so detected topics are used |
+| `GET api.vidiq.com/xwords/hottersearch?q=<topic 1>&q=<topic 2>...&min_related_score=1&group=v5` | One call, all 5 topics as repeated `q`. Returns related keywords with the usual fields (volume, competition, overall, estimated_monthly_search, growth_percentage) and `query_shares` saying which topic each came from. Free plan: 3 keywords, `omitted: 120` |
+
+Rows shown sorted by search volume, high to low (prompt engineering 1,153,624; local ai pc 232,935; viral robot video <750). Overall, volume and competition use the same formulas as above.
+
+## Top Search Terms
+
+`GET api.vidiq.com/youtube/channels/top-search-terms?yt_channel_id=<id>&start=<today-7d>&end=<today>` returns `{"columns": ["search", "views", "watch time"], "data": [["how to make ads with claude", 1, 0]], "cached": true}`.
+
+This is YouTube Analytics data for my own channel (vidIQ has my channel's OAuth): YouTube-search terms that brought views, last 7 days, with views and watch time. Same as YouTube Analytics API `reports.query` with `dimensions=insightTrafficSourceDetail`, `filters=insightTrafficSourceType==YT_SEARCH`, `metrics=views,estimatedMinutesWatched`, `sort=-views`. Nothing vidIQ-only here.
+
+## Rising
+
+| Call | Reply |
+|---|---|
+| `GET api.vidiq.com/xwords/topics/?period=month&limit=10` | Topic dropdown: top 10 topics by `video_count` this month, each with its languages |
+| `GET api.vidiq.com/xwords/keyword_trends/?period=month&limit=300&topic=All&language=en` | Rising keywords, each with `competition`, `volume`, `overall`, `estimated_monthly_search`, `period_volume`, `period_estimated_search`, `period_percent_change`, `language`, `search_result_languages`. Free plan: 3 rows |
+
+Volume growth shown on the page = `period_percent_change * 100`, rounded to 2 significant figures: sansad tv live 805.0067 shows "81,000%", jensen huang hearing 398.2 shows "40,000%", voltron trailer 361.6 shows "36,000%". So the field is already a percent and the page multiplies it by 100 again; the real growth is about 805 %, 398 %, 362 %.
+
+All of Rising comes from vidIQ's own monthly search estimates across all of YouTube (the period dropdown is month; topic and language are filters on that list). YouTube gives this data to nobody else, so we can only build a version from our own measurements.
+
+## What we can copy
+
+| Sub-tab | Copy | Ticket |
+|---|---|---|
+| For you | Same flow: channel topics (Claude reads my video titles) or my own picks, then keyword ideas per topic, scored with ticket 08's formulas, sorted by Demand | 12 |
+| Top Search Terms | Exact, from the YouTube Analytics API (needs a one-time channel sign-in) | 13 |
+| Rising | Not the data. Our version: snapshot the views of each tracked keyword's top 10 videos daily and rank by 7-day growth (30-day storage rule rules out a monthly view). Growth shown as the real percent, not x100 | 14 |
