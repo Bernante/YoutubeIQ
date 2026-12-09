@@ -1,6 +1,5 @@
-import type { DatabaseSync } from 'node:sqlite';
-import { transaction } from './store.ts';
-import type { ChannelRef, YouTube } from './youtube.ts';
+import type { Queries, Store } from './store.ts';
+import type { ChannelInfo, ChannelRef, YouTube } from './youtube.ts';
 
 export class InputError extends Error {}
 export class ChannelNotFoundError extends Error {}
@@ -156,38 +155,32 @@ type SnapshotRow = {
   subscribers: number | null; views: number; video_count: number;
 };
 
-export function createChannels(deps: { db: DatabaseSync; youtube: YouTube; now: () => Date; myHandle: string }) {
-  const { db } = deps;
+export function createChannels(deps: { store: Store; youtube: YouTube; now: () => Date; myHandle: string }) {
+  const { store } = deps;
   const norm = (h: string) => h.replace(/^@/, '').toLowerCase();
   const toChannel = (r: Row) => ({
     id: r.id, title: r.title, handle: r.handle, thumbnail: r.thumbnail,
     subscribers: r.subscribers, views: r.stats_at ? r.views : null, videoCount: r.stats_at ? r.video_count : null,
     isMine: norm(r.handle) === norm(deps.myHandle), addedAt: r.added_at, statsAt: r.stats_at || null,
   });
-  const byId = db.prepare('SELECT * FROM channels WHERE id = ?');
-  const byHandle = db.prepare('SELECT * FROM channels WHERE lower(handle) = ?');
-  const insert = db.prepare(`
-    INSERT INTO channels (id, title, handle, thumbnail, uploads_playlist, subscribers, views, video_count, added_at, stats_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  const upsertSnapshot = db.prepare(`
+  const byId = (q: Queries, id: string) => q.get<Row>('SELECT * FROM channels WHERE id = $1', [id]);
+  const upsertSnapshot = (q: Queries, info: ChannelInfo, day: string, takenAt: string) => q.run(`
     INSERT INTO channel_snapshots (channel_id, day, taken_at, subscribers, views, video_count)
-    VALUES (?, ?, ?, ?, ?, ?)
+    VALUES ($1, $2, $3, $4, $5, $6)
     ON CONFLICT (channel_id, day) DO UPDATE SET
       taken_at = excluded.taken_at,
       subscribers = excluded.subscribers,
       views = excluded.views,
-      video_count = excluded.video_count`);
-  const updateChannel = db.prepare(`
-    UPDATE channels SET title = ?, handle = ?, thumbnail = ?, subscribers = ?, views = ?, video_count = ?, stats_at = ?
-    WHERE id = ?`);
+      video_count = excluded.video_count`, [info.id, day, takenAt, info.subscribers, info.views, info.videoCount]);
 
-  function find(ref: ChannelRef) {
-    const row = ('id' in ref ? byId.get(ref.id) : byHandle.get('@' + norm(ref.handle))) as Row | undefined;
+  /** `q`: the store, or the open transaction's `tx`. */
+  async function find(q: Queries, ref: ChannelRef) {
+    const row = 'id' in ref ? await byId(q, ref.id) : await q.get<Row>('SELECT * FROM channels WHERE lower(handle) = $1', ['@' + norm(ref.handle)]);
     return row && toChannel(row);
   }
 
-  function list() {
-    const channels = (db.prepare('SELECT * FROM channels ORDER BY title COLLATE NOCASE').all() as Row[]).map(toChannel);
+  async function list() {
+    const channels = (await store.all<Row>('SELECT * FROM channels ORDER BY title COLLATE NOCASE')).map(toChannel);
     const updatedAt = channels.reduce<string | null>((max, c) => c.statsAt && (!max || c.statsAt > max) ? c.statsAt : max, null);
     return { channels, updatedAt };
   }
@@ -195,17 +188,20 @@ export function createChannels(deps: { db: DatabaseSync; youtube: YouTube; now: 
   /** Adds one channel. Already tracked: returns it without calling YouTube when we can tell from the input. */
   async function add(input: string) {
     const ref = parseChannelInput(input);
-    const known = find(ref);
+    const known = await find(store, ref);
     if (known) return { status: 'already' as const, channel: known };
     const info = await deps.youtube.getChannel(ref);
     if (!info) throw new ChannelNotFoundError(`Channel not found: ${input.trim()}`);
     const now = deps.now().toISOString();
-    return transaction(db, () => {
-      const sameId = find({ id: info.id });
+    return store.transaction(async (tx) => {
+      const sameId = await find(tx, { id: info.id });
       if (sameId) return { status: 'already' as const, channel: sameId };
-      insert.run(info.id, info.title, info.handle, info.thumbnail, info.uploadsPlaylist, info.subscribers, info.views, info.videoCount, now, now);
-      upsertSnapshot.run(info.id, now.slice(0, 10), now, info.subscribers, info.views, info.videoCount);
-      return { status: 'added' as const, channel: find({ id: info.id })! };
+      await tx.run(`
+        INSERT INTO channels (id, title, handle, thumbnail, uploads_playlist, subscribers, views, video_count, added_at, stats_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [info.id, info.title, info.handle, info.thumbnail, info.uploadsPlaylist, info.subscribers, info.views, info.videoCount, now, now]);
+      await upsertSnapshot(tx, info, now.slice(0, 10), now);
+      return { status: 'added' as const, channel: (await find(tx, { id: info.id }))! };
     });
   }
 
@@ -226,35 +222,37 @@ export function createChannels(deps: { db: DatabaseSync; youtube: YouTube; now: 
   }
 
   /** Stops tracking a channel; its stored data goes with it. Returns false when it wasn't tracked. */
-  function remove(id: string) {
-    return db.prepare('DELETE FROM channels WHERE id = ?').run(id).changes > 0;
+  async function remove(id: string) {
+    return (await store.run('DELETE FROM channels WHERE id = $1', [id])) > 0;
   }
 
   /** Refreshes stats and stores one snapshot per tracked channel per UTC day. */
   async function snapshotDaily(): Promise<string[]> {
-    const tracked = db.prepare('SELECT id, title FROM channels').all() as { id: string; title: string }[];
+    const tracked = await store.all<{ id: string; title: string }>('SELECT id, title FROM channels');
     if (tracked.length === 0) return [];
     const infos = new Map((await deps.youtube.getChannels(tracked.map((c) => c.id))).map((c) => [c.id, c]));
     const now = deps.now().toISOString();
     const day = now.slice(0, 10);
     const errors: string[] = [];
-    transaction(db, () => {
+    await store.transaction(async (tx) => {
       for (const c of tracked) {
         const info = infos.get(c.id);
         if (!info) {
-          if (byId.get(c.id)) errors.push(`Channel not found on YouTube: ${c.title}`);
+          if (await byId(tx, c.id)) errors.push(`Channel not found on YouTube: ${c.title}`);
           continue;
         }
-        const { changes } = updateChannel.run(info.title, info.handle, info.thumbnail, info.subscribers, info.views, info.videoCount, now, info.id);
-        if (changes) upsertSnapshot.run(info.id, day, now, info.subscribers, info.views, info.videoCount);
+        const changes = await tx.run(`
+          UPDATE channels SET title = $1, handle = $2, thumbnail = $3, subscribers = $4, views = $5, video_count = $6, stats_at = $7
+          WHERE id = $8`, [info.title, info.handle, info.thumbnail, info.subscribers, info.views, info.videoCount, now, info.id]);
+        if (changes) await upsertSnapshot(tx, info, day, now);
       }
     });
     return errors;
   }
 
-  function growth(opts: GrowthQuery = { days: 30, metric: 'views', mode: 'daily', normalize: false }) {
-    const rows = db.prepare('SELECT * FROM channels ORDER BY title COLLATE NOCASE').all() as Row[];
-    const snaps = db.prepare('SELECT * FROM channel_snapshots ORDER BY day').all() as SnapshotRow[];
+  async function growth(opts: GrowthQuery = { days: 30, metric: 'views', mode: 'daily', normalize: false }) {
+    const rows = await store.all<Row>('SELECT * FROM channels ORDER BY title COLLATE NOCASE');
+    const snaps = await store.all<SnapshotRow>('SELECT * FROM channel_snapshots ORDER BY day');
     const byChannel = new Map<string, SnapshotRow[]>();
     let updatedAt: string | null = null;
     let latestDay: string | null = null;

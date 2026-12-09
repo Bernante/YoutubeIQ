@@ -138,16 +138,16 @@ export function createApp(deps: AppDeps) {
   // New waiting-style store on the same handle; modules move onto it in tickets 02-03.
   const store = createStore(db);
   const auth = createAuth({ db, env: deps.env, now: deps.now, fetch: deps.fetch });
-  const quota = createQuotaLedger(db, deps.now);
+  const quota = createQuotaLedger(store, deps.now);
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
-  const channels = createChannels({ db, youtube, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
-  const tracker = createTracker({ db, youtube, now: deps.now });
+  const channels = createChannels({ store, youtube, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
+  const tracker = createTracker({ store, youtube, now: deps.now });
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
-  const alerts = createAlerts({ db, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
+  const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
   const backup = createBackup({ db, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
   const keywords = createKeywords({ db, youtube, fetch: deps.fetch, now: deps.now });
   const analytics = createAnalytics({ db, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
-  const jobs = createJobs({ db, youtube, channels, tracker, alerts, backup, analytics, now: deps.now });
+  const jobs = createJobs({ store, youtube, channels, tracker, alerts, backup, analytics, now: deps.now });
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req, allowedHosts);
@@ -164,18 +164,18 @@ export function createApp(deps: AppDeps) {
       res.writeHead(204).end();
       return;
     }
-    if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, quota.status());
-    if (req.method === 'GET' && path === '/api/channels') return sendJson(res, 200, channels.list());
-    if (req.method === 'GET' && path === '/api/channels/growth') return sendJson(res, 200, channels.growth(parseGrowthQuery(url.searchParams)));
+    if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, await quota.status());
+    if (req.method === 'GET' && path === '/api/channels') return sendJson(res, 200, await channels.list());
+    if (req.method === 'GET' && path === '/api/channels/growth') return sendJson(res, 200, await channels.growth(parseGrowthQuery(url.searchParams)));
     if (req.method === 'GET' && path === '/api/videos') {
       const sort = url.searchParams.get('sort') ?? 'views';
       if (sort !== 'views' && sort !== 'vph') throw new BadRequestError('sort must be views or vph');
-      return sendJson(res, 200, { videos: tracker.listVideos({ sort, channelId: url.searchParams.get('channel') ?? undefined }) });
+      return sendJson(res, 200, { videos: await tracker.listVideos({ sort, channelId: url.searchParams.get('channel') ?? undefined }) });
     }
-    if (req.method === 'GET' && path === '/api/outliers') return sendJson(res, 200, listOutliers(tracker.videos(), parseFilters(url.searchParams)));
+    if (req.method === 'GET' && path === '/api/outliers') return sendJson(res, 200, listOutliers(await tracker.videos(), parseFilters(url.searchParams)));
     const videoMatch = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]+)$/);
     if (videoMatch) {
-      const video = tracker.getVideo(videoMatch[1]);
+      const video = await tracker.getVideo(videoMatch[1]);
       return video ? sendJson(res, 200, video) : notFound(res);
     }
     if (req.method === 'GET' && path === '/api/keywords/saved') return sendJson(res, 200, { keywords: keywords.saved() });
@@ -208,14 +208,14 @@ export function createApp(deps: AppDeps) {
       if (!(PERIODS as readonly number[]).includes(days)) throw new BadRequestError('days must be 7, 28 or 90');
       return sendJson(res, 200, await analytics.topSearchTerms(days));
     }
-    if (req.method === 'GET' && path === '/api/jobs') return sendJson(res, 200, { runs: jobs.recentRuns() });
+    if (req.method === 'GET' && path === '/api/jobs') return sendJson(res, 200, { runs: await jobs.recentRuns() });
     const tagsMatch = req.method === 'GET' && path.match(/^\/api\/channels\/([\w-]+)\/tags\.csv$/);
     if (tagsMatch) {
-      const channel = channels.list().channels.find((c) => c.id === tagsMatch[1]);
+      const channel = (await channels.list()).channels.find((c) => c.id === tagsMatch[1]);
       if (!channel) return notFound(res);
       const name = (channel.handle || channel.id).replace(/[^\w.-]/g, '') + '-tags.csv';
       res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${name}"` });
-      res.end(toCsv([['tag', 'videos'], ...tracker.channelTags(channel.id).map((t) => [t.tag, String(t.videos)])]));
+      res.end(toCsv([['tag', 'videos'], ...(await tracker.channelTags(channel.id)).map((t) => [t.tag, String(t.videos)])]));
       return;
     }
     if (req.method === 'POST' && path === '/api/channels') {
@@ -231,7 +231,7 @@ export function createApp(deps: AppDeps) {
     }
     const removeMatch = req.method === 'DELETE' && path.match(/^\/api\/channels\/([\w-]+)$/);
     if (removeMatch) {
-      if (!channels.remove(removeMatch[1])) return notFound(res);
+      if (!(await channels.remove(removeMatch[1]))) return notFound(res);
       res.writeHead(204).end();
       return;
     }

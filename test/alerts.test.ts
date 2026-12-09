@@ -99,17 +99,17 @@ test('a video is alerted only once, even when it keeps growing', async (t) => {
 test('one quota warning per Pacific day once today\'s units pass 8,000', async (t) => {
   const h = await setup([], []);
   t.after(h.close);
-  h.app.quota.charge(8_000);
+  await h.app.quota.charge(8_000);
   await h.app.jobs.run('hourly');
   assert.equal(sent(h).length, 0); // at the level, not past it
-  h.app.quota.charge(1);
+  await h.app.quota.charge(1);
   await h.app.jobs.run('hourly');
-  h.app.quota.charge(500);
+  await h.app.quota.charge(500);
   await h.app.jobs.run('hourly');
   assert.equal(sent(h).length, 1);
   assert.match(sent(h)[0], /quota warning: 8,001 of 10,000 YouTube units used today/);
   h.clock.set('2026-12-19T09:00:00Z'); // next Pacific day
-  h.app.quota.charge(9_000);
+  await h.app.quota.charge(9_000);
   await h.app.jobs.run('hourly');
   assert.equal(sent(h).length, 2);
 });
@@ -117,7 +117,7 @@ test('one quota warning per Pacific day once today\'s units pass 8,000', async (
 test('the warning level can be set with QUOTA_WARN_UNITS in .env', async (t) => {
   const h = await setup([], [], { env: { QUOTA_WARN_UNITS: '500' } });
   t.after(h.close);
-  h.app.quota.charge(501);
+  await h.app.quota.charge(501);
   await h.app.jobs.run('hourly');
   assert.equal(sent(h).length, 1);
   for (const bad of ['0', '10001', '8k']) {
@@ -138,7 +138,7 @@ test('a failed Telegram send is logged in the job run, the rest of the job still
   });
   t.after(h.close);
   await h.send('POST', '/api/channels', { input: a.id });
-  h.app.quota.charge(9_000);
+  await h.app.quota.charge(9_000);
   const run = await h.app.jobs.run('hourly');
   assert.equal(run.status, 'error');
   assert.match(run.detail ?? '', /Telegram alert for "breakout": .*Bad Gateway/);
@@ -158,7 +158,7 @@ test('when the quota is used up, the job still sends the warning', async (t) => 
   const a = fakeChannel(1, '@a');
   const h = await setup([a], [fakeVideo(a, hoursBefore(3))]);
   t.after(h.close);
-  h.app.quota.charge(10_000 - h.app.quota.status().used);
+  await h.app.quota.charge(10_000 - (await h.app.quota.status()).used);
   const run = await h.app.jobs.run('hourly');
   assert.match(run.detail ?? '', /quota used up/);
   assert.equal(sent(h).length, 1);

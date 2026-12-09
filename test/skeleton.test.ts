@@ -27,9 +27,9 @@ test('quota status starts at 0 of 10,000 for the current Pacific day', async (t)
 test('each paid call adds its unit cost to today\'s count', async (t) => {
   const h = await startTestApp();
   t.after(h.close);
-  h.app.quota.charge(1);
-  h.app.quota.charge(1);
-  h.app.quota.charge(100);
+  await h.app.quota.charge(1);
+  await h.app.quota.charge(1);
+  await h.app.quota.charge(100);
   const { body } = await h.get('/api/quota');
   assert.equal(body.used, 102);
 });
@@ -37,12 +37,21 @@ test('each paid call adds its unit cost to today\'s count', async (t) => {
 test('paid calls are refused with "quota used up" once they would pass 10,000', async (t) => {
   const h = await startTestApp();
   t.after(h.close);
-  h.app.quota.charge(9_950);
-  assert.throws(() => h.app.quota.charge(100), /quota used up/);
-  h.app.quota.charge(50); // exactly 10,000 is still allowed
-  assert.throws(() => h.app.quota.charge(1), /quota used up/);
+  await h.app.quota.charge(9_950);
+  await assert.rejects(h.app.quota.charge(100), /quota used up/);
+  await h.app.quota.charge(50); // exactly 10,000 is still allowed
+  await assert.rejects(h.app.quota.charge(1), /quota used up/);
   const { body } = await h.get('/api/quota');
   assert.equal(body.used, 10_000); // refused calls are not counted
+});
+
+test('two paid calls at once near the limit: only one gets through', async (t) => {
+  const h = await startTestApp();
+  t.after(h.close);
+  await h.app.quota.charge(9_950);
+  const results = await Promise.allSettled([h.app.quota.charge(40), h.app.quota.charge(40)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+  assert.equal((await h.get('/api/quota')).body.used, 9_990);
 });
 
 test('the count resets at midnight Pacific time, in winter (PST) and summer (PDT)', async (t) => {
@@ -53,11 +62,11 @@ test('the count resets at midnight Pacific time, in winter (PST) and summer (PDT
   for (const c of cases) {
     const h = await startTestApp({ now: c.before });
     t.after(h.close);
-    h.app.quota.charge(10_000);
+    await h.app.quota.charge(10_000);
     assert.equal((await h.get('/api/quota')).body.used, 10_000);
     h.clock.set(c.after);
     assert.deepEqual((await h.get('/api/quota')).body, { used: 0, limit: 10000, day: c.day, resetsAt: c.resetsAt });
-    h.app.quota.charge(1); // a new day has room again
+    await h.app.quota.charge(1); // a new day has room again
   }
 });
 

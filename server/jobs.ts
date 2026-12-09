@@ -1,9 +1,8 @@
-import type { DatabaseSync } from 'node:sqlite';
 import type { Alerts } from './alerts.ts';
 import type { Analytics } from './analytics.ts';
 import type { Backup } from './backup.ts';
 import type { Channels } from './channels.ts';
-import { pruneYouTubeData } from './store.ts';
+import { pruneYouTubeData, type Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
 import type { YouTube } from './youtube.ts';
 
@@ -17,11 +16,11 @@ const NOT_FINISHED = 'Run did not finish (stopped after 1 h, crashed, or the lap
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; channels: Channels; tracker: Tracker; alerts: Alerts; backup: Backup; analytics: Analytics; now: () => Date }) {
-  const { db } = deps;
+export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; alerts: Alerts; backup: Backup; analytics: Analytics; now: () => Date }) {
+  const { store } = deps;
   const iso = () => deps.now().toISOString();
 
-  async function runSteps(steps: [string, () => Promise<string[] | number> | void][]): Promise<string[]> {
+  async function runSteps(steps: [string, () => Promise<string[] | number | void> | void][]): Promise<string[]> {
     const errors: string[] = [];
     for (const [label, run] of steps) {
       try {
@@ -47,7 +46,7 @@ export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; channels:
     async daily() {
       return runSteps([
         ['Channel stats: ', deps.channels.snapshotDaily],
-        ['Cleanup: ', () => pruneYouTubeData(db, deps.now())],
+        ['Cleanup: ', () => pruneYouTubeData(store, deps.now())],
         ['Reconnect reminder: ', deps.analytics.remindReconnect],
       ]);
     },
@@ -55,14 +54,14 @@ export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; channels:
   };
 
   /** True when this run got the lock (stamped `at`). One statement, so two processes can't both get it. */
-  function lock(name: JobName, at: string): boolean {
+  async function lock(name: JobName, at: string): Promise<boolean> {
     const staleBefore = new Date(Date.parse(at) - STALE_LOCK_MS).toISOString();
-    const { changes } = db.prepare(`
-      INSERT INTO job_locks (name, acquired_at) VALUES (?, ?)
-      ON CONFLICT (name) DO UPDATE SET acquired_at = excluded.acquired_at WHERE acquired_at < ?`).run(name, at, staleBefore);
+    const changes = await store.run(`
+      INSERT INTO job_locks (name, acquired_at) VALUES ($1, $2)
+      ON CONFLICT (name) DO UPDATE SET acquired_at = excluded.acquired_at WHERE job_locks.acquired_at < $3`, [name, at, staleBefore]);
     if (changes > 0) {
       // Earlier runs still marked running never finished; say so in the log.
-      db.prepare(`UPDATE job_runs SET status = 'error', detail = ? WHERE name = ? AND status = 'running'`).run(NOT_FINISHED, name);
+      await store.run(`UPDATE job_runs SET status = 'error', detail = $1 WHERE name = $2 AND status = 'running'`, [NOT_FINISHED, name]);
     }
     return changes > 0;
   }
@@ -70,12 +69,13 @@ export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; channels:
   /** Runs a job unless the same job is already running; every run is logged in job_runs. */
   async function run(name: JobName): Promise<JobResult> {
     const startedAt = iso();
-    if (!lock(name, startedAt)) {
-      db.prepare(`INSERT INTO job_runs (name, started_at, finished_at, status, detail) VALUES (?, ?, ?, 'skipped', ?)`)
-        .run(name, startedAt, startedAt, 'Another run of this job is still going.');
+    if (!(await lock(name, startedAt))) {
+      await store.run(`INSERT INTO job_runs (name, started_at, finished_at, status, detail) VALUES ($1, $2, $2, 'skipped', $3)`,
+        [name, startedAt, 'Another run of this job is still going.']);
       return { status: 'skipped', units: 0, detail: 'Another run of this job is still going.' };
     }
-    const id = db.prepare(`INSERT INTO job_runs (name, started_at, status) VALUES (?, ?, 'running')`).run(name, startedAt).lastInsertRowid;
+    const { id } = (await store.get<{ id: number }>(`INSERT INTO job_runs (name, started_at, status) VALUES ($1, $2, 'running') RETURNING id`,
+      [name, startedAt]))!;
     const unitsBefore = deps.youtube.unitsSpent();
     let result: JobResult;
     try {
@@ -85,18 +85,18 @@ export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; channels:
       result = { status: 'error', units: 0, detail: err instanceof Error ? err.message : String(err) };
     } finally {
       // Only our own lock: a later run may have taken it over if this one ran too long.
-      db.prepare('DELETE FROM job_locks WHERE name = ? AND acquired_at = ?').run(name, startedAt);
+      await store.run('DELETE FROM job_locks WHERE name = $1 AND acquired_at = $2', [name, startedAt]);
     }
     result.units = deps.youtube.unitsSpent() - unitsBefore;
-    db.prepare('UPDATE job_runs SET finished_at = ?, status = ?, units = ?, detail = ? WHERE id = ?')
-      .run(iso(), result.status, result.units, result.detail, id);
+    await store.run('UPDATE job_runs SET finished_at = $1, status = $2, units = $3, detail = $4 WHERE id = $5',
+      [iso(), result.status, result.units, result.detail, id]);
     return result;
   }
 
   function recentRuns(limit = 50) {
-    return db.prepare(`
-      SELECT id, name, started_at AS startedAt, finished_at AS finishedAt, status, units, detail
-      FROM job_runs ORDER BY id DESC LIMIT ?`).all(limit);
+    return store.all(`
+      SELECT id, name, started_at AS "startedAt", finished_at AS "finishedAt", status, units, detail
+      FROM job_runs ORDER BY id DESC LIMIT $1`, [limit]);
   }
 
   return { run, recentRuns };

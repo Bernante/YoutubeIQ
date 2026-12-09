@@ -90,7 +90,7 @@ test('before connecting, top search terms say so; after, they list my YouTube-se
     // Test clock: 2026-12-18 12:00 UTC = 04:00 Pacific on the 18th; 7 days = the 12th to the 18th, both included.
     assert.equal(report.searchParams.get('startDate'), '2026-12-12');
     assert.equal(report.searchParams.get('endDate'), '2026-12-18');
-    assert.equal(h.app.quota.status().used, 0, 'Analytics is free: no Data API units');
+    assert.equal((await h.app.quota.status()).used, 0, 'Analytics is free: no Data API units');
   } finally { await h.close(); }
 });
 

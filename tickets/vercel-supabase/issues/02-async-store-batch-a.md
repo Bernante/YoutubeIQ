@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] These modules and all their callers (routes, jobs, the YouTube client's quota charge) await database calls.
-- [ ] The job lock and the quota counter keep their one-statement guarantees (two runs or requests at once can't both win).
-- [ ] The 30-day cleanup and the channel snapshot migration still run.
-- [ ] All existing tests pass; no test is weakened.
+- [x] These modules and all their callers (routes, jobs, the YouTube client's quota charge) await database calls.
+- [x] The job lock and the quota counter keep their one-statement guarantees (two runs or requests at once can't both win).
+- [x] The 30-day cleanup and the channel snapshot migration still run.
+- [x] All existing tests pass; no test is weakened.

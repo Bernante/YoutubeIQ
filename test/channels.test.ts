@@ -103,7 +103,7 @@ test('bulk add takes one channel per line and reports each line', async (t) => {
 test('when the daily quota is used up, adding is refused with "quota used up"', async (t) => {
   const h = await app();
   t.after(h.close);
-  h.app.quota.charge(10_000);
+  await h.app.quota.charge(10_000);
   const res = await h.send('POST', '/api/channels', { input: '@nateherk' });
   assert.equal(res.status, 429);
   assert.match(res.body.error, /quota used up/);

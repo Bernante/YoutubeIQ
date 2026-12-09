@@ -205,12 +205,22 @@ test('a run killed by Task Scheduler (1 h limit) does not block the next hour\'s
   const ch = fakeChannel(1, '@a');
   const yt = fakeYouTube([ch], [fakeVideo(ch, hoursBefore(3))]);
   let hang = false;
-  const h = await startTestApp({ now: NOW, fixtures: (url, init) => (hang ? new Promise(() => {}) : yt(url, init)) });
+  let hung!: () => void;
+  const stuck = new Promise<void>((r) => { hung = r; });
+  const h = await startTestApp({
+    now: NOW,
+    fixtures: (url, init) => {
+      if (!hang) return yt(url, init);
+      hang = false;
+      hung();
+      return new Promise(() => {});
+    },
+  });
   t.after(h.close);
   await h.send('POST', '/api/channels', { input: ch.id });
   hang = true;
   void h.app.jobs.run('hourly'); // never finishes, like a killed process that never released its lock
-  hang = false;
+  await stuck; // that run holds the lock and waits on YouTube forever
   h.clock.advance(HOUR + 5 * 60_000); // the next scheduled run, 65 min later
   assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
   const { body } = await h.get('/api/jobs');

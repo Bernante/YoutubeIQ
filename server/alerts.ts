@@ -1,6 +1,6 @@
-import type { DatabaseSync } from 'node:sqlite';
 import { pacificDay } from './pacific.ts';
 import type { createQuotaLedger } from './quota.ts';
+import type { Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
 
 // Alert rule (DECISIONS #10): 3x the channel median and 1,000+ views; 5 per Pacific day, strongest first.
@@ -35,11 +35,12 @@ export function createTelegram(deps: { fetch: typeof globalThis.fetch; token: st
 }
 
 export function createAlerts(deps: {
-  db: DatabaseSync; tracker: Pick<Tracker, 'videos'>; quota: Pick<ReturnType<typeof createQuotaLedger>, 'status'>;
+  store: Store; tracker: Pick<Tracker, 'videos'>; quota: Pick<ReturnType<typeof createQuotaLedger>, 'status'>;
   telegram: Telegram; now: () => Date; warnAt: number;
 }) {
-  const { db } = deps;
-  const record = db.prepare('INSERT INTO alerts (video_id, day, status, at) VALUES (?, ?, ?, ?)');
+  const { store } = deps;
+  const record = (videoId: string, day: string, status: 'sent' | 'dropped', at: string) =>
+    store.run('INSERT INTO alerts (video_id, day, status, at) VALUES ($1, $2, $3, $4)', [videoId, day, status, at]);
 
   /**
    * Alerts today's new breakouts, strongest first, up to 5 a day. Candidates past today's 5 are marked dropped
@@ -48,14 +49,17 @@ export function createAlerts(deps: {
   async function sendOutlierAlerts(): Promise<string[]> {
     const at = deps.now().toISOString();
     const day = pacificDay(deps.now());
-    const seen = db.prepare('SELECT 1 FROM alerts WHERE video_id = ? UNION ALL SELECT 1 FROM alert_history WHERE video_id = ?');
-    const candidates = deps.tracker.videos()
-      .filter((v) => v.outlierScore !== null && v.outlierScore >= MIN_SCORE && v.views >= MIN_VIEWS && !seen.get(v.id, v.id))
-      .sort((a, b) => b.outlierScore! - a.outlierScore! || b.views - a.views);
-    let left = MAX_PER_DAY - (db.prepare(`SELECT COUNT(*) AS n FROM alerts WHERE day = ? AND status = 'sent'`).get(day) as { n: number }).n;
+    const seen = (id: string) => store.get('SELECT 1 FROM alerts WHERE video_id = $1 UNION ALL SELECT 1 FROM alert_history WHERE video_id = $1', [id]);
+    const candidates = [];
+    for (const v of await deps.tracker.videos()) {
+      if (v.outlierScore !== null && v.outlierScore >= MIN_SCORE && v.views >= MIN_VIEWS && !(await seen(v.id))) candidates.push(v);
+    }
+    candidates.sort((a, b) => b.outlierScore! - a.outlierScore! || b.views - a.views);
+    const sentToday = await store.get<{ n: number }>(`SELECT COUNT(*) AS n FROM alerts WHERE day = $1 AND status = 'sent'`, [day]);
+    let left = MAX_PER_DAY - Number(sentToday!.n);
     for (const v of candidates) {
       if (left <= 0) {
-        record.run(v.id, day, 'dropped', at);
+        await record(v.id, day, 'dropped', at);
         continue;
       }
       try {
@@ -67,7 +71,7 @@ export function createAlerts(deps: {
         return [`Telegram alert for "${v.title}": ${reason(err)}`];
       }
       // shortcut: sent first, recorded second; if this write fails (DB busy 5 s) the alert repeats next hour. Rare; accepted.
-      record.run(v.id, day, 'sent', at);
+      await record(v.id, day, 'sent', at);
       left--;
     }
     return [];
@@ -75,15 +79,15 @@ export function createAlerts(deps: {
 
   /** One message per Pacific day once today's units pass the warning level; a failed send is retried next run. */
   async function sendQuotaWarning(): Promise<string[]> {
-    const { used, limit, day, resetsAt } = deps.quota.status();
-    if (used <= deps.warnAt || db.prepare('SELECT 1 FROM quota_warnings WHERE day = ?').get(day)) return [];
+    const { used, limit, day, resetsAt } = await deps.quota.status();
+    if (used <= deps.warnAt || await store.get('SELECT 1 FROM quota_warnings WHERE day = $1', [day])) return [];
     try {
       await deps.telegram.send(`youtubeIQ quota warning: ${fmt(used)} of ${fmt(limit)} YouTube units used today. `
         + `It resets ${new Date(resetsAt).toUTCString()}.`);
     } catch (err) {
       return [`Telegram quota warning: ${reason(err)}`];
     }
-    db.prepare('INSERT INTO quota_warnings (day, sent_at) VALUES (?, ?)').run(day, deps.now().toISOString());
+    await store.run('INSERT INTO quota_warnings (day, sent_at) VALUES ($1, $2)', [day, deps.now().toISOString()]);
     return [];
   }
 

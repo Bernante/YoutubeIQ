@@ -1,6 +1,6 @@
-import type { DatabaseSync } from 'node:sqlite';
 import { adTagged, likelyAd, outlierScores } from './outliers.ts';
 import { QuotaExceededError } from './quota.ts';
+import type { Store } from './store.ts';
 import type { VideoInfo, YouTube } from './youtube.ts';
 
 const HOUR = 3_600_000;
@@ -42,37 +42,38 @@ const LATEST = `
   JOIN ranked s1 ON s1.video_id = v.id AND s1.rn = 1
   LEFT JOIN ranked s2 ON s2.video_id = v.id AND s2.rn = 2`;
 
-export function createTracker(deps: { db: DatabaseSync; youtube: YouTube; now: () => Date }) {
-  const { db, youtube } = deps;
-  const insertVideo = db.prepare(`
-    INSERT INTO videos (id, channel_id, title, published_at, duration_sec, is_short, tags, thumbnail, first_seen_at, ad_tagged)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (id) DO UPDATE SET title = excluded.title, tags = excluded.tags, thumbnail = excluded.thumbnail,
-      ad_tagged = excluded.ad_tagged`);
-  const insertSnapshot = db.prepare(`
-    INSERT INTO video_snapshots (video_id, taken_at, views, likes, comments) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT DO NOTHING`);
-  const knownVideo = db.prepare('SELECT 1 FROM videos WHERE id = ?');
+export function createTracker(deps: { store: Store; youtube: YouTube; now: () => Date }) {
+  const { store, youtube } = deps;
 
-  function store(videos: VideoInfo[], takenAt: string) {
+  async function save(videos: VideoInfo[], takenAt: string) {
     for (const v of videos) {
       if (v.upcoming) continue; // scheduled premiere: not published yet, picked up once it is
       // Duration 0 = live stream or unknown length: not a Short.
-      insertVideo.run(v.id, v.channelId, v.title, v.publishedAt, v.durationSec, v.durationSec > 0 && v.durationSec <= SHORT_MAX_SEC ? 1 : 0,
-        JSON.stringify(v.tags), v.thumbnail, takenAt, adTagged(v.title, v.tags, v.description) ? 1 : 0);
-      insertSnapshot.run(v.id, takenAt, v.views, v.likes, v.comments);
+      await store.run(`
+        INSERT INTO videos (id, channel_id, title, published_at, duration_sec, is_short, tags, thumbnail, first_seen_at, ad_tagged)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        ON CONFLICT (id) DO UPDATE SET title = excluded.title, tags = excluded.tags, thumbnail = excluded.thumbnail,
+          ad_tagged = excluded.ad_tagged`,
+      [v.id, v.channelId, v.title, v.publishedAt, v.durationSec, v.durationSec > 0 && v.durationSec <= SHORT_MAX_SEC ? 1 : 0,
+        JSON.stringify(v.tags), v.thumbnail, takenAt, adTagged(v.title, v.tags, v.description) ? 1 : 0]);
+      await store.run(`
+        INSERT INTO video_snapshots (video_id, taken_at, views, likes, comments) VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT DO NOTHING`, [v.id, takenAt, v.views, v.likes, v.comments]);
     }
   }
 
   /** New uploads of every tracked channel (1 unit per channel + 1 per 50 new videos). Errors are per channel. */
   async function pollUploads(): Promise<string[]> {
     const errors: string[] = [];
-    const channels = db.prepare('SELECT id, title, uploads_playlist FROM channels').all() as { id: string; title: string; uploads_playlist: string }[];
+    const channels = await store.all<{ id: string; title: string; uploads_playlist: string }>('SELECT id, title, uploads_playlist FROM channels');
     for (const c of channels) {
       try {
         const uploads = await youtube.getUploads(c.uploads_playlist);
-        const fresh = uploads.filter((u) => u.publishedAt && !knownVideo.get(u.videoId)).map((u) => u.videoId);
-        if (fresh.length) store(await youtube.getVideos(fresh), deps.now().toISOString());
+        const fresh: string[] = [];
+        for (const u of uploads) {
+          if (u.publishedAt && !(await store.get('SELECT 1 FROM videos WHERE id = $1', [u.videoId]))) fresh.push(u.videoId);
+        }
+        if (fresh.length) await save(await youtube.getVideos(fresh), deps.now().toISOString());
       } catch (err) {
         if (err instanceof QuotaExceededError) throw err;
         errors.push(`${c.title}: ${(err as Error).message}`);
@@ -84,13 +85,13 @@ export function createTracker(deps: { db: DatabaseSync; youtube: YouTube; now: (
   /** Snapshots every video whose check is due, 50 per videos.list call. */
   async function snapshotDue(): Promise<number> {
     const now = deps.now().getTime();
-    const rows = db.prepare(`
+    const rows = await store.all<{ id: string; published_at: string; last: string | null }>(`
       SELECT v.id, v.published_at, MAX(s.taken_at) AS last FROM videos v
-      LEFT JOIN video_snapshots s ON s.video_id = v.id GROUP BY v.id`).all() as { id: string; published_at: string; last: string | null }[];
+      LEFT JOIN video_snapshots s ON s.video_id = v.id GROUP BY v.id`);
     const due = rows
       .filter((r) => r.last === null || now - Date.parse(r.last) >= snapshotInterval(now - Date.parse(r.published_at)) - SLACK)
       .map((r) => r.id);
-    if (due.length) store(await youtube.getVideos(due), new Date(now).toISOString());
+    if (due.length) await save(await youtube.getVideos(due), new Date(now).toISOString());
     return due.length;
   }
 
@@ -104,34 +105,34 @@ export function createTracker(deps: { db: DatabaseSync; youtube: YouTube; now: (
   }
 
   /** Videos with their latest numbers and outlier score; scores need all of a channel's videos, so filter by channel only. */
-  function videos(channelId?: string) {
-    const rows = (channelId
-      ? db.prepare(`${LATEST} WHERE v.channel_id = ?`).all(channelId)
-      : db.prepare(LATEST).all()) as VideoRow[];
+  async function videos(channelId?: string) {
+    const rows = channelId
+      ? await store.all<VideoRow>(`${LATEST} WHERE v.channel_id = $1`, [channelId])
+      : await store.all<VideoRow>(LATEST);
     const list = rows.map(toVideo);
     const scores = outlierScores(list);
     return list.map((v) => ({ ...v, outlierScore: scores.get(v.id) ?? null }));
   }
 
-  function listVideos(opts: { sort: VideoSort; channelId?: string; limit?: number }) {
-    type Video = ReturnType<typeof videos>[number];
+  async function listVideos(opts: { sort: VideoSort; channelId?: string; limit?: number }) {
+    type Video = Awaited<ReturnType<typeof videos>>[number];
     const key = opts.sort === 'vph' ? (v: Video) => v.vph ?? -1 : (v: Video) => v.views;
-    return videos(opts.channelId).sort((a, b) => key(b) - key(a)).slice(0, opts.limit ?? 100);
+    return (await videos(opts.channelId)).sort((a, b) => key(b) - key(a)).slice(0, opts.limit ?? 100);
   }
 
-  function getVideo(id: string) {
-    const owner = db.prepare('SELECT channel_id FROM videos WHERE id = ?').get(id) as { channel_id: string } | undefined;
-    const row = owner && videos(owner.channel_id).find((v) => v.id === id);
+  async function getVideo(id: string) {
+    const owner = await store.get<{ channel_id: string }>('SELECT channel_id FROM videos WHERE id = $1', [id]);
+    const row = owner && (await videos(owner.channel_id)).find((v) => v.id === id);
     if (!row) return null;
-    const snapshots = db.prepare('SELECT taken_at AS takenAt, views, likes, comments FROM video_snapshots WHERE video_id = ? ORDER BY taken_at')
-      .all(id);
+    const snapshots = await store.all(
+      'SELECT taken_at AS "takenAt", views, likes, comments FROM video_snapshots WHERE video_id = $1 ORDER BY taken_at', [id]);
     return { ...row, snapshots };
   }
 
   /** Every tag used by a channel's stored videos, with how many videos use it, most used first. */
-  function channelTags(channelId: string) {
+  async function channelTags(channelId: string) {
     const counts = new Map<string, number>();
-    for (const { tags } of db.prepare('SELECT tags FROM videos WHERE channel_id = ?').all(channelId) as { tags: string }[]) {
+    for (const { tags } of await store.all<{ tags: string }>('SELECT tags FROM videos WHERE channel_id = $1', [channelId])) {
       for (const tag of new Set(JSON.parse(tags) as string[])) counts.set(tag, (counts.get(tag) ?? 0) + 1);
     }
     return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => ({ tag, videos: count }));

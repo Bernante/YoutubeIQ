@@ -3,7 +3,7 @@ import type { Channels, GrowthDays, GrowthMode } from '../../server/channels.ts'
 import { api } from './api.ts';
 import { n, Skeletons } from './video.tsx';
 
-type Growth = ReturnType<Channels['growth']>;
+type Growth = Awaited<ReturnType<Channels['growth']>>;
 type Metric = keyof Growth['channels'][number]['stats'];
 type Period = keyof Growth['channels'][number]['periods'];
 

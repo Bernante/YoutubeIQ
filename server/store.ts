@@ -235,16 +235,16 @@ export function openStore(path: string): DatabaseSync {
 }
 
 /** Prune fetched stats and the alert log. Keep the IDs needed to avoid notifying twice. */
-export function pruneYouTubeData(db: DatabaseSync, now: Date) {
+export function pruneYouTubeData(store: Store, now: Date) {
   const cutoff = new Date(now.getTime() - 30 * 86_400_000).toISOString();
-  return transaction(db, () => {
-    db.prepare('INSERT OR IGNORE INTO alert_history SELECT video_id FROM alerts WHERE at < ?').run(cutoff);
-    db.prepare('DELETE FROM alerts WHERE at < ?').run(cutoff);
-    db.prepare('DELETE FROM keyword_cache WHERE fetched_at < ?').run(cutoff);
-    db.prepare('DELETE FROM channel_snapshots WHERE taken_at < ?').run(cutoff);
-    db.prepare('DELETE FROM video_snapshots WHERE taken_at < ?').run(cutoff);
+  return store.transaction(async (tx) => {
+    await tx.run('INSERT OR IGNORE INTO alert_history SELECT video_id FROM alerts WHERE at < $1', [cutoff]);
+    await tx.run('DELETE FROM alerts WHERE at < $1', [cutoff]);
+    await tx.run('DELETE FROM keyword_cache WHERE fetched_at < $1', [cutoff]);
+    await tx.run('DELETE FROM channel_snapshots WHERE taken_at < $1', [cutoff]);
+    await tx.run('DELETE FROM video_snapshots WHERE taken_at < $1', [cutoff]);
     // Preserve tracked channel identities. Empty stats_at marks unavailable stats for the legacy NOT NULL columns.
-    db.prepare(`UPDATE channels SET subscribers = NULL, views = 0, video_count = 0, stats_at = ''
-      WHERE stats_at <> '' AND stats_at < ?`).run(cutoff);
+    await tx.run(`UPDATE channels SET subscribers = NULL, views = 0, video_count = 0, stats_at = ''
+      WHERE stats_at <> '' AND stats_at < $1`, [cutoff]);
   });
 }

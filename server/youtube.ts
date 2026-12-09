@@ -65,7 +65,7 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
   let spent = 0;
 
   async function call(endpoint: string, params: Record<string, string>, units: number) {
-    deps.quota.charge(units);
+    await deps.quota.charge(units);
     spent += units;
     const url = new URL(API + endpoint);
     for (const [k, v] of Object.entries({ ...params, key: deps.apiKey })) url.searchParams.set(k, v);
