@@ -2,7 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync } from 'node:sqlite';
 import { adTagged } from './outliers.ts';
 
-export function transaction<T>(db: DatabaseSync, write: () => T): T {
+/** Sync transaction for the schema migrations below, which run before the store exists. */
+function transaction<T>(db: DatabaseSync, write: () => T): T {
   db.exec('BEGIN IMMEDIATE');
   try {
     const result = write();
@@ -28,14 +29,11 @@ export type Queries = {
 export type Store = Queries & {
   /** Commits when `work` resolves, rolls back when it throws. Use only `tx` inside it. */
   transaction<T>(work: (tx: Queries) => Promise<T>): Promise<T>;
+  close(): void;
 };
 
-/**
- * The waiting-style store on today's SQLite handle (ticket 01: it sits beside direct access until tickets 02-04).
- * shortcut: direct sync access to the same handle while a store transaction awaits lands inside that
- * transaction; fine while nothing uses both at once, gone once ticket 04 removes direct access.
- */
-export function createStore(db: DatabaseSync): Store {
+/** The waiting-style store on a SQLite handle. Only the store holds the handle, so nothing runs outside its lock. */
+function createStore(db: DatabaseSync): Store {
   // SQLite numbers placeholders ?1, ?2; Postgres $1, $2. Callers write $N; rewrite here.
   const prepare = (sql: string) => db.prepare(sql.replace(/\$(\d+)/g, '?$1'));
   const queries: Queries = {
@@ -84,6 +82,7 @@ export function createStore(db: DatabaseSync): Store {
       lock = done.catch(() => {});
       return done;
     },
+    close: () => db.close(),
   };
 }
 
@@ -127,7 +126,7 @@ function addAdTagged(db: DatabaseSync) {
 }
 
 /** Opens the SQLite store (a file path, or ':memory:' in tests) and makes sure the schema exists. */
-export function openStore(path: string): DatabaseSync {
+export function openStore(path: string): Store {
   const db = new DatabaseSync(path);
   // The server and the scheduled jobs are separate processes sharing one file.
   db.exec('PRAGMA busy_timeout = 5000');
@@ -231,7 +230,7 @@ export function openStore(path: string): DatabaseSync {
   if (!(db.prepare('PRAGMA table_info(analytics_connection)').all() as { name: string }[]).some((c) => c.name === 'reminded_at')) {
     db.exec('ALTER TABLE analytics_connection ADD COLUMN reminded_at TEXT');
   }
-  return db;
+  return createStore(db);
 }
 
 /** Prune fetched stats and the alert log. Keep the IDs needed to avoid notifying twice. */

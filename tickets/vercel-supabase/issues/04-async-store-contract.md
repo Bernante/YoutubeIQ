@@ -6,6 +6,6 @@
 
 **Status:** ready-for-agent
 
-- [ ] No module outside the store imports the SQLite driver or holds a raw database handle.
-- [ ] The app and the scheduled jobs start and run as before.
-- [ ] All tests pass.
+- [x] No module outside the store imports the SQLite driver or holds a raw database handle.
+- [x] The app and the scheduled jobs start and run as before.
+- [x] All tests pass.
