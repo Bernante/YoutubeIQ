@@ -13,6 +13,64 @@ export function transaction<T>(db: DatabaseSync, write: () => T): T {
   }
 }
 
+/** Values a statement takes. Placeholders are Postgres-style `$1, $2, ...` for every engine. */
+export type Params = (string | number | null)[];
+
+/** Database calls that each wait for their answer. */
+export type Queries = {
+  /** Runs a statement; resolves to the number of rows it changed. */
+  run(sql: string, params?: Params): Promise<number>;
+  get<T = Record<string, unknown>>(sql: string, params?: Params): Promise<T | undefined>;
+  all<T = Record<string, unknown>>(sql: string, params?: Params): Promise<T[]>;
+};
+
+export type Store = Queries & {
+  /** Commits when `work` resolves, rolls back when it throws. Use only `tx` inside it. */
+  transaction<T>(work: (tx: Queries) => Promise<T>): Promise<T>;
+};
+
+/**
+ * The waiting-style store on today's SQLite handle (ticket 01: it sits beside direct access until tickets 02-04).
+ * shortcut: direct sync access to the same handle while a store transaction awaits lands inside that
+ * transaction; fine while nothing uses both at once, gone once ticket 04 removes direct access.
+ */
+export function createStore(db: DatabaseSync): Store {
+  // SQLite numbers placeholders ?1, ?2; Postgres $1, $2. Callers write $N; rewrite here.
+  const prepare = (sql: string) => db.prepare(sql.replace(/\$(\d+)/g, '?$1'));
+  const queries: Queries = {
+    run: async (sql, params = []) => Number(prepare(sql).run(...params).changes),
+    // Plain objects, as Postgres clients give (node:sqlite rows have a null prototype).
+    get: async <T>(sql: string, params: Params = []) => {
+      const row = prepare(sql).get(...params);
+      return (row && { ...row }) as T | undefined;
+    },
+    all: async <T>(sql: string, params: Params = []) => prepare(sql).all(...params).map((row) => ({ ...row })) as T[],
+  };
+  // One connection: a transaction holds this lock so other callers' statements wait instead of joining it.
+  let lock: Promise<unknown> = Promise.resolve();
+  const waitTurn = <T>(call: () => Promise<T>): Promise<T> => lock.then(call);
+  return {
+    run: (sql, params) => waitTurn(() => queries.run(sql, params)),
+    get: (sql, params) => waitTurn(() => queries.get(sql, params)),
+    all: (sql, params) => waitTurn(() => queries.all(sql, params)),
+    transaction<T>(work: (tx: Queries) => Promise<T>) {
+      const done = lock.then(async () => {
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          const result = await work(queries);
+          db.exec('COMMIT');
+          return result;
+        } catch (err) {
+          db.exec('ROLLBACK');
+          throw err;
+        }
+      });
+      lock = done.catch(() => {});
+      return done;
+    },
+  };
+}
+
 function addChannelSnapshots(db: DatabaseSync) {
   const exists = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'channel_snapshots'");
   if (exists.get()) return;
