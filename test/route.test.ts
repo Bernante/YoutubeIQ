@@ -24,3 +24,8 @@ test('the other pages open by their own link, with no redirect', () => {
     assert.deepEqual(parseRoute('#/' + page), { route: { page } }, page);
   }
 });
+
+test('a Research link can carry the search term', () => {
+  assert.deepEqual(parseRoute('#/research/keywords?q=claude%20code'), { route: { page: 'research', tab: 'keywords', q: 'claude code' } });
+  assert.deepEqual(parseRoute('#/research/keywords?q='), { route: { page: 'research', tab: 'keywords' } });
+});

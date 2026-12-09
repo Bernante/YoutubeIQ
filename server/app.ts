@@ -7,6 +7,7 @@ import { createAuth, sendPage } from './auth.ts';
 import { createBackup } from './backup.ts';
 import { loadConfig, LOCAL_HOSTS, quotaWarnLevel, serverSettings } from './config.ts';
 import { createJobs } from './jobs.ts';
+import { createKeywords, KeywordLimitError } from './keywords.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
 import { openStore } from './store.ts';
@@ -108,7 +109,7 @@ function sendError(res: http.ServerResponse, err: unknown) {
   if (err instanceof ForbiddenError) return sendJson(res, 403, { error: message });
   if (err instanceof UnsupportedMediaError) return sendJson(res, 415, { error: message });
   if (err instanceof ChannelNotFoundError) return sendJson(res, 404, { error: message });
-  if (err instanceof QuotaExceededError) return sendJson(res, 429, { error: message });
+  if (err instanceof QuotaExceededError || err instanceof KeywordLimitError) return sendJson(res, 429, { error: message });
   if (err instanceof YouTubeError) return sendJson(res, 502, { error: message });
   console.error(err);
   sendJson(res, 500, { error: 'Something went wrong. See the server log.' });
@@ -138,6 +139,7 @@ export function createApp(deps: AppDeps) {
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
   const alerts = createAlerts({ db, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
   const backup = createBackup({ db, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
+  const keywords = createKeywords({ db, youtube, fetch: deps.fetch, now: deps.now });
   const jobs = createJobs({ db, youtube, channels, tracker, alerts, backup, now: deps.now });
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
@@ -168,6 +170,24 @@ export function createApp(deps: AppDeps) {
     if (videoMatch) {
       const video = tracker.getVideo(videoMatch[1]);
       return video ? sendJson(res, 200, video) : notFound(res);
+    }
+    if (req.method === 'GET' && path === '/api/keywords/saved') return sendJson(res, 200, { keywords: keywords.saved() });
+    if (req.method === 'POST' && path === '/api/keywords/saved') {
+      const { keyword } = await readJson(req);
+      const saved = typeof keyword === 'string' ? keywords.save(keyword) : null;
+      if (!saved) throw new BadRequestError('Send { "keyword": "<the keyword>" }');
+      return sendJson(res, 201, { keyword: saved });
+    }
+    if (req.method === 'DELETE' && path === '/api/keywords/saved') {
+      if (!keywords.unsave(url.searchParams.get('keyword') ?? '')) return notFound(res);
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET' && path === '/api/keywords/limit') return sendJson(res, 200, keywords.limit());
+    if (req.method === 'GET' && path === '/api/keywords') {
+      const q = url.searchParams.get('q') ?? '';
+      if (!q.trim()) throw new BadRequestError('Type a keyword (?q=...)');
+      return sendJson(res, 200, await keywords.search(q));
     }
     if (req.method === 'GET' && path === '/api/jobs') return sendJson(res, 200, { runs: jobs.recentRuns() });
     const tagsMatch = req.method === 'GET' && path.match(/^\/api\/channels\/([\w-]+)\/tags\.csv$/);

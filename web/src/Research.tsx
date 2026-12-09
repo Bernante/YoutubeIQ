@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpDown, Search, Users } from 'lucide-react';
 import { api, type ChannelList } from './api.ts';
+import { Keywords } from './Keywords.tsx';
 import { Outliers } from './Outliers.tsx';
 import { TABS, type Tab } from './route.ts';
 import { VideoDialog } from './VideoDialog.tsx';
@@ -11,7 +12,7 @@ const LABELS: Record<Tab, string> = {
 };
 
 /** Research page (LAYOUT.md 5): tab row with a 2 px accent line under the active tab. */
-export function Research({ tab }: { tab: Tab }) {
+export function Research({ tab, q }: { tab: Tab; q?: string }) {
   return (
     <div className="research">
       <nav className="tabs" aria-label="Research">
@@ -20,7 +21,7 @@ export function Research({ tab }: { tab: Tab }) {
         ))}
       </nav>
       {tab === 'for-you' ? <ForYou />
-        : tab === 'keywords' ? <Keywords />
+        : tab === 'keywords' ? <Keywords q={q} />
         : tab === 'channels' ? <Channels />
         : <Outliers key={tab} variant={tab} />}
     </div>
@@ -48,7 +49,7 @@ function SoonChips({ chips, right }: { chips: string[]; right: string }) {
   );
 }
 
-const KEYWORD_COLUMNS = ['Keyword', 'Search volume', 'Competition', 'Overall', 'Number of words'];
+const KEYWORD_COLUMNS = ['Keyword', 'Demand (from views)', 'Competition', 'Overall', 'Number of words'];
 
 function KeywordTable({ note }: { note: string }) {
   return (
@@ -62,22 +63,12 @@ function KeywordTable({ note }: { note: string }) {
   );
 }
 
-function Keywords() {
-  return (
-    <>
-      <SubTabs items={['For you', 'Top Search Terms', 'Rising', 'Saved']} right="Manage" />
-      <SoonChips chips={['Search volume', 'Competition', 'More filters']} right="Export" />
-      <KeywordTable note="Keyword research arrives with ticket 08." />
-    </>
-  );
-}
-
 function ForYou() {
   return (
     <div className="stack">
       <section>
         <div className="section-head"><h2 className="label">Keywords for you</h2><a href="#/research/keywords">Show all</a></div>
-        <KeywordTable note="Keyword ideas arrive with ticket 08." />
+        <KeywordTable note="Search a topic in the box above to get keyword ideas with scores." />
       </section>
       <OutlierRow kind="video" title="Outlier videos for you" href="#/research/videos" />
       <OutlierRow kind="short" title="Outlier Shorts for you" href="#/research/shorts" />

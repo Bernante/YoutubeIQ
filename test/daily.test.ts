@@ -218,9 +218,8 @@ test('daily cleanup expires old stats and cache rows, keeps user data, and allow
   await h.send('POST', '/api/channels', { input: channel.id });
   await h.app.jobs.run('hourly');
   db.exec(`
-    CREATE TABLE saved_keywords (keyword TEXT PRIMARY KEY);
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
-    INSERT INTO saved_keywords VALUES ('tutorial');
+    INSERT INTO saved_keywords (keyword, saved_at) VALUES ('tutorial', '2026-12-18T12:00:00.000Z');
     INSERT INTO settings VALUES ('region', 'US');
   `);
   const atCutoff = '2026-12-19T12:00:00.000Z';

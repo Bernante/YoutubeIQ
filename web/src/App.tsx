@@ -84,13 +84,18 @@ function QuotaCounter() {
   );
 }
 
-/** Research search box. Keyword search is ticket 08; for now it opens the Keywords tab. */
-function SearchBox() {
-  const submit = (e: FormEvent) => { e.preventDefault(); location.hash = '#/research/keywords'; };
+/** Research search box: scores the typed keyword on the Keywords tab (one of today's 50 searches unless cached). */
+function SearchBox({ q }: { q?: string }) {
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const term = String(new FormData(e.currentTarget).get('q') ?? '').trim();
+    location.hash = '#/research/keywords' + (term ? '?q=' + encodeURIComponent(term) : '');
+  };
   return (
-    <form className="search" role="search" onSubmit={submit}>
+    <form className="search" role="search" onSubmit={submit}
+      title="A new keyword costs 100 YouTube units (1 of today's 50 searches); one searched in the last 24 hours is free.">
       <Search size={18} aria-hidden />
-      <input placeholder="Search keywords, videos or channels" aria-label="Search" />
+      <input key={q} name="q" defaultValue={q} placeholder="Search keywords, videos or channels" aria-label="Search" />
     </form>
   );
 }
@@ -136,11 +141,11 @@ export function App() {
       <div className="main">
         <header className="topbar">
           <h1>{item.label}</h1>
-          {route.page === 'research' && <SearchBox />}
+          {route.page === 'research' && <SearchBox q={route.q} />}
           <QuotaCounter />
         </header>
         <main className="content">
-          {route.page === 'research' ? <Research tab={route.tab} />
+          {route.page === 'research' ? <Research tab={route.tab} q={route.q} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}
         </main>

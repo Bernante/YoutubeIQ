@@ -125,6 +125,15 @@ export function openStore(path: string): DatabaseSync {
       payload    TEXT NOT NULL,
       fetched_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS keyword_searches (
+      day   TEXT PRIMARY KEY,            -- Pacific day: 50 searches a day for the whole team
+      count INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS saved_keywords (
+      keyword  TEXT PRIMARY KEY,         -- normalized: trimmed, single spaces, lower case
+      saved_at TEXT NOT NULL,
+      score    TEXT                      -- JSON KeywordScore last fetched for it; NULL until searched (never pruned)
+    );
     CREATE TABLE IF NOT EXISTS alert_history (
       video_id TEXT PRIMARY KEY
     );

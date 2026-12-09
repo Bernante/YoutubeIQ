@@ -318,3 +318,12 @@ button { font: inherit; }
 
 .updated { margin-top: 16px; }
 .chip-row + .hint { margin: -12px 0 16px; }
+
+/* Keywords tab (ticket 08): searched keyword's score tiles, ideas table, formula note. */
+.kw-summary { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
+.kw-summary .stat-tile { width: 200px; }
+.kw-summary small { color: var(--muted); font-size: 12px; font-weight: 500; }
+.skeleton--line { height: 16px; }
+.score-link { color: var(--muted); font-size: 12px; }
+.score-link:hover { color: var(--accent); }
+.kw-note { max-width: 1088px; margin-top: 16px; }

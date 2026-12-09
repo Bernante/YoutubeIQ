@@ -130,7 +130,13 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     return out;
   }
 
-  return { getChannel, getChannels, getUploads, getVideos, unitsSpent: () => spent };
+  /** search.list (100 units): the top 10 videos YouTube shows for a phrase, and its total result estimate. */
+  async function searchVideos(q: string): Promise<{ total: number; ids: string[] }> {
+    const body = await call('search', { part: 'id', type: 'video', maxResults: '10', q }, 100);
+    return { total: Number(body?.pageInfo?.totalResults ?? 0), ids: (body?.items ?? []).map((i: any) => i.id?.videoId).filter(Boolean) };
+  }
+
+  return { getChannel, getChannels, getUploads, getVideos, searchVideos, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;

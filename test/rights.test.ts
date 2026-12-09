@@ -83,3 +83,21 @@ test('a member sees every page the owner sees', async (t) => {
   assert.equal((await as(member, 'GET', '/api/videos/abc123')).status, 404);
   assert.deepEqual((await as(member, 'GET', '/api/me')).body, { email: 'member@gmail.com', role: 'member' });
 });
+
+test('members may search keywords, and owner and members share one count of 50 a day', async (t) => {
+  const who = { email: '' };
+  const google = fakeGoogle(who);
+  const youtube = fakeYouTube([nate, mine]);
+  const h = await startTestApp({
+    env: AUTH_ENV,
+    fixtures: (url, init) => google(url) ?? (url.pathname === '/youtube/v3/search' ? { pageInfo: { totalResults: 0 }, items: [] } : youtube(url, init)),
+  });
+  t.after(h.close);
+  const signInAs = async (email: string) => { who.email = email; return sessionCookie(await googleSignIn(h))!; };
+  const owner = await signInAs('owner@gmail.com');
+  const member = await signInAs('member@gmail.com');
+  const search = async (cookie: string, q: string) => JSON.parse(await (await h.raw('/api/keywords?q=' + q, { headers: { cookie } })).text());
+
+  assert.equal((await search(owner, 'one')).searchesLeft, 49);
+  assert.equal((await search(member, 'two')).searchesLeft, 48);
+});
