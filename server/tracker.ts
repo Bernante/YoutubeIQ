@@ -124,7 +124,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; now: () =>
     const owner = await store.get<{ channel_id: string }>('SELECT channel_id FROM videos WHERE id = $1', [id]);
     const row = owner && (await videos(owner.channel_id)).find((v) => v.id === id);
     if (!row) return null;
-    const snapshots = await store.all(
+    const snapshots = await store.all<{ takenAt: string; views: number; likes: number | null; comments: number | null }>(
       'SELECT taken_at AS "takenAt", views, likes, comments FROM video_snapshots WHERE video_id = $1 ORDER BY taken_at', [id]);
     return { ...row, snapshots };
   }

@@ -94,7 +94,8 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
   }
 
   function recentRuns(limit = 50) {
-    return store.all(`
+    type Run = { id: number; name: string; startedAt: string; finishedAt: string | null; status: string; units: number; detail: string | null };
+    return store.all<Run>(`
       SELECT id, name, started_at AS "startedAt", finished_at AS "finishedAt", status, units, detail
       FROM job_runs ORDER BY id DESC LIMIT $1`, [limit]);
   }

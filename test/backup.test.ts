@@ -90,7 +90,9 @@ test('a backup taken while the database is being written to is complete and read
 
   const running = h.app.jobs.run('backup');
   // While the backup runs (the job log says running), another process is halfway through writing.
-  while (!(await h.app.jobs.recentRuns()).some((r) => r.status === 'running'));
+  for (let i = 0; !(await h.app.jobs.recentRuns()).some((r) => r.status === 'running'); i++) {
+    assert.ok(i < 1_000, 'the backup run never started');
+  }
   writer.exec('BEGIN IMMEDIATE');
   writer.exec("UPDATE channels SET title = 'half-written' WHERE handle = '@nateherk'");
   const result = await running;
