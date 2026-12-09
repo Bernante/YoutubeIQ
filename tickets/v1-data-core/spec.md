@@ -104,7 +104,7 @@ Every number comes from the YouTube Data API v3 and our own stored snapshots. Th
 
 60. As the channel owner, I want to type a topic and get related keyword ideas from YouTube's search suggestions, so that I find what people type.
 61. As the channel owner, I want a competition number per keyword from the search result count and the views of the top 10 videos, so that I know how hard it is to rank.
-62. As the channel owner, I want our own 0-100 overall score per keyword, so that I can sort ideas.
+62. As the channel owner, I want a 0-100 overall score per keyword, built on vidIQ's formula, so that I can sort ideas.
 63. As the channel owner, I want the page to say plainly that there is no real search volume, so that I don't mistake our score for vidIQ's volume number.
 64. As the channel owner, I want to save keywords to a Saved tab, so that I keep ideas for later.
 65. As the channel owner, I want the word count shown per keyword, so that I can spot long-tail phrases.
@@ -145,7 +145,7 @@ Every number comes from the YouTube Data API v3 and our own stored snapshots. Th
 - **Outlier score:** video views / median views of the same channel's last 30 videos of the same kind; needs at least 5 such videos, else no score is shown.
 - **Alert rule:** score >= 3.0 and views >= 1,000; max 5 per Pacific-time day, highest score first; one alert per video ever; leftovers are dropped.
 - **Quota warning:** one Telegram message per day when today's units pass 8,000 (default, set in config). At 10,000 the YouTube client refuses paid calls and the API reports "quota used up".
-- **Keyword competition:** from one `search.list` call per keyword (total result count + views of the top 10 results via one `videos.list`). The overall 0-100 score is our own formula combining suggestion rank (demand proxy) and competition; the formula is documented on the Keywords page.
+- **Keyword competition:** from one `search.list` call per keyword (total result count + views of the top 10 results via one `videos.list`). The overall 0-100 score uses vidIQ's formula, 0.6 * volume + 0.4 * (100 - competition), see `docs/keywords-rea.md`. Volume comes from the top 10 results' monthly views, because there is no real search volume. The formula is documented on the Keywords page.
 - **Search suggestions** come from YouTube's public autocomplete endpoint (not part of the Data API, no quota cost). If it fails, the Keywords page still works with the typed phrase alone.
 - **Most Viewed fallback:** if a category chart call returns an error or no items, use the all-categories chart filtered by the niche keyword list in settings, and mark the result as fallback.
 - **Snapshot schedule:** videos under 7 days hourly; 7-30 days every 6 hours; older once a day. The hourly job decides what is due from each video's last snapshot time, so missed runs catch up on the next run without duplicates.
