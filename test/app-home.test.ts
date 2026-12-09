@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { tempDir } from './harness.ts';
+import { openStore } from '../server/store.ts';
+import { startTestApp, tempDir } from './harness.ts';
 
 const jobScript = fileURLToPath(new URL('../server/job.ts', import.meta.url));
 
@@ -26,9 +26,22 @@ test('on the server, .env and the database come from YOUTUBEIQ_HOME, which stays
   assert.equal(run.code, 0, run.output);
   assert.match(run.output, /hourly: ok/);
 
-  const dbFile = join(home, 'data', 'youtubeiq.db');
-  assert.ok(existsSync(dbFile), 'the database is created in YOUTUBEIQ_HOME/data');
-  const db = new DatabaseSync(dbFile);
-  t.after(() => db.close());
-  assert.equal((db.prepare("SELECT status FROM job_runs WHERE name = 'hourly'").get() as any).status, 'ok');
+  const dataDir = join(home, 'data', 'pglite');
+  assert.ok(existsSync(dataDir), 'the database is created in YOUTUBEIQ_HOME/data');
+  const store = openStore(dataDir);
+  t.after(() => store.close());
+  assert.equal((await store.get<{ status: string }>("SELECT status FROM job_runs WHERE name = 'hourly'"))?.status, 'ok');
+});
+
+test('while the server has the laptop database open, a scheduled job skips instead of opening it too', async (t) => {
+  const home = tempDir('yiq-busy-');
+  writeFileSync(join(home, '.env'), 'YOUTUBE_API_KEY=k\nTELEGRAM_BOT_TOKEN=t\nTELEGRAM_CHAT_ID=c\nAGENT_DESK_HANDLE=@agentdesk\n');
+  const server = await startTestApp({ dataDir: join(home, 'data', 'pglite') });
+  t.after(server.close);
+  await server.get('/api/jobs'); // the database opens on first use
+
+  const run = await runJob('hourly', { YOUTUBEIQ_HOME: home });
+  assert.equal(run.code, 0, run.output);
+  assert.match(run.output, /hourly: skipped/);
+  assert.deepEqual((await server.get('/api/jobs')).body.runs, [], 'the job wrote nothing');
 });

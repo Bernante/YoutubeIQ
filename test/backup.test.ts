@@ -1,9 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
-import { DatabaseSync } from 'node:sqlite';
+import { PGlite } from '@electric-sql/pglite';
 import { startTestApp, tempDir, TEST_ENV } from './harness.ts';
 import { fakeChannel, fakeYouTube } from './fake-youtube.ts';
 
@@ -40,25 +38,19 @@ function fakeCloud(opts: { tokenStatus?: number; uploadStatus?: number; onUpload
   return { uploads, responder };
 }
 
-/** A real database file in a fresh folder (the backup must work on the file the app uses, not an in-memory copy). */
-function tempDb(t: { after: (fn: () => void) => void }) {
-  const dir = tempDir('yiq-backup-');
-  return { dir, dbPath: join(dir, 'youtubeiq.db') };
-}
+/** A real database folder (the backup must work on the database the app uses, not an in-memory copy). */
+const tempDb = () => join(tempDir('yiq-backup-'), 'pglite');
 
-/** Opens an uploaded backup the way the restore steps do: unzip, then open it as a database. */
-function openBackup(t: { after: (fn: () => void) => void }, upload: Upload) {
-  const { dir } = tempDb(t);
-  const file = join(dir, 'restored.db');
-  writeFileSync(file, gunzipSync(upload.body));
-  const db = new DatabaseSync(file);
+/** Opens an uploaded backup the way the restore steps do: load the copied data folder into Postgres. */
+async function openBackup(t: { after: (fn: () => Promise<void>) => void }, upload: Upload) {
+  const db = new PGlite({ loadDataDir: new Blob([new Uint8Array(upload.body)]) });
   t.after(() => db.close());
   return db;
 }
 
 test('the backup job uploads a zipped copy of the database to the bucket with the server\'s own Google token', async (t) => {
   const cloud = fakeCloud();
-  const h = await startTestApp({ env: BACKUP_ENV, dbPath: tempDb(t).dbPath, fixtures: cloud.responder, now: '2026-12-18T18:30:00Z' });
+  const h = await startTestApp({ env: BACKUP_ENV, dataDir: tempDb(), fixtures: cloud.responder, now: '2026-12-18T18:30:00Z' });
   t.after(h.close);
   await h.send('POST', '/api/channels', { input: '@nateherk' });
 
@@ -66,41 +58,13 @@ test('the backup job uploads a zipped copy of the database to the bucket with th
   assert.equal(result.status, 'ok', result.detail ?? '');
   assert.equal(cloud.uploads.length, 1);
   const [upload] = cloud.uploads;
-  assert.equal(upload.name, 'youtubeiq-2026-12-18T18-30-00Z.db.gz');
+  assert.equal(upload.name, 'youtubeiq-2026-12-18T18-30-00Z.tar.gz');
   assert.equal(upload.auth, 'Bearer vm-token');
   assert.equal(upload.type, 'application/gzip');
 
-  const copy = openBackup(t, upload);
-  assert.equal((copy.prepare('PRAGMA integrity_check').get() as any).integrity_check, 'ok');
-  assert.deepEqual(copy.prepare('SELECT title FROM channels').all().map((r: any) => r.title), ['Nate Herk | AI Automation']);
+  const copy = await openBackup(t, upload);
+  assert.deepEqual((await copy.query<{ title: string }>('SELECT title FROM channels')).rows.map((r) => r.title), ['Nate Herk | AI Automation']);
   assert.equal(h.telegram.length, 0);
-});
-
-test('a backup taken while the database is being written to is complete and readable, and holds only finished writes', async (t) => {
-  const { dbPath } = tempDb(t);
-  const writer = new DatabaseSync(dbPath);
-  t.after(() => writer.close());
-  // The other process finishes (gives up) its write only once the copy has reached the bucket.
-  const cloud = fakeCloud({ onUpload: () => writer.exec('ROLLBACK') });
-  const h = await startTestApp({ env: BACKUP_ENV, dbPath, fixtures: cloud.responder });
-  t.after(h.close);
-  // Saved by the app moments ago: still in SQLite's write-ahead log, not yet in the main file.
-  await h.send('POST', '/api/channels', { input: '@nateherk' });
-  await h.send('POST', '/api/channels', { input: '@agentdesk' });
-
-  const running = h.app.jobs.run('backup');
-  // While the backup runs (the job log says running), another process is halfway through writing.
-  for (let i = 0; !(await h.app.jobs.recentRuns()).some((r) => r.status === 'running'); i++) {
-    assert.ok(i < 1_000, 'the backup run never started');
-  }
-  writer.exec('BEGIN IMMEDIATE');
-  writer.exec("UPDATE channels SET title = 'half-written' WHERE handle = '@nateherk'");
-  const result = await running;
-  assert.equal(result.status, 'ok', result.detail ?? '');
-
-  const copy = openBackup(t, cloud.uploads[0]);
-  assert.equal((copy.prepare('PRAGMA integrity_check').get() as any).integrity_check, 'ok');
-  assert.deepEqual(copy.prepare('SELECT title FROM channels ORDER BY title').all().map((r: any) => r.title), ['Agent Desk', 'Nate Herk | AI Automation']);
 });
 
 test('a failed backup is logged as an error and sends exactly one Telegram message saying why', async (t) => {
@@ -111,7 +75,7 @@ test('a failed backup is logged as an error and sends exactly one Telegram messa
   ];
   for (const c of cases) {
     const cloud = fakeCloud(c.cloud);
-    const h = await startTestApp({ env: c.env, dbPath: tempDb(t).dbPath, fixtures: cloud.responder });
+    const h = await startTestApp({ env: c.env, dataDir: tempDb(), fixtures: cloud.responder });
     t.after(h.close);
 
     const result = await h.app.jobs.run('backup');
@@ -127,7 +91,7 @@ test('a failed backup is logged as an error and sends exactly one Telegram messa
 
 test('when the server has no network, the backup message says which step could not be reached', async (t) => {
   const h = await startTestApp({
-    env: BACKUP_ENV, dbPath: tempDb(t).dbPath,
+    env: BACKUP_ENV, dataDir: tempDb(),
     fixtures: (url) => { if (url.hostname === 'metadata.google.internal') throw new TypeError('fetch failed'); return undefined; },
   });
   t.after(h.close);

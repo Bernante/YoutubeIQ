@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Queries } from '../server/store.ts';
-import { startTestApp } from './harness.ts';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { startTestApp, tempDir } from './harness.ts';
 
 test('a transaction that fails leaves nothing behind', async (t) => {
   const { app, close } = await startTestApp();
@@ -94,4 +96,15 @@ test('a failed transaction reports its own error even when the transaction is al
     throw new Error('the real problem');
   }), /the real problem/);
   assert.deepEqual(await app.store.get('SELECT 1 AS one'), { one: 1 });
+});
+
+test('a database folder that fails to open is not left locked, so the next try reports the real problem again', async (t) => {
+  const notAFolder = join(tempDir('yiq-bad-'), 'file');
+  writeFileSync(notAFolder, 'not a database folder');
+  const { app, close } = await startTestApp({ dataDir: notAFolder });
+  t.after(close);
+
+  const problem = () => app.store.get('SELECT 1').then(() => 'opened', (err) => String(err?.message ?? err));
+  assert.notEqual(await problem(), 'opened');
+  assert.doesNotMatch(await problem(), /open in another/);
 });

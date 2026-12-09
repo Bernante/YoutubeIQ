@@ -18,7 +18,8 @@ import { createYouTube, YouTubeError } from './youtube.ts';
 
 export type AppDeps = {
   env: Record<string, string | undefined>;
-  dbPath: string;
+  /** The PGlite database folder; omitted: a fresh in-memory database (tests). */
+  dataDir?: string;
   now: () => Date;
   fetch: typeof globalThis.fetch;
   /** Folder with the built page (Vite output). Omitted: only the API is served. */
@@ -134,7 +135,7 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown) {
 export function createApp(deps: AppDeps) {
   const config = loadConfig(deps.env);
   const allowedHosts = [...new Set([...LOCAL_HOSTS, new URL(serverSettings(deps.env).publicUrl).hostname])];
-  const store = openStore(deps.dbPath);
+  const store = openStore(deps.dataDir);
   const auth = createAuth({ store, env: deps.env, now: deps.now, fetch: deps.fetch });
   const quota = createQuotaLedger(store, deps.now);
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
@@ -262,6 +263,6 @@ export function createApp(deps: AppDeps) {
     quota,
     jobs,
     store,
-    close: () => new Promise<void>((resolve) => server.close(() => { store.close(); resolve(); })),
+    close: () => new Promise<void>((resolve) => server.close(() => resolve(store.close()))),
   };
 }

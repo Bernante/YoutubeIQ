@@ -44,6 +44,6 @@ test('server address settings: laptop defaults, values from .env, and a clear er
 });
 
 test('a bad PUBLIC_URL stops the app with a message naming it', () => {
-  assert.throws(() => createApp({ env: { ...TEST_ENV, PUBLIC_URL: 'not a url' }, dbPath: ':memory:', now: () => new Date(), fetch: globalThis.fetch }),
+  assert.throws(() => createApp({ env: { ...TEST_ENV, PUBLIC_URL: 'not a url' }, now: () => new Date(), fetch: globalThis.fetch }),
     (err: Error) => err instanceof ConfigError && /PUBLIC_URL/.test(err.message));
 });

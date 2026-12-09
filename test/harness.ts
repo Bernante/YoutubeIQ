@@ -67,14 +67,14 @@ export async function startTestApp(opts: {
   now?: string;
   fixtures?: Record<string, unknown> | Responder;
   webRoot?: string;
-  /** A database file (e.g. one in an older layout); default: a fresh in-memory one. */
-  dbPath?: string;
+  /** A PGlite database folder, to reopen across app restarts; default: a fresh in-memory database. */
+  dataDir?: string;
 } = {}) {
   const clock = fakeClock(opts.now ?? '2026-12-18T12:00:00Z');
   const net = fakeFetch(opts.fixtures);
   const deps: AppDeps = {
     env: opts.env ?? TEST_ENV,
-    dbPath: opts.dbPath ?? ':memory:',
+    dataDir: opts.dataDir,
     now: clock.now,
     fetch: net.fetch,
     webRoot: opts.webRoot,

@@ -1,10 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { startTestApp } from './harness.ts';
+import { startTestApp, tempDir } from './harness.ts';
 import { fakeChannel, fakeVideo, fakeYouTube } from './fake-youtube.ts';
 
 const HOUR = 3_600_000;
@@ -201,35 +198,30 @@ test('a missing baseline does not turn a longer interval into an estimated seven
 });
 
 test('daily cleanup expires old stats and cache rows, keeps user data, and allows video checks to resume', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'youtubeiq-retention-'));
-  const dbPath = join(dir, 'store.db');
+  const dataDir = join(tempDir('youtubeiq-retention-'), 'pglite');
   const channel = fakeChannel(1, '@tracked');
   const video = fakeVideo(channel, '2026-12-17T12:00:00Z');
   const youtube = fakeYouTube([channel], [video]);
   let failRefresh = false;
-  const h = await startTestApp({ dbPath, now: NOW, fixtures: (url) =>
-    failRefresh && url.pathname.endsWith('/channels') ? new Response(null, { status: 503 }) : youtube(url) });
-  const db = new DatabaseSync(dbPath);
-  t.after(async () => {
-    db.close();
-    await h.close();
-    rmSync(dir, { recursive: true });
-  });
+  const fixtures = (url: URL) => failRefresh && url.pathname.endsWith('/channels') ? new Response(null, { status: 503 }) : youtube(url);
+  const h = await startTestApp({ dataDir, now: NOW, fixtures });
+  const db = h.app.store;
+  t.after(h.close);
   await h.send('POST', '/api/channels', { input: channel.id });
   await h.app.jobs.run('hourly');
-  db.exec(`
+  await db.exec(`
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
     INSERT INTO saved_keywords (keyword, saved_at) VALUES ('tutorial', '2026-12-18T12:00:00.000Z');
     INSERT INTO settings VALUES ('region', 'US');
   `);
   const atCutoff = '2026-12-19T12:00:00.000Z';
   const before = '2026-12-18T12:00:00.000Z';
-  const cache = db.prepare('INSERT INTO keyword_cache (cache_key, payload, fetched_at) VALUES (?, ?, ?)');
-  cache.run('expired', '{}', before);
-  cache.run('boundary', '{}', atCutoff);
-  const alert = db.prepare("INSERT INTO alerts (video_id, day, status, at) VALUES (?, '2026-12-18', 'sent', ?)");
-  alert.run(video.id, before);
-  alert.run('recent', atCutoff);
+  const cache = (key: string, at: string) => db.run('INSERT INTO keyword_cache (cache_key, payload, fetched_at) VALUES ($1, $2, $3)', [key, '{}', at]);
+  await cache('expired', before);
+  await cache('boundary', atCutoff);
+  const alert = (id: string, at: string) => db.run("INSERT INTO alerts (video_id, day, status, at) VALUES ($1, '2026-12-18', 'sent', $2)", [id, at]);
+  await alert(video.id, before);
+  await alert('recent', atCutoff);
   h.clock.advance(31 * DAY);
   failRefresh = true;
 
@@ -239,19 +231,17 @@ test('daily cleanup expires old stats and cache rows, keeps user data, and allow
   assert.deepEqual([channels[0].views, channels[0].subscribers, channels[0].videoCount, updatedAt], [null, null, null, null]);
   assert.deepEqual((await h.get('/api/channels/growth?mode=total')).body.channels[0].points, []);
   assert.equal((await h.get('/api/videos/' + video.id)).status, 404);
-  assert.deepEqual(db.prepare('SELECT cache_key FROM keyword_cache').all().map((r) => r.cache_key), ['boundary']);
-  assert.deepEqual(db.prepare('SELECT video_id FROM alerts').all().map((r) => r.video_id), ['recent']);
-  assert.equal(db.prepare('SELECT keyword FROM saved_keywords').get()?.keyword, 'tutorial');
-  assert.equal(db.prepare('SELECT value FROM settings').get()?.value, 'US');
+  assert.deepEqual((await db.all('SELECT cache_key FROM keyword_cache')).map((r) => r.cache_key), ['boundary']);
+  assert.deepEqual((await db.all('SELECT video_id FROM alerts')).map((r) => r.video_id), ['recent']);
+  assert.equal((await db.get('SELECT keyword FROM saved_keywords'))?.keyword, 'tutorial');
+  assert.equal((await db.get('SELECT value FROM settings'))?.value, 'US');
 
-  const reopened = await startTestApp({ dbPath, now: h.clock.now().toISOString() });
-  try {
-    assert.deepEqual((await reopened.get('/api/channels/growth?mode=total')).body.channels[0].points, []);
-  } finally {
-    await reopened.close();
-  }
-  assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
-  const refreshed = await h.get('/api/videos/' + video.id);
+  await h.close(); // the database folder opens in one app at a time
+  const reopened = await startTestApp({ dataDir, now: h.clock.now().toISOString(), fixtures });
+  t.after(reopened.close);
+  assert.deepEqual((await reopened.get('/api/channels/growth?mode=total')).body.channels[0].points, []);
+  assert.equal((await reopened.app.jobs.run('hourly')).status, 'ok');
+  const refreshed = await reopened.get('/api/videos/' + video.id);
   assert.equal(refreshed.status, 200);
   assert.equal(refreshed.body.snapshots.length, 1);
 });

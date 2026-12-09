@@ -150,7 +150,7 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; fetch: ty
 
   /** Saved keywords, newest first, each with its freshest score (null if never searched). */
   async function saved(): Promise<Idea[]> {
-    const rows = await store.all<{ keyword: string; score: string | null }>('SELECT keyword, score FROM saved_keywords ORDER BY saved_at DESC, rowid DESC');
+    const rows = await store.all<{ keyword: string; score: string | null }>('SELECT keyword, score FROM saved_keywords ORDER BY saved_at DESC, added DESC');
     return Promise.all(rows.map(async (r) => ({
       keyword: r.keyword, words: wordCount(r.keyword), score: (await cached(r.keyword)) ?? (r.score ? JSON.parse(r.score) : null),
     })));

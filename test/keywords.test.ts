@@ -181,15 +181,16 @@ test('a search that YouTube fails gives its count back', async (t) => {
 });
 
 test('saved keywords keep their last score and survive a restart and the 30-day cleanup; unsave removes them', async (t) => {
-  const dbPath = join(tempDir('yiq-kw-'), 'youtubeiq.db');
+  const dataDir = join(tempDir('yiq-kw-'), 'pglite');
   const fixtures = fakeKeywords({ results: { 'claude code': exampleResults() } });
-  const first = await startTestApp({ now: NOW, dbPath, fixtures });
+  const first = await startTestApp({ now: NOW, dataDir, fixtures });
   t.after(first.close); // closed here, not inline, so a failed assertion can't leave the server running
   await first.get('/api/keywords?q=claude%20code');
   assert.equal((await first.send('POST', '/api/keywords/saved', { keyword: ' Claude Code ' })).status, 201);
   assert.equal((await first.send('POST', '/api/keywords/saved', { keyword: 'n8n tutorial' })).status, 201); // never searched: no score yet
+  await first.close(); // the database folder opens in one app at a time
 
-  const later = await startTestApp({ now: '2027-02-01T12:00:00.000Z', dbPath, fixtures }); // 45 days on
+  const later = await startTestApp({ now: '2027-02-01T12:00:00.000Z', dataDir, fixtures }); // 45 days on
   t.after(later.close);
   await later.app.jobs.run('daily'); // includes the 30-day cleanup
   const { body } = await later.get('/api/keywords/saved');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { openStore } from '../server/store.ts';
 import { join } from 'node:path';
 import { startTestApp, tempDir, TEST_ENV } from './harness.ts';
 import { AUTH_ENV, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
@@ -233,18 +233,18 @@ test('connect is refused on a public address: the Desktop client only allows loc
 });
 
 test('the saved Google token is encrypted in the database file and still works after a restart', async () => {
-  const dbPath = join(tempDir('yiq-tst-'), 'yiq.db');
+  const dataDir = join(tempDir('yiq-tst-'), 'pglite');
   const fake: Fake = { rows: [['after restart', 2, 1]] };
-  const first = await startTestApp({ env: ENV, dbPath, fixtures: fakeAnalytics(fake) });
+  const first = await startTestApp({ env: ENV, dataDir, fixtures: fakeAnalytics(fake) });
   await connect(first);
   await first.close();
 
-  const raw = new DatabaseSync(dbPath);
-  const stored = (raw.prepare('SELECT refresh_token FROM analytics_connection').get() as { refresh_token: string }).refresh_token;
-  raw.close();
+  const raw = openStore(dataDir);
+  const stored = (await raw.get<{ refresh_token: string }>('SELECT refresh_token FROM analytics_connection'))!.refresh_token;
+  await raw.close();
   assert.ok(!stored.includes('refresh-1'), 'a copied database or backup must not hold the plain token');
 
-  const second = await startTestApp({ env: ENV, dbPath, now: '2026-12-19T12:00:00Z', fixtures: fakeAnalytics(fake) });
+  const second = await startTestApp({ env: ENV, dataDir, now: '2026-12-19T12:00:00Z', fixtures: fakeAnalytics(fake) });
   try {
     assert.equal((await second.get('/api/keywords/top-search-terms')).body.terms[0].term, 'after restart');
     const refresh = second.calls.find((c) => c.url === TOKEN)!;

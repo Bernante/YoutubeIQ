@@ -2,6 +2,7 @@
 //   node server/job.ts hourly|daily|backup
 import { bootApp } from './boot.ts';
 import { JOB_NAMES, type JobName } from './jobs.ts';
+import { DatabaseBusyError } from './store.ts';
 
 const name = process.argv[2] as JobName;
 if (!JOB_NAMES.includes(name)) {
@@ -10,7 +11,14 @@ if (!JOB_NAMES.includes(name)) {
 }
 
 const app = bootApp();
-const result = await app.jobs.run(name);
-console.log(`${name}: ${result.status}, ${result.units} units${result.detail ? `\n${result.detail}` : ''}`);
-await app.close();
-process.exitCode = result.status === 'error' ? 1 : 0;
+try {
+  const result = await app.jobs.run(name);
+  console.log(`${name}: ${result.status}, ${result.units} units${result.detail ? `\n${result.detail}` : ''}`);
+  process.exitCode = result.status === 'error' ? 1 : 0;
+} catch (err) {
+  // On the laptop the open server holds the database and runs the jobs itself (server/main.ts).
+  if (!(err instanceof DatabaseBusyError)) throw err;
+  console.log(`${name}: skipped, the youtubeIQ server is open and runs this job itself.`);
+} finally {
+  await app.close();
+}

@@ -24,7 +24,7 @@ export function bootApp(opts: { webRoot?: string } = {}) {
   try {
     return createApp({
       env: process.env,
-      dbPath: home + 'data/youtubeiq.db',
+      dataDir: home + 'data/pglite',
       now: () => new Date(),
       fetch: globalThis.fetch,
       webRoot: opts.webRoot,

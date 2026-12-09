@@ -180,7 +180,7 @@ export function createChannels(deps: { store: Store; youtube: YouTube; now: () =
   }
 
   async function list() {
-    const channels = (await store.all<Row>('SELECT * FROM channels ORDER BY title COLLATE NOCASE')).map(toChannel);
+    const channels = (await store.all<Row>('SELECT * FROM channels ORDER BY lower(title)')).map(toChannel);
     const updatedAt = channels.reduce<string | null>((max, c) => c.statsAt && (!max || c.statsAt > max) ? c.statsAt : max, null);
     return { channels, updatedAt };
   }
@@ -251,7 +251,7 @@ export function createChannels(deps: { store: Store; youtube: YouTube; now: () =
   }
 
   async function growth(opts: GrowthQuery = { days: 30, metric: 'views', mode: 'daily', normalize: false }) {
-    const rows = await store.all<Row>('SELECT * FROM channels ORDER BY title COLLATE NOCASE');
+    const rows = await store.all<Row>('SELECT * FROM channels ORDER BY lower(title)');
     const snaps = await store.all<SnapshotRow>('SELECT * FROM channel_snapshots ORDER BY day');
     const byChannel = new Map<string, SnapshotRow[]>();
     let updatedAt: string | null = null;

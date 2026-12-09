@@ -117,15 +117,15 @@ test('a session lasts 30 days from the last visit, and the browser cookie is ren
 
 test('taking an email off ALLOWED_EMAILS ends that person\'s access at their next request', async (t) => {
   const dir = tempDir('yiq-auth-');
-  const dbPath = join(dir, 'youtubeiq.db');
+  const dataDir = join(dir, 'pglite');
 
-  const before = await startTestApp({ env: AUTH_ENV, dbPath, fixtures: fakeGoogle({ email: 'second@gmail.com' }) });
+  const before = await startTestApp({ env: AUTH_ENV, dataDir, fixtures: fakeGoogle({ email: 'second@gmail.com' }) });
   const cookie = sessionCookie(await signIn(before))!;
   assert.equal((await before.raw('/api/channels', { headers: { cookie } })).status, 200);
   await before.close();
 
   // The owner edits .env and the server restarts with the shorter list; the stored session is still there.
-  const after = await startTestApp({ env: { ...AUTH_ENV, ALLOWED_EMAILS: 'member@gmail.com' }, dbPath });
+  const after = await startTestApp({ env: { ...AUTH_ENV, ALLOWED_EMAILS: 'member@gmail.com' }, dataDir });
   t.after(after.close);
   assert.equal((await after.raw('/api/channels', { headers: { cookie } })).status, 401);
 });
@@ -162,7 +162,7 @@ test('a visitor who is not signed in gets the sign-in page instead of the app, a
 
 for (const key of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'OWNER_EMAIL']) {
   test(`on a public address the app refuses to start without ${key}`, () => {
-    assert.throws(() => createApp({ env: { ...AUTH_ENV, [key]: ' ' }, dbPath: ':memory:', now: () => new Date(), fetch }),
+    assert.throws(() => createApp({ env: { ...AUTH_ENV, [key]: ' ' }, now: () => new Date(), fetch }),
       (err: Error) => err instanceof ConfigError && err.message.includes(key));
   });
 }

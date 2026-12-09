@@ -10,7 +10,7 @@ for (const key of Object.keys(TEST_ENV)) {
   test(`app refuses to start when ${key} is missing`, () => {
     const env = { ...TEST_ENV, [key]: undefined };
     assert.throws(
-      () => createApp({ env, dbPath: ':memory:', now: () => new Date(), fetch }),
+      () => createApp({ env, now: () => new Date(), fetch }),
       (err: Error) => err.message.includes(key),
     );
   });

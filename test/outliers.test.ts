@@ -1,9 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { startTestApp } from './harness.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeChannel, type FakeVideo } from './fake-youtube.ts';
 
@@ -148,28 +145,4 @@ test('the outliers list says when its data was last checked', async (t) => {
   assert.equal((await h.get('/api/outliers')).body.updatedAt, new Date(NOW).toISOString());
   await h.send('DELETE', `/api/channels/${ch.id}`);
   assert.deepEqual((await h.get('/api/outliers')).body, { videos: [], updatedAt: null });
-});
-
-test('a database from before likely-ad flags gets them for the videos it already holds', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'youtubeiq-'));
-  const dbPath = join(dir, 'old.db');
-  const old = new DatabaseSync(dbPath); // the layout tickets 01-04 created
-  old.exec(`
-    CREATE TABLE channels (id TEXT PRIMARY KEY, title TEXT NOT NULL, handle TEXT NOT NULL, thumbnail TEXT, uploads_playlist TEXT NOT NULL,
-      subscribers INTEGER, views INTEGER NOT NULL, video_count INTEGER NOT NULL, added_at TEXT NOT NULL, stats_at TEXT NOT NULL);
-    CREATE TABLE videos (id TEXT PRIMARY KEY, channel_id TEXT NOT NULL REFERENCES channels (id) ON DELETE CASCADE, title TEXT NOT NULL,
-      published_at TEXT NOT NULL, duration_sec INTEGER NOT NULL, is_short INTEGER NOT NULL, tags TEXT NOT NULL, thumbnail TEXT,
-      first_seen_at TEXT NOT NULL);
-    CREATE TABLE video_snapshots (video_id TEXT NOT NULL REFERENCES videos (id) ON DELETE CASCADE, taken_at TEXT NOT NULL,
-      views INTEGER NOT NULL, likes INTEGER, comments INTEGER, PRIMARY KEY (video_id, taken_at));
-    INSERT INTO channels VALUES ('UCold', 'Old', '@old', NULL, 'UUold', 1000, 1, 3, '${NOW}', '${NOW}');
-    INSERT INTO videos VALUES ('paid', 'UCold', 'Big trend #ManychatPartner', '${NOW}', 40, 1, '[]', NULL, '${NOW}'),
-                              ('tagged', 'UCold', 'Plain title', '${NOW}', 40, 1, '["ChatGPT_Partner"]', NULL, '${NOW}'),
-                              ('plain', 'UCold', 'Plain title', '${NOW}', 40, 1, '["claude"]', NULL, '${NOW}');
-    INSERT INTO video_snapshots VALUES ('paid', '${NOW}', 100, 5, 0), ('tagged', '${NOW}', 100, 5, 0), ('plain', '${NOW}', 100, 5, 0);`);
-  old.close();
-  const h = await startTestApp({ now: NOW, dbPath });
-  t.after(async () => { await h.close(); rmSync(dir, { recursive: true, force: true }); }); // Windows can't delete an open DB
-  const flags = Object.fromEntries((await h.get('/api/outliers')).body.videos.map((v: any) => [v.id, v.likelyAd]));
-  assert.deepEqual(flags, { paid: true, tagged: true, plain: false });
 });
