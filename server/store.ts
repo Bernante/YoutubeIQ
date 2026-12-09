@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync } from 'node:sqlite';
 import { adTagged } from './outliers.ts';
 
@@ -48,21 +49,36 @@ export function createStore(db: DatabaseSync): Store {
   };
   // One connection: a transaction holds this lock so other callers' statements wait instead of joining it.
   let lock: Promise<unknown> = Promise.resolve();
-  const waitTurn = <T>(call: () => Promise<T>): Promise<T> => lock.then(call);
+  // Marks code running inside a transaction: there, the store itself would wait on that transaction forever.
+  const inTransaction = new AsyncLocalStorage<true>();
+  const waitTurn = <T>(call: () => Promise<T>): Promise<T> => inTransaction.getStore()
+    ? Promise.reject(new Error('Inside a transaction, use tx, not the store.'))
+    : lock.then(call);
   return {
     run: (sql, params) => waitTurn(() => queries.run(sql, params)),
     get: (sql, params) => waitTurn(() => queries.get(sql, params)),
     all: (sql, params) => waitTurn(() => queries.all(sql, params)),
     transaction<T>(work: (tx: Queries) => Promise<T>) {
-      const done = lock.then(async () => {
+      const done = waitTurn(async () => {
+        let open = true;
+        // A tx kept past its transaction would otherwise run outside any transaction, silently.
+        const check = () => { if (!open) throw new Error('This transaction has ended; use the store.'); };
+        const tx: Queries = {
+          run: async (sql, params) => (check(), queries.run(sql, params)),
+          get: async (sql, params) => (check(), queries.get(sql, params)),
+          all: async (sql, params) => (check(), queries.all(sql, params)),
+        };
         db.exec('BEGIN IMMEDIATE');
         try {
-          const result = await work(queries);
+          const result = await inTransaction.run(true, () => work(tx));
           db.exec('COMMIT');
           return result;
         } catch (err) {
-          db.exec('ROLLBACK');
+          // SQLite ends a transaction itself on some errors (disk full, I/O): then ROLLBACK would hide the cause.
+          if (db.isTransaction) db.exec('ROLLBACK');
           throw err;
+        } finally {
+          open = false;
         }
       });
       lock = done.catch(() => {});

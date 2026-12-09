@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Queries } from '../server/store.ts';
 import { startTestApp } from './harness.ts';
 
 test('a transaction that fails leaves nothing behind', async (t) => {
@@ -63,4 +64,34 @@ test('a transaction commits on success, and other callers do not join a transact
   await other;
 
   assert.deepEqual(await app.store.all('SELECT day FROM quota_ledger ORDER BY day'), [{ day: '2026-12-16' }, { day: '2026-12-18' }]);
+});
+
+test('using the store itself inside a transaction fails at once instead of hanging', { timeout: 2000 }, async (t) => {
+  const { app, close } = await startTestApp();
+  t.after(close);
+
+  await assert.rejects(app.store.transaction(() => app.store.get('SELECT 1')), /use tx/);
+  await assert.rejects(app.store.transaction(() => app.store.transaction(async () => {})), /use tx/);
+  assert.deepEqual(await app.store.get('SELECT 1 AS one'), { one: 1 }); // the store still works afterwards
+});
+
+test('tx stops working once its transaction has ended', async (t) => {
+  const { app, close } = await startTestApp();
+  t.after(close);
+  let kept!: Queries;
+  await app.store.transaction(async (tx) => { kept = tx; });
+
+  await assert.rejects(kept.run('INSERT INTO quota_ledger (day, units) VALUES ($1, $2)', ['2026-12-18', 1]), /ended/);
+  assert.equal(await app.store.get('SELECT units FROM quota_ledger'), undefined);
+});
+
+test('a failed transaction reports its own error even when the transaction is already gone', async (t) => {
+  const { app, close } = await startTestApp();
+  t.after(close);
+
+  await assert.rejects(app.store.transaction(async (tx) => {
+    await tx.run('ROLLBACK'); // stands in for SQLite ending the transaction itself (disk full, I/O error)
+    throw new Error('the real problem');
+  }), /the real problem/);
+  assert.deepEqual(await app.store.get('SELECT 1 AS one'), { one: 1 });
 });
