@@ -3,7 +3,8 @@ import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { ChannelNotFoundError, createChannels, InputError, parseGrowthQuery } from './channels.ts';
 import { createAlerts, createTelegram } from './alerts.ts';
-import { createAnalytics, PERIODS } from './analytics.ts';
+import { createAnalytics } from './analytics.ts';
+import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
 import { createAuth, sendPage } from './auth.ts';
 import { createBackup } from './backup.ts';
 import { loadConfig, LOCAL_HOSTS, quotaWarnLevel, serverSettings } from './config.ts';
@@ -143,8 +144,8 @@ export function createApp(deps: AppDeps) {
   const alerts = createAlerts({ db, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
   const backup = createBackup({ db, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
   const keywords = createKeywords({ db, youtube, fetch: deps.fetch, now: deps.now });
-  const analytics = createAnalytics({ db, env: deps.env, now: deps.now, fetch: deps.fetch });
-  const jobs = createJobs({ db, youtube, channels, tracker, alerts, backup, now: deps.now });
+  const analytics = createAnalytics({ db, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
+  const jobs = createJobs({ db, youtube, channels, tracker, alerts, backup, analytics, now: deps.now });
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req, allowedHosts);
@@ -201,7 +202,7 @@ export function createApp(deps: AppDeps) {
       return;
     }
     if (req.method === 'GET' && path === '/api/keywords/top-search-terms') {
-      const days = Number(url.searchParams.get('days') ?? 7);
+      const days = Number(url.searchParams.get('days') ?? DEFAULT_PERIOD);
       if (!(PERIODS as readonly number[]).includes(days)) throw new BadRequestError('days must be 7, 28 or 90');
       return sendJson(res, 200, await analytics.topSearchTerms(days));
     }

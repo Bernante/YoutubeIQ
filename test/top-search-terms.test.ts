@@ -1,12 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestApp, TEST_ENV } from './harness.ts';
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+import { startTestApp, tempDir, TEST_ENV } from './harness.ts';
+import { AUTH_ENV, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
 
 const ENV = { ...TEST_ENV, YOUTUBE_OAUTH_CLIENT_ID: 'desk-client.apps.googleusercontent.com', YOUTUBE_OAUTH_CLIENT_SECRET: 'desk-secret' };
 const TOKEN = 'https://oauth2.googleapis.com/token';
 const REPORTS = 'https://youtubeanalytics.googleapis.com/v2/reports';
 
-type Fake = { revoked?: boolean; rows?: [string, number, number][] };
+type Fake = { revoked?: boolean; badClient?: boolean; reports401Once?: boolean; reports403?: boolean; rows?: [string, number, number][] };
 
 /** Google's token endpoint + the YouTube Analytics reports endpoint. */
 function fakeAnalytics(state: Fake = {}) {
@@ -17,9 +20,12 @@ function fakeAnalytics(state: Fake = {}) {
         return { access_token: 'access-1', refresh_token: 'refresh-1', expires_in: 3599, token_type: 'Bearer' };
       }
       if (state.revoked) return Response.json({ error: 'invalid_grant' }, { status: 400 });
+      if (state.badClient) return Response.json({ error: 'invalid_client' }, { status: 401 });
       return { access_token: 'access-2', expires_in: 3599, token_type: 'Bearer' };
     }
     if (url.origin + url.pathname === REPORTS) {
+      if (state.reports401Once) { state.reports401Once = false; return Response.json({ error: { code: 401 } }, { status: 401 }); }
+      if (state.reports403) return Response.json({ error: { code: 403, message: 'YouTube Analytics API has not been used in project' } }, { status: 403 });
       return {
         columnHeaders: [{ name: 'insightTrafficSourceDetail' }, { name: 'views' }, { name: 'estimatedMinutesWatched' }],
         rows: state.rows ?? [],
@@ -81,8 +87,8 @@ test('before connecting, top search terms say so; after, they list my YouTube-se
     assert.equal(report.searchParams.get('metrics'), 'views,estimatedMinutesWatched');
     assert.equal(report.searchParams.get('sort'), '-views');
     assert.equal(report.searchParams.get('maxResults'), '25');
-    // Test clock: 2026-12-18 12:00 UTC = 04:00 Pacific on the 18th; 7 days = the 11th to the 18th, like vidIQ.
-    assert.equal(report.searchParams.get('startDate'), '2026-12-11');
+    // Test clock: 2026-12-18 12:00 UTC = 04:00 Pacific on the 18th; 7 days = the 12th to the 18th, both included.
+    assert.equal(report.searchParams.get('startDate'), '2026-12-12');
     assert.equal(report.searchParams.get('endDate'), '2026-12-18');
     assert.equal(h.app.quota.status().used, 0, 'Analytics is free: no Data API units');
   } finally { await h.close(); }
@@ -105,7 +111,7 @@ test('only 7, 28 or 90 days', async () => {
     const res = await h.get('/api/keywords/top-search-terms?days=28');
     assert.equal(res.body.days, 28);
     const report = new URL(h.calls.filter((c) => c.url.startsWith(REPORTS)).at(-1)!.url);
-    assert.equal(report.searchParams.get('startDate'), '2026-11-20');
+    assert.equal(report.searchParams.get('startDate'), '2026-11-21');
   } finally { await h.close(); }
 });
 
@@ -162,5 +168,110 @@ test('connecting needs the OAuth client in .env', async () => {
     const res = await h.get('/api/analytics/connect');
     assert.equal(res.status, 400);
     assert.match(res.body.error, /YOUTUBE_OAUTH_CLIENT_ID/);
+  } finally { await h.close(); }
+});
+
+test('cancelling at Google says so and stores nothing', async () => {
+  const h = await startTestApp({ env: ENV, fixtures: fakeAnalytics() });
+  try {
+    const start = await h.raw('/api/analytics/connect');
+    const state = new URL(start.headers.get('location')!).searchParams.get('state')!;
+    const stateCookie = start.setCookies.find((c) => c.startsWith('yiq_connect='))!.split(';')[0];
+    const res = await h.raw(`/api/analytics/callback?error=access_denied&state=${state}`, { headers: { cookie: stateCookie } });
+    assert.equal(res.status, 400);
+    assert.match(await res.text(), /cancelled/i);
+    assert.deepEqual((await h.get('/api/keywords/top-search-terms')).body, { connected: false });
+  } finally { await h.close(); }
+});
+
+test('a wrong client secret is a setup error, not a revoked channel', async () => {
+  const fake: Fake = {};
+  const h = await startTestApp({ env: ENV, fixtures: fakeAnalytics(fake) });
+  try {
+    await connect(h);
+    fake.badClient = true;
+    h.clock.advance(7 * 3_600_000);
+    const res = await h.get('/api/keywords/top-search-terms');
+    assert.equal(res.status, 502);
+    assert.match(res.body.error, /YOUTUBE_OAUTH_CLIENT_SECRET/);
+    fake.badClient = false;
+    assert.equal((await h.get('/api/keywords/top-search-terms')).body.connected, true, 'still connected once the secret is right');
+  } finally { await h.close(); }
+});
+
+test('a 401 from YouTube Analytics gets one fresh access token and a retry', async () => {
+  const fake: Fake = { rows: [['retry works', 3, 1]], reports401Once: true };
+  const h = await startTestApp({ env: ENV, fixtures: fakeAnalytics(fake) });
+  try {
+    await connect(h);
+    const res = await h.get('/api/keywords/top-search-terms');
+    assert.equal(res.body.terms[0].term, 'retry works');
+    assert.equal(h.calls.filter((c) => c.url.startsWith(REPORTS)).length, 2);
+  } finally { await h.close(); }
+});
+
+test('YouTube Analytics API turned off in Google Cloud says what to do', async () => {
+  const h = await startTestApp({ env: ENV, fixtures: fakeAnalytics({ reports403: true }) });
+  try {
+    await connect(h);
+    const res = await h.get('/api/keywords/top-search-terms');
+    assert.equal(res.status, 502);
+    assert.match(res.body.error, /turn on the YouTube Analytics API/i);
+  } finally { await h.close(); }
+});
+
+test('connect is refused on a public address: the Desktop client only allows localhost', async () => {
+  const who = { email: 'owner@gmail.com' };
+  const google = fakeGoogle(who);
+  const h = await startTestApp({ env: { ...AUTH_ENV, ...ENV, PUBLIC_URL: 'https://yiq.example' }, fixtures: (url) => google(url) });
+  try {
+    const owner = sessionCookie(await signIn(h))!;
+    const res = await h.raw('/api/analytics/connect', { headers: { cookie: owner } });
+    assert.equal(res.status, 400);
+    assert.match(await res.text(), /laptop/i);
+  } finally { await h.close(); }
+});
+
+test('the saved Google token is encrypted in the database file and still works after a restart', async () => {
+  const dbPath = join(tempDir('yiq-tst-'), 'yiq.db');
+  const fake: Fake = { rows: [['after restart', 2, 1]] };
+  const first = await startTestApp({ env: ENV, dbPath, fixtures: fakeAnalytics(fake) });
+  await connect(first);
+  await first.close();
+
+  const raw = new DatabaseSync(dbPath);
+  const stored = (raw.prepare('SELECT refresh_token FROM analytics_connection').get() as { refresh_token: string }).refresh_token;
+  raw.close();
+  assert.ok(!stored.includes('refresh-1'), 'a copied database or backup must not hold the plain token');
+
+  const second = await startTestApp({ env: ENV, dbPath, now: '2026-12-19T12:00:00Z', fixtures: fakeAnalytics(fake) });
+  try {
+    assert.equal((await second.get('/api/keywords/top-search-terms')).body.terms[0].term, 'after restart');
+    const refresh = second.calls.find((c) => c.url === TOKEN)!;
+    assert.equal(new URLSearchParams(String(refresh.init?.body)).get('refresh_token'), 'refresh-1');
+  } finally { await second.close(); }
+});
+
+test('the daily job sends one Telegram reminder 6 days after connecting (Google ends Testing-mode access at 7)', async () => {
+  const h = await startTestApp({ env: ENV, fixtures: fakeAnalytics() });
+  try {
+    await h.app.jobs.run('daily');
+    assert.equal(h.telegram.length, 0, 'not connected: nothing to remind');
+    await connect(h);
+    h.clock.advance(5 * 86_400_000);
+    await h.app.jobs.run('daily');
+    assert.equal(h.telegram.length, 0);
+    h.clock.advance(86_400_000);
+    await h.app.jobs.run('daily');
+    assert.equal(h.telegram.length, 1);
+    assert.match((h.telegram[0] as { text: string }).text, /reconnect/i);
+    h.clock.advance(86_400_000);
+    await h.app.jobs.run('daily');
+    assert.equal(h.telegram.length, 1, 'only one reminder per connection');
+
+    await connect(h); // reconnecting starts a new 7 days
+    h.clock.advance(6 * 86_400_000);
+    await h.app.jobs.run('daily');
+    assert.equal(h.telegram.length, 2);
   } finally { await h.close(); }
 });

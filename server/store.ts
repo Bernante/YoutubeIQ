@@ -139,9 +139,10 @@ export function openStore(path: string): DatabaseSync {
     );
     CREATE TABLE IF NOT EXISTS analytics_connection (
       id            INTEGER PRIMARY KEY CHECK (id = 1),  -- one connected channel: mine
-      refresh_token TEXT NOT NULL,       -- Google read-only YouTube Analytics access; never sent to the page
+      refresh_token TEXT NOT NULL,       -- encrypted (key from .env); Google read-only YouTube Analytics access
       status        TEXT NOT NULL,       -- ok | revoked (Google refused it: reconnect)
-      connected_at  TEXT NOT NULL
+      connected_at  TEXT NOT NULL,
+      reminded_at   TEXT                 -- Telegram reconnect reminder sent (once per connection)
     );
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,       -- sha256 of the cookie value: a copied database can't be used to sign in
@@ -152,6 +153,10 @@ export function openStore(path: string): DatabaseSync {
   `);
   addAdTagged(db);
   addChannelSnapshots(db);
+  // Early ticket-13 test builds made this table without reminded_at.
+  if (!(db.prepare('PRAGMA table_info(analytics_connection)').all() as { name: string }[]).some((c) => c.name === 'reminded_at')) {
+    db.exec('ALTER TABLE analytics_connection ADD COLUMN reminded_at TEXT');
+  }
   return db;
 }
 

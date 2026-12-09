@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Alerts } from './alerts.ts';
+import type { Analytics } from './analytics.ts';
 import type { Backup } from './backup.ts';
 import type { Channels } from './channels.ts';
 import { pruneYouTubeData } from './store.ts';
@@ -16,7 +17,7 @@ const NOT_FINISHED = 'Run did not finish (stopped after 1 h, crashed, or the lap
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; channels: Channels; tracker: Tracker; alerts: Alerts; backup: Backup; now: () => Date }) {
+export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; channels: Channels; tracker: Tracker; alerts: Alerts; backup: Backup; analytics: Analytics; now: () => Date }) {
   const { db } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -47,6 +48,7 @@ export function createJobs(deps: { db: DatabaseSync; youtube: YouTube; channels:
       return runSteps([
         ['Channel stats: ', deps.channels.snapshotDaily],
         ['Cleanup: ', () => pruneYouTubeData(db, deps.now())],
+        ['Reconnect reminder: ', deps.analytics.remindReconnect],
       ]);
     },
     backup: () => deps.backup.run(),

@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, BookmarkCheck, Link2 } from 'lucide-react';
+import { DEFAULT_PERIOD, PERIODS } from '../../server/analytics-periods.ts';
 import { api, type Me } from './api.ts';
 import { ago, n } from './video.tsx';
 
 type Term = { term: string; views: number; minutes: number };
 type Result = { connected: false; reconnect?: true } | { connected: true; days: number; terms: Term[]; updatedAt: string };
 
-const PERIODS = [7, 28, 90] as const;
+const COST = "Costs 100 YouTube units: uses 1 of today's 50 keyword searches (free if searched in the last 24 hours).";
 const link = (keyword: string) => '#/research/keywords?q=' + encodeURIComponent(keyword);
 
 /** Top Search Terms: YouTube searches that brought viewers to my channel (YouTube Analytics, ticket 13). */
 export function TopSearchTerms({ savedSet, toggleSave }: { savedSet: Set<string>; toggleSave: (keyword: string) => void }) {
-  const [days, setDays] = useState<number>(7);
+  const [days, setDays] = useState<number>(DEFAULT_PERIOD);
   const [data, setData] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);
@@ -63,7 +64,7 @@ export function TopSearchTerms({ savedSet, toggleSave }: { savedSet: Set<string>
               : data.terms.map((t) => (
                 <tr key={t.term}>
                   <td className="col-check" />
-                  <td><a href={link(t.term)} title="Get this keyword's scores">{t.term}</a></td>
+                  <td><a href={link(t.term)} title={"Get this keyword's scores. " + COST}>{t.term}</a></td>
                   <td>{n(t.views)}</td>
                   <td>{n(Math.round(t.minutes))} min</td>
                   <td>
@@ -77,7 +78,7 @@ export function TopSearchTerms({ savedSet, toggleSave }: { savedSet: Set<string>
           </tbody>
         </table>
       )}
-      {data?.connected && <p className="hint kw-note">From YouTube Analytics: searches on YouTube that led to views of your videos. Updated {ago(data.updatedAt)}, kept 6 hours.</p>}
+      {data?.connected && <p className="hint kw-note">From YouTube Analytics: searches on YouTube that led to views of your videos. Updated {ago(data.updatedAt)}, kept 6 hours. Clicking a keyword gets its scores: 100 YouTube units, 1 of today's 50 keyword searches.</p>}
     </>
   );
 }
