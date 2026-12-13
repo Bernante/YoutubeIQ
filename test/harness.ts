@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createApp, type AppDeps } from '../server/app.ts';
+import { migratedDatabase } from '../server/store.ts';
+import { PGlite, type PGliteInterface } from '@electric-sql/pglite';
 
 const tempDirs: string[] = [];
 // Registered at load, so it runs after every test in the file: Windows can't delete a folder whose database is still open.
@@ -72,14 +74,24 @@ export async function startTestApp(opts: {
 } = {}) {
   const clock = fakeClock(opts.now ?? '2026-12-18T12:00:00Z');
   const net = fakeFetch(opts.fixtures);
+  let env: Record<string, string | undefined> = opts.env ?? TEST_ENV;
+  // `npm run test:postgres`: every in-memory test runs through the network client instead (see startPostgresServer).
+  const pg = process.env.YIQ_TEST_DB === 'postgres' && !opts.dataDir && !env.DATABASE_URL ? await startPostgresServer() : undefined;
+  if (pg) env = { ...env, DATABASE_URL: pg.url };
   const deps: AppDeps = {
-    env: opts.env ?? TEST_ENV,
+    env,
     dataDir: opts.dataDir,
     now: clock.now,
     fetch: net.fetch,
     webRoot: opts.webRoot,
   };
-  const app = createApp(deps);
+  let app: ReturnType<typeof createApp>;
+  try {
+    app = createApp(deps);
+  } catch (err) {
+    await pg?.close(); // a settings error: nothing else will close it
+    throw err;
+  }
   await new Promise<void>((resolve) => app.server.listen(0, '127.0.0.1', resolve));
   const { port } = app.server.address() as AddressInfo;
   const url = `http://127.0.0.1:${port}`;
@@ -117,6 +129,23 @@ export async function startTestApp(opts: {
       const res = await globalThis.fetch(url + path);
       return { status: res.status, body: await res.json() as any };
     },
-    close: () => app.close(),
+    close: async () => { await app.close(); await pg?.close(); },
+  };
+}
+
+/**
+ * A fresh migrated database served over the Postgres network protocol, standing in for Supabase: an app given its
+ * `url` as DATABASE_URL uses the network client. `db` is the database behind it, `stats()` its open connections.
+ */
+export async function startPostgresServer(opts: { empty?: boolean } = {}) {
+  const { PGLiteSocketServer } = await import('@electric-sql/pglite-socket');
+  const db: PGliteInterface = opts.empty ? new PGlite() : await migratedDatabase();
+  const server = new PGLiteSocketServer({ db: db as PGlite, port: 0 });
+  await server.start();
+  return {
+    db,
+    url: `postgres://postgres:postgres@${server.getServerConn()}/postgres`,
+    stats: () => server.getStats(),
+    close: async () => { await server.stop(); await db.close(); },
   };
 }

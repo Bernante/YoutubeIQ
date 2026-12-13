@@ -13,7 +13,10 @@ for (;;) {
     await app.store.get('SELECT 1');
     break;
   } catch (err) {
-    if (!(err instanceof DatabaseBusyError)) throw err;
+    if (!(err instanceof DatabaseBusyError)) {
+      console.error(`youtubeIQ did not start. ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(1);
+    }
     console.log('Waiting for a scheduled youtubeIQ job to finish...');
     await new Promise((resolve) => setTimeout(resolve, 5_000));
   }

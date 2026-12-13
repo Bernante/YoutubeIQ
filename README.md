@@ -16,11 +16,19 @@ Personal YouTube research tool for the Agent Desk channel. Plan and decisions: `
 2. `npm install`
 3. `npm start` (builds the page, starts http://localhost:4545 and opens it)
 
-Tests: `npm test`. Typecheck: `npm run typecheck`.
+Tests: `npm test` (on PGlite), `npm run test:postgres` (the same tests through the Postgres network client, as on Supabase). Typecheck: `npm run typecheck`.
 
 ## Database
 
 youtubeIQ runs on Postgres. On the laptop it is PGlite, a Postgres that runs inside Node and keeps its files in `data/pglite`. Only one program can have that folder open at a time: while `npm start` is open, the server runs the hourly and daily jobs itself, and the Task Scheduler runs print "skipped". With the app closed, Task Scheduler runs them as before.
+
+### Supabase (`DATABASE_URL`)
+
+With `DATABASE_URL` set (in `.env` or the deploy's secrets), youtubeIQ uses that Postgres server instead of PGlite. Use Supabase's connection pooler address in **transaction mode** (port 6543). Then:
+
+- `npm run migrate` brings that database up to date and prints each migration it applied. The app does not migrate it on start: run this first, and after any change that adds a migration.
+- `npm run copy-sqlite` copies into that database (used once, at switch-over).
+- If the server can't be reached, youtubeIQ stops with a message naming `DATABASE_URL`.
 
 ### Copy the old SQLite data (once)
 

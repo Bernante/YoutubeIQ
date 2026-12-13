@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { PGlite, type PGliteInterface } from '@electric-sql/pglite';
+import postgres from 'postgres';
 
 /** Values a statement takes. Placeholders are Postgres-style `$1, $2, ...` for every engine. */
 export type Params = (string | number | null)[];
@@ -104,6 +105,11 @@ async function migratedTemplate(): Promise<PGliteInterface> {
   return pg;
 }
 
+/** A fresh in-memory database with every migration applied (tests). */
+export function migratedDatabase(): Promise<PGliteInterface> {
+  return (template ??= migratedTemplate()).then((t) => t.clone());
+}
+
 /** The database folder is open in another program (the server, or a scheduled job). */
 export class DatabaseBusyError extends Error {}
 
@@ -135,14 +141,84 @@ function lockFolder(dataDir: string): () => void {
   }
 }
 
-/** Opens the store: a PGlite folder (the laptop), or a fresh in-memory database when none is given (tests). */
-export function openStore(dataDir?: string): Store {
+/** Problems reaching the server, as opposed to a statement it refused. */
+const UNREACHABLE = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNRESET', 'CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_ENDED', '28P01', '28000', '3D000']);
+
+/**
+ * The store on a Postgres server (Supabase). The URL is Supabase's pooler in transaction mode, which can't keep
+ * prepared statements. One connection, like PGlite: a transaction holds it, so other callers wait for it to end.
+ * Unlike PGlite it does not migrate on open: `npm run migrate` does, before a deploy goes live.
+ */
+function postgresStore(url: string): Store {
+  const sql = postgres(url, {
+    prepare: false,
+    max: 1,
+    idle_timeout: 10, // seconds: a long-running laptop server gives the pooler its connection back between requests
+    connect_timeout: 10,
+    onnotice: () => {},
+    // BIGINT (counts, ids) as plain numbers, as PGlite gives them. Safe: YouTube counts stay far below 2^53.
+    types: { bigint: { to: 20, from: [20], serialize: (n: number) => String(n), parse: (s: string) => Number(s) } },
+  });
+  const reach = async <T>(call: () => Promise<T>): Promise<T> => {
+    try {
+      return await call();
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (!code || !UNREACHABLE.has(code)) throw err;
+      throw new Error(`Could not reach the database in DATABASE_URL (${(err as Error).message}). Check the address and password in DATABASE_URL.`, { cause: err });
+    }
+  };
+  const queriesOn = (s: postgres.Sql | postgres.TransactionSql): Queries => ({
+    run: async (text, params = []) => (await s.unsafe(text, params)).count,
+    get: async <T>(text: string, params: Params = []) => (await s.unsafe(text, params))[0] as T | undefined,
+    all: async <T>(text: string, params: Params = []) => [...await s.unsafe(text, params)] as T[],
+    exec: async (text) => { await s.unsafe(text).simple(); },
+  });
+  const queries = queriesOn(sql);
+  const inTransaction = new AsyncLocalStorage<true>();
+  const outside = <T>(call: () => Promise<T>): Promise<T> => inTransaction.getStore()
+    ? Promise.reject(new Error('Inside a transaction, use tx, not the store.'))
+    : reach(call);
+  return {
+    run: (text, params) => outside(() => queries.run(text, params)),
+    get: (text, params) => outside(() => queries.get(text, params)),
+    all: (text, params) => outside(() => queries.all(text, params)),
+    exec: (text) => outside(() => queries.exec(text)),
+    transaction: <T>(work: (tx: Queries) => Promise<T>) => outside(async () => {
+      let open = true;
+      try {
+        return await sql.begin(async (s) => {
+          const inner = queriesOn(s);
+          const check = () => { if (!open) throw new Error('This transaction has ended; use the store.'); };
+          const tx: Queries = {
+            run: async (text, params) => (check(), inner.run(text, params)),
+            get: async (text, params) => (check(), inner.get(text, params)),
+            all: async (text, params) => (check(), inner.all(text, params)),
+            exec: async (text) => (check(), inner.exec(text)),
+          };
+          return inTransaction.run(true, () => work(tx));
+        }) as T;
+      } finally {
+        open = false;
+      }
+    }),
+    dump: () => Promise.reject(new Error('This backup copies the laptop database only; the database in DATABASE_URL gets its nightly copy from GitHub Actions.')),
+    close: () => sql.end({ timeout: 5 }),
+  };
+}
+
+/**
+ * Opens the store: the Postgres server in `databaseUrl` when given (Supabase), else a PGlite folder (the laptop), else
+ * a fresh in-memory database (tests).
+ */
+export function openStore(dataDir?: string, databaseUrl?: string): Store {
+  if (databaseUrl) return postgresStore(databaseUrl);
   // Opened on first use, so createApp stays synchronous and a settings error leaves no database open.
   let pg: Promise<PGliteInterface> | undefined;
   let unlock: (() => void) | undefined;
   let ready: Promise<Store> | undefined;
   const connect = () => {
-    if (!dataDir) return (template ??= migratedTemplate()).then((t) => t.clone());
+    if (!dataDir) return migratedDatabase();
     unlock = lockFolder(dataDir);
     return Promise.resolve(new PGlite(dataDir));
   };

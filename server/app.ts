@@ -135,7 +135,7 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown) {
 export function createApp(deps: AppDeps) {
   const config = loadConfig(deps.env);
   const allowedHosts = [...new Set([...LOCAL_HOSTS, new URL(serverSettings(deps.env).publicUrl).hostname])];
-  const store = openStore(deps.dataDir);
+  const store = openStore(deps.dataDir, deps.env.DATABASE_URL?.trim() || undefined);
   const auth = createAuth({ store, env: deps.env, now: deps.now, fetch: deps.fetch });
   const quota = createQuotaLedger(store, deps.now);
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
