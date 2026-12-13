@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 (Run on Postgres).
 
-**Status:** ready-for-human (code done; the manual check below needs the preview Supabase project)
+**Status:** done
 
 - [x] `DATABASE_URL` set: Postgres client; not set: PGlite. A clear startup error names `DATABASE_URL` if the server can't be reached.
 - [x] `npm run migrate` applies the migrations to the database in `DATABASE_URL` and prints what it applied.
