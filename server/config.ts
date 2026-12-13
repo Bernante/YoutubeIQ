@@ -45,3 +45,8 @@ export function serverSettings(env: Record<string, string | undefined>): ServerS
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new ConfigError(`PUBLIC_URL in .env must start with https:// (got ${rawUrl}).`);
   return { host, port, publicUrl: url.origin };
 }
+
+/** DATABASE_URL (optional): the Postgres server to use (Supabase); unset means the laptop's own database. */
+export function databaseUrl(env: Record<string, string | undefined>): string | undefined {
+  return env.DATABASE_URL?.trim() || undefined;
+}

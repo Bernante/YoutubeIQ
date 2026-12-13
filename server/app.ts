@@ -7,7 +7,7 @@ import { createAnalytics } from './analytics.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
 import { createAuth, sendPage } from './auth.ts';
 import { createBackup } from './backup.ts';
-import { loadConfig, LOCAL_HOSTS, quotaWarnLevel, serverSettings } from './config.ts';
+import { databaseUrl, loadConfig, LOCAL_HOSTS, quotaWarnLevel, serverSettings } from './config.ts';
 import { createJobs } from './jobs.ts';
 import { createKeywords, KeywordLimitError } from './keywords.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
@@ -135,7 +135,7 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown) {
 export function createApp(deps: AppDeps) {
   const config = loadConfig(deps.env);
   const allowedHosts = [...new Set([...LOCAL_HOSTS, new URL(serverSettings(deps.env).publicUrl).hostname])];
-  const store = openStore(deps.dataDir, deps.env.DATABASE_URL?.trim() || undefined);
+  const store = openStore(deps.dataDir, databaseUrl(deps.env));
   const auth = createAuth({ store, env: deps.env, now: deps.now, fetch: deps.fetch });
   const quota = createQuotaLedger(store, deps.now);
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });

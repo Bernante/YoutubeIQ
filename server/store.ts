@@ -25,6 +25,17 @@ export type Store = Queries & {
   close(): Promise<void>;
 };
 
+/** `queries` for one transaction: they refuse to run once it has ended, instead of running outside any transaction. */
+function transactionQueries(queries: Queries, isOpen: () => boolean): Queries {
+  const check = () => { if (!isOpen()) throw new Error('This transaction has ended; use the store.'); };
+  return {
+    run: async (sql, params) => (check(), queries.run(sql, params)),
+    get: async (sql, params) => (check(), queries.get(sql, params)),
+    all: async (sql, params) => (check(), queries.all(sql, params)),
+    exec: async (sql) => (check(), queries.exec(sql)),
+  };
+}
+
 /** The waiting-style store on one PGlite database. Only the store holds it, so nothing runs outside its lock. */
 function createStore(pg: PGliteInterface): Store {
   const queries: Queries = {
@@ -48,14 +59,7 @@ function createStore(pg: PGliteInterface): Store {
     transaction<T>(work: (tx: Queries) => Promise<T>) {
       const done = waitTurn(async () => {
         let open = true;
-        // A tx kept past its transaction would otherwise run outside any transaction, silently.
-        const check = () => { if (!open) throw new Error('This transaction has ended; use the store.'); };
-        const tx: Queries = {
-          run: async (sql, params) => (check(), queries.run(sql, params)),
-          get: async (sql, params) => (check(), queries.get(sql, params)),
-          all: async (sql, params) => (check(), queries.all(sql, params)),
-          exec: async (sql) => (check(), queries.exec(sql)),
-        };
+        const tx = transactionQueries(queries, () => open);
         await pg.exec('BEGIN');
         try {
           const result = await inTransaction.run(true, () => work(tx));
@@ -141,31 +145,31 @@ function lockFolder(dataDir: string): () => void {
   }
 }
 
-/** Problems reaching the server, as opposed to a statement it refused. */
-const UNREACHABLE = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNRESET', 'CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_ENDED', '28P01', '28000', '3D000']);
+/** Failures to connect that a wrong DATABASE_URL causes: no such host, no answer, wrong password or database name. */
+const CANNOT_CONNECT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'CONNECT_TIMEOUT', '28P01', '28000', '3D000']);
 
 /**
  * The store on a Postgres server (Supabase). The URL is Supabase's pooler in transaction mode, which can't keep
  * prepared statements. One connection, like PGlite: a transaction holds it, so other callers wait for it to end.
  * Unlike PGlite it does not migrate on open: `npm run migrate` does, before a deploy goes live.
  */
-function postgresStore(url: string): Store {
+export function openPostgresStore(url: string): Store {
   const sql = postgres(url, {
     prepare: false,
     max: 1,
-    idle_timeout: 10, // seconds: a long-running laptop server gives the pooler its connection back between requests
+    idle_timeout: 20, // seconds: a long-running laptop server gives the pooler its connection back between requests
     connect_timeout: 10,
     onnotice: () => {},
     // BIGINT (counts, ids) as plain numbers, as PGlite gives them. Safe: YouTube counts stay far below 2^53.
-    types: { bigint: { to: 20, from: [20], serialize: (n: number) => String(n), parse: (s: string) => Number(s) } },
+    types: { bigint: { to: 20, from: [20], serialize: String, parse: Number } }, // to/serialize: required by the type, unused
   });
   const reach = async <T>(call: () => Promise<T>): Promise<T> => {
     try {
       return await call();
     } catch (err) {
       const code = (err as { code?: string }).code;
-      if (!code || !UNREACHABLE.has(code)) throw err;
-      throw new Error(`Could not reach the database in DATABASE_URL (${(err as Error).message}). Check the address and password in DATABASE_URL.`, { cause: err });
+      if (!code || !CANNOT_CONNECT.has(code)) throw err;
+      throw new Error(`Could not connect to the database in DATABASE_URL (${(err as Error).message}). Check the address and password in DATABASE_URL.`, { cause: err });
     }
   };
   const queriesOn = (s: postgres.Sql | postgres.TransactionSql): Queries => ({
@@ -188,21 +192,15 @@ function postgresStore(url: string): Store {
       let open = true;
       try {
         return await sql.begin(async (s) => {
-          const inner = queriesOn(s);
-          const check = () => { if (!open) throw new Error('This transaction has ended; use the store.'); };
-          const tx: Queries = {
-            run: async (text, params) => (check(), inner.run(text, params)),
-            get: async (text, params) => (check(), inner.get(text, params)),
-            all: async (text, params) => (check(), inner.all(text, params)),
-            exec: async (text) => (check(), inner.exec(text)),
-          };
+          const tx = transactionQueries(queriesOn(s), () => open);
           return inTransaction.run(true, () => work(tx));
         }) as T;
       } finally {
         open = false;
       }
     }),
-    dump: () => Promise.reject(new Error('This backup copies the laptop database only; the database in DATABASE_URL gets its nightly copy from GitHub Actions.')),
+    // shortcut: no backup of the database in DATABASE_URL; ticket 10 adds its nightly copy (pg_dump on GitHub Actions).
+    dump: () => Promise.reject(new Error('The backup copies the laptop database only, not the database in DATABASE_URL.')),
     close: () => sql.end({ timeout: 5 }),
   };
 }
@@ -212,7 +210,7 @@ function postgresStore(url: string): Store {
  * a fresh in-memory database (tests).
  */
 export function openStore(dataDir?: string, databaseUrl?: string): Store {
-  if (databaseUrl) return postgresStore(databaseUrl);
+  if (databaseUrl) return openPostgresStore(databaseUrl);
   // Opened on first use, so createApp stays synchronous and a settings error leaves no database open.
   let pg: Promise<PGliteInterface> | undefined;
   let unlock: (() => void) | undefined;

@@ -15,7 +15,6 @@ function appHome(): string {
   return home ? join(home, '/') : projectRoot;
 }
 
-/** Real-world wiring shared by the server and the scheduled jobs: .env, the data/ folder, live fetch and clock. */
 /** Loads .env from the app's home folder into process.env (settings already set win); returns that folder. */
 export function loadEnv(): string {
   const home = appHome();
@@ -24,6 +23,7 @@ export function loadEnv(): string {
   return home;
 }
 
+/** Real-world wiring shared by the server and the scheduled jobs: .env, the data/ folder, live fetch and clock. */
 export function bootApp(opts: { webRoot?: string } = {}) {
   const home = loadEnv();
   mkdirSync(home + 'data', { recursive: true });

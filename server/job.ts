@@ -17,8 +17,12 @@ try {
   process.exitCode = result.status === 'error' ? 1 : 0;
 } catch (err) {
   // On the laptop the open server holds the database and runs the jobs itself (server/main.ts).
-  if (!(err instanceof DatabaseBusyError)) throw err;
-  console.log(`${name}: skipped, the youtubeIQ server is open and runs this job itself.`);
+  if (err instanceof DatabaseBusyError) {
+    console.log(`${name}: skipped, the youtubeIQ server is open and runs this job itself.`);
+  } else {
+    console.error(`${name}: failed. ${err instanceof Error ? err.message : String(err)}`);
+    process.exitCode = 1;
+  }
 } finally {
   await app.close();
 }
