@@ -7,6 +7,7 @@
 **Status:** ready-for-human
 
 - [ ] Wizard: two Supabase projects in Singapore (production, preview) and their pooler addresses; Vercel project linked to the GitHub repo, region Singapore, wait-for-checks on, deployment protection on for previews; Vercel and GitHub secrets (`DATABASE_URL` per environment, `TOKEN_KEY`, `BACKUP_KEY`, `PUBLIC_URL`, Google client, `OWNER_EMAIL`, `ALLOWED_EMAILS`, YouTube and Telegram settings); Google Web client callbacks for the Vercel address. No secret is ever pasted in a chat or written to the repo.
+- [ ] Once both `DATABASE_URL_*` GitHub secrets exist: make the check workflow fail when the branch's secret is missing (remove the `shortcut:` skip in `.github/workflows/check.yml`, added by ticket 08).
 - [ ] `npm run migrate` on production, then the copy command from the laptop into production; row counts match.
 - [ ] Online for one full day: every hourly and the daily run ok in the job log; one backup artifact exists.
 - [ ] Copy again (only new rows), then `npm run tasks:remove` on the laptop.

@@ -6,10 +6,7 @@ import { ConfigError } from './config.ts';
 
 export const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 
-/**
- * The folder holding .env and data/. On the server it is YOUTUBEIQ_HOME (/opt/youtubeiq), which stays put while each
- * deploy brings a new release folder of code; on the laptop it is the project folder itself.
- */
+/** The folder holding .env and data/: YOUTUBEIQ_HOME when set (tests use it), else the project folder itself. */
 function appHome(): string {
   const home = process.env.YOUTUBEIQ_HOME?.trim();
   return home ? join(home, '/') : projectRoot;

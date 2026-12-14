@@ -1,0 +1,48 @@
+# Every push: typecheck, test and build, then bring the branch's database up to date (main: the live Supabase
+# project; any other branch: the preview project). Vercel waits for this check before a main deploy goes live
+# (Vercel: Settings > Build and Deployment > Deployment Checks, check "check"). Renaming the job breaks that link.
+name: Check
+
+on:
+  push:
+  workflow_dispatch: # "Run workflow" button: check a branch again by hand
+
+permissions:
+  contents: read
+
+# Migrations on one database run one at a time; a newer push waits instead of cutting one off midway.
+concurrency:
+  group: migrate-${{ github.ref_name == 'main' && 'production' || 'preview' }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      - name: Bring the database up to date
+        env:
+          PRODUCTION_URL: ${{ secrets.DATABASE_URL_PRODUCTION }}
+          PREVIEW_URL: ${{ secrets.DATABASE_URL_PREVIEW }}
+        # Chosen here, not with `a && b || c` in the expression: that would fall through to the preview database on main
+        # whenever the production secret is empty.
+        run: |
+          if [ "$GITHUB_REF_NAME" = main ]; then secret=DATABASE_URL_PRODUCTION; url=$PRODUCTION_URL; else secret=DATABASE_URL_PREVIEW; url=$PREVIEW_URL; fi
+          if [ -z "$url" ]; then
+            # shortcut: a missing secret passes without migrating, so pushes before setup stay green; ticket 12 makes it fail.
+            echo "::notice::Checks passed. Database not migrated: the $secret secret is not set yet (ticket 12 setup)."
+            exit 0
+          fi
+          DATABASE_URL=$url npm run migrate

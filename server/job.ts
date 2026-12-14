@@ -1,4 +1,4 @@
-// Entry point for the scheduler (systemd timers on the server, Task Scheduler on the laptop):
+// Entry point for the scheduler (Task Scheduler on the laptop; GitHub Actions online, ticket 09):
 //   node server/job.ts hourly|daily|backup
 import { bootApp } from './boot.ts';
 import { JOB_NAMES, type JobName } from './jobs.ts';

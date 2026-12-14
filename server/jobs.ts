@@ -9,8 +9,8 @@ import type { YouTube } from './youtube.ts';
 export const JOB_NAMES = ['hourly', 'daily', 'backup'] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 
-// The scheduler stops a run after 1 h (install-tasks.ps1 on the laptop, TimeoutStartSec in deploy/youtubeiq-job@.service
-// on the server), so an older lock belongs to a killed or crashed run.
+// The scheduler stops a run after 1 h (install-tasks.ps1 on the laptop), so an older lock belongs to a killed or
+// crashed run.
 const STALE_LOCK_MS = 61 * 60_000;
 const NOT_FINISHED = 'Run did not finish (stopped after 1 h, crashed, or the laptop shut down).';
 

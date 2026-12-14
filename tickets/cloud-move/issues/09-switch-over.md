@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Merge ticket 04), 04 (Owner and member rights), 08 (Cloud setup wizard).
 
-**Status:** ready-for-human, on hold until ticket 08 is done (DECISIONS #20)
+**Status:** wontfix (2026-12-14): hosting moved to Vercel + Supabase (DECISIONS #21); switch-over is now vercel-supabase ticket 12.
 
 - [ ] The laptop server and jobs are stopped before the copy, so the file is complete.
 - [ ] The laptop database is uploaded and opens on the server with all competitors and history.

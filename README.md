@@ -24,7 +24,7 @@ youtubeIQ runs on Postgres. On the laptop it is PGlite, a Postgres that runs ins
 
 ### Supabase (`DATABASE_URL`)
 
-With `DATABASE_URL` set (in `.env` or the deploy's secrets), youtubeIQ uses that Postgres server instead of PGlite. Use Supabase's connection pooler address in **transaction mode** (port 6543). Then:
+With `DATABASE_URL` set (in `.env` on the laptop, or Vercel's and GitHub's secrets online), youtubeIQ uses that Postgres server instead of PGlite. Use Supabase's connection pooler address in **transaction mode** (port 6543). Then:
 
 - `npm run migrate` brings that database up to date and prints each migration it applied. The app does not migrate it on start: run this first, and after any change that adds a migration.
 - `npm run copy-sqlite` copies into that database (used once, at switch-over).
@@ -46,3 +46,11 @@ Before ticket 05, everything was in `data/youtubeiq.db`. Copy it into the new da
 5. Start youtubeIQ and press "Connect my channel" again: the analytics sign-in is not copied (it was locked with a laptop-only key).
 
 Keep `data/youtubeiq.db` until the online version has run a full day without errors.
+
+## Online (Vercel)
+
+youtubeIQ runs on Vercel (pages and server code, `vercel.json`) with its database on Supabase. The setup wizard (ticket 12) creates the accounts and settings.
+
+- **Live:** every push to `main` builds a new version. It goes live only after GitHub's **Check** workflow (`.github/workflows/check.yml`) passes: typecheck, tests, build, then `npm run migrate` on the live database (secret `DATABASE_URL_PRODUCTION`). For Vercel to wait for it: Vercel project > **Settings** > **Build and Deployment** > **Deployment Checks** > **Add Checks** > **GitHub** > select **check**. Renaming that job in the workflow breaks the link.
+- **Previews:** every other branch gets its own address, behind Vercel's login, on the preview database (secret `DATABASE_URL_PREVIEW`). Vercel doesn't wait for the check on previews.
+- **Roll back (one click):** Vercel project > **Deployments** > the ⋮ next to the previous production deployment > **Instant Rollback** > **Continue** > **Confirm Rollback**. The free plan rolls back to the version just before only. After a rollback, new pushes don't go live until you bring them back: on the **Production Deployment** tile click **Manage**, pick the newest deployment, **Confirm**. A rollback doesn't undo a database migration.

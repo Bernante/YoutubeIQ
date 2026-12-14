@@ -5,7 +5,7 @@ data/
 
 dist/
 
-# Made by scripts/cloud-setup-wizard.sh; they hold secrets.
+# Made by the old Google Cloud setup wizard (removed); they hold secrets, never commit them.
 server.env
 server-setup.tgz
 deploy_key

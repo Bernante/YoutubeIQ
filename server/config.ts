@@ -31,7 +31,7 @@ export type ServerSettings = { host: string; port: number; publicUrl: string };
 
 /**
  * Where the server listens and the address people open (HOST, PORT, PUBLIC_URL in .env). Defaults keep the laptop
- * setup: this machine only, port 4545. On the cloud server Caddy answers at PUBLIC_URL and forwards to HOST:PORT.
+ * setup: this machine only, port 4545. Online, PUBLIC_URL is the Vercel address (HOST and PORT are unused there).
  */
 export function serverSettings(env: Record<string, string | undefined>): ServerSettings {
   const host = env.HOST?.trim() || '127.0.0.1';
@@ -41,7 +41,7 @@ export function serverSettings(env: Record<string, string | undefined>): ServerS
   const rawUrl = env.PUBLIC_URL?.trim();
   if (!rawUrl) return { host, port, publicUrl: `http://localhost:${port}` };
   let url: URL;
-  try { url = new URL(rawUrl); } catch { throw new ConfigError(`PUBLIC_URL in .env must be a full address like https://youtubeiq.duckdns.org (got ${rawUrl}).`); }
+  try { url = new URL(rawUrl); } catch { throw new ConfigError(`PUBLIC_URL in .env must be a full address like https://youtubeiq.vercel.app (got ${rawUrl}).`); }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new ConfigError(`PUBLIC_URL in .env must start with https:// (got ${rawUrl}).`);
   return { host, port, publicUrl: url.origin };
 }

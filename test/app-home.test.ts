@@ -17,7 +17,7 @@ function runJob(name: string, env: Record<string, string>) {
   });
 }
 
-test('on the server, .env and the database come from YOUTUBEIQ_HOME, which stays put while code releases change', async (t) => {
+test('.env and the database come from YOUTUBEIQ_HOME when it is set', async (t) => {
   const home = tempDir('yiq-home-');
   writeFileSync(join(home, '.env'), 'YOUTUBE_API_KEY=k\nTELEGRAM_BOT_TOKEN=t\nTELEGRAM_CHAT_ID=c\nAGENT_DESK_HANDLE=@agentdesk\n');
 
