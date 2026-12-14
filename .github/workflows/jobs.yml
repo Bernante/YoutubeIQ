@@ -6,7 +6,7 @@ name: Jobs
 on:
   schedule:
     - cron: '0 * * * *' # hourly
-    - cron: '0 19 * * *' # daily
+    - cron: '0 19 * * *' # daily: any schedule other than the hourly one runs the daily job
   workflow_dispatch:
     inputs:
       job:
@@ -43,11 +43,14 @@ jobs:
           AGENT_DESK_HANDLE: ${{ secrets.AGENT_DESK_HANDLE }}
           QUOTA_WARN_UNITS: ${{ vars.QUOTA_WARN_UNITS }}
         run: |
-          job=${CHOSEN:-hourly}
-          if [ "$SCHEDULE" = '0 19 * * *' ]; then job=daily; fi
+          case "$SCHEDULE" in
+            '') job=$CHOSEN ;; # Run workflow
+            '0 * * * *') job=hourly ;;
+            *) job=daily ;;
+          esac
           if [ -z "$DATABASE_URL" ]; then
             # shortcut: without the secret the job would run on a throwaway database, so it skips; ticket 12 adds the secret.
             echo "::notice::$job not run: the DATABASE_URL_PRODUCTION secret is not set yet (ticket 12 setup)."
             exit 0
           fi
-          node --disable-warning=ExperimentalWarning server/job.ts "$job"
+          npm run "job:$job"

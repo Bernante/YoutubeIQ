@@ -12,7 +12,7 @@ import { createJobs } from './jobs.ts';
 import { createKeywords, KeywordLimitError } from './keywords.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
-import { openStore } from './store.ts';
+import { databaseBytes, openStore } from './store.ts';
 import { createTracker } from './tracker.ts';
 import { createYouTube, YouTubeError } from './youtube.ts';
 
@@ -148,9 +148,10 @@ export function createApp(deps: AppDeps) {
   const backup = createBackup({ store, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
   const keywords = createKeywords({ store, youtube, fetch: deps.fetch, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
-  const databaseBytes = deps.databaseBytes
-    ?? (async () => Number((await store.get<{ bytes: number }>('SELECT pg_database_size(current_database()) AS bytes'))!.bytes));
-  const jobs = createJobs({ store, youtube, channels, tracker, alerts, backup, analytics, telegram, databaseBytes, now: deps.now });
+  const jobs = createJobs({
+    store, youtube, channels, tracker, alerts, backup, analytics, telegram, now: deps.now,
+    databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
+  });
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req, allowedHosts);

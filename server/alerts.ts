@@ -9,7 +9,7 @@ const MIN_VIEWS = 1_000;
 const MAX_PER_DAY = 5;
 
 const fmt = (x: number | null) => (x === null ? '–' : x.toLocaleString('en-US'));
-const reason = (err: unknown) => (err instanceof Error ? err.message : String(err));
+export const reason = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export type Telegram = { send: (text: string) => Promise<void> };
 

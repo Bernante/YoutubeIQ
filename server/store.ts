@@ -256,6 +256,12 @@ export function openStore(dataDir?: string, databaseUrl?: string): Store {
   };
 }
 
+/** The database's size in bytes (the figure Supabase's free 500 MB counts). */
+export async function databaseBytes(store: Store): Promise<number> {
+  const row = await store.get<{ bytes: number }>('SELECT pg_database_size(current_database()) AS bytes');
+  return Number(row?.bytes ?? 0);
+}
+
 /** Prune fetched stats and the alert log. Keep the IDs needed to avoid notifying twice. */
 export function pruneYouTubeData(store: Store, now: Date) {
   const cutoff = new Date(now.getTime() - 30 * 86_400_000).toISOString();

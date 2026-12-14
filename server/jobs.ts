@@ -1,4 +1,4 @@
-import type { Alerts, Telegram } from './alerts.ts';
+import { reason, type Alerts, type Telegram } from './alerts.ts';
 import type { Analytics } from './analytics.ts';
 import type { Backup } from './backup.ts';
 import type { Channels } from './channels.ts';
@@ -13,7 +13,11 @@ export type JobName = (typeof JOB_NAMES)[number];
 // online), so an older lock belongs to a killed or crashed run.
 const STALE_LOCK_MS = 61 * 60_000;
 const MB = 1024 * 1024;
-const SIZE_WARN_MB = 400; // Supabase's free plan holds 500 MB
+const FREE_PLAN_MB = 500; // Supabase's free database size
+const SIZE_WARN_MB = FREE_PLAN_MB * 0.8;
+/** Jobs that send their own Telegram message when they fail. */
+const OWN_FAILURE_MESSAGE: ReadonlySet<JobName> = new Set(['backup']);
+const firstLine = (text: string | null) => (text ?? '').split('\n')[0];
 const NOT_FINISHED = 'Run did not finish (stopped after 1 h, crashed, or the laptop shut down).';
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
@@ -35,24 +39,28 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     return errors;
   }
 
-  const work: Record<JobName, () => Promise<string[]>> = {
+  /** Each job's steps: `errors` fail the run; `notes` are warnings that leave it ok. */
+  const work: Record<JobName, () => Promise<{ errors: string[]; notes?: string[] }>> = {
     async hourly() {
       // Each step runs even when an earlier one fails: with the quota used up, the warning matters most.
-      return runSteps([
+      return { errors: await runSteps([
         ['', deps.tracker.pollUploads],
         ['View checks: ', deps.tracker.snapshotDue],
         ['Alerts: ', deps.alerts.sendOutlierAlerts],
         ['Quota warning: ', deps.alerts.sendQuotaWarning],
-      ]);
+      ]) };
     },
     async daily() {
-      return runSteps([
+      let notes: string[] = [];
+      const errors = await runSteps([
         ['Channel stats: ', deps.channels.snapshotDaily],
         ['Cleanup: ', () => pruneYouTubeData(store, deps.now())],
         ['Reconnect reminder: ', deps.analytics.remindReconnect],
+        ['Database size: ', async () => { notes = await sizeWarning(); }],
       ]);
+      return { errors, notes };
     },
-    backup: () => deps.backup.run(),
+    backup: async () => ({ errors: await deps.backup.run() }),
   };
 
   /** True when this run got the lock (stamped `at`). One statement, so two processes can't both get it. */
@@ -62,8 +70,9 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
       INSERT INTO job_locks (name, acquired_at) VALUES ($1, $2)
       ON CONFLICT (name) DO UPDATE SET acquired_at = excluded.acquired_at WHERE job_locks.acquired_at < $3`, [name, at, staleBefore]);
     if (changes > 0) {
-      // Earlier runs still marked running never finished; say so in the log.
-      await store.run(`UPDATE job_runs SET status = 'error', detail = $1 WHERE name = $2 AND status = 'running'`, [NOT_FINISHED, name]);
+      // Earlier runs still marked running never finished; say so in the log, and once on Telegram.
+      const unfinished = await store.run(`UPDATE job_runs SET status = 'error', detail = $1 WHERE name = $2 AND status = 'running'`, [NOT_FINISHED, name]);
+      if (unfinished > 0) await tell(`youtubeIQ: the ${name} job's last run did not finish (stopped after 1 h, or crashed).`);
     }
     return changes > 0;
   }
@@ -71,14 +80,30 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
   /** The daily job's note when the database nears the free plan's limit (a warning: the run still counts as ok). */
   async function sizeWarning(): Promise<string[]> {
     const mb = Math.round((await deps.databaseBytes()) / MB);
-    return mb > SIZE_WARN_MB ? [`Database size: ${mb} MB of the free 500 MB on Supabase. Old data is cleaned daily; if it keeps growing, track fewer channels.`] : [];
+    return mb > SIZE_WARN_MB
+      ? [`Database size: ${mb} MB of the free ${FREE_PLAN_MB} MB on Supabase. Old data is cleaned daily; if it keeps growing, track fewer channels.`]
+      : [];
   }
 
-  /** True when the run before `id` of this job (skipped ones aside) ended in error. */
-  async function failedLastTime(name: JobName, id: number): Promise<boolean> {
-    const last = await store.get<{ status: string }>(
-      `SELECT status FROM job_runs WHERE name = $1 AND id < $2 AND status <> 'skipped' ORDER BY id DESC LIMIT 1`, [name, id]);
-    return last?.status === 'error';
+  /** A Telegram message that never fails the job: a send that fails is only printed. */
+  async function tell(text: string) {
+    await deps.telegram.send(text).catch((err) => console.error(`Telegram message not sent: ${reason(err)}`));
+  }
+
+  /**
+   * Online nobody watches the job log, so a failed run says so on Telegram, but only when it is news: the run before
+   * worked, failed differently, or never finished. A used-up quota fails every hourly run until the daily reset.
+   */
+  async function reportFailure(name: JobName, id: number, detail: string | null) {
+    if (OWN_FAILURE_MESSAGE.has(name)) return;
+    try {
+      const last = await store.get<{ status: string; detail: string | null }>(
+        `SELECT status, detail FROM job_runs WHERE name = $1 AND id < $2 AND status <> 'skipped' ORDER BY id DESC LIMIT 1`, [name, id]);
+      if (last?.status === 'error' && firstLine(last.detail) === firstLine(detail)) return;
+      await tell(`youtubeIQ: the ${name} job failed. ${firstLine(detail)}`);
+    } catch (err) {
+      console.error(`Failure message not sent: ${reason(err)}`);
+    }
   }
 
   /** Runs a job unless the same job is already running; every run is logged in job_runs. */
@@ -94,14 +119,10 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     const unitsBefore = deps.youtube.unitsSpent();
     let result: JobResult;
     try {
-      const errors = await work[name]();
-      let notes: string[] = [];
-      if (name === 'daily') {
-        try { notes = await sizeWarning(); } catch (err) { errors.push(`Database size: ${err instanceof Error ? err.message : String(err)}`); }
-      }
+      const { errors, notes = [] } = await work[name]();
       result = { status: errors.length ? 'error' : 'ok', units: 0, detail: [...errors, ...notes].join('\n') || null };
     } catch (err) {
-      result = { status: 'error', units: 0, detail: err instanceof Error ? err.message : String(err) };
+      result = { status: 'error', units: 0, detail: reason(err) };
     } finally {
       // Only our own lock: a later run may have taken it over if this one ran too long.
       await store.run('DELETE FROM job_locks WHERE name = $1 AND acquired_at = $2', [name, startedAt]);
@@ -109,13 +130,7 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     result.units = deps.youtube.unitsSpent() - unitsBefore;
     await store.run('UPDATE job_runs SET finished_at = $1, status = $2, units = $3, detail = $4 WHERE id = $5',
       [iso(), result.status, result.units, result.detail, id]);
-    // Online nobody watches the job log, so a job that starts failing says so on Telegram (full detail in the log).
-    // Only on the first failure: a used-up quota fails every hourly run until the daily reset. The backup job sends
-    // its own message.
-    if (result.status === 'error' && name !== 'backup' && !(await failedLastTime(name, id))) {
-      const first = (result.detail ?? '').split('\n')[0];
-      await deps.telegram.send(`youtubeIQ: the ${name} job failed. ${first}`).catch((err) => console.error(`Telegram: ${err instanceof Error ? err.message : err}`));
-    }
+    if (result.status === 'error') await reportFailure(name, id, result.detail);
     return result;
   }
 

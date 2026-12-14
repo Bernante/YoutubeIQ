@@ -237,14 +237,15 @@ test('a live stream (duration 0) is not counted as a Short', async (t) => {
   assert.equal((await h.get(`/api/videos/${live.id}`)).body.isShort, false);
 });
 
-test('a job that ends in error sends one Telegram message with the job name and the first error line', async (t) => {
+test('a job that starts failing, or fails in a new way, sends one Telegram message with the job name and first error line', async (t) => {
   const a = fakeChannel(1, '@a', 'Broken channel');
   const b = fakeChannel(2, '@b', 'Also broken');
   const yt = fakeYouTube([a, b], []);
+  let error = 'playlistNotFound';
   const h = await startTestApp({
     now: NOW,
     fixtures: (url, init) => url.searchParams.has('playlistId')
-      ? Response.json({ error: { message: 'playlistNotFound' } }, { status: 404 })
+      ? Response.json({ error: { message: error } }, { status: 404 })
       : yt(url, init),
   });
   t.after(h.close);
@@ -263,6 +264,14 @@ test('a job that ends in error sends one Telegram message with the job name and 
   h.clock.advance(HOUR);
   assert.equal((await h.app.jobs.run('hourly')).status, 'error');
   assert.equal(h.telegram.length - before, 1);
+
+  // A different failure is news: one more message.
+  error = 'backendError';
+  h.clock.advance(HOUR);
+  assert.equal((await h.app.jobs.run('hourly')).status, 'error');
+  const all = h.telegram.slice(before) as { text: string }[];
+  assert.equal(all.length, 2);
+  assert.match(all[1].text, /hourly job failed.*backendError/);
 });
 
 test('a job that ends ok sends no failure message', async (t) => {
@@ -270,4 +279,31 @@ test('a job that ends ok sends no failure message', async (t) => {
   t.after(h.close);
   assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
   assert.equal(h.telegram.length, 0);
+});
+
+test('a run that was killed or crashed is reported once, when the next run finds it', async (t) => {
+  const ch = fakeChannel(1, '@a');
+  const yt = fakeYouTube([ch], [fakeVideo(ch, hoursBefore(3))]);
+  let hang = false;
+  let hung!: () => void;
+  const stuck = new Promise<void>((r) => { hung = r; });
+  const h = await startTestApp({
+    now: NOW,
+    fixtures: (url, init) => {
+      if (!hang) return yt(url, init);
+      hang = false;
+      hung();
+      return new Promise(() => {});
+    },
+  });
+  t.after(h.close);
+  await h.send('POST', '/api/channels', { input: ch.id });
+  hang = true;
+  void h.app.jobs.run('hourly'); // never finishes, like a run GitHub stopped after 1 h
+  await stuck;
+  h.clock.advance(HOUR + 5 * 60_000);
+  assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
+  const texts = (h.telegram as { text: string }[]).map((m) => m.text);
+  assert.equal(texts.length, 1);
+  assert.match(texts[0], /hourly job.*did not finish/);
 });
