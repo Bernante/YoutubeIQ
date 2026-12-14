@@ -24,6 +24,8 @@ export type AppDeps = {
   fetch: typeof globalThis.fetch;
   /** Folder with the built page (Vite output). Omitted: only the API is served. */
   webRoot?: string;
+  /** The database's size in bytes; omitted: asked from the database (tests pass a fake size). */
+  databaseBytes?: () => Promise<number>;
 };
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -146,7 +148,9 @@ export function createApp(deps: AppDeps) {
   const backup = createBackup({ store, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
   const keywords = createKeywords({ store, youtube, fetch: deps.fetch, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
-  const jobs = createJobs({ store, youtube, channels, tracker, alerts, backup, analytics, now: deps.now });
+  const databaseBytes = deps.databaseBytes
+    ?? (async () => Number((await store.get<{ bytes: number }>('SELECT pg_database_size(current_database()) AS bytes'))!.bytes));
+  const jobs = createJobs({ store, youtube, channels, tracker, alerts, backup, analytics, telegram, databaseBytes, now: deps.now });
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req, allowedHosts);

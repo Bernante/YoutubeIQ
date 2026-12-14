@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 (Remove direct database use outside the store).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Schema as numbered migrations in Postgres: same tables and columns; ISO date strings stay text; identity columns for auto-numbered ids; saved keywords get an explicit added-order column (replaces `rowid`); no `PRAGMA`, `sqlite_schema`, `VACUUM INTO` or `rowid` left.
 - [x] A migrate step applies only the migrations not yet applied and records them; running it twice changes nothing (test).

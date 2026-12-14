@@ -236,3 +236,38 @@ test('a live stream (duration 0) is not counted as a Short', async (t) => {
   await h.app.jobs.run('hourly');
   assert.equal((await h.get(`/api/videos/${live.id}`)).body.isShort, false);
 });
+
+test('a job that ends in error sends one Telegram message with the job name and the first error line', async (t) => {
+  const a = fakeChannel(1, '@a', 'Broken channel');
+  const b = fakeChannel(2, '@b', 'Also broken');
+  const yt = fakeYouTube([a, b], []);
+  const h = await startTestApp({
+    now: NOW,
+    fixtures: (url, init) => url.searchParams.has('playlistId')
+      ? Response.json({ error: { message: 'playlistNotFound' } }, { status: 404 })
+      : yt(url, init),
+  });
+  t.after(h.close);
+  for (const c of [a, b]) await h.send('POST', '/api/channels', { input: c.id });
+  const before = h.telegram.length;
+
+  const run = await h.app.jobs.run('hourly');
+  assert.equal(run.status, 'error');
+  const sent = h.telegram.slice(before) as { text: string }[];
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /hourly/);
+  assert.match(sent[0].text, /Broken channel: .*playlistNotFound/);
+  assert.doesNotMatch(sent[0].text, /Also broken/);
+
+  // Still failing an hour later (e.g. quota used up until the daily reset): no second message.
+  h.clock.advance(HOUR);
+  assert.equal((await h.app.jobs.run('hourly')).status, 'error');
+  assert.equal(h.telegram.length - before, 1);
+});
+
+test('a job that ends ok sends no failure message', async (t) => {
+  const h = await startTestApp({ now: NOW });
+  t.after(h.close);
+  assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
+  assert.equal(h.telegram.length, 0);
+});

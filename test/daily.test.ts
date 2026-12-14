@@ -300,3 +300,22 @@ test('channel stats compare this week vs previous week, and omit incomplete week
     vsPreviousWeekPct: null,
   });
 });
+
+test('the daily job warns in the job log when the database passes 400 MB of Supabase\'s free 500 MB', async (t) => {
+  const MB = 1024 * 1024;
+  let size = 399 * MB;
+  const h = await startTestApp({ now: '2026-12-18T19:00:00Z', databaseBytes: async () => size });
+  t.after(h.close);
+
+  const small = await h.app.jobs.run('daily');
+  assert.equal(small.status, 'ok');
+  assert.equal(small.detail, null);
+
+  size = 412 * MB;
+  h.clock.advance(86_400_000);
+  const big = await h.app.jobs.run('daily');
+  assert.equal(big.status, 'ok'); // a warning, not a failure
+  assert.match(big.detail ?? '', /412 MB of the free 500 MB/);
+  const { body } = await h.get('/api/jobs');
+  assert.match(body.runs[0].detail, /412 MB/);
+});

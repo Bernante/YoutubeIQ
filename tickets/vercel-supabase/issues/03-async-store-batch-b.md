@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Waiting-style store, step 1).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] These modules and their callers await database calls.
 - [x] The 50-searches cap keeps its one-statement guarantee; a refunded search still gives the count back.

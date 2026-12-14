@@ -149,9 +149,11 @@ test('a failed Telegram send is logged in the job run, the rest of the job still
   h.clock.advance(HOUR);
   assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
   const texts = sent(h);
-  assert.equal(texts.length, 4); // the harness records every attempt: 2 failed, then the same 2 resent
-  assert.match(texts[2], /breakout/);
-  assert.match(texts[3], /quota warning/);
+  // The harness records every attempt: 2 failed, the "job failed" message (also failed), then the same 2 resent.
+  assert.equal(texts.length, 5);
+  assert.match(texts[2], /hourly job failed/);
+  assert.match(texts[3], /breakout/);
+  assert.match(texts[4], /quota warning/);
 });
 
 test('when the quota is used up, the job still sends the warning', async (t) => {
@@ -161,8 +163,9 @@ test('when the quota is used up, the job still sends the warning', async (t) => 
   await h.app.quota.charge(10_000 - (await h.app.quota.status()).used);
   const run = await h.app.jobs.run('hourly');
   assert.match(run.detail ?? '', /quota used up/);
-  assert.equal(sent(h).length, 1);
+  assert.equal(sent(h).length, 2);
   assert.match(sent(h)[0], /10,000 of 10,000/);
+  assert.match(sent(h)[1], /hourly job failed.*quota used up/);
 });
 
 test('when Telegram can\'t be reached, the job log says so without the bot token', async (t) => {

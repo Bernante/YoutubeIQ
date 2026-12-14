@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (batch A), 03 (batch B).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] No module outside the store imports the SQLite driver or holds a raw database handle.
 - [x] The app and the scheduled jobs start and run as before.

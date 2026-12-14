@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] The store offers: run (returns rows changed), one row, all rows, and a transaction that commits on success and rolls back on any error, each one waiting for its result.
 - [x] Placeholders and parameter types are the same for every caller, chosen so the Postgres version (ticket 05) needs no caller changes.

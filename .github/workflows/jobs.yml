@@ -1,0 +1,53 @@
+# The scheduled jobs online, against the live Supabase database: hourly on the hour, daily at 19:00 UTC (03:00
+# Manila). "Run workflow" runs one by hand. A run that overlaps a running one is skipped by the job lock in the database;
+# a late or missed run catches up on the next one. Failures reach Telegram (server/jobs.ts) and show in the job log.
+name: Jobs
+
+on:
+  schedule:
+    - cron: '0 * * * *' # hourly
+    - cron: '0 19 * * *' # daily
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Which job to run
+        type: choice
+        options: [hourly, daily]
+        default: hourly
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60 # the job lock counts a run older than 1 h as stopped (server/jobs.ts)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --omit=dev # the jobs run the .ts files as they are: no build, no dev tools
+
+      - name: Run the job
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          CHOSEN: ${{ inputs.job }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL_PRODUCTION }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          AGENT_DESK_HANDLE: ${{ secrets.AGENT_DESK_HANDLE }}
+          QUOTA_WARN_UNITS: ${{ vars.QUOTA_WARN_UNITS }}
+        run: |
+          job=${CHOSEN:-hourly}
+          if [ "$SCHEDULE" = '0 19 * * *' ]; then job=daily; fi
+          if [ -z "$DATABASE_URL" ]; then
+            # shortcut: without the secret the job would run on a throwaway database, so it skips; ticket 12 adds the secret.
+            echo "::notice::$job not run: the DATABASE_URL_PRODUCTION secret is not set yet (ticket 12 setup)."
+            exit 0
+          fi
+          node --disable-warning=ExperimentalWarning server/job.ts "$job"

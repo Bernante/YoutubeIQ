@@ -1,4 +1,4 @@
-import type { Alerts } from './alerts.ts';
+import type { Alerts, Telegram } from './alerts.ts';
 import type { Analytics } from './analytics.ts';
 import type { Backup } from './backup.ts';
 import type { Channels } from './channels.ts';
@@ -9,14 +9,16 @@ import type { YouTube } from './youtube.ts';
 export const JOB_NAMES = ['hourly', 'daily', 'backup'] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 
-// The scheduler stops a run after 1 h (install-tasks.ps1 on the laptop), so an older lock belongs to a killed or
-// crashed run.
+// The scheduler stops a run after 1 h (install-tasks.ps1 on the laptop, timeout-minutes in .github/workflows/jobs.yml
+// online), so an older lock belongs to a killed or crashed run.
 const STALE_LOCK_MS = 61 * 60_000;
+const MB = 1024 * 1024;
+const SIZE_WARN_MB = 400; // Supabase's free plan holds 500 MB
 const NOT_FINISHED = 'Run did not finish (stopped after 1 h, crashed, or the laptop shut down).';
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; alerts: Alerts; backup: Backup; analytics: Analytics; now: () => Date }) {
+export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; alerts: Alerts; backup: Backup; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -66,6 +68,19 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     return changes > 0;
   }
 
+  /** The daily job's note when the database nears the free plan's limit (a warning: the run still counts as ok). */
+  async function sizeWarning(): Promise<string[]> {
+    const mb = Math.round((await deps.databaseBytes()) / MB);
+    return mb > SIZE_WARN_MB ? [`Database size: ${mb} MB of the free 500 MB on Supabase. Old data is cleaned daily; if it keeps growing, track fewer channels.`] : [];
+  }
+
+  /** True when the run before `id` of this job (skipped ones aside) ended in error. */
+  async function failedLastTime(name: JobName, id: number): Promise<boolean> {
+    const last = await store.get<{ status: string }>(
+      `SELECT status FROM job_runs WHERE name = $1 AND id < $2 AND status <> 'skipped' ORDER BY id DESC LIMIT 1`, [name, id]);
+    return last?.status === 'error';
+  }
+
   /** Runs a job unless the same job is already running; every run is logged in job_runs. */
   async function run(name: JobName): Promise<JobResult> {
     const startedAt = iso();
@@ -80,7 +95,11 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     let result: JobResult;
     try {
       const errors = await work[name]();
-      result = { status: errors.length ? 'error' : 'ok', units: 0, detail: errors.join('\n') || null };
+      let notes: string[] = [];
+      if (name === 'daily') {
+        try { notes = await sizeWarning(); } catch (err) { errors.push(`Database size: ${err instanceof Error ? err.message : String(err)}`); }
+      }
+      result = { status: errors.length ? 'error' : 'ok', units: 0, detail: [...errors, ...notes].join('\n') || null };
     } catch (err) {
       result = { status: 'error', units: 0, detail: err instanceof Error ? err.message : String(err) };
     } finally {
@@ -90,6 +109,13 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     result.units = deps.youtube.unitsSpent() - unitsBefore;
     await store.run('UPDATE job_runs SET finished_at = $1, status = $2, units = $3, detail = $4 WHERE id = $5',
       [iso(), result.status, result.units, result.detail, id]);
+    // Online nobody watches the job log, so a job that starts failing says so on Telegram (full detail in the log).
+    // Only on the first failure: a used-up quota fails every hourly run until the daily reset. The backup job sends
+    // its own message.
+    if (result.status === 'error' && name !== 'backup' && !(await failedLastTime(name, id))) {
+      const first = (result.detail ?? '').split('\n')[0];
+      await deps.telegram.send(`youtubeIQ: the ${name} job failed. ${first}`).catch((err) => console.error(`Telegram: ${err instanceof Error ? err.message : err}`));
+    }
     return result;
   }
 

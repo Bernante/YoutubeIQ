@@ -71,6 +71,8 @@ export async function startTestApp(opts: {
   webRoot?: string;
   /** A PGlite database folder, to reopen across app restarts; default: a fresh in-memory database. */
   dataDir?: string;
+  /** A fake database size for the daily job's size check. */
+  databaseBytes?: () => Promise<number>;
 } = {}) {
   const clock = fakeClock(opts.now ?? '2026-12-18T12:00:00Z');
   const net = fakeFetch(opts.fixtures);
@@ -84,6 +86,7 @@ export async function startTestApp(opts: {
     now: clock.now,
     fetch: net.fetch,
     webRoot: opts.webRoot,
+    databaseBytes: opts.databaseBytes,
   };
   let app: ReturnType<typeof createApp>;
   try {
