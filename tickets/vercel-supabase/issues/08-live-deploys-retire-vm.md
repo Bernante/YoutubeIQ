@@ -4,10 +4,10 @@
 
 **Blocked by:** 07 (Vercel entry and preview deploys).
 
-**Status:** ready-for-human (built; the Vercel "wait for the check" setting is switched on in ticket 12)
+**Status:** ready-for-human (built; box 2 is finished in ticket 12: Vercel's wait-for-the-check setting, and a missing database secret failing the check)
 
 - [x] GitHub workflow on push: typecheck, tests, build; then `npm run migrate` with the production or preview database secret by branch.
-- [x] A failing step blocks the Vercel deploy (Vercel set to wait for the check); written in the setup guide.
+- [ ] A failing step blocks the Vercel deploy (Vercel set to wait for the check); written in the setup guide.
 - [x] Removed: the VM deploy workflow, Caddy, systemd units, VM setup/activate scripts, the cloud setup wizard and their docs; nothing still refers to them.
 - [x] Cloud-move tickets 08 and 09 set to `wontfix` with a pointer to DECISIONS #21; DECISIONS #17-#20 marked replaced by #21.
 - [x] Rolling back is one click in Vercel (written in the README).
@@ -22,3 +22,9 @@
 - Removed: `.github/workflows/deploy.yml`, `deploy/` (Caddy, systemd units, setup/install/activate scripts, the Cloud Storage restore guide and lifecycle rule), `scripts/cloud-setup-wizard.sh`. Comments that pointed at them now point at the laptop or Vercel; the test address is `youtubeiq.vercel.app` instead of DuckDNS. `YOUTUBEIQ_HOME` stays: tests use it to give a job its own `.env`.
 - Kept for later tickets: `server/backup.ts` (Cloud Storage backup) goes in ticket 10. `scripts/tunnel-test-wizard.sh` is a laptop sign-in test through a Cloudflare tunnel, not the VM.
 - No new automated test: this ticket is workflow, deletions and docs (the spec doesn't test GitHub or Vercel automatically). Checked: typecheck, 145/145 tests, the workflow parses as YAML, and no file outside tickets and DECISIONS still names the removed files.
+
+**Review (2026-12-14):**
+- Box 2 stays open until ticket 12: Vercel's Deployment Checks are switched on there, and until the `DATABASE_URL_*` secrets exist the migrate step passes without migrating (`shortcut:` in `check.yml`).
+- Accepted risk: the production database secret is a repository secret, so a workflow edited on any branch could read it. Only the owner pushes to this repo. Ticket 12 adds a protected `production` GitHub environment limited to `main` if the plan allows it.
+- `.gitignore` keeps `server.env`, `server-setup.tgz` and `deploy_key*`: `server.env` (old server settings, secrets) is still in the owner's folder.
+

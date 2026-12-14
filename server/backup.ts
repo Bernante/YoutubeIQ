@@ -7,7 +7,7 @@ const UPLOAD_URL = 'https://storage.googleapis.com/upload/storage/v1/b';
 
 /**
  * Nightly copy of the database to a Cloud Storage bucket (BACKUP_BUCKET in .env). The bucket's own lifecycle rule
- * deletes copies older than 14 days. Ticket 10 replaces it with a nightly GitHub Actions copy.
+ * deletes copies older than 14 days. To be replaced by a nightly GitHub Actions copy (vercel-supabase ticket 10).
  */
 export function createBackup(deps: {
   store: Store; fetch: typeof globalThis.fetch; now: () => Date; bucket: string | undefined; telegram: Telegram;

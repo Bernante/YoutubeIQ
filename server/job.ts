@@ -1,4 +1,4 @@
-// Entry point for the scheduler (Task Scheduler on the laptop; GitHub Actions online, ticket 09):
+// Entry point for the scheduler (Task Scheduler on the laptop; online, a GitHub Actions schedule is planned):
 //   node server/job.ts hourly|daily|backup
 import { bootApp } from './boot.ts';
 import { JOB_NAMES, type JobName } from './jobs.ts';

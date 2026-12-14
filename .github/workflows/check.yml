@@ -1,6 +1,7 @@
 # Every push: typecheck, test and build, then bring the branch's database up to date (main: the live Supabase
-# project; any other branch: the preview project). Vercel waits for this check before a main deploy goes live
-# (Vercel: Settings > Build and Deployment > Deployment Checks, check "check"). Renaming the job breaks that link.
+# project; any other branch: the preview project). Once ticket 12 switches it on, Vercel waits for this check before
+# a main deploy goes live (Vercel: Settings > Build and Deployment > Deployment Checks, check "check"). Renaming the
+# job breaks that link.
 name: Check
 
 on:
@@ -10,7 +11,8 @@ on:
 permissions:
   contents: read
 
-# Migrations on one database run one at a time; a newer push waits instead of cutting one off midway.
+# Migrations on one database run one at a time, never cut off midway. While one runs, only the newest push waits:
+# GitHub drops an older waiting run, as the newer one checks and migrates the same or later code.
 concurrency:
   group: migrate-${{ github.ref_name == 'main' && 'production' || 'preview' }}
   cancel-in-progress: false

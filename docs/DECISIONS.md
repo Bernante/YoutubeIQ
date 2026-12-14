@@ -4,7 +4,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 
 1. **Name:** youtubeIQ (personal use only; if ever published, "YouTube" can't be in a product name).
 2. **Start:** Friday 2026-12-18.
-3. **Folder (changed 2026-12-07):** tickets as markdown in `tickets/`. Code lives on GitHub (`Bernante/YoutubeIQ`); every push to `main` deploys to the server through GitHub Actions (#17).
+3. **Folder (changed 2026-12-07):** tickets as markdown in `tickets/`. Code lives on GitHub (`Bernante/YoutubeIQ`); every push to `main` goes live on Vercel after a GitHub Actions check (#21; was the cloud server, #17).
 4. **Version 1 scope:** A1 Competitors, A2 Outliers + A15 Trend Alerts, A3 Most Viewed, A4 Keywords + rank checker + tag extractor. Week 2 decided after using v1.
 5. **Own channel:** Agent Desk only.
 6. **Competitors:** Claude finds 10 niche channels (AI agents / Claude tools for non-coders) + Kevin Stratvert + Dan Martell; user approves the list before tracking. Approved 2026-12-07: `docs/competitors.md`.
@@ -12,7 +12,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - Keyword searches capped at 50/day (100 units each), each cached 24 h.
    - View checks: videos under 7 days hourly, 7-30 days every 6 h, older daily.
    - Rolling 30 days of stored stats (YouTube storage rule).
-8. **Runs on (changed 2026-12-07):** a cloud server, not the laptop, so jobs never miss an hour and the dashboard opens from anywhere. Details in #17-#19. The laptop's Task Scheduler jobs are removed at switch-over.
+8. **Runs on (changed 2026-12-07):** a cloud server, not the laptop, so jobs never miss an hour and the dashboard opens from anywhere. Now Vercel + Supabase (#21; the cloud server plan in #17-#19 is replaced). The laptop's Task Scheduler jobs are removed at switch-over.
 9. **AI (changed 2026-12-07):** Groq API key (`GROQ_API_KEY`), free tier first; paid tier with a spend cap only if the free limits get in the way. `claude -p` and the Codex fallback are dropped (several users now; the Claude plan is personal).
    - Two model sizes, set in `.env`: `GROQ_MODEL_SMALL` (scores, tags, daily ideas) and `GROQ_MODEL_LARGE` (coach, scripts, reports). Model IDs picked once Groq's current list is checked.
    - Scheduled AI jobs run at night.
