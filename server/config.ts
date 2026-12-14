@@ -46,11 +46,12 @@ export function serverSettings(env: Record<string, string | undefined>): ServerS
   return { host, port, publicUrl: url.origin };
 }
 
-/**
- * A Vercel branch preview (VERCEL_ENV, set by Vercel). Google sign-in can't work there (Google won't accept addresses
- * that change with every push), so Vercel's own login guards a preview and the app's sign-in is off.
- */
+/** A Vercel branch preview: Vercel's login guards it, as Google can't accept its changing address (DECISIONS #22). */
 export const isVercelPreview = (env: Record<string, string | undefined>) => env.VERCEL_ENV === 'preview';
+
+/** The live app on Vercel: any Vercel run (VERCEL=1, set by Vercel) that is not a preview or `vercel dev`. */
+export const isVercelLive = (env: Record<string, string | undefined>) =>
+  (env.VERCEL === '1' || env.VERCEL_ENV === 'production') && !isVercelPreview(env) && env.VERCEL_ENV !== 'development';
 
 /** The addresses Vercel gives a preview (this deploy's and its branch's), which the API must accept. */
 export function previewHosts(env: Record<string, string | undefined>): string[] {

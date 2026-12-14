@@ -101,16 +101,21 @@ test('a preview answers at its own Vercel addresses with sign-in off (Vercel log
   assert.equal((await getAs(entry.url + '/api/me', 'evil.example')).status, 403);
 });
 
-test('production refuses to start with sign-in off: no public address, or a localhost one', () => {
-  const start = (env: Record<string, string | undefined>) => () => createVercelHandler({
-    env: { ...TEST_ENV, DATABASE_URL: 'postgres://u:p@db.example:6543/postgres', ...env }, now: () => new Date(), fetch: fakeFetch().fetch,
-  });
-  assert.throws(start({ VERCEL_ENV: 'production' }), (err) => err instanceof ConfigError && /PUBLIC_URL/.test(err.message));
-  assert.throws(start({ VERCEL_ENV: 'production', PUBLIC_URL: 'http://localhost:4545' }), ConfigError);
-  assert.doesNotThrow(start(PRODUCTION));
+/** Starts the entry with test settings plus `env`, for the startup checks (no request is sent). */
+const entryWith = (env: Record<string, string | undefined>) => () => createVercelHandler({
+  env: { ...TEST_ENV, DATABASE_URL: 'postgres://u:p@db.example:6543/postgres', ...env }, now: () => new Date(), fetch: fakeFetch().fetch,
+});
+
+test('live on Vercel, youtubeIQ refuses to start with sign-in off: no public address, or a localhost one', () => {
+  assert.throws(entryWith({ VERCEL_ENV: 'production' }), (err) => err instanceof ConfigError && /PUBLIC_URL/.test(err.message));
+  assert.throws(entryWith({ VERCEL_ENV: 'production', PUBLIC_URL: 'http://localhost:4545' }), ConfigError);
+  // Vercel's environment name missing or unknown: still on Vercel (VERCEL=1), so still live.
+  assert.throws(entryWith({ VERCEL: '1' }), ConfigError);
+  assert.throws(entryWith({ VERCEL: '1', VERCEL_ENV: 'staging' }), ConfigError);
+  assert.doesNotThrow(entryWith(PRODUCTION));
+  assert.doesNotThrow(entryWith({ VERCEL: '1', ...PREVIEW }));
 });
 
 test('the Vercel entry refuses to start without DATABASE_URL (it has no database of its own)', () => {
-  assert.throws(() => createVercelHandler({ env: PRODUCTION, now: () => new Date(), fetch: fakeFetch().fetch }),
-    (err) => err instanceof ConfigError && /DATABASE_URL/.test(err.message));
+  assert.throws(entryWith({ ...PRODUCTION, DATABASE_URL: undefined }), (err) => err instanceof ConfigError && /DATABASE_URL/.test(err.message));
 });

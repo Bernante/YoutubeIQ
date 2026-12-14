@@ -12,6 +12,8 @@
 - [x] Connections are closed at the end of a job or request, so short-lived runs don't leak pooler connections.
 - [x] Manual check (owner, recorded in the ticket): laptop app on the preview Supabase project shows pages and runs `job:hourly`.
 
+## Comments
+
 **Notes (2026-12-14):**
 - Closing at the end of a request belongs to the Vercel function (ticket 07, box added there). The laptop server gives its connection back after 20 s idle.
 - Test-only addition beyond the spec's dependency list: `@electric-sql/pglite-socket` (dev only, never shipped). It serves a PGlite database over the Postgres network protocol, so `npm run test:postgres` runs every test through the same client Supabase uses.

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type http from 'node:http';
-import { ConfigError, isVercelPreview, LOCAL_HOSTS, serverSettings } from './config.ts';
+import { ConfigError, isVercelLive, isVercelPreview, LOCAL_HOSTS, serverSettings } from './config.ts';
 import type { Store } from './store.ts';
 
 export type User = { email: string; role: 'owner' | 'member' };
@@ -61,7 +61,7 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
   // On a public address every visitor must sign in with Google; on localhost (the laptop) and on a Vercel preview
   // (guarded by Vercel's login) there is no sign-in.
   const enabled = !LOCAL_HOSTS.includes(new URL(publicUrl).hostname) && !isVercelPreview(deps.env);
-  if (!enabled && deps.env.VERCEL_ENV === 'production') {
+  if (!enabled && isVercelLive(deps.env)) {
     throw new ConfigError(`Live youtubeIQ needs Google sign-in: set PUBLIC_URL in Vercel's Production settings to its https:// address (got ${publicUrl}).`);
   }
   if (enabled) {
