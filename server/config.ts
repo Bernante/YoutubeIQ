@@ -46,6 +46,18 @@ export function serverSettings(env: Record<string, string | undefined>): ServerS
   return { host, port, publicUrl: url.origin };
 }
 
+/**
+ * A Vercel branch preview (VERCEL_ENV, set by Vercel). Google sign-in can't work there (Google won't accept addresses
+ * that change with every push), so Vercel's own login guards a preview and the app's sign-in is off.
+ */
+export const isVercelPreview = (env: Record<string, string | undefined>) => env.VERCEL_ENV === 'preview';
+
+/** The addresses Vercel gives a preview (this deploy's and its branch's), which the API must accept. */
+export function previewHosts(env: Record<string, string | undefined>): string[] {
+  if (!isVercelPreview(env)) return [];
+  return [env.VERCEL_URL, env.VERCEL_BRANCH_URL].map((h) => h?.trim().toLowerCase()).filter((h): h is string => !!h);
+}
+
 /** DATABASE_URL (optional): the Postgres server to use (Supabase); unset means the laptop's own database. */
 export function databaseUrl(env: Record<string, string | undefined>): string | undefined {
   return env.DATABASE_URL?.trim() || undefined;

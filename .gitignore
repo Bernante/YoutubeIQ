@@ -10,3 +10,6 @@ server.env
 server-setup.tgz
 deploy_key
 deploy_key.pub
+
+# Vercel CLI link and local build output.
+.vercel/

@@ -7,7 +7,7 @@ import { createAnalytics } from './analytics.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
 import { createAuth, sendPage } from './auth.ts';
 import { createBackup } from './backup.ts';
-import { databaseUrl, loadConfig, LOCAL_HOSTS, quotaWarnLevel, serverSettings } from './config.ts';
+import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { createJobs } from './jobs.ts';
 import { createKeywords, KeywordLimitError } from './keywords.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
@@ -134,7 +134,7 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown) {
 
 export function createApp(deps: AppDeps) {
   const config = loadConfig(deps.env);
-  const allowedHosts = [...new Set([...LOCAL_HOSTS, new URL(serverSettings(deps.env).publicUrl).hostname])];
+  const allowedHosts = [...new Set([...LOCAL_HOSTS, new URL(serverSettings(deps.env).publicUrl).hostname, ...previewHosts(deps.env)])];
   const store = openStore(deps.dataDir, databaseUrl(deps.env));
   const auth = createAuth({ store, env: deps.env, now: deps.now, fetch: deps.fetch });
   const quota = createQuotaLedger(store, deps.now);
@@ -237,7 +237,8 @@ export function createApp(deps: AppDeps) {
     notFound(res);
   }
 
-  const server = http.createServer((req, res) => {
+  /** Answers one request: the laptop server and the Vercel function (server/vercel.ts) both call it. */
+  function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
     if (path.startsWith('/auth/')) {
       return void auth.handle(req, res, new URL(req.url ?? '/', 'http://localhost'))
@@ -256,10 +257,12 @@ export function createApp(deps: AppDeps) {
       })().catch((err) => sendError(res, err));
     }
     notFound(res);
-  });
+  }
+  const server = http.createServer(handle);
 
   return {
     server,
+    handle,
     quota,
     jobs,
     store,

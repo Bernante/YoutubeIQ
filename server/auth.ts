@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type http from 'node:http';
-import { ConfigError, LOCAL_HOSTS, serverSettings } from './config.ts';
+import { ConfigError, isVercelPreview, LOCAL_HOSTS, serverSettings } from './config.ts';
 import type { Store } from './store.ts';
 
 export type User = { email: string; role: 'owner' | 'member' };
@@ -58,8 +58,12 @@ a{display:inline-block;padding:10px 20px;border-radius:999px;background:#2FE0A0;
 
 export function createAuth(deps: { store: Store; env: Record<string, string | undefined>; now: () => Date; fetch: typeof globalThis.fetch }) {
   const { publicUrl } = serverSettings(deps.env);
-  // On a public address every visitor must sign in with Google; on localhost (the laptop) there is no sign-in.
-  const enabled = !LOCAL_HOSTS.includes(new URL(publicUrl).hostname);
+  // On a public address every visitor must sign in with Google; on localhost (the laptop) and on a Vercel preview
+  // (guarded by Vercel's login) there is no sign-in.
+  const enabled = !LOCAL_HOSTS.includes(new URL(publicUrl).hostname) && !isVercelPreview(deps.env);
+  if (!enabled && deps.env.VERCEL_ENV === 'production') {
+    throw new ConfigError(`Live youtubeIQ needs Google sign-in: set PUBLIC_URL in Vercel's Production settings to its https:// address (got ${publicUrl}).`);
+  }
   if (enabled) {
     const missing = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'OWNER_EMAIL'].filter((key) => !deps.env[key]?.trim());
     if (missing.length > 0) throw new ConfigError(`Missing in .env (needed for Google sign-in on ${publicUrl}): ${missing.join(', ')}.`);
