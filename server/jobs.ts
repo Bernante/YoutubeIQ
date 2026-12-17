@@ -2,12 +2,13 @@ import { reason, type Alerts, type Telegram } from './alerts.ts';
 import type { Analytics } from './analytics.ts';
 import type { Backup } from './backup.ts';
 import type { Channels } from './channels.ts';
+import type { ForYou } from './for-you.ts';
 import type { MostViewed } from './most-viewed.ts';
 import { pruneYouTubeData, type Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
 import type { YouTube } from './youtube.ts';
 
-export const JOB_NAMES = ['hourly', 'daily', 'backup'] as const;
+export const JOB_NAMES = ['hourly', 'daily', 'backup', 'for-you'] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 
 // The scheduler stops a run after 1 h (install-tasks.ps1 on the laptop, timeout-minutes in .github/workflows/jobs.yml
@@ -16,14 +17,14 @@ const STALE_LOCK_MS = 61 * 60_000;
 const MB = 1024 * 1024;
 const FREE_PLAN_MB = 500; // Supabase's free database size
 const SIZE_WARN_MB = FREE_PLAN_MB * 0.8;
-/** Jobs that send their own Telegram message when they fail. */
-const OWN_FAILURE_MESSAGE: ReadonlySet<JobName> = new Set(['backup']);
+/** Jobs whose failure needs no message here: the backup sends its own, and For you's shows on the page that started it. */
+const OWN_FAILURE_MESSAGE: ReadonlySet<JobName> = new Set(['backup', 'for-you']);
 const firstLine = (text: string | null) => (text ?? '').split('\n')[0];
 const NOT_FINISHED = 'Run did not finish (stopped after 1 h, crashed, or the laptop shut down).';
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; alerts: Alerts; backup: Backup; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; alerts: Alerts; backup: Backup; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -49,20 +50,27 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
         ['View checks: ', deps.tracker.snapshotDue],
         ['Alerts: ', deps.alerts.sendOutlierAlerts],
         ['Most Viewed: ', deps.mostViewed.pullCharts],
+        ['For you: ', async () => (await deps.forYou.retry()).map((e) => 'For you: ' + e)],
         ['Quota warning: ', deps.alerts.sendQuotaWarning],
       ]) };
     },
     async daily() {
-      let notes: string[] = [];
+      const notes: string[] = [];
       const errors = await runSteps([
         ['Channel stats: ', deps.channels.snapshotDaily],
         ['Cleanup: ', () => pruneYouTubeData(store, deps.now())],
         ['Reconnect reminder: ', deps.analytics.remindReconnect],
-        ['Database size: ', async () => { notes = await sizeWarning(); }],
+        ['For you: ', async () => {
+          const done = await deps.forYou.run();
+          notes.push(...done.notes.map((n) => 'For you: ' + n));
+          return done.errors.map((e) => 'For you: ' + e);
+        }],
+        ['Database size: ', async () => { notes.push(...await sizeWarning()); }],
       ]);
       return { errors, notes };
     },
     backup: async () => ({ errors: await deps.backup.run() }),
+    'for-you': () => deps.forYou.run(), // "Run now" on the For you list
   };
 
   /** True when this run got the lock (stamped `at`). One statement, so two processes can't both get it. */

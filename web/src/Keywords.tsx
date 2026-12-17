@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Bookmark, BookmarkCheck, Search } from 'lucide-react';
-import { api, quotaChanged } from './api.ts';
+import { Bookmark, BookmarkCheck, Settings2 } from 'lucide-react';
+import { api, quotaChanged, type Me } from './api.ts';
+import { demandText, ForYouStatus, KeywordFilterRow, ManageTopics, type ForYouList, type Idea } from './ForYouKeywords.tsx';
+import { filterKeywords, NO_FILTERS } from './keyword-filters.ts';
 import { TopSearchTerms } from './TopSearchTerms.tsx';
 import { ago, ComingSoon, n } from './video.tsx';
 import { RankChecker, TagExtractor } from './VideoTools.tsx';
@@ -10,7 +12,6 @@ export type KeywordScore = {
   keyword: string; words: number; results: number; topViews: number;
   demand: number; volume: number; competition: number; overall: number; rare: boolean; updatedAt: string;
 };
-type Idea = { keyword: string; words: number; score: KeywordScore | null };
 type SearchResult = { keyword: KeywordScore; ideas: Idea[]; searchesLeft: number };
 type Limit = { used: number; limit: number; left: number; resetsAt: string };
 
@@ -22,18 +23,24 @@ export function level(score: number) {
 const link = (keyword: string) => '#/research/keywords?q=' + encodeURIComponent(keyword);
 const COST = 'Costs 100 YouTube units: uses 1 of today\'s 50 keyword searches (free if searched in the last 24 hours).';
 
-/** Keywords tab: the searched keyword's scores, its YouTube autocomplete ideas, and the team's saved keywords. */
-export function Keywords({ q }: { q?: string }) {
+/** Keywords tab: ideas for my channel until a topic is searched, then its scores and autocomplete ideas; and the team's saved keywords. */
+export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
   // ?sub=top: where Google sends me back after "Connect my channel".
   const [sub, setSub] = useState<'for-you' | 'top' | 'saved' | 'rank' | 'tags'>(() => (new URLSearchParams(location.hash.split('?')[1]).get('sub') === 'top' ? 'top' : 'for-you'));
   const [result, setResult] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Idea[] | null>(null);
   const [limit, setLimit] = useState<Limit | null>(null);
+  const [forYou, setForYou] = useState<ForYouList | null>(null);
+  const [managing, setManaging] = useState(false);
+  const [filters, setFilters] = useState(NO_FILTERS);
 
   const loadSaved = () => api<{ keywords: Idea[] }>('GET', '/api/keywords/saved').then((d) => setSaved(d.keywords), () => setSaved([]));
   const loadLimit = () => api<Limit>('GET', '/api/keywords/limit').then(setLimit, () => {});
   useEffect(() => { loadSaved(); loadLimit(); }, []);
+  useEffect(() => {
+    if (!q) api<ForYouList>('GET', '/api/keywords/for-you').then(setForYou, (e: Error) => setError(`Couldn't load your ideas: ${e.message}`));
+  }, [q]);
 
   useEffect(() => {
     setResult(null);
@@ -54,13 +61,17 @@ export function Keywords({ q }: { q?: string }) {
       : api('POST', '/api/keywords/saved', { keyword }))
       .then(loadSaved, (e: Error) => setError(`Couldn't save "${keyword}": ${e.message}`));
 
-  const rows: Idea[] = sub === 'saved' ? saved ?? [] : result ? [{ keyword: result.keyword.keyword, words: result.keyword.words, score: result.keyword }, ...result.ideas] : [];
-  const loading = sub === 'saved' ? saved === null : Boolean(q) && !result && !error;
+  /** Lists that are shown without a search: these have the filters. */
+  const ideas = sub === 'for-you' && !q;
+  const list = ideas ? forYou?.ideas : saved;
+  const rows: Idea[] = ideas || sub === 'saved' ? filterKeywords(list ?? [], filters) : result ? [{ keyword: result.keyword.keyword, words: result.keyword.words, score: result.keyword }, ...result.ideas] : [];
+  const loading = ideas || sub === 'saved' ? !list : !result && !error;
+  const columns = ideas ? 8 : 7;
 
   return (
     <>
       <div className="subtabs">
-        <button className={'subtab' + (sub === 'for-you' ? ' on' : '')} onClick={() => setSub('for-you')}>For you</button>
+        <button className={'subtab' + (sub === 'for-you' ? ' on' : '')} onClick={() => { setSub('for-you'); if (q) location.hash = '#/research/keywords'; }}>For you</button>
         <button className={'subtab' + (sub === 'top' ? ' on' : '')} onClick={() => setSub('top')}>Top Search Terms</button>
         <button className="subtab" disabled title="Needs real search volume over time: later">Rising</button>
         <button className={'subtab' + (sub === 'saved' ? ' on' : '')} onClick={() => setSub('saved')}>Saved{saved?.length ? ` (${saved.length})` : ''}</button>
@@ -68,7 +79,11 @@ export function Keywords({ q }: { q?: string }) {
         <button className={'subtab' + (sub === 'tags' ? ' on' : '')} onClick={() => setSub('tags')}>Tag extractor</button>
         <span className="push" />
         {limit && <span className="hint" title={`Resets ${new Date(limit.resetsAt).toLocaleString()}`}>{limit.left} of {limit.limit} searches left today</span>}
+        {ideas && role === 'owner' && <button className="subtab" onClick={() => setManaging(true)} disabled={!forYou}><Settings2 size={16} aria-hidden /> Manage</button>}
       </div>
+      {managing && forYou && <ManageTopics list={forYou} onSaved={setForYou} onClose={() => setManaging(false)} />}
+      {ideas && forYou && <ForYouStatus list={forYou} role={role} onChange={(next) => { setForYou(next); loadLimit(); }} />}
+      {((ideas && forYou?.ideas.length) || (sub === 'saved' && saved?.length)) ? <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows} filename={ideas ? 'keywords-for-you.csv' : 'saved-keywords.csv'} /> : null}
 
       {sub === 'for-you' && result && <Summary score={result.keyword} />}
       {error && sub !== 'rank' && sub !== 'tags' && <p className="notice notice--error">{error}</p>}
@@ -77,16 +92,16 @@ export function Keywords({ q }: { q?: string }) {
       : sub === 'tags' ? <TagExtractor />
       : sub === 'top' ? (
         <TopSearchTerms savedSet={savedSet} toggleSave={toggleSave} />
-      ) : sub === 'for-you' && !q ? (
-        <ComingSoon icon={Search} title="Search a topic" text={'Type a topic in the search box above. You get its scores and YouTube\'s autocomplete ideas. ' + COST} />
-      ) : sub === 'saved' && saved?.length === 0 ? (
+      ) : ideas && forYou && !forYou.ideas.length ? null // ForYouStatus shows the empty state
+      : sub === 'saved' && saved?.length === 0 ? (
         <ComingSoon icon={Bookmark} title="No saved keywords yet" text="Use the bookmark on any keyword row to save it here. Saved keywords stay until you remove them." />
       ) : !error || sub === 'saved' ? (
-        <table className="table table--kw">
+        <table className={'table table--kw' + (ideas ? ' table--topics' : '')}>
           <thead>
             <tr>
               <th className="col-check" />
               <th>Keyword</th>
+              {ideas && <th>Topic</th>}
               <th title="Views per month of the top 10 results: our stand-in for search volume, which YouTube gives nobody.">Demand (from views)</th>
               <th>Competition</th>
               <th>Overall</th>
@@ -95,14 +110,16 @@ export function Keywords({ q }: { q?: string }) {
             </tr>
           </thead>
           <tbody>
-            {loading ? Array.from({ length: 6 }, (_, i) => <tr key={i}><td colSpan={7}><span className="skeleton skeleton--line" /></td></tr>)
+            {loading ? Array.from({ length: 6 }, (_, i) => <tr key={i}><td colSpan={columns}><span className="skeleton skeleton--line" /></td></tr>)
+              : rows.length === 0 ? <tr><td colSpan={columns} className="hint">No keywords match these filters.</td></tr>
               : rows.map((r) => (
                 <tr key={r.keyword}>
                   <td className="col-check" />
                   <td><a href={link(r.keyword)}>{r.keyword}</a></td>
+                  {ideas && <td>{r.topic}</td>}
                   {r.score ? (
                     <>
-                      <td title={`Volume score ${r.score.volume} / 100`}>{r.score.rare ? 'Rarely searched' : n(r.score.demand)}</td>
+                      <td title={`Volume score ${r.score.volume} / 100`}>{demandText(r.score)}</td>
                       <td title={`${r.score.competition} / 100`}>{level(r.score.competition)}</td>
                       <td><strong>{Math.round(r.score.overall)}</strong></td>
                     </>
@@ -141,7 +158,7 @@ function Summary({ score }: { score: KeywordScore }) {
   return (
     <div className="kw-summary">
       <div className="stat-tile"><span>Overall score</span><strong>{Math.round(score.overall)} <small>/ 100</small></strong><span className="meta">{level(score.overall)}</span></div>
-      <div className="stat-tile"><span>Demand (from views)</span><strong>{score.rare ? 'Rarely searched' : n(score.demand)}</strong><span className="meta">{score.rare ? 'few autocomplete ideas' : 'views / month'} · volume {Math.round(score.volume)}</span></div>
+      <div className="stat-tile"><span>Demand (from views)</span><strong>{demandText(score)}</strong><span className="meta">{score.rare ? 'few autocomplete ideas' : 'views / month'} · volume {Math.round(score.volume)}</span></div>
       <div className="stat-tile"><span>Competition</span><strong>{score.competition}</strong><span className="meta">{level(score.competition)}</span></div>
       <div className="stat-tile"><span>Results</span><strong>{n(score.results)}</strong><span className="meta">top 10: {n(score.topViews)} views</span></div>
     </div>

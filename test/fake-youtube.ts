@@ -92,3 +92,30 @@ export function fakeYouTube(channels: FakeChannel[], videos: FakeVideo[] = [], c
     }
   };
 }
+
+const SUGGEST = 'https://suggestqueries.google.com/complete/search';
+
+export type FakeKeywords = {
+  suggestions?: Record<string, string[]>; suggestFails?: boolean; results?: Record<string, FakeVideo[]>;
+  channels?: FakeChannel[]; uploads?: FakeVideo[];
+};
+
+/** YouTube's autocomplete + search.list (top results per phrase), on top of the usual fake. */
+export function fakeKeywords(opts: FakeKeywords): Responder {
+  const all = [...Object.values(opts.results ?? {}).flat(), ...(opts.uploads ?? [])];
+  const youtube = fakeYouTube(opts.channels ?? [fakeChannel(1, '@someone')], all);
+  return (url, init) => {
+    if (url.origin + url.pathname === SUGGEST) {
+      if (opts.suggestFails) return new Response('down', { status: 503 });
+      const q = url.searchParams.get('q')!;
+      const ideas = opts.suggestions?.[q];
+      if (!ideas) return new Response('down', { status: 503 }); // not given: unknown, so it doesn't count as rarely searched
+      return [q, ideas, [], {}];
+    }
+    if (url.pathname === '/youtube/v3/search') {
+      const found = opts.results?.[url.searchParams.get('q')!] ?? [];
+      return { pageInfo: { totalResults: found.length * 1000 }, items: found.map((v) => ({ id: { kind: 'youtube#video', videoId: v.id } })) };
+    }
+    return youtube(url, init);
+  };
+}

@@ -124,3 +124,12 @@ test('a member sees the niche keywords but only the owner can change them', asyn
   assert.deepEqual((await as(member, 'GET', path)).body, before);
   assert.equal((await as(owner, 'POST', path, { keywords: ['cats'] })).status, 200);
 });
+
+test('only the owner sets the For you topics or starts its run; a member sees the list', async (t) => {
+  const { h, signIn, as } = await teamApp();
+  t.after(h.close);
+  const member = await signIn('member@gmail.com');
+  assert.equal((await as(member, 'POST', '/api/settings/topics', { topics: ['n8n'] })).status, 403);
+  assert.equal((await as(member, 'POST', '/api/keywords/for-you/run', {})).status, 403);
+  assert.equal((await as(member, 'GET', '/api/keywords/for-you')).status, 200);
+});

@@ -308,7 +308,7 @@ test('the daily job warns in the job log when the database passes 400 MB of Supa
 
   const small = await h.app.jobs.run('daily');
   assert.equal(small.status, 'ok');
-  assert.equal(small.detail, null);
+  assert.doesNotMatch(small.detail ?? '', /MB/);
 
   size = 412 * MB;
   h.clock.advance(86_400_000);

@@ -25,7 +25,7 @@ export type KeywordScore = {
 };
 
 /** A saved score, unless it comes from the formula before ticket 15 (those have no `rare`). */
-function currentScore(stored: string | null): KeywordScore | null {
+export function currentScore(stored: string | null): KeywordScore | null {
   const score: KeywordScore | null = stored ? JSON.parse(stored) : null;
   return score?.rare === undefined ? null : score;
 }
@@ -40,7 +40,7 @@ const SCORE_KEY = 'kw2:'; // a new name when the formula changes, so old scores 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 const clamp = (x: number) => Math.min(100, Math.max(0, x));
 export const normalize = (q: string) => q.trim().replace(/\s+/g, ' ').toLowerCase();
-const wordCount = (q: string) => q.split(' ').filter(Boolean).length;
+export const wordCount = (q: string) => q.split(' ').filter(Boolean).length;
 
 /**
  * vidIQ's formulas, copied (docs/keywords-rea.md):
@@ -153,7 +153,13 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
   const scoreTags = (tags: string[]) =>
     Promise.all(tags.map(async (tag) => ({ tag, score: (await cached(normalize(tag)))?.overall ?? null })));
 
-  return { search, save, saved, unsave, rank, scoreTags };
+  /** Whether a keyword was searched in the last 24 hours, so scoring it is free. */
+  const isSearched = async (keyword: string) => (await searches.cached('search:' + keyword)) !== null;
+
+  return {
+    search, save, saved, unsave, rank, scoreTags, suggestions, cached, isSearched,
+    score: (keyword: string) => score(keyword, suggestions(keyword)),
+  };
 }
 
 export type Keywords = ReturnType<typeof createKeywords>;

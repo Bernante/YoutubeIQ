@@ -38,8 +38,8 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Content Calendar | Same | to do |
 | My Assets | Same | to do |
 | Research hub: routes, tabs and redirects | Same | built |
-| For You dashboard | Own data | ticket 12 |
-| Keywords tab: For you list, topics, Gems, filters | Own data | ticket 12 |
+| For You dashboard | Own data | keywords, outliers and top search terms built (ticket 12); Rising (ticket 14) and Breakout channels left |
+| Keywords tab: For you list, topics, Gems, filters | Own data (no search-growth filter: that number is vidIQ's own) | built (ticket 12) |
 | Top Search Terms (my channel) | Same | built |
 | Rising keywords (volume and VPH) | Own data | ticket 14 |
 | Saved keywords | Same | built |

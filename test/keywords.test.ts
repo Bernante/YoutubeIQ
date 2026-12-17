@@ -1,37 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { startTestApp, tempDir, type Responder } from './harness.ts';
-import { fakeChannel, fakeVideo, fakeYouTube, type FakeVideo } from './fake-youtube.ts';
+import { startTestApp, tempDir } from './harness.ts';
+import { fakeChannel, fakeKeywords, fakeVideo, fakeYouTube, type FakeVideo } from './fake-youtube.ts';
 
 const DAY = 86_400_000;
 const NOW = '2026-12-18T12:00:00.000Z';
 const daysBefore = (d: number) => new Date(Date.parse(NOW) - d * DAY).toISOString();
-const SUGGEST = 'https://suggestqueries.google.com/complete/search';
 
 const ch = fakeChannel(1, '@someone');
-
-type Fake = { suggestions?: Record<string, string[]>; suggestFails?: boolean; results?: Record<string, FakeVideo[]> };
-
-/** YouTube's autocomplete + search.list (top results per phrase), on top of the usual videos.list fake. */
-function fakeKeywords(opts: Fake): Responder {
-  const all = Object.values(opts.results ?? {}).flat();
-  const youtube = fakeYouTube([ch], all);
-  return (url, init) => {
-    if (url.origin + url.pathname === SUGGEST) {
-      if (opts.suggestFails) return new Response('down', { status: 503 });
-      const q = url.searchParams.get('q')!;
-      const ideas = opts.suggestions?.[q];
-      if (!ideas) return new Response('down', { status: 503 }); // not given: unknown, so it doesn't count as rarely searched
-      return [q, ideas, [], {}];
-    }
-    if (url.pathname === '/youtube/v3/search') {
-      const found = opts.results?.[url.searchParams.get('q')!] ?? [];
-      return { pageInfo: { totalResults: found.length * 1000 }, items: found.map((v) => ({ id: { kind: 'youtube#video', videoId: v.id } })) };
-    }
-    return youtube(url, init);
-  };
-}
 
 // Worked example (docs/keywords-rea.md, ticket 08):
 // A: 10 days old, 240,000 views; counts as 1 month, so 240,000 views/month.

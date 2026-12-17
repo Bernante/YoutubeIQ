@@ -8,6 +8,9 @@ import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
 import { createAuth, sendPage } from './auth.ts';
 import { createBackup } from './backup.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
+import { toCsv } from './csv.ts';
+import { createForYou } from './for-you.ts';
+import { createGroq } from './groq.ts';
 import { createJobs } from './jobs.ts';
 import { createKeywords } from './keywords.ts';
 import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
@@ -84,6 +87,7 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['GET', /^\/api\/analytics\/(connect|callback)$/],
   ['DELETE', /^\/api\/analytics\/connection$/],
   ['POST', /^\/api\/settings\//],
+  ['POST', /^\/api\/keywords\/for-you\/run$/],
 ];
 
 /**
@@ -127,13 +131,6 @@ function sendError(res: http.ServerResponse, err: unknown) {
   sendJson(res, 500, { error: 'Something went wrong. See the server log.' });
 }
 
-/** CSV with quoted fields; cells starting with = + - @ get a ' so spreadsheets don't run them as formulas. */
-export function toCsv(rows: string[][]): string {
-  const cell = (v: string) => '"' + (/^[=+\-@\t\r]/.test(v) ? "'" + v : v).replace(/"/g, '""') + '"';
-  // The BOM makes Excel read the file as UTF-8, so tags in other scripts show correctly.
-  return '﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
-}
-
 function sendCsv(res: http.ServerResponse, filename: string, rows: string[][]) {
   res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${filename}"` });
   res.end(toCsv(rows));
@@ -160,10 +157,11 @@ export function createApp(deps: AppDeps) {
   const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
   const backup = createBackup({ store, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
   const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
+  const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const tags = createTags({ youtube, keywords });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const jobs = createJobs({
-    store, youtube, channels, tracker, mostViewed, alerts, backup, analytics, telegram, now: deps.now,
+    store, youtube, channels, tracker, mostViewed, forYou, alerts, backup, analytics, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -218,6 +216,12 @@ export function createApp(deps: AppDeps) {
       res.writeHead(204).end();
       return;
     }
+    if (req.method === 'GET' && path === '/api/keywords/for-you') return sendJson(res, 200, await forYou.page());
+    if (req.method === 'POST' && path === '/api/keywords/for-you/run') {
+      const { status, detail } = await jobs.run('for-you');
+      return sendJson(res, 200, { status, detail, ...(await forYou.page()) });
+    }
+    if (req.method === 'POST' && path === '/api/settings/topics') return sendJson(res, 200, await forYou.setTopics((await readJson(req)).topics));
     if (req.method === 'GET' && path === '/api/keywords/limit') return sendJson(res, 200, await searches.limit());
     if (req.method === 'GET' && path === '/api/keywords') {
       const q = url.searchParams.get('q') ?? '';

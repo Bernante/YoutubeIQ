@@ -42,6 +42,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           AGENT_DESK_HANDLE: ${{ secrets.AGENT_DESK_HANDLE }}
           QUOTA_WARN_UNITS: ${{ vars.QUOTA_WARN_UNITS }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL_SMALL: ${{ vars.GROQ_MODEL_SMALL }}
         run: |
           case "$SCHEDULE" in
             '') job=$CHOSEN ;; # Run workflow

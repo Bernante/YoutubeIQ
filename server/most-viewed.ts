@@ -1,6 +1,7 @@
 import { InputError } from './channels.ts';
 import { adTagged, likelyAd, matches, parseFilters, type OutlierFilters } from './outliers.ts';
 import { normalize } from './keywords.ts';
+import { readSetting, writeSetting } from './settings.ts';
 import type { Queries, Store } from './store.ts';
 import { isShort, vph, type Tracker } from './tracker.ts';
 import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
@@ -117,8 +118,7 @@ export function createMostViewed(deps: { store: Store; youtube: YouTube; tracker
   }
 
   async function nicheKeywords(): Promise<string[]> {
-    const row = await store.get<{ value: string }>('SELECT value FROM settings WHERE key = $1', ['niche_keywords']);
-    return row ? JSON.parse(row.value) : DEFAULT_NICHE;
+    return (await readSetting<string[]>(store, 'niche_keywords')) ?? DEFAULT_NICHE;
   }
 
   async function setNicheKeywords(input: unknown): Promise<string[]> {
@@ -126,8 +126,7 @@ export function createMostViewed(deps: { store: Store; youtube: YouTube; tracker
     const keywords = [...new Set(input.map(normalize).filter(Boolean))];
     if (!keywords.length) throw new InputError('Keep at least one niche keyword.');
     if (keywords.length > MAX_NICHE) throw new InputError(`Use at most ${MAX_NICHE} niche keywords.`);
-    await store.run('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
-      ['niche_keywords', JSON.stringify(keywords)]);
+    await writeSetting(store, 'niche_keywords', keywords);
     return keywords;
   }
 

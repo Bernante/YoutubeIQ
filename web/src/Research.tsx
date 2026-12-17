@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpDown, Search, Users } from 'lucide-react';
 import { api, type ChannelList, type Me } from './api.ts';
+import { DEFAULT_PERIOD } from '../../server/analytics-periods.ts';
 import { ChannelSearch, SEARCH_COST } from './ChannelCards.tsx';
+import { demandText, type ForYouList } from './ForYouKeywords.tsx';
 import { Keywords } from './Keywords.tsx';
 import { Outliers } from './Outliers.tsx';
 import { TABS, type Tab } from './route.ts';
@@ -22,7 +24,7 @@ export function Research({ tab, q, role }: { tab: Tab; q?: string; role: Me['rol
         ))}
       </nav>
       {tab === 'for-you' ? <ForYou />
-        : tab === 'keywords' ? <Keywords q={q} />
+        : tab === 'keywords' ? <Keywords q={q} role={role} />
         : tab === 'channels' ? (q ? <ChannelSearch q={q} canTrack={role === 'owner'} /> : <Channels />)
         : <Outliers key={tab + q} variant={tab} q={q} />}
     </div>
@@ -50,29 +52,49 @@ function SoonChips({ chips, right }: { chips: string[]; right: string }) {
   );
 }
 
-const KEYWORD_COLUMNS = ['Keyword', 'Demand (from views)', 'Competition', 'Overall', 'Number of words'];
-
-function KeywordTable({ note }: { note: string }) {
+type Cells = { key: string; cells: string[] }[];
+/** One of the dashboard's small tables: the top 3 keywords, or `empty` with a link when there are none. */
+function TopThree({ title, href, columns, path, rows, empty }: {
+  title: string; href: string; columns: string[]; path: string; rows: (data: any) => Cells; empty: string;
+}) {
+  const [data, setData] = useState<Cells | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api<unknown>('GET', path).then((d) => setData(rows(d).slice(0, 3)), (e: Error) => setError(e.message)); }, [path]);
   return (
-    <table className="table table--kw">
-      <thead>
-        <tr><th className="col-check"><input type="checkbox" disabled aria-label="Select all" /></th>
-          {KEYWORD_COLUMNS.map((c) => <th key={c}>{c}</th>)}<th aria-label="Actions" /></tr>
-      </thead>
-      <tbody><tr><td colSpan={7} className="hint">{note}</td></tr></tbody>
-    </table>
+    <section>
+      <div className="section-head"><h2 className="label">{title}</h2><a href={href}>Show all</a></div>
+      {error ? <p className="notice notice--error">Couldn't load {title.toLowerCase()}: {error}</p> : (
+        <table className="table table--top3">
+          <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+          <tbody>
+            {!data ? Array.from({ length: 3 }, (_, i) => <tr key={i}><td colSpan={3}><span className="skeleton skeleton--line" /></td></tr>)
+              : !data.length ? <tr><td colSpan={3}><a href={href}>{empty}</a></td></tr>
+              : data.map((r) => (
+                <tr key={r.key}>
+                  <td><a href={'#/research/keywords?q=' + encodeURIComponent(r.key)} title="Opens its scores: uses 1 of today's 50 searches unless searched in the last 24 hours">{r.key}</a></td>
+                  {r.cells.map((c, i) => <td key={i}>{c}</td>)}
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
+
+const ideaCells = (d: ForYouList): Cells => d.ideas.map((i) => ({ key: i.keyword, cells: i.score ? [demandText(i.score), String(Math.round(i.score.overall))] : ['-', '-'] }));
+const termCells = (d: { terms?: { term: string; views: number; minutes: number }[] }): Cells =>
+  (d.terms ?? []).map((x) => ({ key: x.term, cells: [n(x.views), `${n(Math.round(x.minutes))} min`] }));
 
 function ForYou() {
   return (
     <div className="stack">
-      <section>
-        <div className="section-head"><h2 className="label">Keywords for you</h2><a href="#/research/keywords">Show all</a></div>
-        <KeywordTable note="Search a topic in the box above to get keyword ideas with scores." />
-      </section>
+      <TopThree title="Keywords for you" href="#/research/keywords" columns={['Keyword', 'Demand (from views)', 'Overall']}
+        path="/api/keywords/for-you" rows={ideaCells} empty="Ideas appear after tonight's run. Open Keywords to run it now." />
       <OutlierRow kind="video" title="Outlier videos for you" href="#/research/videos" />
       <OutlierRow kind="short" title="Outlier Shorts for you" href="#/research/shorts" />
+      <TopThree title="Top search terms" href="#/research/keywords?sub=top" columns={['Keyword', 'Views', 'Watch time']}
+        path={'/api/keywords/top-search-terms?days=' + DEFAULT_PERIOD} rows={termCells} empty="No search terms yet. Open Top Search Terms to check the channel connection." />
     </div>
   );
 }

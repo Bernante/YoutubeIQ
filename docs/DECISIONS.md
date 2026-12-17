@@ -14,7 +14,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - Rolling 30 days of stored stats (YouTube storage rule).
 8. **Runs on (changed 2026-12-07):** a cloud server, not the laptop, so jobs never miss an hour and the dashboard opens from anywhere. Now Vercel + Supabase (#21; the cloud server plan in #17-#19 is replaced). The laptop's Task Scheduler jobs are removed at switch-over.
 9. **AI (changed 2026-12-07):** Groq API key (`GROQ_API_KEY`), free tier first; paid tier with a spend cap only if the free limits get in the way. `claude -p` and the Codex fallback are dropped (several users now; the Claude plan is personal).
-   - Two model sizes, set in `.env`: `GROQ_MODEL_SMALL` (scores, tags, daily ideas) and `GROQ_MODEL_LARGE` (coach, scripts, reports). Model IDs picked once Groq's current list is checked.
+   - Two model sizes, set in `.env`: `GROQ_MODEL_SMALL` (scores, tags, daily ideas) and `GROQ_MODEL_LARGE` (coach, scripts, reports). Checked 2026-12-17: small = `openai/gpt-oss-20b` (the built-in default, `GROQ_MODEL_SMALL` replaces it). Large is picked by the first feature that needs it; `openai/gpt-oss-120b` is Groq's larger production model.
    - Scheduled AI jobs run at night.
    - Groq limit hit: job waits, retries hourly, one Telegram message.
 10. **Alerts:** direct Telegram bot (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` in `.env`). Since 2026-12-07 the chat is one Telegram group with the whole team. Outlier alert at 3x+ channel median views and 1,000+ views, max 5 per day, strongest first. Also daily report links and quota warnings.

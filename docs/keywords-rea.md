@@ -98,6 +98,6 @@ All of Rising comes from vidIQ's own monthly search estimates across all of YouT
 
 | Sub-tab | Copy | Ticket |
 |---|---|---|
-| For you | Same flow: channel topics (Claude reads my video titles) or my own picks, then keyword ideas per topic, scored with ticket 08's formulas, sorted by Demand | 12 |
+| For you | Same flow: channel topics (Groq reads my video titles) or my own picks, then keyword ideas per topic, scored with ticket 08's formulas, sorted by Demand | 12 |
 | Top Search Terms | Exact, from the YouTube Analytics API (needs a one-time channel sign-in) | 13 |
 | Rising | Not the data. Our version: snapshot the views of each tracked keyword's top 10 videos daily and rank by 7-day growth (30-day storage rule rules out a monthly view). Growth shown as the real percent, not x100 | 14 |
