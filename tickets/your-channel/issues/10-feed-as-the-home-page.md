@@ -1,0 +1,24 @@
+# 10: Feed as the home page
+
+**What to build:** The Feed: channel stats header, Latest Video card and an inbox of cards, newest first, made by the daily and hourly jobs.
+
+**Blocked by:** 03 (Optimize: video details and publishing), 09 (Milestones), 11 (Suggested competitors), keyword-extras 03 (Keyword trend).
+
+**Status:** ready-for-agent
+
+- [ ] Header: subscribers and views with a bar from the last milestone to the next.
+- [ ] Latest Video: Underperforming / Average / Overperforming against my usual at the same age; "Too early" under 24 hours.
+- [ ] Cards without AI: competitor breakout, suggested competitors with Track, trending keyword, missing tags or short description, top search terms, traffic from related videos, milestone, weekly recap.
+- [ ] A card is made once per event, can be dismissed, leaves after 14 days, and opens the right page.
+- [ ] `/` opens the Feed; Research stays one click away.
+- [ ] Tests at the seam cover the points above; the rows in `docs/PARITY.md` are updated.
+
+## vidIQ features to match
+
+Read these entries first, in `VIDIQ_FEATURES_FULL.md` (web report) and `VIDIQ_EXTENSION_FULL.md` (IDs) of the REA folder named in the spec:
+
+- Home Feed (inbox of cards) (web report)
+- Latest Video (launch window) card (web report)
+- Suggested Competitors card (web report)
+- Other feed card types (web report)
+- YT-08 Notifications feed (Your feed / For You)
