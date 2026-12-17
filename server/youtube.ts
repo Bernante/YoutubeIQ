@@ -160,13 +160,19 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     return out;
   }
 
-  /** search.list (100 units): the top 10 videos YouTube shows for a phrase, and its total result estimate. */
+  /** channels.list (1 unit): the keywords a channel set for itself, as YouTube stores them: ai "claude code" automation. */
+  async function getChannelKeywords(id: string): Promise<string> {
+    const body = await call('channels', { part: 'brandingSettings', id }, 1);
+    return body?.items?.[0]?.brandingSettings?.channel?.keywords ?? '';
+  }
+
+  /** search.list (100 units, however many are asked): the top 50 videos YouTube shows for a phrase, and its total result estimate. */
   async function searchVideos(q: string): Promise<{ total: number; ids: string[] }> {
-    const body = await call('search', { part: 'id', type: 'video', maxResults: '10', q }, 100);
+    const body = await call('search', { part: 'id', type: 'video', maxResults: '50', q }, 100);
     return { total: Number(body?.pageInfo?.totalResults ?? 0), ids: (body?.items ?? []).map((i: any) => i.id?.videoId).filter(Boolean) };
   }
 
-  return { getChannel, getChannels, getUploads, getVideos, getChart, searchVideos, unitsSpent: () => spent };
+  return { getChannel, getChannels, getUploads, getVideos, getChart, getChannelKeywords, searchVideos, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;

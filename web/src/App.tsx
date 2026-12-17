@@ -119,7 +119,7 @@ export function App() {
   const item = [...NAV, ...MORE].find((i) => i.page === route.page)!;
 
   return (
-    <div className={route.page === 'competitors' || route.page === 'most-viewed' ? 'shell shell--narrow' : 'shell'}>
+    <div className="shell">
       <div className="rail">
         <a className="rail-mark" href="#/research/videos" aria-label="youtubeIQ home">IQ</a>
         <a className="rail-btn" href="#/research/videos" aria-label="New research" title="New research"><Plus size={18} aria-hidden /></a>

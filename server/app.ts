@@ -14,6 +14,7 @@ import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
 import { databaseBytes, openStore } from './store.ts';
+import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { createTracker } from './tracker.ts';
 import { createYouTube, YouTubeError } from './youtube.ts';
 
@@ -117,7 +118,7 @@ function sendError(res: http.ServerResponse, err: unknown) {
   if (err instanceof UnauthorizedError) return sendJson(res, 401, { error: message });
   if (err instanceof ForbiddenError) return sendJson(res, 403, { error: message });
   if (err instanceof UnsupportedMediaError) return sendJson(res, 415, { error: message });
-  if (err instanceof ChannelNotFoundError) return sendJson(res, 404, { error: message });
+  if (err instanceof ChannelNotFoundError || err instanceof VideoNotFoundError) return sendJson(res, 404, { error: message });
   if (err instanceof QuotaExceededError || err instanceof KeywordLimitError) return sendJson(res, 429, { error: message });
   if (err instanceof YouTubeError) return sendJson(res, 502, { error: message });
   console.error(err);
@@ -129,6 +130,11 @@ export function toCsv(rows: string[][]): string {
   const cell = (v: string) => '"' + (/^[=+\-@\t\r]/.test(v) ? "'" + v : v).replace(/"/g, '""') + '"';
   // The BOM makes Excel read the file as UTF-8, so tags in other scripts show correctly.
   return '﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+function sendCsv(res: http.ServerResponse, filename: string, rows: string[][]) {
+  res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${filename}"` });
+  res.end(toCsv(rows));
 }
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown) {
@@ -150,6 +156,7 @@ export function createApp(deps: AppDeps) {
   const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
   const backup = createBackup({ store, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
   const keywords = createKeywords({ store, youtube, fetch: deps.fetch, now: deps.now });
+  const tags = createTags({ youtube, keywords });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const jobs = createJobs({
     store, youtube, channels, tracker, mostViewed, alerts, backup, analytics, telegram, now: deps.now,
@@ -208,6 +215,17 @@ export function createApp(deps: AppDeps) {
       if (!q.trim()) throw new BadRequestError('Type a keyword (?q=...)');
       return sendJson(res, 200, await keywords.search(q));
     }
+    if (req.method === 'GET' && path === '/api/rank') {
+      const videoId = parseVideoInput(url.searchParams.get('video') ?? '');
+      const keyword = url.searchParams.get('keyword') ?? '';
+      if (!keyword.trim()) throw new BadRequestError('Type a keyword to check.');
+      return sendJson(res, 200, await keywords.rank(videoId, keyword));
+    }
+    if (req.method === 'GET' && path === '/api/tags') return sendJson(res, 200, await tags.extract(parseVideoInput(url.searchParams.get('video') ?? '')));
+    if (req.method === 'GET' && path === '/api/tags.csv') {
+      const found = await tags.extract(parseVideoInput(url.searchParams.get('video') ?? ''));
+      return sendCsv(res, `${found.videoId}-tags.csv`, [['tag', 'overall score'], ...found.tags.map((t) => [t.tag, String(t.score ?? '')])]);
+    }
     if (req.method === 'GET' && path === '/api/analytics/connect') return analytics.connect(res);
     if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url);
     if (req.method === 'DELETE' && path === '/api/analytics/connection') {
@@ -226,9 +244,7 @@ export function createApp(deps: AppDeps) {
       const channel = (await channels.list()).channels.find((c) => c.id === tagsMatch[1]);
       if (!channel) return notFound(res);
       const name = (channel.handle || channel.id).replace(/[^\w.-]/g, '') + '-tags.csv';
-      res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${name}"` });
-      res.end(toCsv([['tag', 'videos'], ...(await tracker.channelTags(channel.id)).map((t) => [t.tag, String(t.videos)])]));
-      return;
+      return sendCsv(res, name, [['tag', 'videos'], ...(await tracker.channelTags(channel.id)).map((t) => [t.tag, String(t.videos)])]);
     }
     if (req.method === 'POST' && path === '/api/channels') {
       const { input } = await readJson(req);

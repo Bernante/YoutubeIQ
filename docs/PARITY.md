@@ -227,7 +227,7 @@ Our extension isn't started (Week 3 in FEATURES.md); statuses name the matching 
 | YT-48 Title & thumbnail change history | Own data | to do |
 | YT-57 Video insights panel (new watch-page scorecard) | Own data | to do |
 | YT-58 Legacy watch-page scorecard (Views / Overview / AI Coach) with SEO checklist | Own data | to do |
-| YT-59 Video tags viewer + copy/export | Same | ticket 09 |
+| YT-59 Video tags viewer + copy/export | Same | page built (ticket 09) |
 | YT-60 Controversial / demonetization keywords (watch) | Own data | to do |
 | YT-61 Ask vidIQ quick box + open in ChatGPT/Claude (watch page) | Same | to do |
 | YT-62 Transcript panel: Copy Transcript + Ask AI menu | Same | to do |

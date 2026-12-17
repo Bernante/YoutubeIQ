@@ -3,6 +3,7 @@ import { Bookmark, BookmarkCheck, Search } from 'lucide-react';
 import { api, quotaChanged } from './api.ts';
 import { TopSearchTerms } from './TopSearchTerms.tsx';
 import { ago, ComingSoon, n } from './video.tsx';
+import { RankChecker, TagExtractor } from './VideoTools.tsx';
 
 /** One keyword's scores (server/keywords.ts, docs/keywords-rea.md). */
 export type KeywordScore = {
@@ -24,7 +25,7 @@ const COST = 'Costs 100 YouTube units: uses 1 of today\'s 50 keyword searches (f
 /** Keywords tab: the searched keyword's scores, its YouTube autocomplete ideas, and the team's saved keywords. */
 export function Keywords({ q }: { q?: string }) {
   // ?sub=top: where Google sends me back after "Connect my channel".
-  const [sub, setSub] = useState<'for-you' | 'top' | 'saved'>(() => (new URLSearchParams(location.hash.split('?')[1]).get('sub') === 'top' ? 'top' : 'for-you'));
+  const [sub, setSub] = useState<'for-you' | 'top' | 'saved' | 'rank' | 'tags'>(() => (new URLSearchParams(location.hash.split('?')[1]).get('sub') === 'top' ? 'top' : 'for-you'));
   const [result, setResult] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Idea[] | null>(null);
@@ -63,14 +64,18 @@ export function Keywords({ q }: { q?: string }) {
         <button className={'subtab' + (sub === 'top' ? ' on' : '')} onClick={() => setSub('top')}>Top Search Terms</button>
         <button className="subtab" disabled title="Needs real search volume over time: later">Rising</button>
         <button className={'subtab' + (sub === 'saved' ? ' on' : '')} onClick={() => setSub('saved')}>Saved{saved?.length ? ` (${saved.length})` : ''}</button>
+        <button className={'subtab' + (sub === 'rank' ? ' on' : '')} onClick={() => setSub('rank')}>Rank checker</button>
+        <button className={'subtab' + (sub === 'tags' ? ' on' : '')} onClick={() => setSub('tags')}>Tag extractor</button>
         <span className="push" />
         {limit && <span className="hint" title={`Resets ${new Date(limit.resetsAt).toLocaleString()}`}>{limit.left} of {limit.limit} searches left today</span>}
       </div>
 
       {sub === 'for-you' && result && <Summary score={result.keyword} />}
-      {error && <p className="notice notice--error">{error}</p>}
+      {error && sub !== 'rank' && sub !== 'tags' && <p className="notice notice--error">{error}</p>}
 
-      {sub === 'top' ? (
+      {sub === 'rank' ? <RankChecker onSearched={loadLimit} />
+      : sub === 'tags' ? <TagExtractor />
+      : sub === 'top' ? (
         <TopSearchTerms savedSet={savedSet} toggleSave={toggleSave} />
       ) : sub === 'for-you' && !q ? (
         <ComingSoon icon={Search} title="Search a topic" text={'Type a topic in the search box above. You get its scores and YouTube\'s autocomplete ideas. ' + COST} />

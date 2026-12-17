@@ -339,20 +339,36 @@ button { font: inherit; }
   .two-col { grid-template-columns: minmax(0, 746px); }
 }
 @media (max-width: 900px) {
-  .shell--narrow .rail, .shell--narrow .sidebar .pill-btn,
-  .shell--narrow .sidebar :is(.nav-item, .nav-group, .account, .signed-in) span { display: none; }
-  .shell--narrow .sidebar { width: 54px; padding: 8px 4px; }
-  .shell--narrow .sidebar :is(.nav-item, .nav-group, .account) { width: 100%; justify-content: center; }
-  .shell--narrow .sidebar .account-avatar { display: grid; }
+  .rail, .sidebar .pill-btn,
+  .sidebar :is(.nav-item, .nav-group, .account, .signed-in) span { display: none; }
+  .sidebar { width: 54px; padding: 8px 4px; }
+  .sidebar :is(.nav-item, .nav-group, .account) { width: 100%; justify-content: center; }
+  .sidebar .account-avatar { display: grid; }
+}
+@media (max-width: 1180px) {
+  /* No room beside the title and the quota: the search box gets its own line. */
+  .topbar:has(.search) { height: auto; flex-wrap: wrap; row-gap: 8px; padding-top: 12px; padding-bottom: 8px; }
+  .search { position: static; transform: none; order: 1; width: 100%; }
+}
+@media (max-width: 900px) {
+  .research { min-width: 0; padding-right: 8px; }
+  .tabs, .subtabs { overflow-x: auto; scrollbar-width: none; }
+  .tab, .subtab { flex-shrink: 0; }
+  .tabs { gap: 24px; }
+  .research .chip-row:not(.chip-row--scroll) { flex-wrap: wrap; gap: 4px; }
+  .grid--videos, .grid--thumbnails, .grid--shorts, .grid--channels { justify-content: center; }
+  .grid--channels { grid-template-columns: minmax(0, 352px); }
+  .ccard { width: 100%; }
+  .table--kw { display: block; overflow-x: auto; }
 }
 @media (max-width: 540px) {
   .two-col { margin-right: 8px; }
   .two-col .card { min-width: 0; padding: 12px; }
   .two-col .card-tools { flex-wrap: wrap; }
-  .shell--narrow .content { padding-left: 8px; }
-  .shell--narrow .topbar { padding: 0 8px; }
-  .shell--narrow .topbar h1 { font-size: 20px; }
-  .shell--narrow .quota { padding: 4px 6px; font-size: 11px; }
+  .content { padding-left: 8px; }
+  .topbar { padding: 0 8px; }
+  .topbar h1 { font-size: 20px; }
+  .quota { padding: 4px 6px; font-size: 11px; }
 }
 
 .updated { margin-top: 16px; }
@@ -365,4 +381,15 @@ button { font: inherit; }
 .skeleton--line { height: 16px; }
 .score-link { color: var(--muted); font-size: 12px; }
 .score-link:hover { color: var(--accent); }
+/* Rank checker and tag extractor (ticket 09) */
+.tool { display: flex; flex-direction: column; gap: 16px; max-width: 1088px; }
+.tool-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.tool-form .field { flex: 1 1 280px; }
+.tool-actions { display: flex; gap: 8px; }
+.tool .section-head { flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.tag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.tag-pill { gap: 6px; color: var(--ink); text-decoration: none; }
+.tag-pill strong { color: var(--accent); }
+.tag-pill:hover { background: var(--surface-2); }
+.tool-description { margin: 0; padding: 16px; border-radius: 12px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; }
 .kw-note { max-width: 1088px; margin-top: 16px; }
