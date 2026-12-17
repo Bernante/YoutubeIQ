@@ -212,7 +212,7 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     const name = normalize(raw);
     if (!name) throw new InputError('Type a channel name.');
     const { ids, updatedAt } = await deps.searches.search('channels:' + name, () => deps.youtube.searchChannels(name));
-    const { found } = await deps.searches.once(`channels:${name}:stats`, async () => ({ found: await deps.youtube.getChannels(ids), updatedAt }));
+    const { found } = await deps.searches.once('channels-stats:' + name, async () => ({ found: await deps.youtube.getChannels(ids), updatedAt }));
     const byId = new Map(found.map((c) => [c.id, c]));
     const tracked = new Set((await store.all<{ id: string }>('SELECT id FROM channels')).map((r) => r.id));
     return {

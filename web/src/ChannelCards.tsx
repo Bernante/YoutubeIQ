@@ -16,10 +16,11 @@ const SORTS: Record<string, [string, ((c: FoundChannel) => number) | null]> = {
   match: ['Best match', null], subs: ['Subscribers', (c) => c.subscribers ?? -1], views: ['Views', (c) => c.views], avg: ['Avg. views', avgViews],
 };
 
-/** Channels YouTube finds for a name, as 352 x 88 cards with a Track button (LAYOUT.md 5e). */
+/** Channels YouTube finds for a name, as cards with a Track button (LAYOUT.md 5e; smaller in the Competitors side card). */
 export function ChannelSearch({ q, canTrack, onTracked }: { q: string; canTrack: boolean; onTracked?: () => void }) {
   const [found, setFound] = useState<Found | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [trackError, setTrackError] = useState<string | null>(null);
   const [sort, setSort] = useState('match');
   useEffect(() => {
     const ctrl = new AbortController();
@@ -31,10 +32,13 @@ export function ChannelSearch({ q, canTrack, onTracked }: { q: string; canTrack:
   }, [q]);
 
   async function track(c: FoundChannel) {
+    setTrackError(null);
     try {
       await api('POST', '/api/channels', { input: c.id });
       setFound((f) => f && { ...f, channels: f.channels.map((x) => (x.id === c.id ? { ...x, tracked: true } : x)) });
       onTracked?.();
+    } catch (err) {
+      setTrackError(`Couldn't track ${c.title}: ${(err as Error).message}`);
     } finally {
       quotaChanged();
     }
@@ -46,7 +50,7 @@ export function ChannelSearch({ q, canTrack, onTracked }: { q: string; canTrack:
   return (
     <>
       <div className="chip-row">
-        <span className="hint">{found ? `${found.channels.length} channels for "${q}" • ${found.searchesLeft} searches left today` : `Searching YouTube for "${q}"…`}</span>
+        <span className="hint" role="status">{found ? `${found.channels.length} channels for "${q}" • ${found.searchesLeft} searches left today` : `Searching YouTube for "${q}"…`}</span>
         <span className="push" />
         <label className="chip chip--outline sort">Sort:
           <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort by">
@@ -54,6 +58,7 @@ export function ChannelSearch({ q, canTrack, onTracked }: { q: string; canTrack:
           </select>
         </label>
       </div>
+      {trackError && <p className="notice notice--error" role="alert">{trackError}</p>}
       {channels?.length === 0 ? <p className="hint">YouTube found no channels for this name.</p> : (
         <ul className="grid grid--channels" aria-busy={!channels}>
           {!channels ? <Skeletons count={6} className="card-channel" li /> : channels.map((c) => (
@@ -75,15 +80,15 @@ export function ChannelSearch({ q, canTrack, onTracked }: { q: string; canTrack:
 }
 
 function TrackButton({ title, track }: { title: string; track: () => Promise<void> }) {
-  const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  const [busy, setBusy] = useState(false);
   async function click() {
-    setState({ busy: true });
-    await track().catch((e: Error) => setState({ busy: false, error: e.message }));
+    setBusy(true);
+    await track();
+    setBusy(false);
   }
   return (
-    <button className="track-pill" disabled={state.busy} onClick={click} aria-label={'Track ' + title}
-      title={state.error ?? 'Add as competitor (1 unit)'}>
-      <Plus size={12} aria-hidden /> {state.busy ? 'Adding…' : state.error ? 'Try again' : 'Track'}
+    <button className="track-pill" disabled={busy} onClick={click} aria-label={'Track ' + title} title="Add as competitor (1 unit)">
+      <Plus size={12} aria-hidden /> {busy ? 'Adding…' : 'Track'}
     </button>
   );
 }

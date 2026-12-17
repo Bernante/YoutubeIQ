@@ -10,8 +10,11 @@ const WINDOW_MONTHS = { video: 6, short: 3 } as const;
 type Kind = keyof typeof WINDOW_MONTHS;
 const AT_ONCE = 10; // uploads lists asked for side by side
 
+/** The same day `months` earlier, or that month's last day when it is shorter (Aug 31 - 6 months = Feb 28). */
 function monthsAgo(now: Date, months: number): string {
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, now.getUTCDate())).toISOString();
+  const year = now.getUTCFullYear(), month = now.getUTCMonth() - months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(now.getUTCDate(), lastDay))).toISOString();
 }
 
 /** Outliers across all of YouTube for a phrase, each video scored against its own channel (vidIQ's Videos and Shorts search). */
@@ -46,12 +49,11 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
 
   /** Every result for a phrase, scored; kept 24 hours. `match` is YouTube's own order, vidIQ's "Best match". */
   async function results(phrase: string, kind: Kind) {
-    const key = `outliers:${kind}:${phrase}`;
-    const { ids, updatedAt } = await searches.search(key, () => youtube.searchVideos(phrase, {
+    const { ids, updatedAt } = await searches.search(`outliers:${kind}:${phrase}`, () => youtube.searchVideos(phrase, {
       regionCode: 'US', relevanceLanguage: 'en', publishedAfter: monthsAgo(deps.now(), WINDOW_MONTHS[kind]),
       ...(kind === 'short' ? { videoDuration: 'short' } : {}),
     }));
-    return searches.once(key + ':scored', async () => {
+    return searches.once(`outliers-scored:${kind}:${phrase}`, async () => {
       const found = new Map((await youtube.getVideos(ids)).filter((v) => !v.upcoming).map((v) => [v.id, v]));
       const ordered = ids.flatMap((id) => found.get(id) ?? []);
       const videos = (await scoreAll(ordered, updatedAt)).filter((v) => v.isShort === (kind === 'short')).map((v, i) => ({ ...v, match: i + 1 }));

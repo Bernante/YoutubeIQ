@@ -150,3 +150,22 @@ test('members may search for outliers and channels', async (t) => {
     assert.equal((await h.raw(path, { headers: { cookie } })).status, 200, path);
   }
 });
+
+test('a phrase that looks like another search\'s cache name is its own search', async (t) => {
+  const { h, search } = await setup([], { videos: [], channels: [tiny] });
+  t.after(h.close);
+  for (const q of ['ai', 'ai:scored', 'ai:stats']) {
+    assert.equal((await search('kind=video&q=' + q)).status, 200, q);
+    assert.deepEqual((await h.get('/api/channels/search?q=' + q)).body.channels?.map((c: any) => c.id), [tiny.id], q);
+  }
+});
+
+test('at a month\'s end the window starts on the last day of the shorter month', async (t) => {
+  const { h, search, searches } = await setup([], { videos: [] });
+  t.after(h.close);
+  h.clock.set('2026-08-31T12:00:00Z');
+  await search('q=ai&kind=video');
+  h.clock.set('2026-05-31T12:00:00Z');
+  await search('q=other&kind=short');
+  assert.deepEqual(searches.map((s) => s.publishedAfter), ['2026-02-28T00:00:00.000Z', '2026-02-28T00:00:00.000Z']);
+});

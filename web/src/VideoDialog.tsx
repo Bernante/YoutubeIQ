@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Images, Search, Type, UserPlus, WandSparkles, X, type LucideIcon } from 'lucide-react';
-import { api, quotaChanged, type ChannelList } from './api.ts';
+import { api, quotaChanged, type ChannelList, type Me } from './api.ts';
 import { ViewsChart } from './ViewsChart.tsx';
 import { AdChip, ago, n, OutlierScore, type Video } from './video.tsx';
 
@@ -12,6 +12,7 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
   const [snapshots, setSnapshots] = useState<{ takenAt: string; views: number }[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [channels, setChannels] = useState<ChannelList | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => {
@@ -19,6 +20,7 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
     if (video.tracked !== false) api<{ snapshots: { takenAt: string; views: number }[] }>('GET', `/api/videos/${video.id}`, undefined, ctrl.signal)
       .then((d) => setSnapshots(d.snapshots), (e: Error) => { if (e.name !== 'AbortError') setError(e.message); });
     api<ChannelList>('GET', '/api/channels', undefined, ctrl.signal).then(setChannels, () => {});
+    api<Me>('GET', '/api/me', undefined, ctrl.signal).then(setMe, () => {});
     return () => ctrl.abort();
   }, [video.id]);
 
@@ -43,7 +45,7 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
     { label: 'Remix thumbnail', icon: WandSparkles },
     { label: 'Find similar titles', icon: Search },
     { label: 'Find similar thumbnails', icon: Images },
-    { label: 'Add as competitor', icon: UserPlus, run: track },
+    ...(me?.role === 'owner' ? [{ label: 'Add as competitor', icon: UserPlus, run: track }] : []),
   ];
 
   return (
@@ -63,7 +65,7 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
         </div>
       </div>
       <div className="dialog-chart">
-        {video.tracked === false ? <p className="hint">Views over time are recorded for tracked channels only. Use Add as competitor below.</p>
+        {video.tracked === false ? <p className="hint">Views over time are recorded for tracked channels only.{me?.role === 'owner' && ' Use Add as competitor below.'}</p>
           : error ? <p className="notice notice--error">Couldn't load the chart: {error}</p>
           : !snapshots ? <span className="skeleton chart-skeleton" aria-hidden />
           : <ViewsChart snapshots={snapshots} />}

@@ -144,8 +144,8 @@ export function Outliers({ variant, q }: { variant: Variant; q?: string }) {
         </label>
       </div>
 
-      <p className="hint">
-        {!q ? 'From your tracked channels. Type a phrase in the search box above to search all of YouTube.'
+      <p className="hint" role="status">
+        {!q ? `From your tracked channels. Type a phrase in the search box above for more. ${OUTLIER_COST}`
           : data ? <>{videos!.length} results for "{q}" from all of YouTube • {data.searchesLeft} searches left today • <a href={'#/research/' + variant}>Show tracked channels</a></>
           : error ? null : `Searching YouTube for "${q}" and checking each channel's usual views. This takes about 15 seconds.`}
       </p>
