@@ -64,14 +64,14 @@ test('a scheduled job on DATABASE_URL logs its run and ends at once, giving its 
   t.after(pg.close);
 
   const started = Date.now();
-  const run = await runScript('server/job.ts', { ...TEST_ENV, DATABASE_URL: pg.url }, ['hourly']); // no channels: no YouTube calls
+  const run = await runScript('server/job.ts', { ...TEST_ENV, DATABASE_URL: pg.url }, ['daily']); // no channels: no YouTube calls
   assert.equal(run.code, 0, run.out);
-  assert.match(run.out, /hourly: ok/);
+  assert.match(run.out, /daily: ok/);
   // An open connection would keep the job alive until the 20 s idle timeout closed it.
   assert.ok(Date.now() - started < 15_000, `took ${Date.now() - started} ms`);
   const h = await startTestApp({ env: { ...TEST_ENV, DATABASE_URL: pg.url } });
   t.after(h.close);
-  assert.deepEqual((await h.get('/api/jobs')).body.runs.map((r: { name: string }) => r.name), ['hourly']);
+  assert.deepEqual((await h.get('/api/jobs')).body.runs.map((r: { name: string }) => r.name), ['daily']);
 });
 
 test('a scheduled job that cannot reach DATABASE_URL says so in one line, without a stack trace', async () => {

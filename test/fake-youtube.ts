@@ -8,7 +8,7 @@ export function fakeChannel(n: number, handle: string, title = `Channel ${n}`): 
 
 export type FakeVideo = {
   id: string; channelId: string; title: string; publishedAt: string; durationSec: number;
-  views: number; likes: number | null; comments: number; tags?: string[]; description?: string; upcoming?: boolean;
+  views: number; likes: number | null; comments: number; tags?: string[]; description?: string; upcoming?: boolean; categoryId?: string;
 };
 
 let videoSeq = 0;
@@ -35,11 +35,12 @@ function isoDuration(sec: number) {
   return 'PT' + (h ? `${h}H` : '') + (m ? `${m}M` : '') + (s || (!h && !m) ? `${s}S` : '');
 }
 
-function videoItem(v: FakeVideo) {
+function videoItem(v: FakeVideo, channels: FakeChannel[]) {
   return {
     id: v.id,
     snippet: {
       title: v.title, description: v.description ?? '', publishedAt: v.publishedAt, channelId: v.channelId, tags: v.tags,
+      channelTitle: channels.find((c) => c.id === v.channelId)?.title ?? '', categoryId: v.categoryId ?? '22',
       liveBroadcastContent: v.upcoming ? 'upcoming' : 'none',
       thumbnails: { medium: { url: `https://i.ytimg.example/${v.id}.jpg` } },
     },
@@ -48,8 +49,11 @@ function videoItem(v: FakeVideo) {
   };
 }
 
-/** A stand-in YouTube Data API: channels.list, playlistItems.list (uploads) and videos.list. */
-export function fakeYouTube(channels: FakeChannel[], videos: FakeVideo[] = []): Responder {
+/** US popular charts by category ('all', '28', '24'). A category left out answers 404, as YouTube does without a chart. */
+export type FakeCharts = Record<string, FakeVideo[]>;
+
+/** A stand-in YouTube Data API: channels.list, playlistItems.list (uploads) and videos.list (by id, and the popular charts). */
+export function fakeYouTube(channels: FakeChannel[], videos: FakeVideo[] = [], charts: FakeCharts = { all: [], 28: [], 24: [] }): Responder {
   return (url) => {
     if (url.origin !== 'https://www.googleapis.com') return undefined;
     const ids = url.searchParams.get('id')?.split(',') ?? [];
@@ -69,8 +73,15 @@ export function fakeYouTube(channels: FakeChannel[], videos: FakeVideo[] = []): 
         return { items };
       }
       case '/youtube/v3/videos':
+        if (url.searchParams.get('chart') === 'mostPopular') {
+          if (url.searchParams.get('regionCode') !== 'US') return Response.json({ error: { message: 'wrong region' } }, { status: 400 });
+          const chart = charts[url.searchParams.get('videoCategoryId') ?? 'all'];
+          if (!chart) return Response.json({ error: { message: 'The requested video chart is not supported or is not available.' } }, { status: 404 });
+          const from = Number(url.searchParams.get('pageToken') ?? 0), next = from + Number(url.searchParams.get('maxResults') ?? 5);
+          return { items: chart.slice(from, next).map((v) => videoItem(v, channels)), ...(next < chart.length ? { nextPageToken: String(next) } : {}) };
+        }
         if (ids.length > 50) return Response.json({ error: { message: 'too many ids' } }, { status: 400 });
-        return { items: videos.filter((v) => ids.includes(v.id)).map(videoItem) };
+        return { items: videos.filter((v) => ids.includes(v.id)).map((v) => videoItem(v, channels)) };
       default:
         return undefined;
     }

@@ -112,3 +112,15 @@ test('only the owner can connect or disconnect the channel; members can read top
   }
   assert.deepEqual((await as(member, 'GET', '/api/keywords/top-search-terms')).body, { connected: false });
 });
+
+test('a member sees the niche keywords but only the owner can change them', async (t) => {
+  const { h, signIn, as } = await teamApp();
+  t.after(h.close);
+  const member = await signIn('member@gmail.com');
+  const owner = await signIn('owner@gmail.com');
+  const path = '/api/settings/niche-keywords';
+  const before = (await as(member, 'GET', path)).body;
+  assert.equal((await as(member, 'POST', path, { keywords: ['cats'] })).status, 403);
+  assert.deepEqual((await as(member, 'GET', path)).body, before);
+  assert.equal((await as(owner, 'POST', path, { keywords: ['cats'] })).status, 200);
+});

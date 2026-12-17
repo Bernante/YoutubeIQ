@@ -93,5 +93,5 @@ Pass rule: every size within 2 px. **Result: every measured size passes (largest
 - Filter chips have no dropdown arrow, like vidIQ's. Only chips with a value are filled; vidIQ fills its first chip.
 - The card "more" button opens the video on YouTube (our only per-card action for now).
 - Add competitors card: no "Select all" checkbox yet (there is no bulk action to select for). Remove and the tags CSV sit on each channel row.
-- Coming soon until their tickets: New Chat, Feed, Optimize, Race to 4K, Most Viewed (07), Keywords data (08), channel search and Breakout (10), Compare Performance and weekly Channel Stats (04), Remix / Find similar actions (AI tickets), Similar thumbnails.
+- Coming soon until their tickets: New Chat, Feed, Optimize, Race to 4K, Keywords data (08), channel search and Breakout (10), Compare Performance and weekly Channel Stats (04), Remix / Find similar actions (AI tickets), Similar thumbnails.
 - Channels tab shows our tracked channels meanwhile, with a "Tracked" pill in the Track pill's place.

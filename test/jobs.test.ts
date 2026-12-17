@@ -107,11 +107,11 @@ test('each run is logged with the units it spent', async (t) => {
   const before = (await h.get('/api/quota')).body.used;
   const hourly = await h.app.jobs.run('hourly');
   const daily = await h.app.jobs.run('daily');
-  // Hourly: 2 uploads lists + 2 videos.list. Daily: 1 batched channels.list for both channels.
-  assert.deepEqual([hourly.status, hourly.units, daily.status, daily.units], ['ok', 4, 'ok', 1]);
-  assert.equal((await h.get('/api/quota')).body.used - before, 5);
+  // Hourly: 2 uploads lists + 2 videos.list + 3 popular charts. Daily: 1 batched channels.list for both channels.
+  assert.deepEqual([hourly.status, hourly.units, daily.status, daily.units], ['ok', 7, 'ok', 1]);
+  assert.equal((await h.get('/api/quota')).body.used - before, 8);
   const { body } = await h.get('/api/jobs');
-  assert.deepEqual(body.runs.map((r: any) => [r.name, r.status, r.units]), [['daily', 'ok', 1], ['hourly', 'ok', 4]]);
+  assert.deepEqual(body.runs.map((r: any) => [r.name, r.status, r.units]), [['daily', 'ok', 1], ['hourly', 'ok', 7]]);
   assert.ok(body.runs.every((r: any) => r.startedAt && r.finishedAt));
 });
 
@@ -275,7 +275,7 @@ test('a job that starts failing, or fails in a new way, sends one Telegram messa
 });
 
 test('a job that ends ok sends no failure message', async (t) => {
-  const h = await startTestApp({ now: NOW });
+  const h = await startTestApp({ now: NOW, fixtures: fakeYouTube([]) });
   t.after(h.close);
   assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
   assert.equal(h.telegram.length, 0);

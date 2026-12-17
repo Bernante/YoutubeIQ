@@ -22,6 +22,8 @@ export type Upload = { videoId: string; publishedAt: string | null };
 export type VideoInfo = {
   id: string;
   channelId: string;
+  channelTitle: string;
+  categoryId: string | null;
   title: string;
   description: string;
   publishedAt: string;
@@ -36,6 +38,7 @@ export type VideoInfo = {
 
 const API = 'https://www.googleapis.com/youtube/v3/';
 const BATCH = 50; // videos.list takes at most 50 IDs per call
+const CHART_PAGES = 4; // YouTube's charts hold 200 videos
 
 /** ISO 8601 duration as YouTube sends it (PT1H2M3S, P1DT2H) to seconds. */
 export function durationSeconds(iso: string): number {
@@ -57,6 +60,26 @@ function toChannelInfo(c: any): ChannelInfo {
     subscribers: c.statistics.hiddenSubscriberCount ? null : Number(c.statistics.subscriberCount),
     views: Number(c.statistics.viewCount),
     videoCount: Number(c.statistics.videoCount),
+  };
+}
+
+function toVideoInfo(v: any): VideoInfo {
+  const t = v.snippet.thumbnails ?? {};
+  return {
+    id: v.id,
+    channelId: v.snippet.channelId,
+    channelTitle: v.snippet.channelTitle ?? '',
+    categoryId: v.snippet.categoryId ?? null,
+    title: v.snippet.title,
+    description: v.snippet.description ?? '',
+    publishedAt: v.snippet.publishedAt,
+    durationSec: durationSeconds(v.contentDetails?.duration),
+    tags: v.snippet.tags ?? [],
+    thumbnail: (t.medium ?? t.default)?.url ?? null,
+    upcoming: v.snippet.liveBroadcastContent === 'upcoming',
+    views: Number(v.statistics?.viewCount ?? 0),
+    likes: count(v.statistics?.likeCount),
+    comments: count(v.statistics?.commentCount),
   };
 }
 
@@ -109,23 +132,23 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     const out: VideoInfo[] = [];
     for (let i = 0; i < ids.length; i += BATCH) {
       const body = await call('videos', { part: 'snippet,contentDetails,statistics', id: ids.slice(i, i + BATCH).join(','), maxResults: '50' }, 1);
-      for (const v of body?.items ?? []) {
-        const t = v.snippet.thumbnails ?? {};
-        out.push({
-          id: v.id,
-          channelId: v.snippet.channelId,
-          title: v.snippet.title,
-          description: v.snippet.description ?? '',
-          publishedAt: v.snippet.publishedAt,
-          durationSec: durationSeconds(v.contentDetails?.duration),
-          tags: v.snippet.tags ?? [],
-          thumbnail: (t.medium ?? t.default)?.url ?? null,
-          upcoming: v.snippet.liveBroadcastContent === 'upcoming',
-          views: Number(v.statistics?.viewCount ?? 0),
-          likes: count(v.statistics?.likeCount),
-          comments: count(v.statistics?.commentCount),
-        });
-      }
+      for (const v of body?.items ?? []) out.push(toVideoInfo(v));
+    }
+    return out;
+  }
+
+  /** YouTube's popular chart for the US, all of it or one category: 1 unit per 50 videos, at most 200 videos. */
+  async function getChart(categoryId?: string): Promise<VideoInfo[]> {
+    const out: VideoInfo[] = [];
+    let pageToken: string | undefined;
+    for (let page = 0; page < CHART_PAGES; page++) {
+      const body = await call('videos', {
+        part: 'snippet,contentDetails,statistics', chart: 'mostPopular', regionCode: 'US', maxResults: String(BATCH),
+        ...(categoryId ? { videoCategoryId: categoryId } : {}), ...(pageToken ? { pageToken } : {}),
+      }, 1);
+      for (const v of body?.items ?? []) out.push(toVideoInfo(v));
+      pageToken = body?.nextPageToken;
+      if (!pageToken) break;
     }
     return out;
   }
@@ -136,7 +159,7 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     return { total: Number(body?.pageInfo?.totalResults ?? 0), ids: (body?.items ?? []).map((i: any) => i.id?.videoId).filter(Boolean) };
   }
 
-  return { getChannel, getChannels, getUploads, getVideos, searchVideos, unitsSpent: () => spent };
+  return { getChannel, getChannels, getUploads, getVideos, getChart, searchVideos, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;

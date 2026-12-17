@@ -20,12 +20,15 @@ export type VideoSort = 'views' | 'vph';
 
 type VideoRow = {
   id: string; channel_id: string; channel_title: string; channel_subscribers: number | null; title: string; published_at: string; duration_sec: number;
-  is_short: number; thumbnail: string | null; ad_tagged: number; views: number; likes: number | null; comments: number | null;
+  is_short: number; thumbnail: string | null; ad_tagged: number; category_id: string | null; views: number; likes: number | null; comments: number | null;
   taken_at: string; prev_views: number | null; prev_taken_at: string | null;
 };
 
+/** Duration 0 = live stream or unknown length: not a Short. */
+export const isShort = (durationSec: number) => durationSec > 0 && durationSec <= SHORT_MAX_SEC;
+
 /** Views per hour from the two latest snapshots; with only one, from the publish time. */
-function vph(r: VideoRow): number | null {
+export function vph(r: Pick<VideoRow, 'views' | 'taken_at' | 'prev_views' | 'prev_taken_at' | 'published_at'>): number | null {
   const [fromViews, fromTime] = r.prev_taken_at ? [r.prev_views!, r.prev_taken_at] : [0, r.published_at];
   const hours = (Date.parse(r.taken_at) - Date.parse(fromTime)) / HOUR;
   return hours > 0 ? Math.round((r.views - fromViews) / hours) : null;
@@ -35,7 +38,7 @@ const LATEST = `
   WITH ranked AS (
     SELECT s.*, ROW_NUMBER() OVER (PARTITION BY video_id ORDER BY taken_at DESC) AS rn FROM video_snapshots s
   )
-  SELECT v.id, v.channel_id, c.title AS channel_title, c.subscribers AS channel_subscribers, v.title, v.published_at, v.duration_sec, v.is_short, v.thumbnail, v.ad_tagged,
+  SELECT v.id, v.channel_id, c.title AS channel_title, c.subscribers AS channel_subscribers, v.title, v.published_at, v.duration_sec, v.is_short, v.thumbnail, v.ad_tagged, v.category_id,
          s1.views, s1.likes, s1.comments, s1.taken_at, s2.views AS prev_views, s2.taken_at AS prev_taken_at
   FROM videos v
   JOIN channels c ON c.id = v.channel_id
@@ -48,14 +51,13 @@ export function createTracker(deps: { store: Store; youtube: YouTube; now: () =>
   async function save(videos: VideoInfo[], takenAt: string) {
     for (const v of videos) {
       if (v.upcoming) continue; // scheduled premiere: not published yet, picked up once it is
-      // Duration 0 = live stream or unknown length: not a Short.
       await store.run(`
-        INSERT INTO videos (id, channel_id, title, published_at, duration_sec, is_short, tags, thumbnail, first_seen_at, ad_tagged)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        INSERT INTO videos (id, channel_id, title, published_at, duration_sec, is_short, tags, thumbnail, first_seen_at, ad_tagged, category_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         ON CONFLICT (id) DO UPDATE SET title = excluded.title, tags = excluded.tags, thumbnail = excluded.thumbnail,
-          ad_tagged = excluded.ad_tagged`,
-      [v.id, v.channelId, v.title, v.publishedAt, v.durationSec, v.durationSec > 0 && v.durationSec <= SHORT_MAX_SEC ? 1 : 0,
-        JSON.stringify(v.tags), v.thumbnail, takenAt, adTagged(v.title, v.tags, v.description) ? 1 : 0]);
+          ad_tagged = excluded.ad_tagged, category_id = excluded.category_id`,
+      [v.id, v.channelId, v.title, v.publishedAt, v.durationSec, isShort(v.durationSec) ? 1 : 0,
+        JSON.stringify(v.tags), v.thumbnail, takenAt, adTagged(v.title, v.tags, v.description) ? 1 : 0, v.categoryId]);
       await store.run(`
         INSERT INTO video_snapshots (video_id, taken_at, views, likes, comments) VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT DO NOTHING`, [v.id, takenAt, v.views, v.likes, v.comments]);
@@ -98,7 +100,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; now: () =>
   function toVideo(r: VideoRow) {
     const video = {
       id: r.id, title: r.title, channelId: r.channel_id, channelTitle: r.channel_title, channelSubscribers: r.channel_subscribers, publishedAt: r.published_at,
-      durationSec: r.duration_sec, isShort: r.is_short === 1, thumbnail: r.thumbnail,
+      durationSec: r.duration_sec, isShort: r.is_short === 1, thumbnail: r.thumbnail, categoryId: r.category_id,
       views: r.views, likes: r.likes, comments: r.comments, vph: vph(r), checkedAt: r.taken_at,
     };
     return { ...video, likelyAd: likelyAd({ adTagged: r.ad_tagged === 1, views: r.views, likes: r.likes }) };

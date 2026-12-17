@@ -271,6 +271,9 @@ export function pruneYouTubeData(store: Store, now: Date) {
     await tx.run('DELETE FROM keyword_cache WHERE fetched_at < $1', [cutoff]);
     await tx.run('DELETE FROM channel_snapshots WHERE taken_at < $1', [cutoff]);
     await tx.run('DELETE FROM video_snapshots WHERE taken_at < $1', [cutoff]);
+    // Normally replaced every hour; this is for when the hourly job stopped running.
+    await tx.run('DELETE FROM chart_videos WHERE taken_at < $1', [cutoff]);
+    await tx.run('DELETE FROM chart_channels WHERE checked_at < $1', [cutoff]);
     // Preserve tracked channel identities. Empty stats_at marks unavailable stats for the legacy NOT NULL columns.
     await tx.run(`UPDATE channels SET subscribers = NULL, views = 0, video_count = 0, stats_at = ''
       WHERE stats_at <> '' AND stats_at < $1`, [cutoff]);

@@ -10,6 +10,7 @@ import { createBackup } from './backup.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { createJobs } from './jobs.ts';
 import { createKeywords, KeywordLimitError } from './keywords.ts';
+import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
 import { databaseBytes, openStore } from './store.ts';
@@ -79,6 +80,7 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['DELETE', /^\/api\/channels\/[^/]+$/],
   ['GET', /^\/api\/analytics\/(connect|callback)$/],
   ['DELETE', /^\/api\/analytics\/connection$/],
+  ['POST', /^\/api\/settings\//],
 ];
 
 /**
@@ -143,13 +145,14 @@ export function createApp(deps: AppDeps) {
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
   const channels = createChannels({ store, youtube, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const tracker = createTracker({ store, youtube, now: deps.now });
+  const mostViewed = createMostViewed({ store, youtube, tracker, now: deps.now });
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
   const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
   const backup = createBackup({ store, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
   const keywords = createKeywords({ store, youtube, fetch: deps.fetch, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const jobs = createJobs({
-    store, youtube, channels, tracker, alerts, backup, analytics, telegram, now: deps.now,
+    store, youtube, channels, tracker, mostViewed, alerts, backup, analytics, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -177,6 +180,11 @@ export function createApp(deps: AppDeps) {
       return sendJson(res, 200, { videos: await tracker.listVideos({ sort, channelId: url.searchParams.get('channel') ?? undefined }) });
     }
     if (req.method === 'GET' && path === '/api/outliers') return sendJson(res, 200, listOutliers(await tracker.videos(), parseFilters(url.searchParams)));
+    if (req.method === 'GET' && path === '/api/most-viewed') return sendJson(res, 200, await mostViewed.list(parseMostViewedQuery(url.searchParams)));
+    if (path === '/api/settings/niche-keywords' && req.method === 'GET') return sendJson(res, 200, { keywords: await mostViewed.nicheKeywords() });
+    if (path === '/api/settings/niche-keywords' && req.method === 'POST') {
+      return sendJson(res, 200, { keywords: await mostViewed.setNicheKeywords((await readJson(req)).keywords) });
+    }
     const videoMatch = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]+)$/);
     if (videoMatch) {
       const video = await tracker.getVideo(videoMatch[1]);

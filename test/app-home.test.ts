@@ -21,16 +21,16 @@ test('.env and the database come from YOUTUBEIQ_HOME when it is set', async (t) 
   const home = tempDir('yiq-home-');
   writeFileSync(join(home, '.env'), 'YOUTUBE_API_KEY=k\nTELEGRAM_BOT_TOKEN=t\nTELEGRAM_CHAT_ID=c\nAGENT_DESK_HANDLE=@agentdesk\n');
 
-  // With no channels tracked, the hourly job needs no network.
-  const run = await runJob('hourly', { YOUTUBEIQ_HOME: home });
+  // With no channels tracked, the daily job needs no network.
+  const run = await runJob('daily', { YOUTUBEIQ_HOME: home });
   assert.equal(run.code, 0, run.output);
-  assert.match(run.output, /hourly: ok/);
+  assert.match(run.output, /daily: ok/);
 
   const dataDir = join(home, 'data', 'pglite');
   assert.ok(existsSync(dataDir), 'the database is created in YOUTUBEIQ_HOME/data');
   const store = openStore(dataDir);
   t.after(() => store.close());
-  assert.equal((await store.get<{ status: string }>("SELECT status FROM job_runs WHERE name = 'hourly'"))?.status, 'ok');
+  assert.equal((await store.get<{ status: string }>("SELECT status FROM job_runs WHERE name = 'daily'"))?.status, 'ok');
 });
 
 test('while the server has the laptop database open, a scheduled job skips instead of opening it too', async (t) => {

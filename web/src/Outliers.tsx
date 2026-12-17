@@ -8,7 +8,7 @@ type Filters = { minViews: string; minScore: string; minVph: string; subs: strin
 type Sort = 'score' | 'views' | 'vph' | 'newest';
 export type Variant = 'videos' | 'shorts' | 'thumbnails';
 
-const SUBS: Record<string, [string, string]> = {
+export const SUBS: Record<string, [string, string]> = {
   any: ['Any size', ''], s: ['Under 10K', 'maxSubs=9999'], m: ['10K–100K', 'minSubs=10000&maxSubs=99999'],
   l: ['100K–1M', 'minSubs=100000&maxSubs=999999'], xl: ['1M+', 'minSubs=1000000'],
 };
@@ -28,8 +28,8 @@ function query(f: Filters, kind: 'video' | 'short') {
 }
 
 /** Pill chip that opens a small popover under it; closes on Escape, a click outside or Done. */
-export function Chip({ label, value, children, onClear }: {
-  label: string; value?: string; children: ReactNode; onClear?: () => void;
+export function Chip({ label, value, children, onClear, align, done = true }: {
+  label: string; value?: string; align?: 'right'; done?: boolean; children: ReactNode; onClear?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -47,12 +47,12 @@ export function Chip({ label, value, children, onClear }: {
         {value ? `${label}: ${value}` : label}
       </button>
       {open && (
-        <div className="popover" role="dialog" aria-label={label}>
+        <div className={'popover' + (align ? ' popover--right' : '')} role="dialog" aria-label={label}>
           {children}
-          <div className="popover-actions">
+          {done && <div className="popover-actions">
             {onClear && <button className="btn btn--ghost" onClick={() => { onClear(); setOpen(false); }}>Clear</button>}
             <button className="btn btn--primary" onClick={() => setOpen(false)}>Done</button>
-          </div>
+          </div>}
         </div>
       )}
     </div>

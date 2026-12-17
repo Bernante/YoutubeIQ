@@ -99,7 +99,7 @@ test('a video is alerted only once, even when it keeps growing', async (t) => {
 test('one quota warning per Pacific day once today\'s units pass 8,000', async (t) => {
   const h = await setup([], []);
   t.after(h.close);
-  await h.app.quota.charge(8_000);
+  await h.app.quota.charge(7_997); // each hourly run adds 3 for the Most Viewed charts
   await h.app.jobs.run('hourly');
   assert.equal(sent(h).length, 0); // at the level, not past it
   await h.app.quota.charge(1);
@@ -107,7 +107,7 @@ test('one quota warning per Pacific day once today\'s units pass 8,000', async (
   await h.app.quota.charge(500);
   await h.app.jobs.run('hourly');
   assert.equal(sent(h).length, 1);
-  assert.match(sent(h)[0], /quota warning: 8,001 of 10,000 YouTube units used today/);
+  assert.match(sent(h)[0], /quota warning: 8,004 of 10,000 YouTube units used today/);
   h.clock.set('2026-12-19T09:00:00Z'); // next Pacific day
   await h.app.quota.charge(9_000);
   await h.app.jobs.run('hourly');

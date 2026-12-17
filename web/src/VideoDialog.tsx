@@ -16,7 +16,7 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
   useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => {
     const ctrl = new AbortController();
-    api<{ snapshots: { takenAt: string; views: number }[] }>('GET', `/api/videos/${video.id}`, undefined, ctrl.signal)
+    if (video.tracked !== false) api<{ snapshots: { takenAt: string; views: number }[] }>('GET', `/api/videos/${video.id}`, undefined, ctrl.signal)
       .then((d) => setSnapshots(d.snapshots), (e: Error) => { if (e.name !== 'AbortError') setError(e.message); });
     api<ChannelList>('GET', '/api/channels', undefined, ctrl.signal).then(setChannels, () => {});
     return () => ctrl.abort();
@@ -63,7 +63,8 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
         </div>
       </div>
       <div className="dialog-chart">
-        {error ? <p className="notice notice--error">Couldn't load the chart: {error}</p>
+        {video.tracked === false ? <p className="hint">Views over time and outlier scores need the channel to be tracked. Use Add as competitor below.</p>
+          : error ? <p className="notice notice--error">Couldn't load the chart: {error}</p>
           : !snapshots ? <span className="skeleton chart-skeleton" aria-hidden />
           : <ViewsChart snapshots={snapshots} />}
       </div>

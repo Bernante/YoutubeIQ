@@ -6,6 +6,8 @@ export type Video = {
   id: string; title: string; channelId: string; channelTitle: string; channelSubscribers: number | null; publishedAt: string;
   durationSec: number; isShort: boolean; thumbnail: string | null; views: number; likes: number | null;
   comments: number | null; vph: number | null; checkedAt: string; outlierScore: number | null; likelyAd: boolean;
+  /** Most Viewed only: false for a chart video whose channel we don't track (no score, no views-over-time). */
+  tracked?: boolean;
 };
 
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });

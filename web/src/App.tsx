@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { api, type Me } from './api.ts';
 import { Competitors } from './Competitors.tsx';
+import { MostViewed } from './MostViewed.tsx';
 import { Research } from './Research.tsx';
 import { parseRoute, type Route } from './route.ts';
 import { ComingSoon } from './video.tsx';
@@ -19,7 +20,7 @@ const NAV: NavItem[] = [
 ];
 const MORE: NavItem[] = [
   { page: 'competitors', label: 'Competitors', icon: Users },
-  { page: 'most-viewed', label: 'Most Viewed', icon: Flame, soon: 'Most Viewed (US charts) arrives with ticket 07.' },
+  { page: 'most-viewed', label: 'Most Viewed', icon: Flame },
 ];
 
 /** Who is signed in and their role; null until the server answers. */
@@ -118,7 +119,7 @@ export function App() {
   const item = [...NAV, ...MORE].find((i) => i.page === route.page)!;
 
   return (
-    <div className={route.page === 'competitors' ? 'shell shell--competitors' : 'shell'}>
+    <div className={route.page === 'competitors' || route.page === 'most-viewed' ? 'shell shell--narrow' : 'shell'}>
       <div className="rail">
         <a className="rail-mark" href="#/research/videos" aria-label="youtubeIQ home">IQ</a>
         <a className="rail-btn" href="#/research/videos" aria-label="New research" title="New research"><Plus size={18} aria-hidden /></a>
@@ -147,6 +148,7 @@ export function App() {
         <main className="content">
           {route.page === 'research' ? <Research tab={route.tab} q={route.q} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
+            : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}
         </main>
       </div>

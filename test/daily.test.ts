@@ -210,7 +210,6 @@ test('daily cleanup expires old stats and cache rows, keeps user data, and allow
   await h.send('POST', '/api/channels', { input: channel.id });
   await h.app.jobs.run('hourly');
   await db.exec(`
-    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
     INSERT INTO saved_keywords (keyword, saved_at) VALUES ('tutorial', '2026-12-18T12:00:00.000Z');
     INSERT INTO settings VALUES ('region', 'US');
   `);

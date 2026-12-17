@@ -293,6 +293,45 @@ button { font: inherit; }
 .growth-table .gain { color: var(--accent); }
 .growth-table .loss { color: var(--danger); }
 
+/* Most Viewed (vidIQ's Tools > Most Viewed: search + view switch, count, cards 3 across with the numbers on the thumbnail) */
+.popover--right { left: auto; right: 0; }
+.field textarea { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font: 14px/20px Inter, sans-serif; resize: vertical; }
+.most-viewed { max-width: 1088px; }
+.mv-bar { display: flex; gap: 16px; margin-bottom: 16px; }
+.mv-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
+.mv-search:focus-within { border-color: var(--accent); }
+.mv-search input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--ink); font: 14px Inter, sans-serif; }
+.mv-search input::placeholder { color: var(--muted); }
+.mv-views { display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 12px; }
+.mv-views button { width: 35px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.mv-views button[aria-pressed='true'] { background: var(--accent); color: var(--ground); }
+.mv-count { margin: 12px 0; text-align: right; }
+.mv-grid, .mv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.mv-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); row-gap: 24px; }
+.mv-list { gap: 8px; }
+.is-loading { opacity: 0.5; transition: opacity 0.15s; }
+.mv-skeleton { aspect-ratio: 352 / 264; border-radius: 12px; }
+.mv-card { position: relative; display: flex; flex-direction: column; gap: 12px; }
+.mv-thumb { position: relative; display: block; flex-shrink: 0; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--surface-2); }
+.mv-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mv-stats { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 4px; }
+.mv-stats > span { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 6px; background: rgb(11 15 20 / 0.85); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mv-text { min-width: 0; }
+.mv-title { padding: 0; background: none; border: 0; color: var(--ink); text-align: left; font: 600 16px/24px Inter, sans-serif; cursor: pointer; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 4px; }
+.mv-title::after { content: ''; position: absolute; inset: 0; border-radius: 12px; } /* whole card opens the video */
+.mv-card--compact { flex-direction: row; align-items: center; gap: 16px; padding: 8px; border-radius: 12px; background: var(--surface); }
+.mv-card--compact:hover { background: var(--surface-2); }
+.mv-card--compact .mv-thumb { width: 224px; }
+.most-viewed .chip-row { flex-wrap: wrap; row-gap: 8px; }
+@media (max-width: 1416px) { .most-viewed { margin-right: 16px; } }
+@media (max-width: 720px) {
+  .most-viewed { margin-right: 8px; }
+  .most-viewed .chip-row { gap: 4px; }
+  .mv-card--compact { align-items: flex-start; }
+  .mv-card--compact .mv-thumb { width: 45%; }
+}
+.mv-more { display: flex; margin: 24px auto 0; }
+
 @media (max-width: 1416px) {
   .two-col { grid-template-columns: minmax(0, 746px) 320px; margin-right: 16px; }
 }
@@ -300,20 +339,20 @@ button { font: inherit; }
   .two-col { grid-template-columns: minmax(0, 746px); }
 }
 @media (max-width: 900px) {
-  .shell--competitors .rail, .shell--competitors .sidebar .pill-btn,
-  .shell--competitors .sidebar :is(.nav-item, .nav-group, .account, .signed-in) span { display: none; }
-  .shell--competitors .sidebar { width: 54px; padding: 8px 4px; }
-  .shell--competitors .sidebar :is(.nav-item, .nav-group, .account) { width: 100%; justify-content: center; }
-  .shell--competitors .sidebar .account-avatar { display: grid; }
+  .shell--narrow .rail, .shell--narrow .sidebar .pill-btn,
+  .shell--narrow .sidebar :is(.nav-item, .nav-group, .account, .signed-in) span { display: none; }
+  .shell--narrow .sidebar { width: 54px; padding: 8px 4px; }
+  .shell--narrow .sidebar :is(.nav-item, .nav-group, .account) { width: 100%; justify-content: center; }
+  .shell--narrow .sidebar .account-avatar { display: grid; }
 }
 @media (max-width: 540px) {
   .two-col { margin-right: 8px; }
   .two-col .card { min-width: 0; padding: 12px; }
   .two-col .card-tools { flex-wrap: wrap; }
-  .shell--competitors .content { padding-left: 8px; }
-  .shell--competitors .topbar { padding: 0 8px; }
-  .shell--competitors .topbar h1 { font-size: 20px; }
-  .shell--competitors .quota { padding: 4px 6px; font-size: 11px; }
+  .shell--narrow .content { padding-left: 8px; }
+  .shell--narrow .topbar { padding: 0 8px; }
+  .shell--narrow .topbar h1 { font-size: 20px; }
+  .shell--narrow .quota { padding: 4px 6px; font-size: 11px; }
 }
 
 .updated { margin-top: 16px; }
