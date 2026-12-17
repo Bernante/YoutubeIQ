@@ -85,20 +85,22 @@ export function createMostViewed(deps: { store: Store; youtube: YouTube; tracker
     [JSON.stringify(ids.map((id) => ({ id, subscribers: found.get(id) ?? null }))), now.toISOString()]);
   }
 
-  /** One category's chart; empty when YouTube has none, which makes the page fall back to the niche keywords. */
-  async function categoryChart(category: string): Promise<VideoInfo[]> {
-    try {
-      return await youtube.getChart(category);
-    } catch (err) {
-      if (err instanceof YouTubeError) return [];
-      throw err;
-    }
-  }
-
-  /** Hourly: replaces the stored charts with YouTube's current ones. */
-  async function pullCharts() {
+  /**
+   * Hourly: replaces the stored charts with YouTube's current ones. A category YouTube has no chart for is stored empty,
+   * so the page falls back to the niche keywords; one that fails for another reason keeps its last chart and is reported.
+   */
+  async function pullCharts(): Promise<string[]> {
+    const errors: string[] = [];
     const charts = new Map<ChartCategory, VideoInfo[]>([['all', await youtube.getChart()]]);
-    for (const category of CATEGORIES) charts.set(category, await categoryChart(category));
+    for (const category of CATEGORIES) {
+      try {
+        charts.set(category, await youtube.getChart(category));
+      } catch (err) {
+        if (!(err instanceof YouTubeError)) throw err;
+        if (err.status === 400 || err.status === 404) charts.set(category, []);
+        else errors.push(`Most Viewed, category ${category}: ${err.message}`);
+      }
+    }
     const takenAt = deps.now().toISOString();
     await store.transaction(async (tx) => {
       const videos = new Map([...charts.values()].flat().map((v) => [v.id, v]));
@@ -111,6 +113,7 @@ export function createMostViewed(deps: { store: Store; youtube: YouTube; tracker
       await tx.run('DELETE FROM chart_videos WHERE id NOT IN (SELECT video_id FROM chart_entries)');
     });
     await checkChannels();
+    return errors;
   }
 
   async function nicheKeywords(): Promise<string[]> {

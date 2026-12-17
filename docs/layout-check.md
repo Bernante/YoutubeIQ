@@ -95,3 +95,16 @@ Pass rule: every size within 2 px. **Result: every measured size passes (largest
 - Add competitors card: no "Select all" checkbox yet (there is no bulk action to select for). Remove and the tags CSV sit on each channel row.
 - Coming soon until their tickets: New Chat, Feed, Optimize, Race to 4K, Keywords data (08), channel search and Breakout (10), Compare Performance and weekly Channel Stats (04), Remix / Find similar actions (AI tickets), Similar thumbnails.
 - Channels tab shows our tracked channels meanwhile, with a "Tracked" pill in the Track pill's place.
+
+## Most Viewed (ticket 07, 2026-12-17)
+
+vidIQ's tool opens in a 1,517 px wide window inside YouTube, ours fills the page, so widths differ by design. vidIQ's numbers are read from the screenshot `extension-live2/YT-15_MostViewed.jpg` (about 1 px accuracy).
+
+| | vidIQ | ours (1440 x 900) | diff |
+|---|---|---|---|
+| Cards per row | 3 | 3 | 0 |
+| Card width | 377 | 352 | -25 (narrower page) |
+| Gap between cards | 15 | 16 | +1 |
+| Thumbnail | 16:9, views + VPH pills bottom left, length bottom right | same | |
+| Search box height | 42 | 42 | 0 |
+| Under the thumbnail | title (2 lines), channel • age | same | |

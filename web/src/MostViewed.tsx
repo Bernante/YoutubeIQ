@@ -9,7 +9,8 @@ type Filters = { category: 'all' | '28' | '24'; period: '48h' | '7d' | '30d'; ki
 type List = { videos: Video[]; updatedAt: string | null; fallback: boolean };
 type View = 'cards' | 'compact';
 
-const CATEGORIES: Record<Filters['category'], string> = { all: 'All categories', 28: 'Science & Technology', 24: 'Entertainment' };
+/** A list, not an object: an object would put the number keys first. */
+const CATEGORIES: [Filters['category'], string][] = [['all', 'All categories'], ['28', 'Science & Technology'], ['24', 'Entertainment']];
 const PERIODS: Record<Filters['period'], string> = { '48h': 'Past 48 hours', '7d': 'Past 7 days', '30d': 'Past 30 days' };
 const KINDS: Record<Filters['kind'], string> = { all: 'Any', short: 'Shorts', video: 'Long form' };
 const SORTS: Record<Filters['sort'], string> = { vph: 'Views per hour', views: 'Views' };
@@ -57,8 +58,8 @@ export function MostViewed({ role }: { role: Me['role'] | null }) {
       </div>
 
       <div className="chip-row" role="group" aria-label="Category">
-        {(Object.keys(CATEGORIES).sort((a, b) => Number(b === 'all') - Number(a === 'all') || Number(b) - Number(a)) as Filters['category'][]).map((c) => (
-          <button key={c} className={'chip' + (filters.category === c ? ' on' : '')} aria-pressed={filters.category === c} onClick={() => set({ category: c })}>{CATEGORIES[c]}</button>
+        {CATEGORIES.map(([c, label]) => (
+          <button key={c} className={'chip' + (filters.category === c ? ' on' : '')} aria-pressed={filters.category === c} onClick={() => set({ category: c })}>{label}</button>
         ))}
         <span className="push" />
         {role === 'owner' && <NicheKeywords onSaved={() => setVersion((v) => v + 1)} />}
@@ -84,7 +85,7 @@ export function MostViewed({ role }: { role: Me['role'] | null }) {
       </div>
 
       {data?.fallback && !error && (
-        <p className="notice" role="status">YouTube has no US chart for {CATEGORIES[filters.category]} right now. These are videos from the chart of all categories that match your niche keywords.</p>
+        <p className="notice" role="status">YouTube gave no US chart for this category. This list is the chart of all categories filtered by your niche keywords, plus your tracked channels' videos in this category.</p>
       )}
       {videos && !error && <p className="hint mv-count" aria-live="polite">{videos.length.toLocaleString('en-US')} results</p>}
 

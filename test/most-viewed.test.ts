@@ -136,18 +136,18 @@ test('niche keywords can be changed in settings, and stay after a restart', asyn
 const units = async (h: App) => (await h.get('/api/quota')).body.used;
 
 test('a pull costs 1 unit per 50 chart videos, plus 1 per 50 channels once a day', async (t) => {
-  const many = Array.from({ length: 120 }, () => fakeVideo(big, hoursBefore(5), { views: 1_000 }));
+  const many = Array.from({ length: 230 }, () => fakeVideo(big, hoursBefore(5), { views: 1_000 }));
   const h = await setup({ all: many, 28: [many[0]], 24: [many[1]] });
   t.after(h.close);
   await h.app.jobs.run('hourly');
-  assert.equal((await ids(h)).length, 120);
-  assert.equal(await units(h), 3 + 1 + 1 + 1);
+  assert.equal((await ids(h)).length, 200); // at most 4 pages
+  assert.equal(await units(h), 4 + 1 + 1 + 1);
   h.clock.advance(HOUR);
   await h.app.jobs.run('hourly');
-  assert.equal(await units(h), 6 + 5); // the channel was asked an hour ago
+  assert.equal(await units(h), 7 + 6); // the channel was asked an hour ago
   h.clock.advance(24 * HOUR); // the next Pacific day
   await h.app.jobs.run('hourly');
-  assert.equal(await units(h), 6);
+  assert.equal(await units(h), 7);
 });
 
 test('a video that leaves the chart leaves the page; when YouTube fails, the last chart stays', async (t) => {
@@ -169,6 +169,23 @@ test('a video that leaves the chart leaves the page; when YouTube fails, the las
   assert.equal(run.status, 'error');
   assert.match(run.detail!, /^Most Viewed: YouTube API error/);
   assert.deepEqual([await ids(h), (await list(h)).updatedAt], [[stays.id, own.id], updatedAt]);
+});
+
+test('a category that fails for a moment keeps its last chart, and the job log says so', async (t) => {
+  const [song, gadget] = [1, 2].map(() => fakeVideo(big, hoursBefore(5), { views: 5_000 }));
+  const youtube = fakeYouTube([big], [], { all: [song], 28: [gadget], 24: [] });
+  let down = false;
+  const h = await startTestApp({ now: NOW, fixtures: (url, init) =>
+    down && url.searchParams.get('videoCategoryId') === '28' ? new Response(null, { status: 503 }) : youtube(url, init) });
+  t.after(h.close);
+  await h.app.jobs.run('hourly');
+  down = true;
+  h.clock.advance(HOUR);
+  const run = await h.app.jobs.run('hourly');
+  assert.deepEqual([run.status, run.detail], ['error', 'Most Viewed, category 28: YouTube API error: HTTP 503']);
+  const tech = await list(h, '?category=28');
+  assert.deepEqual([tech.videos.map((v: any) => v.id), tech.fallback], [[gadget.id], false]);
+  assert.equal((await list(h)).videos[0].vph, 0); // the other charts were still refreshed
 });
 
 test('chart videos stay out of Outliers, the Competitors list and Telegram alerts', async (t) => {

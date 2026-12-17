@@ -2,7 +2,14 @@ import type { createQuotaLedger } from './quota.ts';
 
 type Quota = Pick<ReturnType<typeof createQuotaLedger>, 'charge'>;
 
-export class YouTubeError extends Error {}
+export class YouTubeError extends Error {
+  /** YouTube's HTTP status; undefined when it could not be reached. */
+  readonly status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 export type ChannelRef = { id: string } | { handle: string };
 
@@ -99,7 +106,7 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
       throw new YouTubeError(`Can't reach YouTube (${err instanceof Error ? err.message : err}). Check the internet connection.`);
     }
     const body = await res.json().catch(() => null);
-    if (!res.ok) throw new YouTubeError(`YouTube API error: ${body?.error?.message ?? `HTTP ${res.status}`}`);
+    if (!res.ok) throw new YouTubeError(`YouTube API error: ${body?.error?.message ?? `HTTP ${res.status}`}`, res.status);
     return body;
   }
 

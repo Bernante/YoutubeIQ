@@ -63,7 +63,7 @@ vidIQ uses one font for everything. We use **Space Grotesk** for page titles and
 | **Research** | /research/explore?tab= | **Research** with tabs: For You, **Keywords**, **Videos**, **Shorts**, **Channels**, Thumbnails | Our Outliers page becomes the Videos and Shorts tabs; our Keywords page becomes the Keywords tab; For You / Channels / Thumbnails start as "coming soon" tabs |
 | Race to 4K | /race-to-4k | "coming soon" (YPP progress bar, Week 2) | |
 | More tools > **Competitors** | /competition | **Competitors** | Moved under More tools |
-| (no vidIQ page) | | **Most Viewed** under More tools | Our A3 |
+| **Most Viewed** (extension > Tools; not in the web app) | | **Most Viewed** under More tools | Our A3, laid out like the extension's tool (REA report YT-15) |
 
 ## 5. Research page
 
