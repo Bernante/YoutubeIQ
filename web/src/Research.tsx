@@ -67,8 +67,8 @@ function TopThree({ title, href, columns, path, rows, empty }: {
         <table className="table table--top3">
           <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
           <tbody>
-            {!data ? Array.from({ length: 3 }, (_, i) => <tr key={i}><td colSpan={3}><span className="skeleton skeleton--line" /></td></tr>)
-              : !data.length ? <tr><td colSpan={3}><a href={href}>{empty}</a></td></tr>
+            {!data ? Array.from({ length: 3 }, (_, i) => <tr key={i}><td colSpan={columns.length}><span className="skeleton skeleton--line" /></td></tr>)
+              : !data.length ? <tr><td colSpan={columns.length}><a href={href}>{empty}</a></td></tr>
               : data.map((r) => (
                 <tr key={r.key}>
                   <td><a href={'#/research/keywords?q=' + encodeURIComponent(r.key)} title="Opens its scores: uses 1 of today's 50 searches unless searched in the last 24 hours">{r.key}</a></td>

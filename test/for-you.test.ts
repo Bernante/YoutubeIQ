@@ -206,7 +206,7 @@ test("Groq's limit: one Telegram message, then a quiet try every hour until it w
   assert.equal(groq.calls.length, 3);
   assert.equal(h.telegram.length, 1);
   assert.match((h.telegram[0] as any).text, /Groq's free limit is used up/);
-  assert.equal((await forYou()).searchesUsed, 0);
+  assert.deepEqual([(await forYou()).searchesUsed, (await forYou()).waiting], [0, true]);
 
   h.clock.advance(HOUR);
   groq.reply = { topics: TOPICS };
@@ -251,4 +251,23 @@ test("a topic whose autocomplete fails keeps its ideas; a rarely searched idea c
   assert.equal(ideas.length, 10);
   assert.deepEqual(ideas.filter((i: any) => i.topic === 'n8n').map((i: any) => i.keyword), ['n8n tutorial', 'n8n ai agent']);
   assert.equal(ideas.at(-1).keyword, 'claude code');
+});
+
+test('two For you runs at once (nightly job and Run now) do the work and count its searches once', async (t) => {
+  const { h, groq, forYou, used } = await setup();
+  t.after(h.close);
+  await Promise.all([h.app.jobs.run('daily'), h.app.jobs.run('for-you')]);
+  assert.equal(groq.calls.length, 1);
+  assert.deepEqual([await used(), (await forYou()).searchesUsed], [10, 10]);
+});
+
+test('a Run now that was cut off blocks the next one for 10 minutes, not an hour', async (t) => {
+  const { h, forYou } = await setup();
+  t.after(h.close);
+  await h.app.store.run('INSERT INTO job_locks (name, acquired_at) VALUES ($1, $2)', ['for-you', NOW]);
+  h.clock.advance(5 * 60_000);
+  assert.equal((await h.app.jobs.run('for-you')).status, 'skipped');
+  h.clock.advance(6 * 60_000);
+  assert.equal((await h.app.jobs.run('for-you')).status, 'ok');
+  assert.equal((await forYou()).ideas.length, 10);
 });

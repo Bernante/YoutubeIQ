@@ -8,7 +8,7 @@ import { Chip } from './Outliers.tsx';
 import { n } from './video.tsx';
 
 export type Idea = { keyword: string; words: number; score: KeywordScore | null; topic?: string };
-export type ForYouList = { topics: string[]; custom: boolean; ideas: Idea[]; updatedAt: string | null; searchesUsed: number; outdated: boolean };
+export type ForYouList = { topics: string[]; custom: boolean; ideas: Idea[]; updatedAt: string | null; searchesUsed: number; outdated: boolean; waiting: boolean };
 type RunResult = ForYouList & { status: 'ok' | 'error' | 'skipped'; detail: string | null };
 
 const MAX_TOPICS = 5;
@@ -46,7 +46,8 @@ export function ForYouStatus({ list, role, onChange }: { list: ForYouList; role:
       {!list.ideas.length ? (
         <div className="empty">
           <Search size={32} aria-hidden />
-          <strong>Ideas appear after tonight's run</strong>
+          <strong>{list.waiting ? "Waiting for Groq's free limit" : "Ideas appear after tonight's run"}</strong>
+          {list.waiting && <p>It tries again every hour.</p>}
           <p>{list.custom ? `Keyword ideas for your topics: ${list.topics.join(', ')}.` : 'It reads your last 30 video titles, finds 5 topics, and scores 2 keyword ideas for each.'}</p>
           {runNow}
         </div>
@@ -67,13 +68,16 @@ export function ManageTopics({ list, onSaved, onClose }: { list: ForYouList; onS
   const ref = useRef<HTMLDialogElement>(null);
   const [topics, setTopics] = useState(() => Array.from({ length: MAX_TOPICS }, (_, i) => list.topics[i] ?? ''));
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   useEffect(() => { ref.current?.showModal(); }, []);
   async function save(next: string[]) {
+    setSaving(true);
     try {
       onSaved(await api<ForYouList>('POST', '/api/settings/topics', { topics: next }));
       ref.current?.close();
     } catch (err) {
       setError((err as Error).message);
+      setSaving(false);
     }
   }
   const submit = (e: FormEvent) => { e.preventDefault(); save(topics); };
@@ -92,8 +96,8 @@ export function ManageTopics({ list, onSaved, onClose }: { list: ForYouList; onS
         ))}
         {error && <p className="notice notice--error" role="alert">{error}</p>}
         <span className="popover-actions">
-          {list.custom && <button type="button" className="btn btn--ghost" onClick={() => save([])}>Reset to detected topics</button>}
-          <button className="btn btn--primary" disabled={!topics.some((x) => x.trim())}>Save</button>
+          {list.custom && <button type="button" className="btn btn--ghost" disabled={saving} onClick={() => save([])}>Reset to detected topics</button>}
+          <button className="btn btn--primary" disabled={saving || !topics.some((x) => x.trim())}>Save</button>
         </span>
       </form>
     </dialog>

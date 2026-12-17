@@ -14,13 +14,14 @@ export type JobName = (typeof JOB_NAMES)[number];
 // The scheduler stops a run after 1 h (install-tasks.ps1 on the laptop, timeout-minutes in .github/workflows/jobs.yml
 // online), so an older lock belongs to a killed or crashed run.
 const STALE_LOCK_MS = 61 * 60_000;
+const FOR_YOU_STALE_MS = 10 * 60_000; // "Run now" is cut off after 60 s on Vercel; the next run must not wait an hour
 const MB = 1024 * 1024;
 const FREE_PLAN_MB = 500; // Supabase's free database size
 const SIZE_WARN_MB = FREE_PLAN_MB * 0.8;
 /** Jobs whose failure needs no message here: the backup sends its own, and For you's shows on the page that started it. */
 const OWN_FAILURE_MESSAGE: ReadonlySet<JobName> = new Set(['backup', 'for-you']);
 const firstLine = (text: string | null) => (text ?? '').split('\n')[0];
-const NOT_FINISHED = 'Run did not finish (stopped after 1 h, crashed, or the laptop shut down).';
+const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, or the laptop shut down).';
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
@@ -50,7 +51,7 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
         ['View checks: ', deps.tracker.snapshotDue],
         ['Alerts: ', deps.alerts.sendOutlierAlerts],
         ['Most Viewed: ', deps.mostViewed.pullCharts],
-        ['For you: ', async () => (await deps.forYou.retry()).map((e) => 'For you: ' + e)],
+        ['For you: ', () => oneForYou(async () => (await deps.forYou.retry()).map((e) => 'For you: ' + e))],
         ['Quota warning: ', deps.alerts.sendQuotaWarning],
       ]) };
     },
@@ -60,11 +61,11 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
         ['Channel stats: ', deps.channels.snapshotDaily],
         ['Cleanup: ', () => pruneYouTubeData(store, deps.now())],
         ['Reconnect reminder: ', deps.analytics.remindReconnect],
-        ['For you: ', async () => {
+        ['For you: ', () => oneForYou(async () => {
           const done = await deps.forYou.run();
           notes.push(...done.notes.map((n) => 'For you: ' + n));
           return done.errors.map((e) => 'For you: ' + e);
-        }],
+        })],
         ['Database size: ', async () => { notes.push(...await sizeWarning()); }],
       ]);
       return { errors, notes };
@@ -75,16 +76,26 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
 
   /** True when this run got the lock (stamped `at`). One statement, so two processes can't both get it. */
   async function lock(name: JobName, at: string): Promise<boolean> {
-    const staleBefore = new Date(Date.parse(at) - STALE_LOCK_MS).toISOString();
+    const staleBefore = new Date(Date.parse(at) - (name === 'for-you' ? FOR_YOU_STALE_MS : STALE_LOCK_MS)).toISOString();
     const changes = await store.run(`
       INSERT INTO job_locks (name, acquired_at) VALUES ($1, $2)
       ON CONFLICT (name) DO UPDATE SET acquired_at = excluded.acquired_at WHERE job_locks.acquired_at < $3`, [name, at, staleBefore]);
     if (changes > 0) {
       // Earlier runs still marked running never finished; say so in the log, and once on Telegram.
       const unfinished = await store.run(`UPDATE job_runs SET status = 'error', detail = $1 WHERE name = $2 AND status = 'running'`, [NOT_FINISHED, name]);
-      if (unfinished > 0) await tell(`youtubeIQ: the ${name} job's last run did not finish (stopped after 1 h, or crashed).`);
+      if (unfinished > 0) await tell(`youtubeIQ: the ${name} job's last run did not finish (stopped for taking too long, or crashed).`);
     }
     return changes > 0;
+  }
+
+  /** Only our own lock: a later run may have taken it over if this one ran too long. */
+  const unlock = (name: JobName, at: string) => store.run('DELETE FROM job_locks WHERE name = $1 AND acquired_at = $2', [name, at]);
+
+  /** For you's work inside the hourly and daily jobs, under "Run now"'s lock; nothing to do while another is going. */
+  async function oneForYou(work: () => Promise<string[]>): Promise<string[]> {
+    const at = iso();
+    if (!(await lock('for-you', at))) return [];
+    try { return await work(); } finally { await unlock('for-you', at); }
   }
 
   /** The daily job's note when the database nears the free plan's limit (a warning: the run still counts as ok). */
@@ -134,8 +145,7 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     } catch (err) {
       result = { status: 'error', units: 0, detail: reason(err) };
     } finally {
-      // Only our own lock: a later run may have taken it over if this one ran too long.
-      await store.run('DELETE FROM job_locks WHERE name = $1 AND acquired_at = $2', [name, startedAt]);
+      await unlock(name, startedAt);
     }
     result.units = deps.youtube.unitsSpent() - unitsBefore;
     await store.run('UPDATE job_runs SET finished_at = $1, status = $2, units = $3, detail = $4 WHERE id = $5',

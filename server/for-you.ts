@@ -194,6 +194,8 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
     ideas.sort((a, b) => rank(b.score) - rank(a.score) || a.keyword.localeCompare(b.keyword));
     return {
       topics: list, custom, ideas, updatedAt: last?.at ?? null, searchesUsed: await searchesUsed(),
+      /** Groq's limit stopped the last run; the hourly job tries again. */
+      waiting: (await readSetting<boolean>(store, RETRY)) ?? false,
       /** The topics changed after the ideas were made. */
       outdated: last !== null && JSON.stringify(last.topics) !== JSON.stringify(list),
     };
