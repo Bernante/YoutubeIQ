@@ -59,7 +59,7 @@ Example: 572,871 searches gives 100 * 13.2585 / 15.4249 = 85.95 (vidIQ: 85.954).
 
 ## What this means for ticket 08
 
-We can copy the overall and volume formulas exactly. We cannot copy the monthly searches number that feeds volume, because YouTube does not publish it. Competition can be approximated from the top results we already fetch with `search.list` + `videos.list`: their age, views per hour, and how many are under 7 days old.
+We can copy the overall and volume formulas exactly. We cannot copy the monthly searches number that feeds volume, because YouTube does not publish it. Competition can be approximated from the top results we already fetch with `search.list` + `videos.list`: their age, views per hour, and how many are under 7 days old. (Replaced 2026-12-17 by the fit in `docs/calibration.md`.)
 
 # Keywords sub-tabs: For you, Top Search Terms, Rising (REA, 2026-12-09)
 

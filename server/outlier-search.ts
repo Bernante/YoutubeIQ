@@ -26,7 +26,8 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
 
   /**
    * The videos each of `wanted` is scored against: the ones just before it in its channel's list. Reads pages until
-   * they are all there. Empty when the list can't be read, so only that channel's videos go without a score.
+   * they are all there; one further back than MAX_PAGES is compared with the 10 oldest read. Empty when a page can't be
+   * read, so only that channel's videos go without a score.
    */
   async function comparedWith(channelId: string, wanted: string[], kind: Kind): Promise<string[]> {
     const list: string[] = [];
@@ -40,6 +41,7 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
       }
     } catch (err) {
       if (!(err instanceof YouTubeError)) throw err;
+      return [];
     }
     return wanted.flatMap((id) => {
       const oldestStart = Math.max(list.length - MEDIAN_OF, 0); // near the end, or not reached: the 10 oldest we have
@@ -59,7 +61,7 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
         .map((id) => comparedWith(id, found.filter((v) => v.channelId === id).map((v) => v.id), kind)))) list.forEach((id) => ids.add(id));
     }
     found.forEach((v) => ids.delete(v.id));
-    const others = await youtube.getVideos([...ids]);
+    const others = (await youtube.getVideos([...ids])).filter((v) => !v.upcoming);
     const toVideo = (v: VideoInfo) => newVideo(v, subscribers.get(v.channelId) ?? null, takenAt);
     const videos = found.map(toVideo);
     const scores = outlierScores([...videos, ...others.map(toVideo)]);

@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Sources: `docs/DECISIONS.md` (wins on any conflict), `docs/FEATURES.md` (rows A1, A2, A3, A4, A15, C "Research", E "Competitors" / "Research"), `docs/PLAN.md`.
+Sources: `docs/DECISIONS.md` (wins on any conflict; #24 replaces the outlier and competition formulas below), `docs/FEATURES.md` (rows A1, A2, A3, A4, A15, C "Research", E "Competitors" / "Research"), `docs/PLAN.md`.
 
 ## Problem Statement
 

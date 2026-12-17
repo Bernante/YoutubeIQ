@@ -216,6 +216,18 @@ test('saved keywords keep their last score and survive a restart and the 30-day 
   assert.deepEqual((await later.get('/api/keywords/saved')).body.keywords.map((k: any) => k.keyword), ['n8n tutorial']);
 });
 
+test('a keyword saved with a score from the old formula shows no score until it is searched again', async (t) => {
+  const h = await startTestApp({ now: NOW, fixtures: fakeKeywords({ results: { 'claude code': exampleResults() } }) });
+  t.after(h.close);
+  await h.send('POST', '/api/keywords/saved', { keyword: 'claude code' });
+  // As ticket 08 stored it: no `rare`, competition from the old fit.
+  await h.app.store.run('UPDATE saved_keywords SET score = $1', [JSON.stringify({ keyword: 'claude code', overall: 66.2, competition: 63, updatedAt: NOW })]);
+  const saved = async () => (await h.get('/api/keywords/saved')).body.keywords[0].score?.overall ?? null;
+  assert.equal(await saved(), null);
+  await h.get('/api/keywords?q=claude%20code');
+  assert.equal(await saved(), 70.6);
+});
+
 test('saving needs a keyword', async (t) => {
   const h = await startTestApp({ now: NOW });
   t.after(h.close);

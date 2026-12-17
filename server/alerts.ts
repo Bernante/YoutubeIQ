@@ -3,7 +3,7 @@ import type { createQuotaLedger } from './quota.ts';
 import type { Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
 
-// Alert rule (DECISIONS #10): 3x the channel median and 1,000+ views; 5 per Pacific day, strongest first.
+// Alert rule (DECISIONS #10): outlier score 3x (docs/calibration.md) and 1,000+ views; 5 per Pacific day, strongest first.
 const MIN_SCORE = 3;
 const MIN_VIEWS = 1_000;
 const MAX_PER_DAY = 5;

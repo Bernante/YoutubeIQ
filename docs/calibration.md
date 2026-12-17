@@ -20,6 +20,8 @@ It holds the same on two separate halves of the channels. The badge colour match
 - The video must be compared with the videos **just before it**. With only a channel's newest 50 uploads the typical error is 43%, so the YouTube search reads further back (up to 200 uploads, from YouTube's separate lists of long videos and Shorts).
 - Live check in the app ("claude code", Videos and Shorts): 26 results had a captured vidIQ score; 21 are within 10%, typical error 5.6%. The misses are mostly days-old videos.
 - Limit: a newly tracked channel starts with its newest 50 uploads, so the oldest few of those are compared with the 10 oldest we have.
+- Limit: a search result more than 200 uploads back is compared with the 10 oldest videos read, not the ones just before it.
+- Telegram alerts use the same score, so they can come a little more or less often than before.
 - Kept ours: likely ads get no score and don't count in the median, and a channel needs 5 videos. Whether vidIQ leaves ads out was not tested.
 
 ## Keywords: closer, not found
@@ -34,7 +36,7 @@ It holds the same on two separate halves of the channels. The badge colour match
 
 - **Rarely searched = volume 0.** YouTube's autocomplete gave fewer than 10 ideas for 5 of the 46 keywords. vidIQ shows 0 searches for all 5, and the rule flags none of the 38 that do get searches. 3 other keywords vidIQ shows as 0 are missed.
 - **Volume is otherwise unchanged.** A fitted formula looked better on the first 35 keywords but did worse on 11 unseen ones (9.7 points off against 4.8, leaving out one keyword both got wrong), so it was dropped.
-- **Competition** = 33.2 + 1.41 x ln(monthly views of the top 50 results that have every word of the keyword in their title). The old fit came from 12 keywords and did worse than always guessing the average. The new one is only a little better than the average (8.1 against 9.0), so treat competition as a rough guide.
+- **Competition** = 33.2 + 1.41 x ln(monthly views of the top 50 results that have every word of the keyword in their title, also inside longer words; matching whole words only was slightly worse, 8.4 against 8.1). The old fit came from 12 keywords and did worse than always guessing the average. The new one is only a little better than the average (8.1 against 9.0), so treat competition as a rough guide.
 - **Searches per month can't be derived.** It is vidIQ's own estimate; the page keeps showing demand from views.
 
 ## Repeating this

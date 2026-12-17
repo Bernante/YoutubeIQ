@@ -8,7 +8,7 @@ import { RankChecker, TagExtractor } from './VideoTools.tsx';
 /** One keyword's scores (server/keywords.ts, docs/keywords-rea.md). */
 export type KeywordScore = {
   keyword: string; words: number; results: number; topViews: number;
-  demand: number; volume: number; competition: number; overall: number; rare?: boolean; updatedAt: string;
+  demand: number; volume: number; competition: number; overall: number; rare: boolean; updatedAt: string;
 };
 type Idea = { keyword: string; words: number; score: KeywordScore | null };
 type SearchResult = { keyword: KeywordScore; ideas: Idea[]; searchesLeft: number };
@@ -141,7 +141,7 @@ function Summary({ score }: { score: KeywordScore }) {
   return (
     <div className="kw-summary">
       <div className="stat-tile"><span>Overall score</span><strong>{Math.round(score.overall)} <small>/ 100</small></strong><span className="meta">{level(score.overall)}</span></div>
-      <div className="stat-tile"><span>Demand (from views)</span><strong>{score.rare ? 'Rarely searched' : n(score.demand)}</strong><span className="meta">{score.rare ? 'few YouTube autocomplete ideas' : 'views / month'} · volume {Math.round(score.volume)}</span></div>
+      <div className="stat-tile"><span>Demand (from views)</span><strong>{score.rare ? 'Rarely searched' : n(score.demand)}</strong><span className="meta">{score.rare ? 'few autocomplete ideas' : 'views / month'} · volume {Math.round(score.volume)}</span></div>
       <div className="stat-tile"><span>Competition</span><strong>{score.competition}</strong><span className="meta">{level(score.competition)}</span></div>
       <div className="stat-tile"><span>Results</span><strong>{n(score.results)}</strong><span className="meta">top 10: {n(score.topViews)} views</span></div>
     </div>

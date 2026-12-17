@@ -24,10 +24,18 @@ export type KeywordScore = {
   updatedAt: string;
 };
 
+/** A saved score, unless it comes from the formula before ticket 15 (those have no `rare`). */
+function currentScore(stored: string | null): KeywordScore | null {
+  const score: KeywordScore | null = stored ? JSON.parse(stored) : null;
+  return score?.rare === undefined ? null : score;
+}
+
 export type Idea = { keyword: string; words: number; score: KeywordScore | null };
 
 const SCORED_RESULTS = 10; // demand looks at the first page of results
 const AUTOCOMPLETE_MAX = 10; // YouTube gives 10 ideas for anything people often search for
+
+const SCORE_KEY = 'kw2:'; // a new name when the formula changes, so old scores aren't reused
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 const clamp = (x: number) => Math.min(100, Math.max(0, x));
@@ -61,12 +69,11 @@ export function scoreKeyword(keyword: string, results: number, found: VideoInfo[
   };
 }
 
-
 export function createKeywords(deps: { store: Store; youtube: YouTube; searches: Searches; fetch: typeof globalThis.fetch; now: () => Date }) {
   const { store, searches } = deps;
 
   /** A score fetched in the last 24 hours, or null. */
-  const cached = (keyword: string) => searches.cached<KeywordScore>('kw:' + keyword);
+  const cached = (keyword: string) => searches.cached<KeywordScore>(SCORE_KEY + keyword);
 
   /** YouTube's autocomplete (free, no quota); null when it fails, and the typed phrase still works. */
   async function suggestions(q: string): Promise<string[] | null> {
@@ -87,7 +94,7 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
 
   /** From the cache when fresh (costs nothing), else the keyword's search results + one videos.list (1 unit). */
   async function score(keyword: string, ideas: Promise<string[] | null>): Promise<KeywordScore> {
-    const scored = await searches.once('kw:' + keyword, async () => {
+    const scored = await searches.once(SCORE_KEY + keyword, async () => {
       const { total, ids, updatedAt } = await results(keyword);
       const byId = new Map((await deps.youtube.getVideos(ids)).map((v) => [v.id, v]));
       // As old as its search: a score from a rank check's search must not stay longer than that search.
@@ -128,7 +135,7 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
   async function saved(): Promise<Idea[]> {
     const rows = await store.all<{ keyword: string; score: string | null }>('SELECT keyword, score FROM saved_keywords ORDER BY saved_at DESC, added DESC');
     return Promise.all(rows.map(async (r) => ({
-      keyword: r.keyword, words: wordCount(r.keyword), score: (await cached(r.keyword)) ?? (r.score ? JSON.parse(r.score) : null),
+      keyword: r.keyword, words: wordCount(r.keyword), score: (await cached(r.keyword)) ?? currentScore(r.score),
     })));
   }
 

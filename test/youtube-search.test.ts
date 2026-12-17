@@ -107,6 +107,19 @@ test('an older result is compared with the videos just before it, however many c
   assert.deepEqual(await used(), [105, 1]);
 });
 
+test('a channel whose list breaks off halfway gets no scores, rather than wrong ones', async (t) => {
+  const newer = Array.from({ length: 60 }, (_, i) => fakeVideo(steady, hoursBefore(10 + i), { views: 50_000, likes: 900 }));
+  const hit = fakeVideo(steady, hoursBefore(500), { views: 20_000, likes: 400 });
+  const youtube = fakeYouTube([steady], [...newer, hit]);
+  const h = await startTestApp({ now: NOW, fixtures: (url, init) => {
+    if (url.pathname.endsWith('/search')) return { items: [{ id: { videoId: hit.id } }] };
+    if (url.searchParams.get('pageToken')) return new Response(null, { status: 500 });
+    return youtube(url, init);
+  } });
+  t.after(h.close);
+  assert.equal((await h.get('/api/outliers/search?q=ai&kind=video')).body.videos[0].outlierScore, null);
+});
+
 test('one channel whose uploads can\'t be read only loses its scores', async (t) => {
   const hit = fakeVideo(steady, hoursBefore(100), { views: 8_000, likes: 200 });
   const other = fakeVideo(tiny, hoursBefore(100), { views: 8_000, likes: 200 });
