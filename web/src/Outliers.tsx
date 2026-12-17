@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpDown, ExternalLink, TrendingUp } from 'lucide-react';
-import { api } from './api.ts';
+import { api, quotaChanged } from './api.ts';
 import { VideoDialog } from './VideoDialog.tsx';
 import { AdChip, ago, length, n, ScoreBadge, Skeletons, type Video } from './video.tsx';
 
 type Filters = { minViews: string; minScore: string; minVph: string; subs: string; len: string; from: string; to: string };
-type Sort = 'score' | 'views' | 'vph' | 'newest';
+type Sort = 'match' | 'score' | 'views' | 'vph' | 'newest';
+/** One search, then each result's channel is checked: 100 units + about 2 per channel. */
+export const OUTLIER_COST = 'Searches all of YouTube. Uses 1 of today\'s 50 searches and 100 to 205 YouTube units; free again for 24 hours.';
+type Data = { videos: Video[]; updatedAt: string | null; searchesLeft?: number };
 export type Variant = 'videos' | 'shorts' | 'thumbnails';
 
 export const SUBS: Record<string, [string, string]> = {
@@ -16,9 +19,9 @@ const LENGTHS: Record<string, [string, string]> = {
   any: ['Any length', ''], s: ['Under 4 min', 'maxSec=239'], m: ['4–20 min', 'minSec=240&maxSec=1200'], l: ['Over 20 min', 'minSec=1201'],
 };
 const SCORES: Record<string, string> = { '': 'Any score', 2: '2x and up', 5: '5x and up', 13: '13x and up' };
-const SORTS: Record<Sort, string> = { score: 'Outlier score', views: 'Views', vph: 'Views/hour', newest: 'Newest' };
+const SORTS: Record<Sort, string> = { match: 'Best match', score: 'Outlier score', views: 'Views', vph: 'Views/hour', newest: 'Newest' };
 const SORT_KEY: Record<Sort, (v: Video) => number> = {
-  score: (v) => v.outlierScore ?? -1, views: (v) => v.views, vph: (v) => v.vph ?? -1, newest: (v) => Date.parse(v.publishedAt),
+  match: (v) => -(v.match ?? 0), score: (v) => v.outlierScore ?? -1, views: (v) => v.views, vph: (v) => v.vph ?? -1, newest: (v) => Date.parse(v.publishedAt),
 };
 const START: Filters = { minViews: '', minScore: '', minVph: '', subs: 'any', len: 'any', from: '', to: '' };
 
@@ -59,12 +62,16 @@ export function Chip({ label, value, children, onClear, align, done = true }: {
   );
 }
 
-/** Videos, Shorts and Thumbnails tabs: our outliers with pill filters, a sort chip and a card grid. */
-export function Outliers({ variant }: { variant: Variant }) {
+/**
+ * Videos, Shorts and Thumbnails tabs: outliers with pill filters, a sort chip and a card grid. With `q`: from all of
+ * YouTube for that phrase; without: from the tracked channels.
+ */
+export function Outliers({ variant, q }: { variant: Variant; q?: string }) {
   const kind = variant === 'shorts' ? 'short' : 'video';
   const [filters, setFilters] = useState(START);
-  const [sort, setSort] = useState<Sort>('score');
-  const [data, setData] = useState<{ videos: Video[]; updatedAt: string | null } | null>(null);
+  const [sort, setSort] = useState<Sort>(q ? 'match' : 'score');
+  const [exact, setExact] = useState(false);
+  const [data, setData] = useState<Data | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Video | null>(null);
@@ -74,19 +81,21 @@ export function Outliers({ variant }: { variant: Variant }) {
     const ctrl = new AbortController();
     setLoading(true);
     // Wait until typing pauses; the old cards stay (dimmed) meanwhile so the page doesn't jump.
-    const timer = setTimeout(() => api<{ videos: Video[]; updatedAt: string | null }>('GET', '/api/outliers?' + query(filters, kind), undefined, ctrl.signal)
-      .then((d) => { setData(d); setError(null); setLoading(false); }, (e: Error) => {
+    const timer = setTimeout(() => api<Data>('GET', q
+      ? `/api/outliers/search?${query(filters, kind)}&q=${encodeURIComponent(q)}${exact ? '&exact=1' : ''}`
+      : '/api/outliers?' + query(filters, kind), undefined, ctrl.signal)
+      .then((d) => { setData(d); setError(null); setLoading(false); if (q) quotaChanged(); }, (e: Error) => {
         if (e.name !== 'AbortError') { setError(e.message); setLoading(false); }
       }), 300);
     return () => { clearTimeout(timer); ctrl.abort(); };
-  }, [filters, kind]);
+  }, [filters, kind, q, exact]);
 
-  const videos = data && (sort === 'score' ? data.videos : [...data.videos].sort((a, b) => SORT_KEY[sort](b) - SORT_KEY[sort](a)));
+  const videos = data && (sort === (q ? 'match' : 'score') ? data.videos : [...data.videos].sort((a, b) => SORT_KEY[sort](b) - SORT_KEY[sort](a)));
   const dates = [filters.from, filters.to].filter(Boolean).join(' to ');
 
   return (
     <>
-      <div className="chip-row" role="group" aria-label="Filters">
+      <div className={'chip-row' + (q ? ' chip-row--tight' : '')} role="group" aria-label="Filters">
         <Chip label="Views" value={filters.minViews && `${n(Number(filters.minViews))}+`} onClear={() => set({ minViews: '' })}>
           <label className="field">Minimum views
             <input type="number" min={0} inputMode="numeric" value={filters.minViews} onChange={(e) => set({ minViews: e.target.value })} placeholder="0" autoFocus />
@@ -124,23 +133,29 @@ export function Outliers({ variant }: { variant: Variant }) {
             </label>
           </Chip>
         )}
+        {q && <button className={'chip' + (exact ? ' on' : '')} aria-pressed={exact} title="Only titles with exactly these words in this order" onClick={() => setExact(!exact)}>Exact match</button>}
         {JSON.stringify(filters) !== JSON.stringify(START) && <button className="link-btn" onClick={() => setFilters(START)}>Reset</button>}
         <span className="push" />
         <label className="chip chip--outline sort">
           <ArrowUpDown size={14} aria-hidden /> Sort:
           <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort by">
-            {Object.entries(SORTS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            {Object.entries(SORTS).filter(([k]) => q || k !== 'match').map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
         </label>
       </div>
 
+      <p className="hint">
+        {!q ? 'From your tracked channels. Type a phrase in the search box above to search all of YouTube.'
+          : data ? <>{videos!.length} results for "{q}" from all of YouTube • {data.searchesLeft} searches left today • <a href={'#/research/' + variant}>Show tracked channels</a></>
+          : error ? null : `Searching YouTube for "${q}" and checking each channel's usual views. This takes about 15 seconds.`}
+      </p>
       {error ? (
         <p className="notice notice--error">Couldn't load outliers: {error}</p>
       ) : !videos ? (
         <div className={'grid grid--' + variant} aria-busy><Skeletons count={variant === 'shorts' ? 5 : 8} className={'card-' + kind} /></div>
       ) : videos.length === 0 ? (
         <div className="empty"><TrendingUp size={32} aria-hidden />
-          <p>{data!.updatedAt ? 'No videos match these filters.' : 'Outliers appear once tracked channels have videos (after the first hourly run).'}</p>
+          <p>{q || data!.updatedAt ? 'No videos match these filters.' : 'Outliers appear once tracked channels have videos (after the first hourly run).'}</p>
         </div>
       ) : (
         <ul className={'grid grid--' + variant + (loading ? ' is-loading' : '')} aria-busy={loading}>

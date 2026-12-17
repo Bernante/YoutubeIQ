@@ -1,4 +1,6 @@
 import type { Queries, Store } from './store.ts';
+import { normalize } from './keywords.ts';
+import type { Searches } from './searches.ts';
 import type { ChannelInfo, ChannelRef, YouTube } from './youtube.ts';
 
 export class InputError extends Error {}
@@ -155,7 +157,7 @@ type SnapshotRow = {
   subscribers: number | null; views: number; video_count: number;
 };
 
-export function createChannels(deps: { store: Store; youtube: YouTube; now: () => Date; myHandle: string }) {
+export function createChannels(deps: { store: Store; youtube: YouTube; searches: Searches; now: () => Date; myHandle: string }) {
   const { store } = deps;
   const norm = (h: string) => h.replace(/^@/, '').toLowerCase();
   const toChannel = (r: Row) => ({
@@ -203,6 +205,20 @@ export function createChannels(deps: { store: Store; youtube: YouTube; now: () =
       await upsertSnapshot(tx, info, now.slice(0, 10), now);
       return { status: 'added' as const, channel: (await find(tx, { id: info.id }))! };
     });
+  }
+
+  /** Channels by name, in YouTube's order, with their numbers: one search + 1 unit, free again for 24 hours. */
+  async function searchByName(raw: string) {
+    const name = normalize(raw);
+    if (!name) throw new InputError('Type a channel name.');
+    const { ids, updatedAt } = await deps.searches.search('channels:' + name, () => deps.youtube.searchChannels(name));
+    const { found } = await deps.searches.once(`channels:${name}:stats`, async () => ({ found: await deps.youtube.getChannels(ids), updatedAt }));
+    const byId = new Map(found.map((c) => [c.id, c]));
+    const tracked = new Set((await store.all<{ id: string }>('SELECT id FROM channels')).map((r) => r.id));
+    return {
+      channels: ids.flatMap((id) => byId.get(id) ?? []).map(({ uploadsPlaylist, ...c }) => ({ ...c, tracked: tracked.has(c.id) })),
+      updatedAt, searchesLeft: (await deps.searches.limit()).left,
+    };
   }
 
   /** One channel per line; blank lines skipped. Lines run one by one so each gets its own result. */
@@ -295,7 +311,7 @@ export function createChannels(deps: { store: Store; youtube: YouTube; now: () =
     };
   }
 
-  return { list, add, addMany, remove, snapshotDaily, growth };
+  return { list, add, addMany, searchByName, remove, snapshotDaily, growth };
 }
 
 export type Channels = ReturnType<typeof createChannels>;

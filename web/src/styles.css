@@ -155,6 +155,17 @@ button { font: inherit; }
 .ccard-name { display: block; color: var(--ink); font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .track-pill { display: inline-flex; align-items: center; gap: 4px; height: 25px; padding: 0 8px; border-radius: 999px; background: var(--accent); color: var(--ground); font-size: 12px; font-weight: 600; }
 
+.track-pill { border: 0; cursor: pointer; flex-shrink: 0; }
+.track-pill--on { background: var(--surface-3); color: var(--ink); cursor: default; }
+.chip-row--tight { gap: 12px; } /* one chip more (Exact match) still fits at 1440 */
+.add-actions { flex-wrap: wrap; }
+.add-actions .btn { white-space: nowrap; }
+.found-channels { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.found-channels .grid { grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 480px; overflow-y: auto; }
+.found-channels .ccard { width: 100%; padding: 8px; }
+.found-channels .ccard img { width: 40px; height: 40px; }
+.found-channels .chip-row { flex-wrap: wrap; gap: 8px; margin-bottom: 0; }
+
 /* Loading placeholders (5h, 8) */
 .skeleton { display: block; border-radius: 16px; background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface) 100%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
 .card-video { width: 257px; height: 294px; }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpDown, Search, Users } from 'lucide-react';
-import { api, type ChannelList } from './api.ts';
+import { api, type ChannelList, type Me } from './api.ts';
+import { ChannelSearch, SEARCH_COST } from './ChannelCards.tsx';
 import { Keywords } from './Keywords.tsx';
 import { Outliers } from './Outliers.tsx';
 import { TABS, type Tab } from './route.ts';
@@ -12,7 +13,7 @@ const LABELS: Record<Tab, string> = {
 };
 
 /** Research page (LAYOUT.md 5): tab row with a 2 px accent line under the active tab. */
-export function Research({ tab, q }: { tab: Tab; q?: string }) {
+export function Research({ tab, q, role }: { tab: Tab; q?: string; role: Me['role'] | null }) {
   return (
     <div className="research">
       <nav className="tabs" aria-label="Research">
@@ -22,8 +23,8 @@ export function Research({ tab, q }: { tab: Tab; q?: string }) {
       </nav>
       {tab === 'for-you' ? <ForYou />
         : tab === 'keywords' ? <Keywords q={q} />
-        : tab === 'channels' ? <Channels />
-        : <Outliers key={tab} variant={tab} />}
+        : tab === 'channels' ? (q ? <ChannelSearch q={q} canTrack={role === 'owner'} /> : <Channels />)
+        : <Outliers key={tab + q} variant={tab} q={q} />}
     </div>
   );
 }
@@ -113,7 +114,7 @@ function OutlierRow({ kind, title, href }: { kind: 'video' | 'short'; title: str
   );
 }
 
-/** Channels tab: tracked channels as 352 x 88 cards for now; channel search and Breakout come later. */
+/** Channels tab before a search: tracked channels as 352 x 88 cards. Breakout comes later. */
 function Channels() {
   const [list, setList] = useState<ChannelList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -122,9 +123,9 @@ function Channels() {
     <>
       <SubTabs items={['All', 'Breakout']} />
       <SoonChips chips={['Views', 'Subscribers', 'Published', 'Type', 'Language', 'Faceless', 'Avg. Views', 'Country', 'View Growth', 'Sub Growth']} right="Sort" />
-      <p className="hint">Your tracked channels. Channel search and Breakout arrive with ticket 10.</p>
+      <p className="hint">Your tracked channels. Type a name in the search box above to find any channel on YouTube. {SEARCH_COST}</p>
       {error ? <p className="notice notice--error">Couldn't load channels: {error}</p>
-        : list?.channels.length === 0 ? <ComingSoon icon={Search} title="No tracked channels yet" text="Add competitors to see them here. Searching all of YouTube for channels arrives with ticket 10." />
+        : list?.channels.length === 0 ? <ComingSoon icon={Search} title="No tracked channels yet" text="Type a channel's name in the search box above, then press Track." />
         : (
           <ul className="grid grid--channels">
             {!list ? <Skeletons count={9} className="card-channel" li /> : list.channels.map((c) => (

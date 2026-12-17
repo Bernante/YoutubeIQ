@@ -34,6 +34,16 @@ export function vph(r: Pick<VideoRow, 'views' | 'taken_at' | 'prev_views' | 'pre
   return hours > 0 ? Math.round((r.views - fromViews) / hours) : null;
 }
 
+/** A video checked once and not stored: search results. Same shape as the tracked videos', without a score yet. */
+export function newVideo(v: VideoInfo, subscribers: number | null, takenAt: string) {
+  return {
+    id: v.id, title: v.title, channelId: v.channelId, channelTitle: v.channelTitle, channelSubscribers: subscribers, publishedAt: v.publishedAt,
+    durationSec: v.durationSec, isShort: isShort(v.durationSec), thumbnail: v.thumbnail, views: v.views, likes: v.likes, comments: v.comments,
+    vph: vph({ views: v.views, taken_at: takenAt, published_at: v.publishedAt, prev_views: null, prev_taken_at: null }), checkedAt: takenAt,
+    likelyAd: likelyAd({ adTagged: adTagged(v.title, v.tags, v.description), views: v.views, likes: v.likes }),
+  };
+}
+
 const LATEST = `
   WITH ranked AS (
     SELECT s.*, ROW_NUMBER() OVER (PARTITION BY video_id ORDER BY taken_at DESC) AS rn FROM video_snapshots s
@@ -116,6 +126,8 @@ export function createTracker(deps: { store: Store; youtube: YouTube; now: () =>
     return list.map((v) => ({ ...v, outlierScore: scores.get(v.id) ?? null }));
   }
 
+  const storedIds = async () => new Set((await store.all<{ id: string }>('SELECT id FROM videos')).map((r) => r.id));
+
   async function listVideos(opts: { sort: VideoSort; channelId?: string; limit?: number }) {
     type Video = Awaited<ReturnType<typeof videos>>[number];
     const key = opts.sort === 'vph' ? (v: Video) => v.vph ?? -1 : (v: Video) => v.views;
@@ -140,7 +152,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; now: () =>
     return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => ({ tag, videos: count }));
   }
 
-  return { pollUploads, snapshotDue, videos, listVideos, getVideo, channelTags };
+  return { pollUploads, snapshotDue, videos, storedIds, listVideos, getVideo, channelTags };
 }
 
 export type Tracker = ReturnType<typeof createTracker>;

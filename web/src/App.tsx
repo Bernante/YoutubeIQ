@@ -3,10 +3,12 @@ import {
   Bot, ChevronDown, Flame, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, type Me } from './api.ts';
+import { SEARCH_COST } from './ChannelCards.tsx';
 import { Competitors } from './Competitors.tsx';
 import { MostViewed } from './MostViewed.tsx';
+import { OUTLIER_COST } from './Outliers.tsx';
 import { Research } from './Research.tsx';
-import { parseRoute, type Route } from './route.ts';
+import { parseRoute, type Route, type Tab } from './route.ts';
 import { ComingSoon } from './video.tsx';
 
 type NavItem = { page: Route['page']; label: string; icon: LucideIcon; soon?: string };
@@ -85,18 +87,26 @@ function QuotaCounter() {
   );
 }
 
-/** Research search box: scores the typed keyword on the Keywords tab (one of today's 50 searches unless cached). */
-function SearchBox({ q }: { q?: string }) {
+/** What the Research box searches for on each tab (vidIQ's box follows the tab too); For You searches keywords. */
+const SEARCH_BOX: Partial<Record<Tab, { placeholder: string; title: string }>> = {
+  videos: { placeholder: 'Search for outlier videos on YouTube', title: OUTLIER_COST },
+  shorts: { placeholder: 'Search for outlier Shorts on YouTube', title: OUTLIER_COST },
+  thumbnails: { placeholder: 'Search for a winning thumbnail', title: OUTLIER_COST },
+  channels: { placeholder: 'Search for channels by name', title: SEARCH_COST },
+};
+const KEYWORD_BOX = { placeholder: 'Search for a winning keyword', title: "A new keyword costs 100 YouTube units (1 of today's 50 searches); one searched in the last 24 hours is free." };
+
+function SearchBox({ tab, q }: { tab: Tab; q?: string }) {
+  const box = SEARCH_BOX[tab] ?? KEYWORD_BOX;
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const term = String(new FormData(e.currentTarget).get('q') ?? '').trim();
-    location.hash = '#/research/keywords' + (term ? '?q=' + encodeURIComponent(term) : '');
+    location.hash = `#/research/${SEARCH_BOX[tab] ? tab : 'keywords'}` + (term ? '?q=' + encodeURIComponent(term) : '');
   };
   return (
-    <form className="search" role="search" onSubmit={submit}
-      title="A new keyword costs 100 YouTube units (1 of today's 50 searches); one searched in the last 24 hours is free.">
+    <form className="search" role="search" onSubmit={submit} title={box.title}>
       <Search size={18} aria-hidden />
-      <input key={q} name="q" defaultValue={q} placeholder="Search keywords, videos or channels" aria-label="Search" />
+      <input key={tab + q} name="q" defaultValue={q} placeholder={box.placeholder} aria-label={box.placeholder} />
     </form>
   );
 }
@@ -142,11 +152,11 @@ export function App() {
       <div className="main">
         <header className="topbar">
           <h1>{item.label}</h1>
-          {route.page === 'research' && <SearchBox q={route.q} />}
+          {route.page === 'research' && <SearchBox tab={route.tab} q={route.q} />}
           <QuotaCounter />
         </header>
         <main className="content">
-          {route.page === 'research' ? <Research tab={route.tab} q={route.q} />
+          {route.page === 'research' ? <Research tab={route.tab} q={route.q} role={me?.role ?? null} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}

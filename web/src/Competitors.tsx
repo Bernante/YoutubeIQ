@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Download, Plus, Search, Trash2, Users } from 'lucide-react';
 import { api, quotaChanged, type Channel, type ChannelList, type Me } from './api.ts';
+import { ChannelSearch, SEARCH_COST } from './ChannelCards.tsx';
 import { CompetitorGrowth } from './CompetitorGrowth.tsx';
 import { TopVideos } from './TopVideos.tsx';
 import { n, Skeletons } from './video.tsx';
@@ -37,6 +38,7 @@ function AddCompetitors({ list, loadError, reload, role }: { list: ChannelList |
   const isOwner = role === 'owner';
   const [input, setInput] = useState('');
   const [bulk, setBulk] = useState(false);
+  const [name, setName] = useState<string | null>(null); // the channel name being searched
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
@@ -89,20 +91,30 @@ function AddCompetitors({ list, loadError, reload, role }: { list: ChannelList |
         ) : (
           <label className="input-box">
             <Search size={16} aria-hidden />
-            <input value={input} onChange={(e) => setInput(e.target.value)} aria-label="Channel" placeholder="Channel URL, @handle or ID" />
+            <input value={input} onChange={(e) => setInput(e.target.value)} aria-label="Channel" placeholder="Channel name, URL, @handle or ID" />
           </label>
         )}
         <div className="add-actions">
           <button type="submit" className="btn btn--primary" disabled={busy || !input.trim()}>
             <Plus size={16} aria-hidden /> {busy ? 'Adding…' : bulk ? 'Add all' : 'Add'}
           </button>
-          <button type="button" className="btn btn--ghost" onClick={() => { setBulk(!bulk); setNotice(null); }}>
+          {!bulk && (
+            <button type="button" className="btn btn--ghost" disabled={busy || !input.trim()} title={SEARCH_COST}
+              onClick={() => { setNotice(null); setName(input.trim()); }}>Find by name</button>
+          )}
+          <button type="button" className="btn btn--ghost" onClick={() => { setName(null); setBulk(!bulk); setNotice(null); }}>
             {bulk ? 'Add one' : 'Add many'}
           </button>
         </div>
-        <span className="hint">1 quota unit per channel</span>
+        <span className="hint">Add: 1 unit per channel. {!bulk && 'Find by name: 100 units, 1 of today\'s 50 searches.'}</span>
       </form>}
       {notice && <p className={'notice notice--' + notice.kind} role="status">{notice.text}</p>}
+      {name && (
+        <div className="found-channels">
+          <div className="section-head"><h3 className="label">Found on YouTube</h3><button className="link-btn" onClick={() => setName(null)}>Close</button></div>
+          <ChannelSearch q={name} canTrack={isOwner} onTracked={reload} />
+        </div>
+      )}
       <h3 className="label">Tracked{list ? ` (${list.channels.length})` : ''}</h3>
       {loadError ? <p className="notice notice--error">Couldn't load channels: {loadError}</p>
         : !list ? <div className="list"><Skeletons count={4} className="bar-skeleton" /></div>

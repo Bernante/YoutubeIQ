@@ -43,6 +43,9 @@ export type VideoInfo = {
   comments: number | null;
 };
 
+/** search.list options that narrow a video search. */
+export type VideoSearch = { regionCode?: string; relevanceLanguage?: string; publishedAfter?: string; videoDuration?: string };
+
 const API = 'https://www.googleapis.com/youtube/v3/';
 const BATCH = 50; // videos.list takes at most 50 IDs per call
 const CHART_PAGES = 4; // YouTube's charts hold 200 videos
@@ -167,12 +170,18 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
   }
 
   /** search.list (100 units, however many are asked): the top 50 videos YouTube shows for a phrase, and its total result estimate. */
-  async function searchVideos(q: string): Promise<{ total: number; ids: string[] }> {
-    const body = await call('search', { part: 'id', type: 'video', maxResults: '50', q }, 100);
+  async function searchVideos(q: string, narrow: VideoSearch = {}): Promise<{ total: number; ids: string[] }> {
+    const body = await call('search', { part: 'id', type: 'video', maxResults: '50', q, ...narrow }, 100);
     return { total: Number(body?.pageInfo?.totalResults ?? 0), ids: (body?.items ?? []).map((i: any) => i.id?.videoId).filter(Boolean) };
   }
 
-  return { getChannel, getChannels, getUploads, getVideos, getChart, getChannelKeywords, searchVideos, unitsSpent: () => spent };
+  /** search.list (100 units): the top 50 channels YouTube shows for a name. */
+  async function searchChannels(q: string): Promise<{ ids: string[] }> {
+    const body = await call('search', { part: 'id', type: 'channel', maxResults: '50', q }, 100);
+    return { ids: (body?.items ?? []).map((i: any) => i.id?.channelId).filter(Boolean) };
+  }
+
+  return { getChannel, getChannels, getUploads, getVideos, getChart, getChannelKeywords, searchVideos, searchChannels, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;

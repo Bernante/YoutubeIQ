@@ -45,12 +45,12 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Keyword search overview | Own data | built |
 | Related keywords, Matching terms, Questions | Own data | to do |
 | Bulk keyword search | Own data | to do |
-| Outlier videos (Videos tab) | Own data (phrase search across YouTube: ticket 10) | built |
-| Outlier Shorts (Shorts tab) | Own data | built |
+| Outlier videos (Videos tab) | Own data | built (ticket 10) |
+| Outlier Shorts (Shorts tab) | Own data | built (ticket 10) |
 | Thumbnail search and similar thumbnails | Own data | to do |
-| Breakout channels (Channels tab) | Own data | ticket 10 |
+| Breakout channels (Channels tab) | Own data | channel search built (ticket 10), Breakout left |
 | Trending outlier mode (hidden) | Own data | built (ticket 07) |
-| Competitors page | Own data (60-day and 12-month history blocked by the 30-day storage rule) | built, channel search left (ticket 10) |
+| Competitors page | Own data (60-day and 12-month history blocked by the 30-day storage rule) | built |
 | Add competitor deep link | Same | to do |
 | Setup keywords / setup competitors | Same | to do |
 | Subscribers page | Can't (who else your viewers watch is not in any public API) |  |

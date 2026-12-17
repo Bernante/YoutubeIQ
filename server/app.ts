@@ -9,10 +9,12 @@ import { createAuth, sendPage } from './auth.ts';
 import { createBackup } from './backup.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { createJobs } from './jobs.ts';
-import { createKeywords, KeywordLimitError } from './keywords.ts';
+import { createKeywords } from './keywords.ts';
 import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
+import { createOutlierSearch } from './outlier-search.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
+import { createSearches, SearchLimitError } from './searches.ts';
 import { databaseBytes, openStore } from './store.ts';
 import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { createTracker } from './tracker.ts';
@@ -119,7 +121,7 @@ function sendError(res: http.ServerResponse, err: unknown) {
   if (err instanceof ForbiddenError) return sendJson(res, 403, { error: message });
   if (err instanceof UnsupportedMediaError) return sendJson(res, 415, { error: message });
   if (err instanceof ChannelNotFoundError || err instanceof VideoNotFoundError) return sendJson(res, 404, { error: message });
-  if (err instanceof QuotaExceededError || err instanceof KeywordLimitError) return sendJson(res, 429, { error: message });
+  if (err instanceof QuotaExceededError || err instanceof SearchLimitError) return sendJson(res, 429, { error: message });
   if (err instanceof YouTubeError) return sendJson(res, 502, { error: message });
   console.error(err);
   sendJson(res, 500, { error: 'Something went wrong. See the server log.' });
@@ -149,13 +151,15 @@ export function createApp(deps: AppDeps) {
   const auth = createAuth({ store, env: deps.env, now: deps.now, fetch: deps.fetch });
   const quota = createQuotaLedger(store, deps.now);
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
-  const channels = createChannels({ store, youtube, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
+  const searches = createSearches({ store, now: deps.now });
+  const channels = createChannels({ store, youtube, searches, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const tracker = createTracker({ store, youtube, now: deps.now });
+  const outlierSearch = createOutlierSearch({ youtube, searches, tracker, now: deps.now });
   const mostViewed = createMostViewed({ store, youtube, tracker, now: deps.now });
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
   const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
   const backup = createBackup({ store, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
-  const keywords = createKeywords({ store, youtube, fetch: deps.fetch, now: deps.now });
+  const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
   const tags = createTags({ youtube, keywords });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const jobs = createJobs({
@@ -181,12 +185,17 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, await quota.status());
     if (req.method === 'GET' && path === '/api/channels') return sendJson(res, 200, await channels.list());
     if (req.method === 'GET' && path === '/api/channels/growth') return sendJson(res, 200, await channels.growth(parseGrowthQuery(url.searchParams)));
+    if (req.method === 'GET' && path === '/api/channels/search') return sendJson(res, 200, await channels.searchByName(url.searchParams.get('q') ?? ''));
     if (req.method === 'GET' && path === '/api/videos') {
       const sort = url.searchParams.get('sort') ?? 'views';
       if (sort !== 'views' && sort !== 'vph') throw new BadRequestError('sort must be views or vph');
       return sendJson(res, 200, { videos: await tracker.listVideos({ sort, channelId: url.searchParams.get('channel') ?? undefined }) });
     }
     if (req.method === 'GET' && path === '/api/outliers') return sendJson(res, 200, listOutliers(await tracker.videos(), parseFilters(url.searchParams)));
+    if (req.method === 'GET' && path === '/api/outliers/search') {
+      const q = url.searchParams;
+      return sendJson(res, 200, await outlierSearch.search(q.get('q') ?? '', parseFilters(q), q.get('exact') === '1'));
+    }
     if (req.method === 'GET' && path === '/api/most-viewed') return sendJson(res, 200, await mostViewed.list(parseMostViewedQuery(url.searchParams)));
     if (path === '/api/settings/niche-keywords' && req.method === 'GET') return sendJson(res, 200, { keywords: await mostViewed.nicheKeywords() });
     if (path === '/api/settings/niche-keywords' && req.method === 'POST') {
@@ -209,7 +218,7 @@ export function createApp(deps: AppDeps) {
       res.writeHead(204).end();
       return;
     }
-    if (req.method === 'GET' && path === '/api/keywords/limit') return sendJson(res, 200, await keywords.limit());
+    if (req.method === 'GET' && path === '/api/keywords/limit') return sendJson(res, 200, await searches.limit());
     if (req.method === 'GET' && path === '/api/keywords') {
       const q = url.searchParams.get('q') ?? '';
       if (!q.trim()) throw new BadRequestError('Type a keyword (?q=...)');
