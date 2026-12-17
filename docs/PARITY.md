@@ -13,6 +13,7 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 ## Why some numbers can never match
 
 - **Search volume:** vidIQ's own estimate. YouTube gives it to nobody; ours is demand from views (`docs/keywords-rea.md`).
+- **Outlier scores now follow vidIQ's rule** (`docs/calibration.md`): typically within a few percent for the same video.
 - **Outliers and Most Viewed across all of YouTube:** vidIQ has collected millions of videos for years. We see our tracked channels, YouTube's charts and what a search returns.
 - **History from before we started, and over 30 days:** not available, or against YouTube's storage rule (DECISIONS #7).
 - **AI scores and texts:** vidIQ's prompts and models run on its servers. Ours does the same job with its own wording and scores.

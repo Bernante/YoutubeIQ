@@ -8,7 +8,7 @@ import { RankChecker, TagExtractor } from './VideoTools.tsx';
 /** One keyword's scores (server/keywords.ts, docs/keywords-rea.md). */
 export type KeywordScore = {
   keyword: string; words: number; results: number; topViews: number;
-  demand: number; volume: number; competition: number; overall: number; updatedAt: string;
+  demand: number; volume: number; competition: number; overall: number; rare?: boolean; updatedAt: string;
 };
 type Idea = { keyword: string; words: number; score: KeywordScore | null };
 type SearchResult = { keyword: KeywordScore; ideas: Idea[]; searchesLeft: number };
@@ -102,7 +102,7 @@ export function Keywords({ q }: { q?: string }) {
                   <td><a href={link(r.keyword)}>{r.keyword}</a></td>
                   {r.score ? (
                     <>
-                      <td title={`Volume score ${r.score.volume} / 100`}>{n(r.score.demand)}</td>
+                      <td title={`Volume score ${r.score.volume} / 100`}>{r.score.rare ? 'Rarely searched' : n(r.score.demand)}</td>
                       <td title={`${r.score.competition} / 100`}>{level(r.score.competition)}</td>
                       <td><strong>{Math.round(r.score.overall)}</strong></td>
                     </>
@@ -128,7 +128,8 @@ export function Keywords({ q }: { q?: string }) {
           Overall = 0.6 × volume + 0.4 × (100 − competition), vidIQ's own formula.
           Volume = 100 × ln(demand) ÷ ln(5,000,000), capped at 100. There is no real search volume: YouTube shares it with nobody,
           so demand is the views per month of the top 10 results.
-          Competition rises when the top results are young, gain views fast, or are under 7 days old.
+          A keyword with fewer than 10 YouTube autocomplete ideas counts as rarely searched (volume 0).
+          Competition rises with the monthly views of results that have the keyword in their title. It is our estimate, fitted to vidIQ's numbers.
         </p>
       )}
     </>
@@ -140,7 +141,7 @@ function Summary({ score }: { score: KeywordScore }) {
   return (
     <div className="kw-summary">
       <div className="stat-tile"><span>Overall score</span><strong>{Math.round(score.overall)} <small>/ 100</small></strong><span className="meta">{level(score.overall)}</span></div>
-      <div className="stat-tile"><span>Demand (from views)</span><strong>{n(score.demand)}</strong><span className="meta">views / month · volume {Math.round(score.volume)}</span></div>
+      <div className="stat-tile"><span>Demand (from views)</span><strong>{score.rare ? 'Rarely searched' : n(score.demand)}</strong><span className="meta">{score.rare ? 'few YouTube autocomplete ideas' : 'views / month'} · volume {Math.round(score.volume)}</span></div>
       <div className="stat-tile"><span>Competition</span><strong>{score.competition}</strong><span className="meta">{level(score.competition)}</span></div>
       <div className="stat-tile"><span>Results</span><strong>{n(score.results)}</strong><span className="meta">top 10: {n(score.topViews)} views</span></div>
     </div>

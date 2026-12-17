@@ -66,15 +66,16 @@ test('no score when the channel has fewer than 5 videos of that kind', async (t)
   assert.deepEqual((await scores(h)).slice(-4).map(([, s]: any) => s), [null, null, null, null]);
 });
 
-test('the median uses only the channel\'s last 30 videos of that kind', async (t) => {
+test('each video is compared with the latest 10 of its kind up to itself, as vidIQ does', async (t) => {
   const ch = fakeChannel(1, '@a');
-  // Last 30: 16 at 1,000 + 14 at 100,000, median 1,000. All 50 would give a median of 100,000.
-  const vids = uploads(ch, [...Array(16).fill(1_000), ...Array(34).fill(100_000)]);
+  // Newest first: a hit, 9 videos at 1,000, then 10 older ones at 100,000 from better days.
+  const vids = uploads(ch, [50_000, ...Array(9).fill(1_000), ...Array(10).fill(100_000)]);
   const h = await setup([ch], vids);
   t.after(h.close);
   const byId = new Map(await scores(h));
-  assert.equal(byId.get(vids[49].id), 100);
-  assert.equal(byId.get(vids[0].id), 1);
+  assert.equal(byId.get(vids[0].id), 50); // its own 10: median 1,000
+  assert.equal(byId.get(vids[9].id), 0.01); // itself and 9 older ones: median 100,000
+  assert.equal(byId.get(vids[19].id), 1); // the oldest has none before it: the 10 nearest
 });
 
 test('likely ads (very few likes per view, or #...Partner / #ad tags) are flagged and left out of scores', async (t) => {

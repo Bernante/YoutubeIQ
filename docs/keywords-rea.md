@@ -34,7 +34,7 @@ volume = min(100, 100 * ln(estimated_monthly_search) / ln(5,000,000))   // 0 whe
 
 Example: 572,871 searches gives 100 * 13.2585 / 15.4249 = 85.95 (vidIQ: 85.954).
 
-**Competition: not exact.** Computed on vidIQ's servers from data the reply does not include. On 12 keywords, the strongest link is how old the top results are (younger results mean higher competition, r = -0.74 against log of average age). Views-per-hour of the results is next (r = +0.66). Total views of the results do not matter (r = -0.01). The best simple fit explains about 55 % (mean error about 5 points). It moves in steps of 0.1-0.5, so it is probably a sum of rule points.
+**Competition: not exact** (2026-12-17: the fit below did not hold on more keywords; see `docs/calibration.md`). Computed on vidIQ's servers from data the reply does not include. On 12 keywords, the strongest link is how old the top results are (younger results mean higher competition, r = -0.74 against log of average age). Views-per-hour of the results is next (r = +0.66). Total views of the results do not matter (r = -0.01). The best simple fit explains about 55 % (mean error about 5 points). It moves in steps of 0.1-0.5, so it is probably a sum of rule points.
 
 **Monthly searches:** vidIQ's own estimate, from data YouTube gives nobody else (not in the Data API). This is the one input we cannot copy.
 

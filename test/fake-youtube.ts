@@ -66,12 +66,16 @@ export function fakeYouTube(channels: FakeChannel[], videos: FakeVideo[] = [], c
         return found.length ? { items: found.map(channelItem) } : { pageInfo: { totalResults: 0 } };
       }
       case '/youtube/v3/playlistItems': {
-        const channelId = 'UC' + (url.searchParams.get('playlistId') ?? '').slice(2);
+        // UU + the channel: every upload. UULF: long videos only, UUSH: Shorts only.
+        const [, list, rest] = /^(UULF|UUSH|UU)(.*)$/.exec(url.searchParams.get('playlistId') ?? '') ?? [];
+        const channelId = 'UC' + rest;
+        const from = Number(url.searchParams.get('pageToken') ?? 0);
         const max = Number(url.searchParams.get('maxResults') ?? 5);
-        const items = videos.filter((v) => v.channelId === channelId)
-          .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, max)
+        const all = videos.filter((v) => v.channelId === channelId && (list === 'UU' || (v.durationSec <= 180) === (list === 'UUSH')))
+          .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+        const items = all.slice(from, from + max)
           .map((v) => ({ contentDetails: { videoId: v.id, videoPublishedAt: v.upcoming ? undefined : v.publishedAt } }));
-        return { items };
+        return { items, ...(from + max < all.length ? { nextPageToken: String(from + max) } : {}) };
       }
       case '/youtube/v3/videos':
         if (url.searchParams.get('chart') === 'mostPopular') {

@@ -1,0 +1,42 @@
+# Calibration against vidIQ's real numbers (2026-12-17)
+
+How our scores were fitted to numbers vidIQ showed us (REA captures of 2026-12-14/15 and `docs/keywords-rea.md`). vidIQ's formulas run on its servers, so these rules are found by testing, not read from its code.
+
+## Outlier score: found
+
+**Views / median views of the channel's 10 videos of the same kind (Shorts, or longer videos) ending with the video itself.**
+
+Tested on 252 captured scores from about 220 channels, with the channels' public upload lists from the YouTube API:
+
+| Rule | Typical error | Within 2% | Within 10% |
+|---|---|---|---|
+| Our old rule: median of the 30 newest | 62% | 3% | 13% |
+| Median of the 10 videos before it | 12% | 28% | 46% |
+| **Latest 10 including itself** | **1.4%** | **56%** | **77%** |
+| Latest 9 / latest 11 including itself | 11-16% | 11-14% | 40-51% |
+
+It holds the same on two separate halves of the channels. The badge colour matches on 90% (old rule: 58%). Videos under 3 weeks old match less, because their views grew between vidIQ's capture and our check.
+
+- The video must be compared with the videos **just before it**. With only a channel's newest 50 uploads the typical error is 43%, so the YouTube search reads further back (up to 200 uploads, from YouTube's separate lists of long videos and Shorts).
+- Live check in the app ("claude code", Videos and Shorts): 26 results had a captured vidIQ score; 21 are within 10%, typical error 5.6%. The misses are mostly days-old videos.
+- Limit: a newly tracked channel starts with its newest 50 uploads, so the oldest few of those are compared with the 10 oldest we have.
+- Kept ours: likely ads get no score and don't count in the median, and a channel needs 5 videos. Whether vidIQ leaves ads out was not tested.
+
+## Keywords: closer, not found
+
+46 keywords with vidIQ's volume and competition.
+
+| | Before | Now |
+|---|---|---|
+| Overall score within 10 points of vidIQ | 61% | 89% |
+| Overall score, typical error | 7.3 | 4.6 |
+| Competition, average error | 12.5 | 8.1 |
+
+- **Rarely searched = volume 0.** YouTube's autocomplete gave fewer than 10 ideas for 5 of the 46 keywords. vidIQ shows 0 searches for all 5, and the rule flags none of the 38 that do get searches. 3 other keywords vidIQ shows as 0 are missed.
+- **Volume is otherwise unchanged.** A fitted formula looked better on the first 35 keywords but did worse on 11 unseen ones (9.7 points off against 4.8, leaving out one keyword both got wrong), so it was dropped.
+- **Competition** = 33.2 + 1.41 x ln(monthly views of the top 50 results that have every word of the keyword in their title). The old fit came from 12 keywords and did worse than always guessing the average. The new one is only a little better than the average (8.1 against 9.0), so treat competition as a rough guide.
+- **Searches per month can't be derived.** It is vidIQ's own estimate; the page keeps showing demand from views.
+
+## Repeating this
+
+Scripts and the captured vidIQ numbers: `Agent_Desk\Research\vidIQ\rea-2026-12-14\calibration\`. The YouTube data is not kept there (30-day rule, DECISIONS #7); the scripts fetch it again for about 1,300 units (outliers) and 4,600 units (46 keywords).

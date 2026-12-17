@@ -6,8 +6,8 @@ import { AdChip, ago, length, n, ScoreBadge, Skeletons, type Video } from './vid
 
 type Filters = { minViews: string; minScore: string; minVph: string; subs: string; len: string; from: string; to: string };
 type Sort = 'match' | 'score' | 'views' | 'vph' | 'newest';
-/** One search, then each result's channel is checked: 100 units + about 2 per channel. */
-export const OUTLIER_COST = 'Searches all of YouTube. Uses 1 of today\'s 50 searches and 100 to 205 YouTube units; free again for 24 hours.';
+/** One search, then each result's channel is checked: 100 units + 1 to 4 per channel. */
+export const OUTLIER_COST = 'Searches all of YouTube. Uses 1 of today\'s 50 searches and about 140 to 300 YouTube units; free again for 24 hours.';
 type Data = { videos: Video[]; updatedAt: string | null; searchesLeft?: number };
 export type Variant = 'videos' | 'shorts' | 'thumbnails';
 

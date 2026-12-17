@@ -19,10 +19,15 @@ export type KeywordScore = {
   volume: number;
   competition: number;
   overall: number;
+  /** YouTube's autocomplete knows fewer than 10 phrases for it: vidIQ shows 0 searches for such keywords. */
+  rare: boolean;
   updatedAt: string;
 };
 
 export type Idea = { keyword: string; words: number; score: KeywordScore | null };
+
+const SCORED_RESULTS = 10; // demand looks at the first page of results
+const AUTOCOMPLETE_MAX = 10; // YouTube gives 10 ideas for anything people often search for
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 const clamp = (x: number) => Math.min(100, Math.max(0, x));
@@ -32,31 +37,30 @@ const wordCount = (q: string) => q.split(' ').filter(Boolean).length;
 /**
  * vidIQ's formulas, copied (docs/keywords-rea.md):
  * volume = 100 * ln(demand) / ln(5,000,000), capped at 100; overall = 0.6 * volume + 0.4 * (100 - competition).
- * Competition is our fit of vidIQ's numbers: younger top results, more views per hour and more uploads under 7 days
- * raise it; total views do not.
+ * Competition and the rarely-searched rule are our fit of 46 real vidIQ keywords (docs/calibration.md): competition
+ * rises with the monthly views of the results that name the keyword in their title.
+ * `found`: the top 50 in order; `ideas`: YouTube's autocomplete, null when it couldn't be read.
  */
-export function scoreKeyword(keyword: string, results: number, top: VideoInfo[], now: Date): KeywordScore {
-  const ages = top.map((v) => Math.max((now.getTime() - Date.parse(v.publishedAt)) / DAY, 1 / 24));
-  const topViews = top.reduce((sum, v) => sum + v.views, 0);
+export function scoreKeyword(keyword: string, results: number, found: VideoInfo[], ideas: string[] | null, now: Date): KeywordScore {
+  const top = found.slice(0, SCORED_RESULTS);
   // A video younger than a month counts as one month, so a two-day-old hit doesn't look like a monthly flood.
-  const demand = Math.round(top.reduce((sum, v, i) => sum + v.views / Math.max(ages[i] / MONTH_DAYS, 1), 0));
-  const volume = demand > 1 ? clamp((100 * Math.log(demand)) / Math.log(5_000_000)) : 0;
-  let competition = 0;
-  if (top.length) {
-    const avgAge = ages.reduce((a, b) => a + b, 0) / top.length;
-    const avgVph = Math.max(topViews / top.length / (avgAge * 24), 1);
-    const fresh = ages.filter((a) => a < 7).length / top.length;
-    competition = clamp(68 - 9 * Math.log10(avgAge) + 4 * Math.log10(avgVph) + 5 * fresh);
-  }
+  const monthly = (videos: VideoInfo[]) =>
+    videos.reduce((sum, v) => sum + v.views / Math.max((now.getTime() - Date.parse(v.publishedAt)) / DAY / MONTH_DAYS, 1), 0);
+  const words = keyword.split(' ');
+  const named = found.filter((v) => words.every((w) => v.title.toLowerCase().includes(w)));
+  const topViews = top.reduce((sum, v) => sum + v.views, 0);
+  const demand = Math.round(monthly(top));
+  const rare = ideas !== null && ideas.length < AUTOCOMPLETE_MAX;
+  const volume = !rare && demand > 1 ? clamp((100 * Math.log(demand)) / Math.log(5_000_000)) : 0;
+  const competition = clamp(33.2 + 1.41 * Math.log(Math.max(monthly(named), 1)));
   return {
     keyword, words: wordCount(keyword), results, topViews, demand,
     volume: round1(volume), competition: round1(competition),
-    overall: round1(0.6 * volume + 0.4 * (100 - competition)),
+    overall: round1(0.6 * volume + 0.4 * (100 - competition)), rare,
     updatedAt: now.toISOString(),
   };
 }
 
-const SCORED_RESULTS = 10; // vidIQ-style scores look at the first page of results
 
 export function createKeywords(deps: { store: Store; youtube: YouTube; searches: Searches; fetch: typeof globalThis.fetch; now: () => Date }) {
   const { store, searches } = deps;
@@ -64,17 +68,17 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
   /** A score fetched in the last 24 hours, or null. */
   const cached = (keyword: string) => searches.cached<KeywordScore>('kw:' + keyword);
 
-  /** YouTube's autocomplete (free, no quota). Any failure gives no ideas; the typed phrase still works. */
-  async function suggestions(q: string): Promise<string[]> {
+  /** YouTube's autocomplete (free, no quota); null when it fails, and the typed phrase still works. */
+  async function suggestions(q: string): Promise<string[] | null> {
     try {
       const url = new URL(SUGGEST);
       for (const [k, v] of Object.entries({ client: 'firefox', ds: 'yt', q })) url.searchParams.set(k, v);
       const res = await deps.fetch(url);
-      if (!res.ok) return [];
+      if (!res.ok) return null;
       const body = JSON.parse(await res.text());
-      return Array.isArray(body?.[1]) ? body[1].filter((s: unknown): s is string => typeof s === 'string') : [];
+      return Array.isArray(body?.[1]) ? body[1].filter((s: unknown): s is string => typeof s === 'string') : null;
     } catch {
-      return [];
+      return null;
     }
   }
 
@@ -82,12 +86,12 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
   const results = (keyword: string) => searches.search('search:' + keyword, () => deps.youtube.searchVideos(keyword));
 
   /** From the cache when fresh (costs nothing), else the keyword's search results + one videos.list (1 unit). */
-  async function score(keyword: string): Promise<KeywordScore> {
+  async function score(keyword: string, ideas: Promise<string[] | null>): Promise<KeywordScore> {
     const scored = await searches.once('kw:' + keyword, async () => {
       const { total, ids, updatedAt } = await results(keyword);
-      const top = await deps.youtube.getVideos(ids.slice(0, SCORED_RESULTS));
+      const byId = new Map((await deps.youtube.getVideos(ids)).map((v) => [v.id, v]));
       // As old as its search: a score from a rank check's search must not stay longer than that search.
-      return { ...scoreKeyword(keyword, total, top, deps.now()), updatedAt };
+      return { ...scoreKeyword(keyword, total, ids.flatMap((id) => byId.get(id) ?? []), await ideas, deps.now()), updatedAt };
     });
     // A saved keyword keeps its latest score past the cache's cleanup.
     await store.run('UPDATE saved_keywords SET score = $1 WHERE keyword = $2', [JSON.stringify(scored), keyword]);
@@ -97,10 +101,11 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
   /** The typed keyword scored (one search) and its autocomplete ideas, unscored until clicked (vidIQ shows "-"). */
   async function search(raw: string) {
     const keyword = normalize(raw);
-    const [scored, ideas] = await Promise.all([score(keyword), suggestions(keyword)]);
+    const autocomplete = suggestions(keyword);
+    const [scored, ideas] = await Promise.all([score(keyword, autocomplete), autocomplete]);
     const seen = new Set([keyword]);
     const list: Idea[] = [];
-    for (const s of ideas.map(normalize)) {
+    for (const s of (ideas ?? []).map(normalize)) {
       if (!s || seen.has(s)) continue;
       seen.add(s);
       list.push({ keyword: s, words: wordCount(s), score: await cached(s) });

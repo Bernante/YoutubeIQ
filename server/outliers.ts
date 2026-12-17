@@ -1,6 +1,6 @@
 import { InputError } from './channels.ts';
 
-const MEDIAN_OF = 30; // the channel's last 30 videos of the same kind
+export const MEDIAN_OF = 10; // vidIQ's window, measured on 252 of its scores (docs/calibration.md)
 const MIN_VIDEOS = 5; // fewer than this: no score
 // Likely paid ads: a like rate far below normal (real data 2026-12-07: median 1.5%, 1st percentile 0.43%,
 // Google-promoted videos 0.03-0.30%), judged only from 10,000 views up.
@@ -28,8 +28,8 @@ function median(xs: number[]): number {
 }
 
 /**
- * Outlier score per video id: views / median views of the same channel's last 30 videos of the same kind
- * (Shorts vs normal videos). Null when the channel has fewer than 5 such videos. Likely ads get no score and
+ * Outlier score per video id, vidIQ's rule: views / median views of the channel's 10 videos of the same kind (Shorts vs
+ * normal videos) ending with this one. A video with fewer than 9 before it is compared with the 10 oldest. Null when the channel has fewer than 5 such videos. Likely ads get no score and
  * don't count toward the median.
  */
 export function outlierScores(videos: Scorable[]): Map<string, number | null> {
@@ -41,9 +41,13 @@ export function outlierScores(videos: Scorable[]): Map<string, number | null> {
   }
   const out = new Map<string, number | null>();
   for (const group of groups.values()) {
-    const recent = [...group].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, MEDIAN_OF);
-    const m = recent.length >= MIN_VIDEOS ? median(recent.map((v) => v.views)) : 0;
-    for (const v of group) out.set(v.id, m > 0 ? Math.round((v.views / m) * 100) / 100 : null);
+    const newestFirst = [...group].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    newestFirst.forEach((v, i) => {
+      const from = Math.min(i, Math.max(newestFirst.length - MEDIAN_OF, 0));
+      const window = newestFirst.slice(from, from + MEDIAN_OF);
+      const m = window.length >= MIN_VIDEOS ? median(window.map((w) => w.views)) : 0;
+      out.set(v.id, m > 0 ? Math.round((v.views / m) * 100) / 100 : null);
+    });
   }
   return out;
 }

@@ -58,9 +58,11 @@ test('an alert gives score, title, channel, views, VPH and the YouTube link, to 
 
 test('at most 5 alerts a Pacific day, strongest first; the rest are dropped, never sent later', async (t) => {
   const a = fakeChannel(1, '@a');
-  const hits = [3, 9, 4, 8, 5, 7, 6].map((x) => hit(a, x * 1_000, { title: `${x}x` }));
-  const vids = [...base(a, 1_000), ...base(a, 1_000), ...hits]; // 20 at 1,000 keep the median at 1,000
-  const h = await setup([a], vids);
+  // One channel per breakout, so each is compared with ordinary videos only.
+  const channels = [a, ...Array.from({ length: 6 }, (_, i) => fakeChannel(i + 2, '@ch' + i))];
+  const hits = [3, 9, 4, 8, 5, 7, 6].map((x, i) => hit(channels[i], x * 1_000, { title: `${x}x` }));
+  const vids = [...channels.flatMap((c) => base(c, 1_000)), ...hits];
+  const h = await setup(channels, vids);
   t.after(h.close);
   await h.app.jobs.run('hourly');
   assert.deepEqual(titles(h), ['9x', '8x', '7x', '6x', '5x']);

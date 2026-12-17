@@ -94,13 +94,26 @@ test('a phrase search costs 100 units + 2 per channel + 1, once in 24 hours, eve
   assert.equal((await used())[1], 1); // a new search, on the new day's count
 });
 
+test('an older result is compared with the videos just before it, however many came after', async (t) => {
+  // 70 newer videos at 50,000 views; when the hit came out, the channel got 1,000.
+  const newer = Array.from({ length: 70 }, (_, i) => fakeVideo(steady, hoursBefore(10 + i), { views: 50_000, likes: 900 }));
+  const hit = fakeVideo(steady, hoursBefore(500), { views: 20_000, likes: 400 });
+  const before = Array.from({ length: 12 }, (_, i) => fakeVideo(steady, hoursBefore(600 + i), { views: 1_000, likes: 20 }));
+  const shorts = Array.from({ length: 60 }, (_, i) => fakeVideo(steady, hoursBefore(510 + i), { views: 7, durationSec: 30 }));
+  const { h, search, used } = await setup([...newer, hit, ...before, ...shorts], { videos: [hit] });
+  t.after(h.close);
+  assert.equal((await search('q=ai&kind=video')).body.videos[0].outlierScore, 20);
+  // 100 search + 1 video + 1 channel + 2 pages of its long videos + 1 for the 9 videos before the hit.
+  assert.deepEqual(await used(), [105, 1]);
+});
+
 test('one channel whose uploads can\'t be read only loses its scores', async (t) => {
   const hit = fakeVideo(steady, hoursBefore(100), { views: 8_000, likes: 200 });
   const other = fakeVideo(tiny, hoursBefore(100), { views: 8_000, likes: 200 });
   const youtube = fakeYouTube([steady, tiny], [hit, other, ...usual(steady), ...usual(tiny)]);
   const h = await startTestApp({ now: NOW, fixtures: (url, init) => {
     if (url.pathname.endsWith('/search')) return { items: [hit, other].map((v) => ({ id: { videoId: v.id } })) };
-    if (url.searchParams.get('playlistId') === 'UU' + tiny.id.slice(2)) return new Response(null, { status: 404 });
+    if (url.searchParams.get('playlistId') === 'UULF' + tiny.id.slice(2)) return new Response(null, { status: 404 });
     return youtube(url, init);
   } });
   t.after(h.close);

@@ -132,9 +132,15 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
   }
 
   /** playlistItems.list (1 unit): the newest 50 uploads of a channel's uploads playlist. */
-  async function getUploads(playlistId: string): Promise<Upload[]> {
-    const body = await call('playlistItems', { part: 'contentDetails', maxResults: '50', playlistId }, 1);
-    return (body?.items ?? []).map((i: any) => ({ videoId: i.contentDetails.videoId, publishedAt: i.contentDetails.videoPublishedAt ?? null }));
+  const getUploads = async (playlistId: string): Promise<Upload[]> => (await getUploadsPage(playlistId)).uploads;
+
+  /** One page of 50 uploads, newest first; `next` asks for the page after it. */
+  async function getUploadsPage(playlistId: string, pageToken?: string): Promise<{ uploads: Upload[]; next?: string }> {
+    const body = await call('playlistItems', { part: 'contentDetails', maxResults: '50', playlistId, ...(pageToken ? { pageToken } : {}) }, 1);
+    return {
+      uploads: (body?.items ?? []).map((i: any) => ({ videoId: i.contentDetails.videoId, publishedAt: i.contentDetails.videoPublishedAt ?? null })),
+      next: body?.nextPageToken,
+    };
   }
 
   /** videos.list, 1 unit per 50 IDs. Private or deleted videos are simply missing from the result. */
@@ -181,7 +187,7 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     return { ids: (body?.items ?? []).map((i: any) => i.id?.channelId).filter(Boolean) };
   }
 
-  return { getChannel, getChannels, getUploads, getVideos, getChart, getChannelKeywords, searchVideos, searchChannels, unitsSpent: () => spent };
+  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getChart, getChannelKeywords, searchVideos, searchChannels, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;

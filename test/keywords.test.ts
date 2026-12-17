@@ -21,7 +21,9 @@ function fakeKeywords(opts: Fake): Responder {
     if (url.origin + url.pathname === SUGGEST) {
       if (opts.suggestFails) return new Response('down', { status: 503 });
       const q = url.searchParams.get('q')!;
-      return [q, opts.suggestions?.[q] ?? [], [], {}];
+      const ideas = opts.suggestions?.[q];
+      if (!ideas) return new Response('down', { status: 503 }); // not given: unknown, so it doesn't count as rarely searched
+      return [q, ideas, [], {}];
     }
     if (url.pathname === '/youtube/v3/search') {
       const found = opts.results?.[url.searchParams.get('q')!] ?? [];
@@ -35,18 +37,20 @@ function fakeKeywords(opts: Fake): Responder {
 // A: 10 days old, 240,000 views; counts as 1 month, so 240,000 views/month.
 // B: 100 days old (3.285 months), 1,000,000 views, so 304,375 views/month. Demand = 544,375.
 // Volume = 100 * ln(544,375) / ln(5,000,000) = 85.6.
-// Competition = 68 - 9 * log10(55 days avg age) + 4 * log10(620,000 avg views / (55 * 24) h) + 5 * 0 fresh = 63.0.
-// Overall = 0.6 * 85.6 + 0.4 * (100 - 63.0) = 66.2.
+// Both titles name the keyword, so competition = 33.2 + 1.41 * ln(544,375) = 51.8.
+// Overall = 0.6 * 85.6 + 0.4 * (100 - 51.8) = 70.6.
 const exampleResults = () => [
-  fakeVideo(ch, daysBefore(10), { views: 240_000 }),
-  fakeVideo(ch, daysBefore(100), { views: 1_000_000 }),
+  fakeVideo(ch, daysBefore(10), { views: 240_000, title: 'Claude Code tutorial: topic 1 2 3 4 5 6 7 8 9 0' }),
+  fakeVideo(ch, daysBefore(100), { views: 1_000_000, title: 'My TOPIC 1234567890: Code with Claude, a tutorial' }),
 ];
+/** Autocomplete gives 10 ideas for anything people really search for. */
+const ten = (...ideas: string[]) => [...ideas, ...Array.from({ length: 10 - ideas.length }, (_, i) => `filler ${i}`)];
 
 test('searching a topic scores it from its top results and lists YouTube autocomplete ideas', async (t) => {
   const h = await startTestApp({
     now: NOW,
     fixtures: fakeKeywords({
-      suggestions: { 'claude code': ['claude code', 'claude code tutorial', 'claude code vs codex'] },
+      suggestions: { 'claude code': ten('claude code', 'claude code tutorial', 'claude code vs codex') },
       results: { 'claude code': exampleResults() },
     }),
   });
@@ -56,10 +60,10 @@ test('searching a topic scores it from its top results and lists YouTube autocom
   assert.equal(status, 200);
   assert.deepEqual(body.keyword, {
     keyword: 'claude code', words: 2, results: 2000, topViews: 1_240_000,
-    demand: 544_375, volume: 85.6, competition: 63, overall: 66.2, updatedAt: NOW,
+    demand: 544_375, volume: 85.6, competition: 51.8, overall: 70.6, rare: false, updatedAt: NOW,
   });
   // Ideas are not scored until clicked (each score is one search), like vidIQ's "-".
-  assert.deepEqual(body.ideas, [
+  assert.deepEqual(body.ideas.slice(0, 2), [
     { keyword: 'claude code tutorial', words: 3, score: null },
     { keyword: 'claude code vs codex', words: 4, score: null },
   ]);
@@ -70,22 +74,31 @@ test('when YouTube autocomplete is down, the typed phrase is still scored, with 
   t.after(h.close);
   const { status, body } = await h.get('/api/keywords?q=claude%20code');
   assert.equal(status, 200);
-  assert.equal(body.keyword.overall, 66.2);
+  assert.equal(body.keyword.overall, 70.6);
   assert.deepEqual(body.ideas, []);
 });
 
-test('fresh uploads and faster views raise competition; total views alone do not', async (t) => {
-  // Same ages, ten times the views each: views per hour rises, so competition rises (4 * log10(10) = +4).
-  // Same views but five days old instead of 100: younger and fresher, so competition rises a lot more.
-  const base = () => [fakeVideo(ch, daysBefore(100), { views: 50_000 }), fakeVideo(ch, daysBefore(100), { views: 50_000 })];
-  const faster = () => [fakeVideo(ch, daysBefore(100), { views: 500_000 }), fakeVideo(ch, daysBefore(100), { views: 500_000 })];
-  const fresh = () => [fakeVideo(ch, daysBefore(5), { views: 50_000 }), fakeVideo(ch, daysBefore(5), { views: 50_000 })];
-  const h = await startTestApp({ now: NOW, fixtures: fakeKeywords({ results: { base: base(), faster: faster(), fresh: fresh() } }) });
+test('competition counts the monthly views of the top 50 results whose title names the keyword', async (t) => {
+  // 12 results at 10,000 views this month each; only the last 2 have both words in the title, beyond the top 10.
+  const others = Array.from({ length: 10 }, () => fakeVideo(ch, daysBefore(5), { views: 10_000, title: 'Claude is here' }));
+  const named = ['Coding: the CLAUDE CODE way', 'code it with claude'].map((title) => fakeVideo(ch, daysBefore(5), { views: 10_000, title }));
+  const h = await startTestApp({ now: NOW, fixtures: fakeKeywords({ results: { 'claude code': [...others, ...named], nobody: others } }) });
   t.after(h.close);
-  const comp = async (q: string) => (await h.get('/api/keywords?q=' + q)).body.keyword.competition;
-  const [b, f, n] = [await comp('base'), await comp('faster'), await comp('fresh')];
-  assert.equal(f - b, 4);
-  assert.ok(n > f, `fresh ${n} should beat faster ${f}`);
+  const score = async (q: string) => (await h.get('/api/keywords?q=' + encodeURIComponent(q))).body.keyword;
+  assert.equal((await score('claude code')).competition, 47.2); // 33.2 + 1.41 * ln(20,000)
+  assert.equal((await score('nobody')).competition, 33.2);
+  assert.equal((await score('claude code')).demand, 100_000); // still the top 10
+});
+
+test('a phrase YouTube autocomplete has fewer than 10 ideas for is rarely searched: volume 0, as vidIQ shows', async (t) => {
+  const h = await startTestApp({
+    now: NOW,
+    fixtures: fakeKeywords({ suggestions: { 'claude code': ten().slice(1), codex: [] }, results: { 'claude code': exampleResults(), codex: exampleResults() } }),
+  });
+  t.after(h.close);
+  const { keyword } = (await h.get('/api/keywords?q=claude%20code')).body;
+  assert.deepEqual([keyword.rare, keyword.volume, keyword.overall], [true, 0, 19.3]); // 0.4 * (100 - 51.8)
+  assert.equal((await h.get('/api/keywords?q=codex')).body.keyword.rare, true);
 });
 
 test('a repeat search within 24 hours comes from the cache and costs no units; after 24 hours it is fetched again', async (t) => {
@@ -115,15 +128,15 @@ test('ideas already scored in the last 24 hours show their score; the rest stay 
   const h = await startTestApp({
     now: NOW,
     fixtures: fakeKeywords({
-      suggestions: { 'claude code': ['claude code tutorial', 'claude code vs codex'] },
+      suggestions: { 'claude code': ten('claude code tutorial', 'claude code vs codex'), 'claude code tutorial': ten() },
       results: { 'claude code': exampleResults(), 'claude code tutorial': exampleResults() },
     }),
   });
   t.after(h.close);
   await h.get('/api/keywords?q=claude%20code%20tutorial'); // clicking an idea searches it
   const { body } = await h.get('/api/keywords?q=claude%20code');
-  assert.deepEqual(body.ideas.map((i: any) => [i.keyword, i.score?.overall ?? null]), [
-    ['claude code tutorial', 66.2],
+  assert.deepEqual(body.ideas.slice(0, 2).map((i: any) => [i.keyword, i.score?.overall ?? null]), [
+    ['claude code tutorial', 70.6],
     ['claude code vs codex', null],
   ]);
 });
@@ -196,7 +209,7 @@ test('saved keywords keep their last score and survive a restart and the 30-day 
   const { body } = await later.get('/api/keywords/saved');
   assert.deepEqual(body.keywords.map((k: any) => [k.keyword, k.words, k.score?.overall ?? null, k.score?.updatedAt ?? null]), [
     ['n8n tutorial', 2, null, null],
-    ['claude code', 2, 66.2, NOW], // newest saved first; score shows when it was fetched
+    ['claude code', 2, 70.6, NOW], // newest saved first; score shows when it was fetched
   ]);
 
   assert.equal((await later.send('DELETE', '/api/keywords/saved?keyword=claude%20code')).status, 204);
