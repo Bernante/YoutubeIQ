@@ -129,8 +129,10 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; fetch: ty
   async function score(keyword: string): Promise<KeywordScore> {
     const hit = await cached(keyword);
     if (hit) return hit;
-    const { total, ids } = await results(keyword);
-    const scored = scoreKeyword(keyword, total, await deps.youtube.getVideos(ids.slice(0, SCORED_RESULTS)), deps.now());
+    const { total, ids, updatedAt } = await results(keyword);
+    const top = await deps.youtube.getVideos(ids.slice(0, SCORED_RESULTS));
+    // As old as its search: a score from a rank check's search must not stay longer than that search.
+    const scored = { ...scoreKeyword(keyword, total, top, deps.now()), updatedAt };
     await toCache('kw:' + keyword, scored);
     // A saved keyword keeps its latest score past the cache's cleanup.
     await store.run('UPDATE saved_keywords SET score = $1 WHERE keyword = $2', [JSON.stringify(scored), keyword]);

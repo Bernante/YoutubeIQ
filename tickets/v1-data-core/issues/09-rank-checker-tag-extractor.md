@@ -8,7 +8,7 @@
 
 - [x] Rank check uses one `search.list` (top 50), reuses the 24 h cache and counts against the 50-searches cap.
 - [x] Result: position number, or "not in top 50".
-- [x] Tag extractor uses `videos.list` (1 unit) and shows tags, title and description.
+- [x] Tag extractor uses `videos.list` (1 unit, plus 1 for the channel's tags) and shows tags, title and description.
 - [x] Copy-all puts every tag on the clipboard, comma-separated.
 - [x] Clear messages for: video has no tags, video private or deleted, bad URL.
 - [x] Tests at the seam cover: rank found, not in top 50, cache hit, cap reached, tags found, no tags, missing video, bad URL.

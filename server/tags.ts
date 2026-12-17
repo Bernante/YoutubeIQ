@@ -14,7 +14,7 @@ export function parseVideoInput(raw: string): string {
   let id: string | null | undefined;
   try {
     const url = new URL(/^https?:\/\//i.test(text) ? text : 'https://' + text);
-    if (url.hostname === 'youtu.be') id = url.pathname.slice(1);
+    if (url.hostname === 'youtu.be') id = url.pathname.split('/')[1];
     else if (HOSTS.has(url.hostname)) id = url.searchParams.get('v') ?? /^\/(?:shorts|live|embed)\/([^/]+)/.exec(url.pathname)?.[1];
   } catch { /* not a link */ }
   if (!id || !VIDEO_ID.test(id)) throw new InputError('Paste a YouTube video link or its 11-character ID.');

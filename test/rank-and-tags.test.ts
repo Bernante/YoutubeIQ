@@ -48,6 +48,18 @@ test('a rank check and a keyword score share one search for 24 hours', async (t)
   assert.deepEqual(await used(), [100, 1]); // a new day, a new search
 });
 
+test('a score made from an earlier search is as old as that search', async (t) => {
+  const { h, rank, used } = await setup({ 'claude code': videos });
+  t.after(h.close);
+  await rank(videos[0].id);
+  h.clock.advance(10 * HOUR); // same Pacific day
+  assert.equal((await h.get('/api/keywords?q=claude%20code')).body.keyword.updatedAt, NOW);
+  assert.equal((await used())[1], 1);
+  h.clock.advance(15 * HOUR); // 25 h after the search, 15 h after the score
+  await h.get('/api/keywords?q=claude%20code');
+  assert.equal((await used())[1], 1); // searched again, on the new day's count
+});
+
 test('rank checks stop at the 50 searches a day; a failed search does not count', async (t) => {
   const { h, rank, used, state } = await setup();
   t.after(h.close);
@@ -66,7 +78,7 @@ test('every kind of YouTube link works; anything else is refused without spendin
   const { h, rank, used } = await setup({ 'claude code': videos });
   t.after(h.close);
   const { id } = videos[0];
-  for (const link of [id, `https://www.youtube.com/watch?v=${id}&t=10s`, `youtube.com/watch?list=PL1&v=${id}`, `https://youtu.be/${id}?si=x`,
+  for (const link of [id, `https://www.youtube.com/watch?v=${id}&t=10s`, `youtube.com/watch?list=PL1&v=${id}`, `https://youtu.be/${id}?si=x`, `https://youtu.be/${id}/`,
     `https://m.youtube.com/shorts/${id}`, `https://www.youtube.com/live/${id}`, `https://www.youtube.com/embed/${id}`, `  ${id} `]) {
     assert.equal((await rank(link)).body.position, 1, link);
   }

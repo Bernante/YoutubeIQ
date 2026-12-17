@@ -69,7 +69,7 @@ export function TagExtractor() {
         <label className="field">Video link or ID <input name="video" required placeholder="https://www.youtube.com/watch?v=…" /></label>
         <button className="btn btn--primary" disabled={busy}>{busy ? 'Getting tags…' : 'Get tags'}</button>
       </form>
-      <p className="hint">Costs 2 YouTube units and no search. Works for any public video.</p>
+      <p className="hint">Costs 2 YouTube units and no search. Works for any public video. Clicking a tag scores it: 100 units, 1 of today's 50 searches.</p>
       {error && <p className="notice notice--error" role="alert">{error}</p>}
       {data && (
         <>
@@ -121,8 +121,12 @@ function TagList({ title, tags, empty, csv }: { title: string; tags: Tag[]; empt
 function CopyButton({ label, text }: { label: string; text: string }) {
   const [note, setNote] = useState<string | null>(null);
   async function copy() {
-    const ok = await navigator.clipboard.writeText(text).then(() => true, () => false);
-    setNote(ok ? 'Copied' : 'Copy failed');
+    try {
+      await navigator.clipboard.writeText(text); // no clipboard at all on a plain http address
+      setNote('Copied');
+    } catch {
+      setNote('Copy failed');
+    }
     setTimeout(() => setNote(null), 2000);
   }
   return <button type="button" className="btn btn--ghost" onClick={copy}><Copy size={16} aria-hidden /> <span aria-live="polite">{note ?? label}</span></button>;

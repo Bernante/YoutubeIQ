@@ -84,7 +84,7 @@ vidIQ uses one font for everything. We use **Space Grotesk** for page titles and
 
 ### 5b. Keywords tab
 
-- Sub-tabs at y 138: For you / Top Search Terms / Rising / Saved: **36 px, radius 8, padding 8 / 12, 14 / 660**; active filled `#242733`. Right side: "Manage".
+- Sub-tabs at y 138: For you / Top Search Terms / Rising / Saved (ours adds Rank checker and Tag extractor, ticket 09): **36 px, radius 8, padding 8 / 12, 14 / 660**; active filled `#242733`. Right side: "Manage".
 - Filter chips at y 192 (32 px pills): Search volume, Competition, More filters; "Export" on the right.
 - Table at y 242, full width: header row 44 px, filled `#242733`, header cells muted 14 / 460 with padding 0 / 16 and sort buttons; body rows **44 px**, 1 px divider; columns **checkbox (32) | Keyword (310) | Search volume (178) | Competition (162) | Overall (127) | Number of words (196) | actions (83)**.
 - Ours (ticket 08) fills these columns from our own data; any column we can't fill yet shows "-".
