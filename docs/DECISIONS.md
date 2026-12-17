@@ -40,6 +40,8 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 21. **Hosting moves to Vercel + Supabase (2026-12-09):** so youtubeIQ opens on the phone and runs while the laptop is off, at no cost. Replaces the Google Cloud VM plan (#17-#20). The user picked Supabase (Postgres) over Turso (SQLite-compatible, less rewrite), after being told the difference. Known work: SQLite SQL to Postgres, every database call becomes async, the server runs as Vercel Functions, the hourly/daily jobs run on a GitHub Actions schedule (Vercel's free cron is daily only), and "Connect my channel" uses a Web OAuth client. Next: `/mattpocock-skills:to-spec`, then `/mattpocock-skills:to-tickets`.
 22. **Previews use Vercel login (2026-12-14):** a branch preview has the app's Google sign-in off and is guarded by Vercel's Deployment Protection (only the owner's Vercel team can open it), because Google only accepts sign-in addresses listed in advance and preview addresses change with every branch. The live app keeps Google sign-in (#16) and refuses to start without it. User OK in ticket 07's review.
 
+23. **Goal: full vidIQ parity (2026-12-17):** the user wants every vidIQ feature, as close to 100% the same as possible. `docs/PARITY.md` lists all of them with what can match and what can't. Every ticket starts from its feature's entry in the REA reports, and updates its row in PARITY.md when done. This widens #4 (v1 scope); #13 (own name, logo, graphics and code) still holds.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.
