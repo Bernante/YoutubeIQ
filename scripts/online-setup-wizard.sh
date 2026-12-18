@@ -231,7 +231,7 @@ banner "youtubeIQ online: setup and first copy (part 1 of 2)"
 stage "Tools: GitHub and Vercel command lines"
 say "The wizard saves secrets with GitHub's and Vercel's command-line tools. Both need you signed in once."
 if ! command -v gh >/dev/null 2>&1; then
-  step "Open PowerShell and run:  & \"$env:LOCALAPPDATA\\Microsoft\\WindowsApps\\winget.exe\" install --id GitHub.cli -e"
+  step "Open PowerShell and run:  & \"\$env:LOCALAPPDATA\\Microsoft\\WindowsApps\\winget.exe\" install --id GitHub.cli -e"
   step "Close this Git Bash window, open a new one, and run this wizard again (it remembers your answers)."
   pause "Press Enter to stop here"; exit 0
 fi
