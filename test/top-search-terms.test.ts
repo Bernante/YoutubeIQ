@@ -328,3 +328,21 @@ test('the daily job sends one Telegram reminder 6 days after connecting (Google 
     assert.equal(h.telegram.length, 2);
   } finally { await h.close(); }
 });
+
+test('a place with another TOKEN_KEY sees "Reconnect" but leaves the saved connection alone for the others', async () => {
+  const dataDir = join(tempDir('yiq-otherkey-'), 'pglite');
+  const env = { ...ENV, TOKEN_KEY: 'first-token-key-0123456789-0123456789' };
+  const fake: Fake = { rows: [['kept', 1, 1]] };
+  const first = await startTestApp({ env, dataDir, fixtures: fakeAnalytics(fake) });
+  await connect(first);
+  await first.close();
+
+  const other = await startTestApp({ env: { ...env, TOKEN_KEY: 'another-token-key-0123456789-01234567' }, dataDir, fixtures: fakeAnalytics(fake) });
+  assert.deepEqual((await other.get('/api/keywords/top-search-terms')).body, { connected: false, reconnect: true });
+  await other.close();
+
+  const again = await startTestApp({ env, dataDir, now: '2026-12-19T12:00:00Z', fixtures: fakeAnalytics(fake) });
+  try {
+    assert.equal((await again.get('/api/keywords/top-search-terms')).body.terms[0].term, 'kept'); // not marked revoked
+  } finally { await again.close(); }
+});

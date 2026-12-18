@@ -19,14 +19,20 @@ const DAY = 86_400_000;
 // While the Google sign-in app is in Testing mode, Google ends the access after 7 days (DECISIONS.md #16).
 const REMIND_AFTER_MS = 6 * DAY;
 const BACK = '/#/research/keywords?sub=top';
+const MIN_TOKEN_KEY = 32;
 
 export type SearchTerm = { term: string; views: number; minutes: number };
 export type TopSearchTerms =
   | { connected: false; reconnect?: true }
   | { connected: true; days: number; terms: SearchTerm[]; updatedAt: string };
 
-/** Google refused the stored refresh token (revoked, expired, or unreadable): I must connect again. */
+/** Google refused the stored refresh token (revoked or expired): I must connect again. */
 class RevokedError extends Error {}
+/**
+ * This place can't use the saved token (another TOKEN_KEY, or a client it doesn't have), though others sharing the
+ * database may: show "Reconnect" here and leave the saved connection alone.
+ */
+class NotHereError extends Error {}
 
 const CACHE_PREFIX = 'tst:';
 const cacheKey = (days: number) => CACHE_PREFIX + days;
@@ -49,12 +55,15 @@ export function createAnalytics(deps: {
   };
   const { publicUrl } = serverSettings(deps.env);
   const onLaptop = LOCAL_HOSTS.includes(new URL(publicUrl).hostname);
-  const here: ClientKind = onLaptop ? 'desktop' : 'web'; // the Desktop client only accepts a localhost callback
+  const activeClient: ClientKind = onLaptop ? 'desktop' : 'web'; // the Desktop client only accepts a localhost callback
   const redirectUri = publicUrl + '/api/analytics/callback';
   // The key comes from the settings, not the database or its backup, so a copied database can't be used. TOKEN_KEY
   // outlives a change of OAuth client; without it (laptop) the key is made from the Desktop client's secret, as before.
   const tokenKey = env('TOKEN_KEY');
-  const key = createHash('sha256').update(tokenKey ? 'youtubeiq analytics token key|' + tokenKey : 'youtubeiq analytics token|' + CLIENTS.desktop.secret).digest();
+  // Online there is no fallback: a key made from an empty secret would be one anyone can compute.
+  const key = tokenKey ? createHash('sha256').update('youtubeiq analytics token key|' + tokenKey).digest()
+    : onLaptop && CLIENTS.desktop.secret ? createHash('sha256').update('youtubeiq analytics token|' + CLIENTS.desktop.secret).digest()
+    : null;
 
   type Row = { refresh_token: string; status: string; connected_at: string; reminded_at: string | null; client: ClientKind };
   const readRow = () => store.get<Row>('SELECT refresh_token, status, connected_at, reminded_at, client FROM analytics_connection WHERE id = 1');
@@ -63,19 +72,21 @@ export function createAnalytics(deps: {
 
   /** AES-256-GCM; stored as base64url(iv | tag | ciphertext). */
   function encrypt(text: string): string {
+    if (!key) throw new InputError('No key to encrypt the Google access with: set TOKEN_KEY.'); // connect refuses before this
     const iv = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', key, iv);
     const data = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
     return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64url');
   }
   function decrypt(stored: string): string {
+    if (!key) throw new NotHereError();
     const raw = Buffer.from(stored, 'base64url');
     const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
     decipher.setAuthTag(raw.subarray(12, 28));
     try {
       return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
     } catch {
-      throw new RevokedError(); // the client secret in .env changed: the old token can't be read
+      throw new NotHereError(); // made with another key (TOKEN_KEY, or the old Desktop secret)
     }
   }
 
@@ -105,9 +116,11 @@ export function createAnalytics(deps: {
     if (isVercelPreview(deps.env)) {
       throw new InputError("Connect my channel doesn't work on a branch preview: Google only accepts addresses listed in advance. Use the live app.");
     }
-    const client = CLIENTS[here];
+    const client = CLIENTS[activeClient];
     if (!client.id || !client.secret) throw new InputError(`Add ${client.settings} first${onLaptop ? ' (scripts/setup-wizard.sh)' : ''}.`);
-    if (!onLaptop && !tokenKey) throw new InputError("Add TOKEN_KEY to Vercel's settings first: it encrypts the saved Google access.");
+    if (!onLaptop && tokenKey.length < MIN_TOKEN_KEY) {
+      throw new InputError(`Add TOKEN_KEY (at least ${MIN_TOKEN_KEY} characters) to Vercel's settings and redeploy first: it encrypts the saved Google access.`);
+    }
     const state = randomToken();
     const to = new URL(GOOGLE_AUTH);
     to.search = new URLSearchParams({
@@ -132,7 +145,7 @@ export function createAnalytics(deps: {
       return sendPage(res, 400, denied ? 'Connect cancelled' : 'Connect failed',
         denied ? 'You cancelled at Google, so nothing was connected.' : `Google answered: ${url.searchParams.get('error') ?? 'no code'}. Try again.`, [clearState], back);
     }
-    const client = CLIENTS[here];
+    const client = CLIENTS[activeClient];
     const tokenRes = await googleForm(GOOGLE_TOKEN, { code, client_id: client.id, client_secret: client.secret, redirect_uri: redirectUri, grant_type: 'authorization_code' });
     const body = tokenRes.ok ? await tokenRes.json() as { access_token?: string; refresh_token?: string; expires_in?: number } : {};
     if (!body.refresh_token) {
@@ -141,7 +154,7 @@ export function createAnalytics(deps: {
     await store.run(`INSERT INTO analytics_connection (id, refresh_token, status, connected_at, reminded_at, client) VALUES (1, $1, 'ok', $2, NULL, $3)
       ON CONFLICT (id) DO UPDATE SET refresh_token = excluded.refresh_token, status = 'ok', connected_at = excluded.connected_at,
         reminded_at = NULL, client = excluded.client`,
-    [encrypt(body.refresh_token), deps.now().toISOString(), here]);
+    [encrypt(body.refresh_token), deps.now().toISOString(), activeClient]);
     await clearCache();
     remember(body);
     redirect(res, BACK, [clearState]);
@@ -151,7 +164,7 @@ export function createAnalytics(deps: {
   async function accessToken(refreshToken: string, kind: ClientKind): Promise<string> {
     if (cachedAccess && cachedAccess.expiresAt > deps.now().getTime()) return cachedAccess.token;
     const client = CLIENTS[kind];
-    if (!client.id || !client.secret) throw new RevokedError(); // made with a client this place doesn't have: connect again here
+    if (!client.id || !client.secret) throw new NotHereError(); // made with a client this place doesn't have
     const res = await googleForm(GOOGLE_TOKEN, { refresh_token: refreshToken, client_id: client.id, client_secret: client.secret, grant_type: 'refresh_token' });
     const body = await res.json().catch(() => ({})) as { access_token?: string; expires_in?: number; error?: string };
     if (body.error === 'invalid_grant') throw new RevokedError();
@@ -197,6 +210,7 @@ export function createAnalytics(deps: {
       }
     } catch (err) {
       if (err instanceof RevokedError) return markRevoked();
+      if (err instanceof NotHereError) return { connected: false, reconnect: true };
       throw err;
     }
     if (res.status === 403) {
