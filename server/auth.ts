@@ -70,8 +70,8 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
   }
   const clientId = deps.env.GOOGLE_CLIENT_ID?.trim() ?? '';
   const clientSecret = deps.env.GOOGLE_CLIENT_SECRET?.trim() ?? '';
-  const owner = emailList(deps.env.OWNER_EMAIL)[0] ?? '';
-  const allowed = new Set([...emailList(deps.env.ALLOWED_EMAILS), owner].filter(Boolean));
+  const owners = emailList(deps.env.OWNER_EMAIL);
+  const allowed = new Set([...emailList(deps.env.ALLOWED_EMAILS), ...owners]);
   const { store } = deps;
   const deleteSession = (token: string) => store.run('DELETE FROM sessions WHERE token_hash = $1', [hashToken(token)]);
   const redirectUri = publicUrl + '/auth/callback';
@@ -99,7 +99,7 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
     return false;
   }
 
-  const roleOf = (email: string): User['role'] => (email === owner ? 'owner' : 'member');
+  const roleOf = (email: string): User['role'] => (owners.includes(email) ? 'owner' : 'member');
 
   /**
    * The signed-in user for this request, or null. The allowlist is checked every time, so removing an email ends

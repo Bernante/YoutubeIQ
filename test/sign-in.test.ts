@@ -67,6 +67,17 @@ test('an allowed Google account gets a session cookie and sees the data; /api/me
   assert.deepEqual(JSON.parse(await ownerMe.text()), { email: 'owner@gmail.com', role: 'owner' });
 });
 
+test('OWNER_EMAIL can list several owners: each one signs in as owner', async (t) => {
+  const who = { email: 'second-owner@gmail.com' };
+  const h = await startTestApp({ env: { ...AUTH_ENV, OWNER_EMAIL: 'owner@gmail.com, Second-Owner@gmail.com' }, fixtures: fakeGoogle(who) });
+  t.after(h.close);
+  for (const email of ['second-owner@gmail.com', 'owner@gmail.com']) {
+    who.email = email;
+    const cookie = sessionCookie(await signIn(h))!;
+    assert.deepEqual(JSON.parse(await (await h.raw('/api/me', { headers: { cookie } })).text()), { email, role: 'owner' });
+  }
+});
+
 test('accounts not on the list, unverified emails and mismatched sign-ins get no session', async (t) => {
   const who: { email: string; verified?: boolean } = { email: 'stranger@gmail.com' };
   const h = await startTestApp({ env: AUTH_ENV, fixtures: fakeGoogle(who) });

@@ -26,7 +26,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 
 16. **Users and sign-in (2026-12-07):** several users, one shared team space (same Agent Desk channel, competitors, outliers, alerts).
    - Sign in with Google. Two gates: the test users on the Google Cloud sign-in page (Audience, app in Testing) and the app's own `ALLOWED_EMAILS`, checked on every sign-in.
-   - `OWNER_EMAIL` adds or removes competitors and changes settings; members view everything and run keyword searches. More roles later if REA on vidIQ's Enterprise team roles shows something worth copying (follow-up, run from the laptop).
+   - `OWNER_EMAIL` (a comma list since 2026-12-18: the user signs in with several of their own Gmail accounts, all owners) adds or removes competitors and changes settings; members view everything and run keyword searches. More roles later if REA on vidIQ's Enterprise team roles shows something worth copying (follow-up, run from the laptop).
    - The 50 keyword searches a day (#7) are one team-wide limit; the page shows how many are left today.
    - Own-channel Analytics (later): the owner connects Agent Desk once; while the sign-in app is in Testing, Google expires that connection after 7 days, so the app sends a Telegram reminder before it runs out. Google's app review revisited later.
 17. **Hosting (2026-12-07), replaced by #21:** Google Cloud free e2-micro VM in `us-central1` (Iowa), same Google Cloud project as the YouTube API.
