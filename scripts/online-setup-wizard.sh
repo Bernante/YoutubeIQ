@@ -230,6 +230,8 @@ banner "youtubeIQ online: setup and first copy (part 1 of 2)"
 # ── 1 ────────────────────────────────────────────────────────────────────
 stage "Tools: GitHub and Vercel command lines"
 say "The wizard saves secrets with GitHub's and Vercel's command-line tools. Both need you signed in once."
+# A Git Bash opened before the install has the old PATH: look in the installer's folders too.
+for d in "/c/Program Files/GitHub CLI" "$HOME/AppData/Local/Programs/GitHub CLI"; do [[ -x "$d/gh.exe" ]] && PATH="$PATH:$d"; done
 if ! command -v gh >/dev/null 2>&1; then
   step "Open PowerShell and run:  & \"\$env:LOCALAPPDATA\\Microsoft\\WindowsApps\\winget.exe\" install --id GitHub.cli -e"
   step "Close this Git Bash window, open a new one, and run this wizard again (it remembers your answers)."
