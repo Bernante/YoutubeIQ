@@ -272,10 +272,7 @@ export function pruneYouTubeData(store: Store, now: Date) {
     await tx.run('DELETE FROM keyword_cache WHERE fetched_at < $1', [cutoff]);
     await tx.run('DELETE FROM for_you_ideas WHERE updated_at < $1', [cutoff]);
     await tx.run('DELETE FROM rising_views WHERE day < $1', [pacificDay(new Date(cutoff))]);
-    // A keyword only searched is followed for 30 days after its search; Saved and For you ones until they leave those lists.
-    await tx.run(`DELETE FROM rising_keywords r WHERE ids_at < $1
-      AND NOT EXISTS (SELECT 1 FROM saved_keywords s WHERE s.keyword = r.keyword)
-      AND NOT EXISTS (SELECT 1 FROM for_you_ideas f WHERE f.keyword = r.keyword)`, [cutoff]);
+    await tx.run('DELETE FROM rising_keywords WHERE ids_at < $1', [cutoff]); // a top 10 is YouTube data too
     await tx.run('DELETE FROM channel_snapshots WHERE taken_at < $1', [cutoff]);
     await tx.run('DELETE FROM video_snapshots WHERE taken_at < $1', [cutoff]);
     // Normally replaced every hour; this is for when the hourly job stopped running.

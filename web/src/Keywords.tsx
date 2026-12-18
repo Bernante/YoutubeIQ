@@ -87,7 +87,7 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
       {((ideas && forYou?.ideas.length) || (sub === 'saved' && saved?.length)) ? <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows} filename={ideas ? 'keywords-for-you.csv' : 'saved-keywords.csv'} /> : null}
 
       {sub === 'for-you' && result && <Summary score={result.keyword} />}
-      {error && sub !== 'rank' && sub !== 'tags' && sub !== 'rising' && <p className="notice notice--error">{error}</p>}
+      {error && sub !== 'rank' && sub !== 'tags' && <p className="notice notice--error">{error}</p>}
 
       {sub === 'rank' ? <RankChecker onSearched={loadLimit} />
       : sub === 'tags' ? <TagExtractor />

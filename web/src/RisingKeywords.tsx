@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, BookmarkCheck, TrendingUp } from 'lucide-react';
+import type { RisingSource as Source } from '../../server/rising.ts';
 import { api } from './api.ts';
 import { demandText } from './ForYouKeywords.tsx';
 import { level, type KeywordScore } from './Keywords.tsx';
 
-type Source = 'saved' | 'for-you' | 'searched';
 type Row = {
   keyword: string; source: Source; topic: string | null; words: number; score: KeywordScore | null;
-  growth: number | null; collecting: boolean; since: string | null;
+  growth: number | null; collecting: boolean; since: string | null; needsSearch: boolean;
 };
 type Result = { keywords: Row[]; latest: string | null };
 
 const SOURCES: [Source | null, string][] = [[null, 'All'], ['saved', 'Saved'], ['for-you', 'For you topic'], ['searched', 'Searched']];
+const COST = "Costs 100 YouTube units: uses 1 of today's 50 keyword searches (free if searched in the last 24 hours).";
 const link = (keyword: string) => '#/research/keywords?q=' + encodeURIComponent(keyword);
 const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const percent = (x: number) => (x > 0 ? '+' : '') + x.toLocaleString(undefined, { maximumFractionDigits: 1 }) + '%';
@@ -51,7 +52,7 @@ export function RisingKeywords({ savedSet, toggleSave }: { savedSet: Set<string>
               <th>Keyword</th>
               <th title="Views per month of the top 10 results: our stand-in for search volume, which YouTube gives nobody.">Demand (from views)</th>
               <th>Competition</th>
-              <th title="Views the top 10 videos gained in the last 7 days, against the 7 days before.">Volume growth</th>
+              <th title="Views the top 10 videos gained in the last 7 days, against the 7 days before.">Volume growth %</th>
               <th>Number of words</th>
               <th aria-label="Actions" />
             </tr>
@@ -66,6 +67,7 @@ export function RisingKeywords({ savedSet, toggleSave }: { savedSet: Set<string>
                   <td>{r.score ? level(r.score.competition) : '-'}</td>
                   <td className={r.growth === null || r.growth === 0 ? '' : r.growth > 0 ? 'gain' : 'loss'}>
                     {r.growth !== null ? percent(r.growth)
+                      : r.needsSearch ? <a className="score-link" href={link(r.keyword)} title={"Not searched in the last 30 days, so its top 10 is unknown. " + COST}>Search to start following</a>
                       : r.collecting ? <span className="hint">{r.since ? `collecting since ${day(r.since)}` : 'first count tonight'}</span>
                       : <span className="hint" title="The 7 days before gained no views, so there is nothing to compare with.">-</span>}
                   </td>
@@ -84,7 +86,8 @@ export function RisingKeywords({ savedSet, toggleSave }: { savedSet: Set<string>
       <p className="hint kw-note">
         Our own measure, not search volume: YouTube shares search numbers with nobody. Every night youtubeIQ counts the views of
         each keyword's top 10 videos. Volume growth = views gained in the last 7 days against the 7 days before. A keyword needs
-        14 days of counts before it gets a number. Counts are kept 30 days (YouTube's rule), so there is no monthly view.
+        14 days of counts before it gets a number. Counts and top 10s are kept 30 days (YouTube's rule), so there is no monthly
+        view, and a Saved keyword not searched for 30 days needs a new search to be followed again.
         {data?.latest && ` Last count ${day(data.latest)}.`}
       </p>
     </>

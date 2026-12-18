@@ -50,7 +50,7 @@ test('a keyword with under 14 days of snapshots has no growth yet and says since
   for (let d = 0; d < 14; d++) await day(() => { a.views += 500; });
   const [row] = (await rising()).keywords;
   assert.deepEqual([row.keyword, row.growth, row.collecting, row.since], ['n8n tutorial', null, true, '2026-12-18']);
-  assert.equal(row.score.demand > 0, true); // Demand and Competition come from its keyword scores
+  assert.ok(row.score.demand > 0); // Demand and Competition come from its keyword scores
 
   await day(() => { a.views += 500; }); // the 15th snapshot: 14 days back is now known
   const [ready] = (await rising()).keywords;
@@ -108,18 +108,36 @@ test('the daily snapshot costs 1 unit per 50 videos (each video once) and never 
   assert.equal((await rising()).keywords.length, 6);
 });
 
-test('snapshots follow the 30-day cleanup; a keyword only searched drops out 30 days after its search, a saved one stays', async (t) => {
-  const a = old(1_000), b = old(1_000);
-  const { h, day, rising } = await setup({ 'claude code': [a], 'n8n tutorial': [b] });
+test('snapshots and top 10s follow the 30-day cleanup: a Saved keyword not searched for 30 days waits for a new search', async (t) => {
+  const a = old(1_000), b = old(1_000), c = old(1_000);
+  const { h, day, rising } = await setup({ 'claude code': [a], 'ai agents': [b], 'n8n tutorial': [c] });
   t.after(h.close);
-  await h.get('/api/keywords?q=claude%20code');
-  await h.send('POST', '/api/keywords/saved', { keyword: 'claude code' });
+  for (const q of ['claude code', 'ai agents']) {
+    await h.get('/api/keywords?q=' + encodeURIComponent(q));
+    await h.send('POST', '/api/keywords/saved', { keyword: q });
+  }
   await h.get('/api/keywords?q=n8n%20tutorial');
 
-  for (let d = 0; d < 40; d++) await day(() => { a.views += 100; b.views += 100; });
+  for (let d = 0; d < 40; d++) {
+    if (d === 20) await h.get('/api/keywords?q=claude%20code'); // searched again: its new top 10 is good for 30 more days
+    await day(() => { a.views += 100; b.views += 100; c.views += 100; });
+  }
   const { keywords } = await rising();
-  assert.deepEqual(keywords.map((r: any) => r.keyword), ['claude code']);
+  const rows = keywords.map((r: any) => [r.keyword, r.source, r.growth, r.needsSearch]);
+  assert.deepEqual(rows, [
+    ['claude code', 'saved', 0, false],
+    ['ai agents', 'saved', null, true], // its top 10 is 40 days old: YouTube's rule says delete, and it would be stale
+  ]); // n8n tutorial was only searched, 40 days ago: gone
   assert.equal(keywords[0].since, '2026-12-27'); // the last run (day 39) kept 30 days: from day 9
-  assert.equal(keywords[0].growth, 0);
-  assert.equal(keywords[0].score.keyword, 'claude code'); // Saved keeps its score after the cache is cleaned
+  assert.equal(keywords[1].score.keyword, 'ai agents'); // Saved keeps its score after the cache is cleaned
+});
+
+test('a Saved keyword never searched is listed, waiting for its first search', async (t) => {
+  const { h, rising } = await setup({});
+  t.after(h.close);
+  await h.send('POST', '/api/keywords/saved', { keyword: 'Claude Skills' }); // e.g. bookmarked from Top Search Terms
+  const run = await h.app.jobs.run('daily');
+  assert.equal(run.units, 0);
+  assert.deepEqual((await rising('?source=saved')).keywords.map((r: any) => [r.keyword, r.growth, r.needsSearch, r.score]),
+    [['claude skills', null, true, null]]);
 });

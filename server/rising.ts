@@ -45,25 +45,32 @@ export function growthOf(videos: Snapshot[][], latest: string) {
   return { growth, since, collecting };
 }
 
-type Row = { keyword: string; video_ids: string; saved: boolean; topic: string | null; cached: string | null; saved_score: string | null; idea_score: string | null };
+type Row = { keyword: string; video_ids: string | null; saved: boolean; topic: string | null; cached: string | null; saved_score: string | null; idea_score: string | null };
 
 /**
  * Keywords > Rising, our own measure (docs/keywords-rea.md): vidIQ ranks by its search estimates across YouTube,
  * which nobody else gets. We follow the keywords we know (Saved, For you ideas, searched in the last 30 days), take
  * the views of each one's top 10 videos daily, and rank by how much faster they grew this week than the week before.
+ * A top 10 is good for 30 days after its search (YouTube's storage rule, and it goes stale): a Saved keyword not
+ * searched since waits for a new search, as no search.list is spent here.
  */
 export function createRising(deps: { store: Store; youtube: YouTube; now: () => Date }) {
   const { store } = deps;
   const cutoff = () => new Date(deps.now().getTime() - KEEP_DAYS * DAY).toISOString();
 
-  /** The keywords followed now, with what the page needs about each. */
+  /** Saved keywords, For you ideas and those searched in the last 30 days; `video_ids` null: no top 10 that recent. */
   const followed = () => store.all<Row>(`
-    SELECT r.keyword, r.video_ids, s.keyword IS NOT NULL AS saved, f.topic, k.payload AS cached, s.score AS saved_score, f.score AS idea_score
-    FROM rising_keywords r
-    LEFT JOIN saved_keywords s ON s.keyword = r.keyword
-    LEFT JOIN for_you_ideas f ON f.keyword = r.keyword
-    LEFT JOIN keyword_cache k ON k.cache_key = $2 || r.keyword
-    WHERE s.keyword IS NOT NULL OR f.keyword IS NOT NULL OR r.ids_at >= $1`, [cutoff(), SCORE_KEY]);
+    WITH known AS (
+      SELECT keyword FROM rising_keywords WHERE ids_at >= $1
+      UNION SELECT keyword FROM saved_keywords
+      UNION SELECT keyword FROM for_you_ideas)
+    SELECT known.keyword, r.video_ids, s.keyword IS NOT NULL AS saved, f.topic, k.payload AS cached, s.score AS saved_score, f.score AS idea_score
+    FROM known
+    LEFT JOIN rising_keywords r ON r.keyword = known.keyword AND r.ids_at >= $1
+    LEFT JOIN saved_keywords s ON s.keyword = known.keyword
+    LEFT JOIN for_you_ideas f ON f.keyword = known.keyword
+    LEFT JOIN keyword_cache k ON k.cache_key = $2 || known.keyword`, [cutoff(), SCORE_KEY]);
+  const topTen = (r: Row): string[] => (r.video_ids ? JSON.parse(r.video_ids) : []);
 
   /**
    * The daily step: every keyword's newest top 10 from the search cache (the Keywords page, the rank checker and
@@ -79,7 +86,7 @@ export function createRising(deps: { store: Store; youtube: YouTube; now: () => 
         ON CONFLICT (keyword) DO UPDATE SET video_ids = excluded.video_ids, ids_at = excluded.ids_at
         WHERE rising_keywords.ids_at < excluded.ids_at`, [s.cache_key.slice('search:'.length), JSON.stringify(ids.slice(0, TOP)), s.fetched_at]);
     }
-    const ids = [...new Set((await followed()).flatMap((r) => JSON.parse(r.video_ids) as string[]))];
+    const ids = [...new Set((await followed()).flatMap(topTen))];
     if (!ids.length) return;
     const day = pacificDay(deps.now());
     const videos = await deps.youtube.getVideos(ids);
@@ -91,18 +98,19 @@ export function createRising(deps: { store: Store; youtube: YouTube; now: () => 
     });
   }
 
-  /** The Rising list, fastest growing first; keywords still collecting history after those. */
+  /** The Rising list, fastest growing first; keywords still collecting or waiting for a search after those. */
   async function page(source: RisingSource | null) {
     const snaps = await store.all<Snapshot>('SELECT video_id, day, views, published_at FROM rising_views ORDER BY day');
     const byVideo = Map.groupBy(snaps, (s) => s.video_id);
     const latest = snaps.at(-1)?.day ?? pacificDay(deps.now());
     const rows = (await followed()).map((r) => {
-      const ids: string[] = JSON.parse(r.video_ids);
       // Its latest score: the cache keeps it 30 days (fresh for 24 hours); Saved and For you keep their own copy.
       const score = currentScore(r.cached) ?? currentScore(r.saved_score) ?? currentScore(r.idea_score);
       return {
         keyword: r.keyword, source: (r.saved ? 'saved' : r.topic !== null ? 'for-you' : 'searched') as RisingSource,
-        topic: r.topic, words: wordCount(r.keyword), score, ...growthOf(ids.map((id) => byVideo.get(id) ?? []), latest),
+        topic: r.topic, words: wordCount(r.keyword), score,
+        ...(r.video_ids === null ? { growth: null, since: null, collecting: false, needsSearch: true }
+          : { ...growthOf(topTen(r).map((id) => byVideo.get(id) ?? []), latest), needsSearch: false }),
       };
     });
     const list = rows.filter((r) => !source || r.source === source);
