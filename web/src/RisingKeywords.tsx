@@ -68,8 +68,8 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
 
   const vph = metric === 'vph';
   const growthOf = (r: Row) => (vph ? r.vphGrowth : r.growth);
-  const filtered = filterKeywords((data?.keywords ?? []).map((r) => ({ ...r, growth: growthOf(r) })), filters)
-    .map((r) => data!.keywords.find((x) => x.keyword === r.keyword)!);
+  // The growth filter looks at the metric shown; `row` keeps each keyword's own numbers.
+  const filtered = filterKeywords((data?.keywords ?? []).map((row) => ({ ...row, growth: growthOf(row), row })), filters).map((r) => r.row);
   const by = sort ?? { id: vph ? 'vph' as const : 'growth' as const, desc: true }; // vidIQ: growth, high to low
   const rows = [...filtered].sort((a, b) => {
     const [x, y] = [SORT_VALUE[by.id](a), SORT_VALUE[by.id](b)];
@@ -86,7 +86,7 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
   const allPicked = rows.length > 0 && rows.every((r) => selected.has(r.keyword));
   const columns = vph ? 5 : 6;
   const csv = [
-    vph ? ['Keyword', 'Views per hour', 'VPH growth %'] : ['Keyword', 'Demand (from views)', 'Competition', 'Volume growth', 'Number of words'],
+    vph ? ['Keyword', 'Views per hour', 'VPH growth %'] : ['Keyword', 'Search volume', 'Competition', 'Volume growth', 'Number of words'],
     ...rows.map((r) => vph
       ? [r.keyword, String(r.vph ?? ''), String(r.vphGrowth ?? '')]
       : [r.keyword, String(SORT_VALUE.volume(r) ?? ''), String(r.score?.competition ?? ''), r.growth === null ? '' : shownPercent(r.growth), String(r.words)]),
@@ -103,7 +103,8 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
 
   return (
     <>
-      <div className="chip-row chip-row--scroll" role="group" aria-label="Rising keywords">
+      <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows.map((r) => ({ ...r, topic: r.topic ?? undefined }))}
+        filename={`rising-keywords-${scope}.csv`} growth csv={csv} volumeLabel="Search volume" lead={<>
         <select className="growth-select" aria-label="Keywords" value={scope} onChange={(e) => setScope(e.target.value as RisingQuery['scope'])}>
           <option value="all">All keywords</option>
           <option value="niche">Niche keywords</option>
@@ -119,7 +120,7 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
             <option value="month" disabled title="Needs 60 days of counts; YouTube allows keeping 30">Monthly</option>
           </select>
         )}
-        {scope === 'all' && (
+        </>} afterGems={scope === 'all' && (
           <>
             <select className="growth-select" aria-label="Language" value={language} onChange={(e) => { setLanguage(e.target.value as RisingQuery['language']); setTopic(''); }}>
               {Object.entries(LANGUAGES).map(([id, name]) => <option key={id} value={id}>Language: {name}</option>)}
@@ -129,9 +130,7 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
               {data?.topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </>
-        )}
-      </div>
-      <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows.map((r) => ({ ...r, topic: r.topic ?? undefined }))} filename={`rising-keywords-${scope}.csv`} growth csv={csv} />
+        )} />
       {selected.size > 0 && (
         <div className="notice kw-status">
           <span>{selected.size} selected</span>
@@ -160,9 +159,9 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
                 {head('vphGrowth', 'VPH growth', 'Views per hour now, against 7 days before.')}
                 <th title="Views per hour, day by day.">VPH history</th>
               </> : <>
-                {head('volume', 'Demand (from views)', 'Views per month of its top videos: our stand-in for search volume, which YouTube gives nobody.')}
+                {head('volume', 'Search volume', 'Our estimate, not real search volume (YouTube shares it with nobody): views per month of the keyword\'s top videos.')}
                 {head('competition', 'Competition')}
-                {head('growth', 'Volume growth', 'Views its videos gained in the period, against the period before. Shown x 100, as vidIQ shows it.')}
+                {head('growth', 'Volume growth', 'Our own count: views the keyword\'s videos gained in the period, against the period before, shown x 100 as vidIQ shows it. All keywords are tags shared by videos on YouTube\'s US trending charts; Niche keywords are Saved ones, For you ideas and keywords searched in the last 30 days. Counted nightly, kept 30 days (YouTube\'s rule), so Monthly can\'t be picked.')}
                 <th>Number of words</th>
               </>}
             </tr>
@@ -173,7 +172,7 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
               : rows.map((r) => (
                 <tr key={r.keyword}>
                   <td className="col-check"><input type="checkbox" aria-label={'Select ' + r.keyword} checked={selected.has(r.keyword)} onChange={() => toggle(r.keyword)} /></td>
-                  <td><a href={link(r.keyword)}>{r.keyword}</a>{r.topic && <span className="meta"> · {r.topic}</span>}</td>
+                  <td><a href={link(r.keyword)} title={r.topic ?? undefined}>{r.keyword}</a></td>
                   {vph ? <>
                     <td>{r.vph === null ? '-' : r.vph.toLocaleString()}</td>
                     {growthCell(r, r.vphGrowth, r.vphGrowth === null ? null : r.vphGrowth / 100)}
@@ -189,13 +188,6 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
           </tbody>
         </table>
       )}
-      <p className="hint kw-note">
-        Our own measure, not search volume: YouTube shares search numbers with nobody. All keywords are tags shared by videos on
-        YouTube's US trending charts; Niche keywords are your Saved keywords, For you ideas and keywords searched in the last 30 days.
-        Every night youtubeIQ counts the views of each keyword's videos. Volume growth compares the views gained in the period with
-        the period before and, like vidIQ, is shown multiplied by 100. Counts are kept 30 days (YouTube's rule), so Monthly can't be picked.
-        {data?.latest && ` Last count ${day(data.latest)}.`}
-      </p>
     </>
   );
 }

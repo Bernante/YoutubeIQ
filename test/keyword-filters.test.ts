@@ -35,6 +35,8 @@ test("Rising's growth is shown as vidIQ shows it: the fraction x 100 as a percen
   assert.equal(shownPercent(43.21), '4,300%'); // under 10,000: to 100
   assert.equal(shownPercent(12_345.6), '1,200,000%'); // 1,000,000 and up: to 100,000
   assert.equal(shownPercent(-0.5), '-50%');
+  assert.equal(shownPercent(-805.0067), '-81,000%'); // the same steps below zero
+  assert.equal(shownPercent(-7.75), '-780%');
   assert.equal(shownPercent(0), '0%');
 });
 

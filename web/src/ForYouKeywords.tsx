@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Download, Gem, Search, X } from 'lucide-react';
 import { toCsv } from '../../server/csv.ts';
 import { api, quotaChanged, type Me } from './api.ts';
@@ -119,10 +119,14 @@ function NumberSelect({ label, options, value, onChange }: { label: string; opti
   );
 }
 
-/** vidIQ's filter row: Gems, Search volume (our demand), Competition, More filters, Export. */
-/** `growth`: Rising's growth filter in More filters. `csv`: the export's rows (header first) when not the usual columns. */
-export function KeywordFilterRow({ filters, onChange, rows, filename, growth, csv }: {
+/**
+ * vidIQ's filter row: Gems, Search volume (our demand), Competition, More filters, Export. For Rising: `lead` (its
+ * pickers) before Gems, `afterGems` (Language, Topic), `growth` in More filters, vidIQ's "Search volume" label and
+ * its own `csv` rows (header first).
+ */
+export function KeywordFilterRow({ filters, onChange, rows, filename, growth, csv, lead, afterGems, volumeLabel = 'Demand' }: {
   filters: KeywordFilters; onChange: (f: KeywordFilters) => void; rows: Idea[]; filename: string; growth?: boolean; csv?: string[][];
+  lead?: ReactNode; afterGems?: ReactNode; volumeLabel?: string;
 }) {
   const set = (patch: Partial<KeywordFilters>) => onChange({ ...filters, ...patch });
   function exportCsv() {
@@ -135,10 +139,12 @@ export function KeywordFilterRow({ filters, onChange, rows, filename, growth, cs
     URL.revokeObjectURL(url);
   }
   return (
-    <div className="chip-row" role="group" aria-label="Filters">
+    <div className={'chip-row' + (lead ? ' chip-row--scroll' : '')} role="group" aria-label="Filters">
+      {lead}
       <button className={'chip' + (filters.gems ? ' on' : '')} aria-pressed={filters.gems} onClick={() => set({ gems: !filters.gems })}
         title="Demand of 100,000 or more with low or very low competition"><Gem size={14} aria-hidden /> Gems</button>
-      <Chip label="Demand" value={filters.minDemand ? DEMANDS[filters.minDemand] : ''} onClear={() => set({ minDemand: 0 })}>
+      {afterGems}
+      <Chip label={volumeLabel} value={filters.minDemand ? DEMANDS[filters.minDemand] : ''} onClear={() => set({ minDemand: 0 })}>
         <NumberSelect label="Views per month of the top 10 results" options={DEMANDS} value={filters.minDemand} onChange={(minDemand) => set({ minDemand })} />
       </Chip>
       <Chip label="Competition" value={filters.maxCompetition ? COMPETITIONS[filters.maxCompetition] : ''} onClear={() => set({ maxCompetition: 0 })}>

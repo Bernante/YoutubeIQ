@@ -27,5 +27,6 @@ const STEPS: [number, number][] = [[500, 1], [1_000, 10], [10_000, 100], [100_00
 export function shownPercent(fraction: number): string {
   const x = fraction * 100;
   const step = STEPS.find(([below]) => Math.abs(x) < below)![1];
-  return (Math.round(x / step) * step || 0).toLocaleString('en-US') + '%';
+  const shown = Math.sign(x) * Math.round(Math.abs(x) / step) * step; // half steps away from zero, both signs
+  return (shown || 0).toLocaleString('en-US') + '%';
 }
