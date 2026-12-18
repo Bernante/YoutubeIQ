@@ -3,7 +3,7 @@ import type http from 'node:http';
 import type { Telegram } from './alerts.ts';
 import { cookie, randomToken, readCookies, sameText, sendPage } from './auth.ts';
 import { InputError } from './channels.ts';
-import { LOCAL_HOSTS, serverSettings } from './config.ts';
+import { isVercelPreview, LOCAL_HOSTS, serverSettings } from './config.ts';
 import { pacificDay } from './pacific.ts';
 import type { Store } from './store.ts';
 import { YouTubeError } from './youtube.ts';
@@ -31,23 +31,33 @@ class RevokedError extends Error {}
 const CACHE_PREFIX = 'tst:';
 const cacheKey = (days: number) => CACHE_PREFIX + days;
 
+type ClientKind = 'desktop' | 'web';
+
 /**
- * "Connect my channel" (ticket 13): Google sign-in with read-only YouTube Analytics, using the Desktop OAuth client
- * from .env, then my channel's top YouTube-search terms. The refresh token is kept encrypted in the local database.
+ * "Connect my channel" (ticket 13, online: vercel-supabase 11): Google sign-in with read-only YouTube Analytics, then
+ * my channel's top YouTube-search terms. On the laptop it uses the Desktop OAuth client from .env; online the Web
+ * client that signs people in. The refresh token is kept encrypted in the database, with the client that made it.
  */
 export function createAnalytics(deps: {
   store: Store; env: Record<string, string | undefined>; now: () => Date; fetch: typeof globalThis.fetch; telegram: Telegram;
 }) {
   const { store } = deps;
-  const clientId = deps.env.YOUTUBE_OAUTH_CLIENT_ID?.trim() ?? '';
-  const clientSecret = deps.env.YOUTUBE_OAUTH_CLIENT_SECRET?.trim() ?? '';
+  const env = (name: string) => deps.env[name]?.trim() ?? '';
+  const CLIENTS: Record<ClientKind, { id: string; secret: string; settings: string }> = {
+    desktop: { id: env('YOUTUBE_OAUTH_CLIENT_ID'), secret: env('YOUTUBE_OAUTH_CLIENT_SECRET'), settings: 'YOUTUBE_OAUTH_CLIENT_ID and YOUTUBE_OAUTH_CLIENT_SECRET in .env' },
+    web: { id: env('GOOGLE_CLIENT_ID'), secret: env('GOOGLE_CLIENT_SECRET'), settings: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel's settings" },
+  };
   const { publicUrl } = serverSettings(deps.env);
+  const onLaptop = LOCAL_HOSTS.includes(new URL(publicUrl).hostname);
+  const here: ClientKind = onLaptop ? 'desktop' : 'web'; // the Desktop client only accepts a localhost callback
   const redirectUri = publicUrl + '/api/analytics/callback';
-  // The key comes from .env, which is not in the database or its nightly backup, so a copied database can't be used.
-  const key = createHash('sha256').update('youtubeiq analytics token|' + clientSecret).digest();
+  // The key comes from the settings, not the database or its backup, so a copied database can't be used. TOKEN_KEY
+  // outlives a change of OAuth client; without it (laptop) the key is made from the Desktop client's secret, as before.
+  const tokenKey = env('TOKEN_KEY');
+  const key = createHash('sha256').update(tokenKey ? 'youtubeiq analytics token key|' + tokenKey : 'youtubeiq analytics token|' + CLIENTS.desktop.secret).digest();
 
-  type Row = { refresh_token: string; status: string; connected_at: string; reminded_at: string | null };
-  const readRow = () => store.get<Row>('SELECT refresh_token, status, connected_at, reminded_at FROM analytics_connection WHERE id = 1');
+  type Row = { refresh_token: string; status: string; connected_at: string; reminded_at: string | null; client: ClientKind };
+  const readRow = () => store.get<Row>('SELECT refresh_token, status, connected_at, reminded_at, client FROM analytics_connection WHERE id = 1');
   const clearCache = () => store.run(`DELETE FROM keyword_cache WHERE cache_key LIKE '${CACHE_PREFIX}%'`);
   let cachedAccess: { token: string; expiresAt: number } | null = null;
 
@@ -92,15 +102,16 @@ export function createAnalytics(deps: {
 
   /** Sends me to Google; the one-time state ties Google's answer to this browser. */
   function connect(res: http.ServerResponse) {
-    if (!clientId || !clientSecret) throw new InputError('Add YOUTUBE_OAUTH_CLIENT_ID and YOUTUBE_OAUTH_CLIENT_SECRET to .env (scripts/setup-wizard.sh) first.');
-    // shortcut: the Desktop OAuth client only accepts a localhost callback; a public address needs a Web client (cloud move).
-    if (!LOCAL_HOSTS.includes(new URL(publicUrl).hostname)) {
-      throw new InputError('Connect my channel works on the laptop only for now: the Desktop OAuth client accepts only a localhost address.');
+    if (isVercelPreview(deps.env)) {
+      throw new InputError("Connect my channel doesn't work on a branch preview: Google only accepts addresses listed in advance. Use the live app.");
     }
+    const client = CLIENTS[here];
+    if (!client.id || !client.secret) throw new InputError(`Add ${client.settings} first${onLaptop ? ' (scripts/setup-wizard.sh)' : ''}.`);
+    if (!onLaptop && !tokenKey) throw new InputError("Add TOKEN_KEY to Vercel's settings first: it encrypts the saved Google access.");
     const state = randomToken();
     const to = new URL(GOOGLE_AUTH);
     to.search = new URLSearchParams({
-      client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: SCOPE, state,
+      client_id: client.id, redirect_uri: redirectUri, response_type: 'code', scope: SCOPE, state,
       access_type: 'offline', prompt: 'consent', // consent: Google only hands out a refresh token when asked
     }).toString();
     redirect(res, to.href, [cookie(STATE_COOKIE, state, 10 * 60)]);
@@ -121,27 +132,31 @@ export function createAnalytics(deps: {
       return sendPage(res, 400, denied ? 'Connect cancelled' : 'Connect failed',
         denied ? 'You cancelled at Google, so nothing was connected.' : `Google answered: ${url.searchParams.get('error') ?? 'no code'}. Try again.`, [clearState], back);
     }
-    const tokenRes = await googleForm(GOOGLE_TOKEN, { code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: 'authorization_code' });
+    const client = CLIENTS[here];
+    const tokenRes = await googleForm(GOOGLE_TOKEN, { code, client_id: client.id, client_secret: client.secret, redirect_uri: redirectUri, grant_type: 'authorization_code' });
     const body = tokenRes.ok ? await tokenRes.json() as { access_token?: string; refresh_token?: string; expires_in?: number } : {};
     if (!body.refresh_token) {
       return sendPage(res, 502, 'Connect failed', `Google gave no lasting access (token ${tokenRes.status}). Try again.`, [clearState], back);
     }
-    await store.run(`INSERT INTO analytics_connection (id, refresh_token, status, connected_at, reminded_at) VALUES (1, $1, 'ok', $2, NULL)
-      ON CONFLICT (id) DO UPDATE SET refresh_token = excluded.refresh_token, status = 'ok', connected_at = excluded.connected_at, reminded_at = NULL`,
-    [encrypt(body.refresh_token), deps.now().toISOString()]);
+    await store.run(`INSERT INTO analytics_connection (id, refresh_token, status, connected_at, reminded_at, client) VALUES (1, $1, 'ok', $2, NULL, $3)
+      ON CONFLICT (id) DO UPDATE SET refresh_token = excluded.refresh_token, status = 'ok', connected_at = excluded.connected_at,
+        reminded_at = NULL, client = excluded.client`,
+    [encrypt(body.refresh_token), deps.now().toISOString(), here]);
     await clearCache();
     remember(body);
     redirect(res, BACK, [clearState]);
   }
 
-  /** A valid access token, refreshed from the stored refresh token when the last one is about to expire. */
-  async function accessToken(refreshToken: string): Promise<string> {
+  /** A valid access token, refreshed from the stored refresh token (with the client that made it) when the last one is about to expire. */
+  async function accessToken(refreshToken: string, kind: ClientKind): Promise<string> {
     if (cachedAccess && cachedAccess.expiresAt > deps.now().getTime()) return cachedAccess.token;
-    const res = await googleForm(GOOGLE_TOKEN, { refresh_token: refreshToken, client_id: clientId, client_secret: clientSecret, grant_type: 'refresh_token' });
+    const client = CLIENTS[kind];
+    if (!client.id || !client.secret) throw new RevokedError(); // made with a client this place doesn't have: connect again here
+    const res = await googleForm(GOOGLE_TOKEN, { refresh_token: refreshToken, client_id: client.id, client_secret: client.secret, grant_type: 'refresh_token' });
     const body = await res.json().catch(() => ({})) as { access_token?: string; expires_in?: number; error?: string };
     if (body.error === 'invalid_grant') throw new RevokedError();
     if (body.error === 'invalid_client' || body.error === 'unauthorized_client') {
-      throw new YouTubeError('Google refused the OAuth client: check YOUTUBE_OAUTH_CLIENT_ID and YOUTUBE_OAUTH_CLIENT_SECRET in .env.');
+      throw new YouTubeError(`Google refused the OAuth client: check ${client.settings}.`);
     }
     if (!res.ok || !body.access_token) throw new YouTubeError(`Google sign-in refresh failed (${res.status}). Try again later.`);
     remember(body);
@@ -174,10 +189,10 @@ export function createAnalytics(deps: {
     let res: Response;
     try {
       const refreshToken = decrypt(row.refresh_token);
-      res = await deps.fetch(reportUrl(days, now), { headers: { authorization: `Bearer ${await accessToken(refreshToken)}` } });
+      res = await deps.fetch(reportUrl(days, now), { headers: { authorization: `Bearer ${await accessToken(refreshToken, row.client)}` } });
       if (res.status === 401) { // the access token died early: one fresh one, then give up
         cachedAccess = null;
-        res = await deps.fetch(reportUrl(days, now), { headers: { authorization: `Bearer ${await accessToken(refreshToken)}` } });
+        res = await deps.fetch(reportUrl(days, now), { headers: { authorization: `Bearer ${await accessToken(refreshToken, row.client)}` } });
         if (res.status === 401) throw new RevokedError();
       }
     } catch (err) {

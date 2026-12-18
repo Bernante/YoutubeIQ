@@ -220,16 +220,69 @@ test('YouTube Analytics API turned off in Google Cloud says what to do', async (
   } finally { await h.close(); }
 });
 
-test('connect is refused on a public address: the Desktop client only allows localhost', async () => {
-  const who = { email: 'owner@gmail.com' };
-  const google = fakeGoogle(who);
-  const h = await startTestApp({ env: { ...AUTH_ENV, ...ENV, PUBLIC_URL: 'https://yiq.example' }, fixtures: (url) => google(url) });
+const ONLINE = { ...AUTH_ENV, ...ENV, TOKEN_KEY: 'online-token-key-from-vercel-settings-0123456789' };
+
+/** The live app: the owner signs in, then connects; Google answers both sign-ins. */
+async function online(env: Record<string, string> = ONLINE, fake: Fake = {}) {
+  const google = fakeGoogle({ email: 'owner@gmail.com' });
+  const h = await startTestApp({ env, fixtures: (url, init) => fakeAnalytics(fake)(url, init) ?? google(url) });
+  const owner = sessionCookie(await signIn(h))!;
+  const raw = (path: string, cookie = '') => h.raw(path, { headers: { cookie: [owner, cookie].filter(Boolean).join('; ') } });
+  return { h, raw, fake };
+}
+
+test('online, connect uses the Web client and the public address; refresh uses that client too', async (t) => {
+  const { h, raw } = await online(ONLINE, { rows: [['claude code', 9, 3]] });
+  t.after(h.close);
+  const start = await raw('/api/analytics/connect');
+  assert.equal(start.status, 302);
+  const to = new URL(start.headers.get('location')!);
+  assert.equal(to.searchParams.get('client_id'), 'test-client-id');
+  assert.equal(to.searchParams.get('redirect_uri'), 'https://yiq.example/api/analytics/callback');
+
+  const state = to.searchParams.get('state')!;
+  const stateCookie = start.setCookies.find((c) => c.startsWith('yiq_connect='))!.split(';')[0];
+  assert.equal((await raw(`/api/analytics/callback?code=google-code&state=${state}`, stateCookie)).status, 302);
+  const forms = h.calls.filter((c) => c.url === TOKEN).map((c) => new URLSearchParams(String(c.init?.body)));
+  const swap = forms.find((f) => f.get('code') === 'google-code')!;
+  assert.deepEqual([swap.get('client_id'), swap.get('client_secret'), swap.get('redirect_uri')],
+    ['test-client-id', 'test-client-secret', 'https://yiq.example/api/analytics/callback']);
+
+  h.clock.advance(2 * 3_600_000); // the first access token has expired
+  const terms = await raw('/api/keywords/top-search-terms');
+  assert.equal(JSON.parse(await terms.text()).terms[0].term, 'claude code');
+  const refresh = h.calls.filter((c) => c.url === TOKEN).map((c) => new URLSearchParams(String(c.init?.body))).find((f) => f.get('grant_type') === 'refresh_token')!;
+  assert.deepEqual([refresh.get('client_id'), refresh.get('client_secret')], ['test-client-id', 'test-client-secret']); // not the Desktop client
+});
+
+test('online, connect needs TOKEN_KEY; a branch preview can\'t connect at all', async (t) => {
+  const { TOKEN_KEY: _, ...noKey } = ONLINE;
+  const live = await online(noKey);
+  t.after(live.h.close);
+  const refused = await live.raw('/api/analytics/connect');
+  assert.equal(refused.status, 400);
+  assert.match(await refused.text(), /TOKEN_KEY/);
+
+  const preview = await startTestApp({ env: { ...ENV, VERCEL_ENV: 'preview', PUBLIC_URL: 'https://yiq-git-x.vercel.app' }, fixtures: fakeAnalytics() });
+  t.after(preview.close);
+  const res = await preview.raw('/api/analytics/connect');
+  assert.equal(res.status, 400);
+  assert.match(await res.text(), /preview/i);
+});
+
+test('a token saved with TOKEN_KEY still reads after the OAuth client secret changes', async () => {
+  const dataDir = join(tempDir('yiq-tokenkey-'), 'pglite');
+  const env = { ...ENV, TOKEN_KEY: 'laptop-token-key-0123456789-0123456789' };
+  const first = await startTestApp({ env, dataDir, fixtures: fakeAnalytics({ rows: [['still here', 1, 1]] }) });
+  await connect(first);
+  await first.close();
+
+  const second = await startTestApp({ env: { ...env, YOUTUBE_OAUTH_CLIENT_SECRET: 'new-desk-secret' }, dataDir, fixtures: fakeAnalytics({ rows: [['still here', 1, 1]] }) });
   try {
-    const owner = sessionCookie(await signIn(h))!;
-    const res = await h.raw('/api/analytics/connect', { headers: { cookie: owner } });
-    assert.equal(res.status, 400);
-    assert.match(await res.text(), /laptop/i);
-  } finally { await h.close(); }
+    const body = (await second.get('/api/keywords/top-search-terms')).body;
+    assert.equal(body.connected, true);
+    assert.equal(body.terms[0].term, 'still here');
+  } finally { await second.close(); }
 });
 
 test('the saved Google token is encrypted in the database file and still works after a restart', async () => {
