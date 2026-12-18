@@ -4,6 +4,7 @@ import type { Backup } from './backup.ts';
 import type { Channels } from './channels.ts';
 import type { ForYou } from './for-you.ts';
 import type { MostViewed } from './most-viewed.ts';
+import type { Rising } from './rising.ts';
 import { pruneYouTubeData, type Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
 import type { YouTube } from './youtube.ts';
@@ -25,7 +26,7 @@ const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, 
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; alerts: Alerts; backup: Backup; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; alerts: Alerts; backup: Backup; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -66,6 +67,7 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
           notes.push(...done.notes.map((n) => 'For you: ' + n));
           return done.errors.map((e) => 'For you: ' + e);
         })],
+        ['Rising: ', deps.rising.snapshot], // after For you, so today's new ideas are followed from today
         ['Database size: ', async () => { notes.push(...await sizeWarning()); }],
       ]);
       return { errors, notes };

@@ -16,6 +16,7 @@ import { createKeywords } from './keywords.ts';
 import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createOutlierSearch } from './outlier-search.ts';
+import { createRising, RISING_SOURCES, type RisingSource } from './rising.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
 import { createSearches, SearchLimitError } from './searches.ts';
 import { databaseBytes, openStore } from './store.ts';
@@ -159,9 +160,10 @@ export function createApp(deps: AppDeps) {
   const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
   const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const tags = createTags({ youtube, keywords });
+  const rising = createRising({ store, youtube, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const jobs = createJobs({
-    store, youtube, channels, tracker, mostViewed, forYou, alerts, backup, analytics, telegram, now: deps.now,
+    store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, backup, analytics, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -222,6 +224,11 @@ export function createApp(deps: AppDeps) {
       return sendJson(res, 200, { status, detail, ...(await forYou.page()) });
     }
     if (req.method === 'POST' && path === '/api/settings/topics') return sendJson(res, 200, await forYou.setTopics((await readJson(req)).topics));
+    if (req.method === 'GET' && path === '/api/keywords/rising') {
+      const source = url.searchParams.get('source');
+      if (source && !RISING_SOURCES.includes(source as RisingSource)) throw new BadRequestError(`source is one of ${RISING_SOURCES.join(', ')}`);
+      return sendJson(res, 200, await rising.page(source as RisingSource | null));
+    }
     if (req.method === 'GET' && path === '/api/keywords/limit') return sendJson(res, 200, await searches.limit());
     if (req.method === 'GET' && path === '/api/keywords') {
       const q = url.searchParams.get('q') ?? '';

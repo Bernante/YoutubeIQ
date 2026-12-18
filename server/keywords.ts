@@ -35,7 +35,7 @@ export type Idea = { keyword: string; words: number; score: KeywordScore | null 
 const SCORED_RESULTS = 10; // demand looks at the first page of results
 const AUTOCOMPLETE_MAX = 10; // YouTube gives 10 ideas for anything people often search for
 
-const SCORE_KEY = 'kw2:'; // a new name when the formula changes, so old scores aren't reused
+export const SCORE_KEY = 'kw2:'; // a new name when the formula changes, so old scores aren't reused
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 const clamp = (x: number) => Math.min(100, Math.max(0, x));

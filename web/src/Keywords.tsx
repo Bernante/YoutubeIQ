@@ -3,6 +3,7 @@ import { Bookmark, BookmarkCheck, Settings2 } from 'lucide-react';
 import { api, quotaChanged, type Me } from './api.ts';
 import { demandText, ForYouStatus, KeywordFilterRow, ManageTopics, type ForYouList, type Idea } from './ForYouKeywords.tsx';
 import { filterKeywords, NO_FILTERS } from './keyword-filters.ts';
+import { RisingKeywords } from './RisingKeywords.tsx';
 import { TopSearchTerms } from './TopSearchTerms.tsx';
 import { ago, ComingSoon, n } from './video.tsx';
 import { RankChecker, TagExtractor } from './VideoTools.tsx';
@@ -26,7 +27,7 @@ const COST = 'Costs 100 YouTube units: uses 1 of today\'s 50 keyword searches (f
 /** Keywords tab: ideas for my channel until a topic is searched, then its scores and autocomplete ideas; and the team's saved keywords. */
 export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
   // ?sub=top: where Google sends me back after "Connect my channel".
-  const [sub, setSub] = useState<'for-you' | 'top' | 'saved' | 'rank' | 'tags'>(() => (new URLSearchParams(location.hash.split('?')[1]).get('sub') === 'top' ? 'top' : 'for-you'));
+  const [sub, setSub] = useState<'for-you' | 'top' | 'rising' | 'saved' | 'rank' | 'tags'>(() => (new URLSearchParams(location.hash.split('?')[1]).get('sub') === 'top' ? 'top' : 'for-you'));
   const [result, setResult] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Idea[] | null>(null);
@@ -73,7 +74,7 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
       <div className="subtabs">
         <button className={'subtab' + (sub === 'for-you' ? ' on' : '')} onClick={() => { setSub('for-you'); if (q) location.hash = '#/research/keywords'; }}>For you</button>
         <button className={'subtab' + (sub === 'top' ? ' on' : '')} onClick={() => setSub('top')}>Top Search Terms</button>
-        <button className="subtab" disabled title="Needs real search volume over time: later">Rising</button>
+        <button className={'subtab' + (sub === 'rising' ? ' on' : '')} onClick={() => setSub('rising')}>Rising</button>
         <button className={'subtab' + (sub === 'saved' ? ' on' : '')} onClick={() => setSub('saved')}>Saved{saved?.length ? ` (${saved.length})` : ''}</button>
         <button className={'subtab' + (sub === 'rank' ? ' on' : '')} onClick={() => setSub('rank')}>Rank checker</button>
         <button className={'subtab' + (sub === 'tags' ? ' on' : '')} onClick={() => setSub('tags')}>Tag extractor</button>
@@ -86,10 +87,11 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
       {((ideas && forYou?.ideas.length) || (sub === 'saved' && saved?.length)) ? <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows} filename={ideas ? 'keywords-for-you.csv' : 'saved-keywords.csv'} /> : null}
 
       {sub === 'for-you' && result && <Summary score={result.keyword} />}
-      {error && sub !== 'rank' && sub !== 'tags' && <p className="notice notice--error">{error}</p>}
+      {error && sub !== 'rank' && sub !== 'tags' && sub !== 'rising' && <p className="notice notice--error">{error}</p>}
 
       {sub === 'rank' ? <RankChecker onSearched={loadLimit} />
       : sub === 'tags' ? <TagExtractor />
+      : sub === 'rising' ? <RisingKeywords savedSet={savedSet} toggleSave={toggleSave} />
       : sub === 'top' ? (
         <TopSearchTerms savedSet={savedSet} toggleSave={toggleSave} />
       ) : ideas && forYou && !forYou.ideas.length ? null // ForYouStatus shows the empty state
