@@ -14,3 +14,9 @@
 - [ ] Copy again (only new rows), then `npm run tasks:remove` on the laptop.
 - [ ] Phone checklist: open the address, sign in, see competitors and outliers, run a keyword search, connect the channel, see Top Search Terms, sign out; a member account sees pages but not owner buttons.
 - [ ] DECISIONS and the memory note record the switch-over date and the live address.
+
+## Progress (2026-12-18)
+
+- The laptop's data is in PGlite (`data/pglite`), not the old SQLite file, so `npm run copy-to-supabase` (`server/copy-store.ts`) was added: copies every table except the Google connection, sessions and job locks; a rerun adds only new rows.
+- Part 1 wizard: `bash scripts/online-setup-wizard.sh` (12 stages: tools, push, two Supabase projects (preview = the Seoul test project, as the free plan allows 2), TOKEN_KEY + BACKUP_KEY, Groq key, Vercel project + live address, Google callbacks + scope, Vercel settings, GitHub secrets, migrate + copy, go live). Answers in `server.env` (gitignored).
+- Part 2 (after a full day online): check the job log and a backup artifact, copy again, `npm run tasks:remove`, phone checklist, then the check.yml shortcut, the production environment, DECISIONS and memory.
