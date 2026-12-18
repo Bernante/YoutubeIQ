@@ -1,6 +1,7 @@
 # Nightly encrypted copy of the live Supabase database (Supabase's free plan has no downloadable backups). The dump is
 # encrypted with BACKUP_KEY (only in GitHub secrets), checked, and kept as a workflow artifact for 14 days. "Run
-# workflow" makes one by hand. A failed step sends one Telegram message naming it. Restoring: docs/restore.md.
+# workflow" makes one by hand. A failed, timed-out or cancelled run sends one Telegram message naming the step.
+# Restoring: docs/restore.md. Decision: docs/DECISIONS.md #26.
 name: Backup
 
 on:
@@ -15,27 +16,36 @@ concurrency:
   group: backup
   cancel-in-progress: false
 
+env:
+  PG_BIN: /usr/lib/postgresql/17/bin
+
 jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL_PRODUCTION }}
-      BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - id: checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - id: node
+        uses: actions/setup-node@v4
         with:
           node-version: 24
 
       - name: Check the settings
         id: settings
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_PRODUCTION }}
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
         run: |
-          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_KEY" ]; then
-            # shortcut: before setup the run passes without a backup, so the schedule stays green; ticket 12 sets both.
-            echo "::notice::No backup: the DATABASE_URL_PRODUCTION or BACKUP_KEY secret is not set yet (ticket 12 setup)."
+          if [ -z "$DATABASE_URL" ]; then
+            # shortcut: before setup the run passes without a backup, as jobs.yml does; ticket 12 sets the secrets.
+            echo "::notice::No backup: the DATABASE_URL_PRODUCTION secret is not set yet (ticket 12 setup)."
             echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$BACKUP_KEY" ]; then
+            # A live database without a key is unprotected: fail, so Telegram says so every night until it is fixed.
+            echo "::error::The BACKUP_KEY secret is missing: no backup can be made."
+            exit 1
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
@@ -52,15 +62,21 @@ jobs:
       - name: Dump the database
         id: dump
         if: steps.settings.outputs.ready == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_PRODUCTION }}
         # The secret is the pooler in transaction mode (port 6543); pg_dump needs session mode: the same address on 5432.
+        # Only our `public` schema: Supabase's own (auth, storage, ...) belong to Supabase, and a restore must not touch them.
         run: |
           url=$(printf '%s' "$DATABASE_URL" | sed 's/:6543\//:5432\//')
-          /usr/lib/postgresql/17/bin/pg_dump --format=custom --no-owner --no-privileges --dbname="$url" --file=youtubeiq.dump
-          /usr/lib/postgresql/17/bin/pg_restore --list youtubeiq.dump > /dev/null
+          echo "::add-mask::$url"
+          "$PG_BIN/pg_dump" --format=custom --schema=public --no-owner --no-privileges --dbname="$url" --file=youtubeiq.dump
+          "$PG_BIN/pg_restore" --list youtubeiq.dump > /dev/null
 
       - name: Encrypt
         id: encrypt
         if: steps.settings.outputs.ready == 'true'
+        env:
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
         run: |
           node server/backup-crypt.ts encrypt youtubeiq.dump youtubeiq.dump.enc
           rm youtubeiq.dump
@@ -68,12 +84,14 @@ jobs:
       - name: Check it can't be read without the key
         id: verify
         if: steps.settings.outputs.ready == 'true'
+        env:
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
         run: |
-          if /usr/lib/postgresql/17/bin/pg_restore --list youtubeiq.dump.enc > /dev/null 2>&1; then echo "::error::The file reads as a plain dump."; exit 1; fi
+          trap 'rm -f check.dump wrong.dump' EXIT
+          if "$PG_BIN/pg_restore" --list youtubeiq.dump.enc > /dev/null 2>&1; then echo "::error::The file reads as a plain dump."; exit 1; fi
           if BACKUP_KEY=$(openssl rand -hex 32) node server/backup-crypt.ts decrypt youtubeiq.dump.enc wrong.dump 2> /dev/null; then echo "::error::A wrong key opened the file."; exit 1; fi
           node server/backup-crypt.ts decrypt youtubeiq.dump.enc check.dump
-          /usr/lib/postgresql/17/bin/pg_restore --list check.dump > /dev/null
-          rm -f check.dump wrong.dump
+          "$PG_BIN/pg_restore" --list check.dump > /dev/null
 
       - name: Keep it for 14 days
         id: upload
@@ -87,18 +105,20 @@ jobs:
           compression-level: 0 # encrypted data doesn't compress
 
       - name: Tell Telegram
-        if: failure()
+        if: failure() || cancelled() # cancelled: also a run stopped by timeout-minutes
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           STEPS: ${{ toJSON(steps) }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        # One message, naming the first step that failed.
+        # One message, naming the first step that failed (every step above has an id, so each one can be named).
         run: |
-          failed=$(printf '%s' "$STEPS" | jq -r 'to_entries | map(select(.value.outcome == "failure")) | .[0].key // "setup"')
+          failed=$(printf '%s' "$STEPS" | jq -r 'to_entries | map(select(.value.outcome == "failure" or .value.outcome == "cancelled")) | .[0].key // ""')
           case "$failed" in
+            checkout|node) step="getting the code ready" ;; settings) step="checking the secrets (BACKUP_KEY is missing)" ;;
             install) step="installing pg_dump" ;; dump) step="dumping the database" ;; encrypt) step="encrypting" ;;
-            verify) step="checking the encrypted file" ;; upload) step="saving the artifact" ;; *) step="$failed" ;;
+            verify) step="checking the encrypted file" ;; upload) step="saving the artifact" ;;
+            '') step="running: it was stopped (took over 30 minutes, or cancelled)" ;; *) step="$failed" ;;
           esac
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then echo "::warning::Telegram secrets not set: no message."; exit 0; fi
           curl -sS --fail -o /dev/null "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \

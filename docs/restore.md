@@ -14,7 +14,8 @@ Every night (02:30 Manila) GitHub makes an encrypted copy of the live database a
   `winget install -e --id PostgreSQL.PostgreSQL.17`. They land in `C:\Program Files\PostgreSQL\17\bin\`.
 - **The target database's address in session mode.** In Supabase: open the project, click **Connect**, pick
   **Session pooler**, and copy the URI (it ends in `:5432/postgres`). Put in the database password where it says
-  `[YOUR-PASSWORD]`. Session mode, not the transaction-mode address (`:6543`) the app uses: `pg_restore` needs it.
+  `[YOUR-PASSWORD]`; if the password has `@`, `#`, `%`, `/`, `:` or `?` in it, write those as `%40`, `%23`, `%25`,
+  `%2F`, `%3A` and `%3F`. Session mode, not the transaction-mode address (`:6543`) the app uses: `pg_restore` needs it.
 
 ## Steps
 
@@ -49,6 +50,6 @@ Every night (02:30 Manila) GitHub makes an encrypted copy of the live database a
 
 ## What a copy holds
 
-The whole database: tracked channels, saved keywords, settings, the job log, and YouTube numbers of the last 30 days.
+youtubeIQ's own tables (the `public` schema; Supabase's own schemas such as `auth` are left out): tracked channels, saved keywords, settings, the job log, and YouTube numbers of the last 30 days.
 The saved Google sign-in for Top Search Terms is in it encrypted with `TOKEN_KEY` (a separate secret), so a leaked
 copy can't use it.
