@@ -21,10 +21,10 @@ The user is not a developer: Claude runs every command and gives one click-list 
 | Preview database | old test project `youtubeiq-preview` (ref `apatynovqbwdixoxjscb`, Seoul), migrated; `DATABASE_URL_PREVIEW` |
 | `TOKEN_KEY`, `BACKUP_KEY` | made, in `server.env`; user saved BACKUP_KEY in their password manager |
 | Groq key | skipped (DECISIONS #27) |
-| **Vercel project** | **NEXT:** user was told to import YoutubeIQ at vercel.com/new (name `youtubeiq`, Deploy, then paste the `*.vercel.app` address). Then `vercel link --yes --project youtubeiq` and Deployment Protection (Standard) on. |
-| Google Web client | to do: add `<live>/auth/callback` and `<live>/api/analytics/callback`, scope `yt-analytics.readonly`, test users; client id/secret, OWNER_EMAIL, ALLOWED_EMAILS are in `server.env` from the old cloud plan (check they are right) |
-| Vercel settings | to do: `printf '%s' "$v" \| vercel env add NAME --environment production --force --yes --sensitive` (and `preview`); list in `scripts/online-setup-wizard.sh` stage 9 |
-| GitHub secrets | to do: `gh secret set` for the list in wizard stage 10 (no GROQ_API_KEY) |
+| Vercel project | done: project **`youtube-iq`** (team na-6103), live address **https://youtube-iq-azure.vercel.app** (in `server.env` as PUBLIC_URL); folder linked (`.vercel/`, `.env.local` gitignored). First deploy shows an error page until the redeploy below. Deployment Protection: check it is Standard (Settings > Deployment Protection). |
+| **Google Web client** | **NEXT, user doing it now** (Google Cloud project `agent-desk-reseatch`, Web client `666502031510-g1rhnv9d…`). A: Credentials > that client > Authorized redirect URIs: add `https://youtube-iq-azure.vercel.app/auth/callback` and `https://youtube-iq-azure.vercel.app/api/analytics/callback` > Save. B: Google Auth Platform > Data Access > Add or remove scopes > tick `.../auth/yt-analytics.readonly` (enable YouTube Analytics API in Library if missing) > Update > Save. C: Audience > Test users: owner `patrickbernante44@gmail.com` and member `mexc1203@gmail.com`. Wait for the user's "done". |
+| Vercel settings | done (scratchpad script `vercel-env.mjs`, names only printed): YOUTUBE_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, AGENT_DESK_HANDLE (production + preview); DATABASE_URL (production = live, preview = preview); TOKEN_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OWNER_EMAIL, ALLOWED_EMAILS (production, sensitive); PUBLIC_URL (production, plain: `--sensitive` failed for it). |
+| GitHub secrets | done: YOUTUBE_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, AGENT_DESK_HANDLE, DATABASE_URL_PRODUCTION, DATABASE_URL_PREVIEW, BACKUP_KEY (gh at `C:/Program Files/GitHub CLI/gh.exe`). |
 | Copy laptop data | to do: close the laptop app, `DATABASE_URL=<live> npm run copy-to-supabase` |
 | Go live | to do: Vercel Redeploy, sign in, Connect my channel, `gh workflow run jobs.yml -f job=hourly`, `gh workflow run backup.yml`, Deployment Checks on |
 
@@ -36,4 +36,4 @@ Research for DECISIONS #27 (vidIQ's data): how the vidIQ login token is kept and
 
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). We are at the Vercel project step of ticket 12. Here is the live address: <paste it>
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). We are at the Google step (A, B, C) of ticket 12. I finished it: done
