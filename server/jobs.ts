@@ -1,6 +1,5 @@
 import { reason, type Alerts, type Telegram } from './alerts.ts';
 import type { Analytics } from './analytics.ts';
-import type { Backup } from './backup.ts';
 import type { Channels } from './channels.ts';
 import type { ForYou } from './for-you.ts';
 import type { MostViewed } from './most-viewed.ts';
@@ -9,7 +8,7 @@ import { pruneYouTubeData, type Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
 import type { YouTube } from './youtube.ts';
 
-export const JOB_NAMES = ['hourly', 'daily', 'backup', 'for-you'] as const;
+export const JOB_NAMES = ['hourly', 'daily', 'for-you'] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 
 // The scheduler stops a run after 1 h (install-tasks.ps1 on the laptop, timeout-minutes in .github/workflows/jobs.yml
@@ -19,14 +18,14 @@ const FOR_YOU_STALE_MS = 10 * 60_000; // "Run now" is cut off after 60 s on Verc
 const MB = 1024 * 1024;
 const FREE_PLAN_MB = 500; // Supabase's free database size
 const SIZE_WARN_MB = FREE_PLAN_MB * 0.8;
-/** Jobs whose failure needs no message here: the backup sends its own, and For you's shows on the page that started it. */
-const OWN_FAILURE_MESSAGE: ReadonlySet<JobName> = new Set(['backup', 'for-you']);
+/** Jobs whose failure needs no message here: For you's shows on the page that started it. (The nightly backup is a GitHub workflow with its own message.) */
+const OWN_FAILURE_MESSAGE: ReadonlySet<JobName> = new Set(['for-you']);
 const firstLine = (text: string | null) => (text ?? '').split('\n')[0];
 const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, or the laptop shut down).';
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; alerts: Alerts; backup: Backup; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; alerts: Alerts; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -72,7 +71,6 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
       ]);
       return { errors, notes };
     },
-    backup: async () => ({ errors: await deps.backup.run() }),
     'for-you': () => deps.forYou.run(), // "Run now" on the For you list
   };
 

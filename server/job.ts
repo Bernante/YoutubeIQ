@@ -1,5 +1,5 @@
 // Entry point for the scheduler (Task Scheduler on the laptop; online, .github/workflows/jobs.yml):
-//   node server/job.ts hourly|daily|backup
+//   node server/job.ts hourly|daily|for-you   (the nightly backup is .github/workflows/backup.yml)
 import { bootApp } from './boot.ts';
 import { JOB_NAMES, type JobName } from './jobs.ts';
 import { DatabaseBusyError } from './store.ts';

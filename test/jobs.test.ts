@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { startTestApp } from './harness.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeChannel, type FakeVideo } from './fake-youtube.ts';
 
@@ -306,4 +307,10 @@ test('a run that was killed or crashed is reported once, when the next run finds
   const texts = (h.telegram as { text: string }[]).map((m) => m.text);
   assert.equal(texts.length, 1);
   assert.match(texts[0], /hourly job.*did not finish/);
+});
+
+test('the job runner no longer offers a backup job: backups are a GitHub workflow now', () => {
+  const run = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/job.ts', 'backup'], { encoding: 'utf8' });
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /Usage: node server\/job\.ts hourly\|daily\|for-you/);
 });

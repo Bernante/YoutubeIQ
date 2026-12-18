@@ -6,7 +6,6 @@ import { createAlerts, createTelegram } from './alerts.ts';
 import { createAnalytics } from './analytics.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
 import { createAuth, sendPage } from './auth.ts';
-import { createBackup } from './backup.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { toCsv } from './csv.ts';
 import { createForYou } from './for-you.ts';
@@ -156,14 +155,13 @@ export function createApp(deps: AppDeps) {
   const mostViewed = createMostViewed({ store, youtube, tracker, now: deps.now });
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
   const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
-  const backup = createBackup({ store, fetch: deps.fetch, now: deps.now, bucket: deps.env.BACKUP_BUCKET, telegram });
   const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
   const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const jobs = createJobs({
-    store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, backup, analytics, telegram, now: deps.now,
+    store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 

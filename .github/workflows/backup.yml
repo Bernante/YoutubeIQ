@@ -1,0 +1,106 @@
+# Nightly encrypted copy of the live Supabase database (Supabase's free plan has no downloadable backups). The dump is
+# encrypted with BACKUP_KEY (only in GitHub secrets), checked, and kept as a workflow artifact for 14 days. "Run
+# workflow" makes one by hand. A failed step sends one Telegram message naming it. Restoring: docs/restore.md.
+name: Backup
+
+on:
+  schedule:
+    - cron: '30 18 * * *' # 18:30 UTC (02:30 Manila), before the daily job at 19:00
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL_PRODUCTION }}
+      BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check the settings
+        id: settings
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_KEY" ]; then
+            # shortcut: before setup the run passes without a backup, so the schedule stays green; ticket 12 sets both.
+            echo "::notice::No backup: the DATABASE_URL_PRODUCTION or BACKUP_KEY secret is not set yet (ticket 12 setup)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install pg_dump 17
+        id: install
+        if: steps.settings.outputs.ready == 'true'
+        # pg_dump must be as new as the server: Supabase runs Postgres 17, Ubuntu ships 16.
+        run: |
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Dump the database
+        id: dump
+        if: steps.settings.outputs.ready == 'true'
+        # The secret is the pooler in transaction mode (port 6543); pg_dump needs session mode: the same address on 5432.
+        run: |
+          url=$(printf '%s' "$DATABASE_URL" | sed 's/:6543\//:5432\//')
+          /usr/lib/postgresql/17/bin/pg_dump --format=custom --no-owner --no-privileges --dbname="$url" --file=youtubeiq.dump
+          /usr/lib/postgresql/17/bin/pg_restore --list youtubeiq.dump > /dev/null
+
+      - name: Encrypt
+        id: encrypt
+        if: steps.settings.outputs.ready == 'true'
+        run: |
+          node server/backup-crypt.ts encrypt youtubeiq.dump youtubeiq.dump.enc
+          rm youtubeiq.dump
+
+      - name: Check it can't be read without the key
+        id: verify
+        if: steps.settings.outputs.ready == 'true'
+        run: |
+          if /usr/lib/postgresql/17/bin/pg_restore --list youtubeiq.dump.enc > /dev/null 2>&1; then echo "::error::The file reads as a plain dump."; exit 1; fi
+          if BACKUP_KEY=$(openssl rand -hex 32) node server/backup-crypt.ts decrypt youtubeiq.dump.enc wrong.dump 2> /dev/null; then echo "::error::A wrong key opened the file."; exit 1; fi
+          node server/backup-crypt.ts decrypt youtubeiq.dump.enc check.dump
+          /usr/lib/postgresql/17/bin/pg_restore --list check.dump > /dev/null
+          rm -f check.dump wrong.dump
+
+      - name: Keep it for 14 days
+        id: upload
+        if: steps.settings.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtubeiq-backup-${{ github.run_id }}
+          path: youtubeiq.dump.enc
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0 # encrypted data doesn't compress
+
+      - name: Tell Telegram
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          STEPS: ${{ toJSON(steps) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # One message, naming the first step that failed.
+        run: |
+          failed=$(printf '%s' "$STEPS" | jq -r 'to_entries | map(select(.value.outcome == "failure")) | .[0].key // "setup"')
+          case "$failed" in
+            install) step="installing pg_dump" ;; dump) step="dumping the database" ;; encrypt) step="encrypting" ;;
+            verify) step="checking the encrypted file" ;; upload) step="saving the artifact" ;; *) step="$failed" ;;
+          esac
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then echo "::warning::Telegram secrets not set: no message."; exit 0; fi
+          curl -sS --fail -o /dev/null "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
+            --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
+            --data-urlencode "text=⚠️ youtubeIQ backup failed while $step. $RUN_URL"

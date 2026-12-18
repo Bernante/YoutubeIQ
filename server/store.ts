@@ -21,8 +21,6 @@ export type Queries = {
 export type Store = Queries & {
   /** Commits when `work` resolves, rolls back when it throws. Use only `tx` inside it. */
   transaction<T>(work: (tx: Queries) => Promise<T>): Promise<T>;
-  /** A consistent gzipped copy of the whole database, taken between transactions. */
-  dump(): Promise<Uint8Array>;
   close(): Promise<void>;
 };
 
@@ -77,8 +75,6 @@ function createStore(pg: PGliteInterface): Store {
       lock = done.catch(() => {});
       return done;
     },
-    // shortcut: PGlite's own data-folder copy; ticket 10 replaces backups with a Postgres dump.
-    dump: () => waitTurn(async () => new Uint8Array(await (await pg.dumpDataDir('gzip')).arrayBuffer())),
     close: () => pg.close(),
   };
 }
@@ -200,8 +196,6 @@ export function openPostgresStore(url: string): Store {
         open = false;
       }
     }),
-    // shortcut: no backup of the database in DATABASE_URL; ticket 10 adds its nightly copy (pg_dump on GitHub Actions).
-    dump: () => Promise.reject(new Error('The backup copies the laptop database only, not the database in DATABASE_URL.')),
     close: () => sql.end({ timeout: 5 }),
   };
 }
@@ -243,7 +237,6 @@ export function openStore(dataDir?: string, databaseUrl?: string): Store {
     all: <T>(sql: string, params?: Params) => after((s) => s.all<T>(sql, params)),
     exec: (sql) => after((s) => s.exec(sql)),
     transaction: (work) => after((s) => s.transaction(work)),
-    dump: () => after((s) => s.dump()),
     close: async () => {
       const db = pg;
       pg = ready = undefined; // closing twice is harmless; using it again opens it again
