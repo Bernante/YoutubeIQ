@@ -13,3 +13,5 @@ deploy_key.pub
 
 # Vercel CLI link and local build output.
 .vercel/
+.vercel
+.env*
