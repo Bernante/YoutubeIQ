@@ -50,7 +50,7 @@ Keep `data/youtubeiq.db` until the online version has run a full day without err
 
 ## Online (Vercel)
 
-youtubeIQ runs on Vercel (pages and server code, `vercel.json`) with its database on Supabase. The setup wizard (ticket 12) creates the accounts and settings.
+youtubeIQ runs on Vercel (pages and server code, `vercel.json`) with its database on Supabase. To set it up, run `bash scripts/online-setup-wizard.sh` in Git Bash from this folder: it walks through Supabase, Vercel, Google and GitHub, writes every setting and secret, and copies the laptop's data in (`npm run copy-to-supabase`). Its answers stay in `server.env` (gitignored).
 
 - **Live:** every push to `main` builds a new version. Once the setup wizard (ticket 12) switches on Vercel's Deployment Checks, it goes live only after GitHub's **Check** workflow (`.github/workflows/check.yml`) passes: typecheck, tests, build, then `npm run migrate` on the live database (secret `DATABASE_URL_PRODUCTION`). For Vercel to wait for it: Vercel project > **Settings** > **Build and Deployment** > **Deployment Checks** > **Add Checks** > **GitHub** > select **check**. Renaming that job in the workflow breaks the link.
 - **Previews:** every other branch gets its own address, behind Vercel's login, on the preview database (secret `DATABASE_URL_PREVIEW`). Vercel doesn't wait for the check on previews.
