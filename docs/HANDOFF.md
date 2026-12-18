@@ -26,11 +26,14 @@ The user is not a developer: Claude runs every command and gives one click-list 
 | Vercel settings | done (scratchpad script `vercel-env.mjs`, names only printed): YOUTUBE_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, AGENT_DESK_HANDLE (production + preview); DATABASE_URL (production = live, preview = preview); TOKEN_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OWNER_EMAIL, ALLOWED_EMAILS (production, sensitive); PUBLIC_URL (production, plain: `--sensitive` failed for it). |
 | GitHub secrets | done: YOUTUBE_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, AGENT_DESK_HANDLE, DATABASE_URL_PRODUCTION, DATABASE_URL_PREVIEW, BACKUP_KEY (gh at `C:/Program Files/GitHub CLI/gh.exe`). |
 | Copy laptop data | done 2026-12-18 (all 18 tables match). Database addresses now have the password `@` written as `%40` (pg_dump misread it): changed in `server.env` and both GitHub secrets; Vercel keeps the old form (Node reads it fine). |
-| Go live | done: live site answers (latest production deploy already had the settings, no redeploy needed); hourly job run passed; backup run passed (artifact 660 KB). **Left for the user:** sign in at the live address, Connect my channel, check Deployment Protection is Standard, turn Deployment Checks on. |
+| Go live | done: live site answers (latest production deploy already had the settings, no redeploy needed); hourly job run passed; backup run passed (artifact 660 KB). Owner signed in and Connect my channel done (analytics_connection ok, 2026-12-18 15:43 UTC, Google account mexc1203 = Agent Desk). Deployment Protection already Standard (checked by API). OWNER_EMAIL is now a list (commit c9a165c): patrickbernante44, mexc1203, wups07124 are all owners; each new Gmail must also be a Google test user. **Left:** turn Deployment Checks on (user could not find the page yet). |
 
 Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm run tasks:remove`, phone checklist, then the `check.yml` shortcut, `production` environment, DECISIONS + memory (see the ticket).
 
 ## After going online
+
+- Parity gap found 2026-12-18: vidIQ connects the YouTube channel once to the account (channel switcher, "This channel isn't connected to vidIQ" gate); youtubeIQ has the Connect button on Top Search Terms. Check vidIQ's web connect flow and write a ticket to match it.
+
 
 Research for DECISIONS #27 (vidIQ's data): how the vidIQ login token is kept and refreshed (web `Authorization: Bearer`, or vidIQ's MCP server `mcp.vidiq.com` with OAuth), using the REA reports in `Downloads\Agent_Desk\Research\vidIQ\rea-2026-12-14`. Then new tickets that swap every "Own data" feature in `docs/PARITY.md` to vidIQ's own numbers. The remaining build order is `tickets/ORDER.md` (next feature ticket: keyword-extras 01).
 
