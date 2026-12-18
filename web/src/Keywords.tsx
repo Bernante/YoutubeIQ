@@ -91,7 +91,8 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
 
       {sub === 'rank' ? <RankChecker onSearched={loadLimit} />
       : sub === 'tags' ? <TagExtractor />
-      : sub === 'rising' ? <RisingKeywords savedSet={savedSet} toggleSave={toggleSave} />
+      : sub === 'rising' ? <RisingKeywords savedSet={savedSet} onSave={(list) => Promise.all(list.map((keyword) => api('POST', '/api/keywords/saved', { keyword })))
+        .then(loadSaved, (e: Error) => setError(`Couldn't save: ${e.message}`))} />
       : sub === 'top' ? (
         <TopSearchTerms savedSet={savedSet} toggleSave={toggleSave} />
       ) : ideas && forYou && !forYou.ideas.length ? null // ForYouStatus shows the empty state

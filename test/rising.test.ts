@@ -1,28 +1,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp } from './harness.ts';
-import { fakeChannel, fakeKeywords, fakeVideo, type FakeVideo } from './fake-youtube.ts';
+import { fakeChannel, fakeKeywords, fakeVideo, type FakeCharts, type FakeVideo } from './fake-youtube.ts';
 
 const DAY = 86_400_000;
 const NOW = '2026-12-18T12:00:00.000Z'; // 04:00 in Pacific time: day 2026-12-18
 
 const other = fakeChannel(2, '@other');
 const ten = (q: string) => [q, ...Array.from({ length: 9 }, (_, i) => `${q} idea ${i}`)];
-const old = (views: number) => fakeVideo(other, '2026-01-01T00:00:00Z', { views });
+const old = (views: number) => fakeVideo(other, '2026-01-01T00:00:00Z', { views, language: 'en' });
 
 /** A world where each keyword's search results are the given videos, whose views the test changes day by day. */
-async function setup(results: Record<string, FakeVideo[]>) {
+async function setup(results: Record<string, FakeVideo[]>, charts?: FakeCharts) {
   const suggestions = Object.fromEntries(Object.keys(results).map((q) => [q, ten(q)]));
-  const h = await startTestApp({ now: NOW, fixtures: fakeKeywords({ channels: [other], results, suggestions }) });
-  /** One daily run, then the clock moves to the next day. */
+  const h = await startTestApp({ now: NOW, fixtures: fakeKeywords({ channels: [other], results, suggestions, charts }) });
+  /** One day: the hourly job (it pulls the charts), the daily run, then the clock moves to the next day. */
   const day = async (change: () => void = () => {}) => {
     change();
+    await h.app.jobs.run('hourly');
     const run = await h.app.jobs.run('daily');
     assert.equal(run.status, 'ok', run.detail ?? '');
     h.clock.advance(DAY);
   };
-  const rising = async (query = '') => (await h.get('/api/keywords/rising' + query)).body;
-  return { h, day, rising };
+  // Niche keywords: the ones we follow. All keywords (vidIQ's default) come from the trending charts.
+  const rising = async (query = '') => (await h.get('/api/keywords/rising?scope=niche' + query.replace('?', '&'))).body;
+  const all = async (query = '') => (await h.get('/api/keywords/rising' + query)).body;
+  return { h, day, rising, all };
 }
 
 test('growth is the views the top 10 gained in the last 7 days against the 7 days before, as a real percent', async (t) => {
@@ -57,7 +60,7 @@ test('a keyword with under 14 days of snapshots has no growth yet and says since
   assert.deepEqual([ready.growth, ready.collecting], [0, false]); // same speed both weeks
 });
 
-test('Rising is sorted by growth, high to low, and filters by source: Saved, For you topic, Searched', async (t) => {
+test('Niche keywords are Saved, For you ideas and searched ones, sorted by growth, high to low', async (t) => {
   const agents = old(10_000), claude = old(10_000), n8n = old(10_000);
   const { h, day, rising } = await setup({ 'ai agents': [agents], 'ai agents idea 0': [], 'claude code': [claude], 'n8n tutorial': [n8n] });
   t.after(h.close);
@@ -85,11 +88,9 @@ test('Rising is sorted by growth, high to low, and filters by source: Saved, For
     ['ai agents idea 0', 'for-you', null, 4], // no videos: nothing to measure
   ]);
   assert.equal((await rising()).keywords[0].topic, 'AI agents');
-  const only = async (source: string) => (await rising('?source=' + source)).keywords.map((r: any) => r.keyword);
-  assert.deepEqual(await only('saved'), ['claude code']);
-  assert.deepEqual(await only('for-you'), ['ai agents', 'ai agents idea 0']);
-  assert.deepEqual(await only('searched'), ['n8n tutorial']);
-  assert.equal((await h.get('/api/keywords/rising?source=monthly')).status, 400);
+  for (const bad of ['scope=mine', 'period=month', 'language=xx', 'period=year']) {
+    assert.equal((await h.get('/api/keywords/rising?' + bad)).status, 400, bad); // Monthly needs 60 days of counts (#7)
+  }
 });
 
 test('the daily snapshot costs 1 unit per 50 videos (each video once) and never a search', async (t) => {
@@ -128,7 +129,7 @@ test('snapshots and top 10s follow the 30-day cleanup: a Saved keyword not searc
     ['claude code', 'saved', 0, false],
     ['ai agents', 'saved', null, true], // its top 10 is 40 days old: YouTube's rule says delete, and it would be stale
   ]); // n8n tutorial was only searched, 40 days ago: gone
-  assert.equal(keywords[0].since, '2026-12-27'); // the last run (day 39) kept 30 days: from day 9
+  assert.equal(keywords[0].since, '2026-12-18'); // followed since its first search; counts before day 9 are cleaned
   assert.equal(keywords[1].score.keyword, 'ai agents'); // Saved keeps its score after the cache is cleaned
 });
 
@@ -138,6 +139,66 @@ test('a Saved keyword never searched is listed, waiting for its first search', a
   await h.send('POST', '/api/keywords/saved', { keyword: 'Claude Skills' }); // e.g. bookmarked from Top Search Terms
   const run = await h.app.jobs.run('daily');
   assert.equal(run.units, 0);
-  assert.deepEqual((await rising('?source=saved')).keywords.map((r: any) => [r.keyword, r.growth, r.needsSearch, r.score]),
+  assert.deepEqual((await rising()).keywords.map((r: any) => [r.keyword, r.growth, r.needsSearch, r.score]),
     [['claude skills', null, true, null]]);
+});
+
+test('All keywords are tags shared by 2+ videos on the trending charts, with scores from those videos and no search', async (t) => {
+  const v1 = old(1_000), v2 = old(50_000), v3 = old(9_000);
+  v1.tags = ['Claude Code', 'AI']; v2.tags = ['claude code']; v3.tags = ['minecraft', 'ai'];
+  const lone = old(5_000); lone.tags = ['only once'];
+  const { h, day, all, rising } = await setup({}, { all: [v1, v2, lone], 28: [v3], 24: [] });
+  t.after(h.close);
+
+  for (let d = 0; d <= 14; d++) await day(() => { if (d > 0) { v1.views += d <= 7 ? 100 : 300; v2.views += d <= 7 ? 0 : 100; v3.views += 100; } });
+
+  const body = await all();
+  assert.deepEqual(body.keywords.map((r: any) => [r.keyword, r.growth, r.words]), [
+    ['claude code', 300, 2], // (2,800 - 700) / 700 * 100, the real percent; the page shows it x 100 like vidIQ
+    ['ai', 100, 1], // v1 + v3: 700 + 700 the week before, 2,100 + 700 now
+  ]);
+  assert.ok(body.keywords[0].score.demand > 0);
+  assert.equal(body.keywords[0].score.keyword, 'claude code');
+  assert.deepEqual((await rising()).keywords, []); // Niche keywords: nothing saved or searched
+
+  const units = (await h.get('/api/keywords/limit')).body.used;
+  assert.equal(units, 0); // no keyword search spent
+});
+
+test('Daily compares the last day with the day before; VPH is the last day\'s views per hour, against 7 days before', async (t) => {
+  const a = old(1_000), b = old(1_000);
+  a.tags = b.tags = ['ai agents'];
+  const { h, day, all } = await setup({}, { all: [a, b], 28: [], 24: [] });
+  t.after(h.close);
+  // a gains 240 a day (10 an hour), then 960 on the last day (40 an hour); b gains nothing.
+  for (let d = 0; d <= 14; d++) await day(() => { if (d > 0) a.views += d < 14 ? 240 : 960; });
+
+  const [daily] = (await all('?period=day')).keywords;
+  assert.equal(daily.growth, 300); // 960 against 240
+  const [weekly] = (await all()).keywords;
+  assert.equal(weekly.growth, 42.9); // 6 x 240 + 960 = 2,400 against 7 x 240 = 1,680
+  assert.deepEqual([weekly.vph, weekly.vphGrowth], [40, 300]); // 40 an hour against 10 a week ago
+  assert.equal(weekly.history.length, 15);
+  assert.deepEqual(weekly.history[0], { day: '2026-12-18', vph: null }); // no count the day before
+  assert.deepEqual(weekly.history.slice(-2).map((x: any) => x.vph), [10, 40]);
+});
+
+test('All keywords filter by language (English unless picked) and topic (YouTube category), and list the top topics', async (t) => {
+  const tech = [old(1_000), old(1_000)], fun = [old(1_000), old(1_000)], spanish = [old(1_000), old(1_000)];
+  for (const v of tech) { v.tags = ['claude code']; v.categoryId = '28'; }
+  for (const v of fun) { v.tags = ['funny cats']; v.categoryId = '24'; }
+  for (const v of spanish) { v.tags = ['recetas']; v.categoryId = '24'; v.language = 'es-419'; }
+  const { h, day, all } = await setup({}, { all: [...tech, ...fun, ...spanish], 28: [], 24: [] });
+  t.after(h.close);
+  await day();
+
+  const names = async (query = '') => (await all(query)).keywords.map((r: any) => r.keyword);
+  assert.deepEqual(await names(), ['claude code', 'funny cats']);
+  assert.deepEqual(await names('?language=es'), ['recetas']);
+  assert.deepEqual(await names('?language=all'), ['claude code', 'funny cats', 'recetas']);
+  assert.deepEqual(await names('?topic=28'), ['claude code']);
+  assert.deepEqual((await all('?language=all')).topics, [
+    { id: '24', name: 'Entertainment', count: 2 }, { id: '28', name: 'Science & Technology', count: 1 },
+  ]);
+  assert.equal((await all()).keywords[0].topic, 'Science & Technology');
 });

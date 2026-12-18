@@ -8,7 +8,7 @@ export function fakeChannel(n: number, handle: string, title = `Channel ${n}`): 
 
 export type FakeVideo = {
   id: string; channelId: string; title: string; publishedAt: string; durationSec: number;
-  views: number; likes: number | null; comments: number; tags?: string[]; description?: string; upcoming?: boolean; categoryId?: string;
+  views: number; likes: number | null; comments: number; tags?: string[]; description?: string; upcoming?: boolean; categoryId?: string; language?: string;
 };
 
 let videoSeq = 0;
@@ -42,7 +42,7 @@ function videoItem(v: FakeVideo, channels: FakeChannel[]) {
     snippet: {
       title: v.title, description: v.description ?? '', publishedAt: v.publishedAt, channelId: v.channelId, tags: v.tags,
       channelTitle: channels.find((c) => c.id === v.channelId)?.title ?? '', categoryId: v.categoryId ?? '22',
-      liveBroadcastContent: v.upcoming ? 'upcoming' : 'none',
+      liveBroadcastContent: v.upcoming ? 'upcoming' : 'none', ...(v.language ? { defaultAudioLanguage: v.language } : {}),
       thumbnails: { medium: { url: `https://i.ytimg.example/${v.id}.jpg` } },
     },
     contentDetails: { duration: isoDuration(v.durationSec) },
@@ -97,13 +97,14 @@ const SUGGEST = 'https://suggestqueries.google.com/complete/search';
 
 export type FakeKeywords = {
   suggestions?: Record<string, string[]>; suggestFails?: boolean; results?: Record<string, FakeVideo[]>;
-  channels?: FakeChannel[]; uploads?: FakeVideo[];
+  channels?: FakeChannel[]; uploads?: FakeVideo[]; charts?: FakeCharts;
 };
 
 /** YouTube's autocomplete + search.list (top results per phrase), on top of the usual fake. */
 export function fakeKeywords(opts: FakeKeywords): Responder {
-  const all = [...Object.values(opts.results ?? {}).flat(), ...(opts.uploads ?? [])];
-  const youtube = fakeYouTube(opts.channels ?? [fakeChannel(1, '@someone')], all);
+  const charts = opts.charts ?? { all: [], 28: [], 24: [] };
+  const all = [...new Set([...Object.values(opts.results ?? {}).flat(), ...(opts.uploads ?? []), ...Object.values(charts).flat()])];
+  const youtube = fakeYouTube(opts.channels ?? [fakeChannel(1, '@someone')], all, charts);
   return (url, init) => {
     if (url.origin + url.pathname === SUGGEST) {
       if (opts.suggestFails) return new Response('down', { status: 503 });

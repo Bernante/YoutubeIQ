@@ -31,6 +31,8 @@ export type VideoInfo = {
   channelId: string;
   channelTitle: string;
   categoryId: string | null;
+  /** The spoken language YouTube was told, such as en or en-US; null when not set. */
+  language: string | null;
   title: string;
   description: string;
   publishedAt: string;
@@ -80,6 +82,7 @@ function toVideoInfo(v: any): VideoInfo {
     channelId: v.snippet.channelId,
     channelTitle: v.snippet.channelTitle ?? '',
     categoryId: v.snippet.categoryId ?? null,
+    language: v.snippet.defaultAudioLanguage ?? v.snippet.defaultLanguage ?? null,
     title: v.snippet.title,
     description: v.snippet.description ?? '',
     publishedAt: v.snippet.publishedAt,

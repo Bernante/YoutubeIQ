@@ -41,7 +41,7 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | For You dashboard | Own data | keywords, outliers and top search terms built (ticket 12); Rising card (data from ticket 14) and Breakout channels left |
 | Keywords tab: For you list, topics, Gems, filters | Own data (no search-growth filter: that number is vidIQ's own) | built (ticket 12) |
 | Top Search Terms (my channel) | Same | built |
-| Rising keywords (volume and VPH) | Own data | built (ticket 14): growth of views on the top 10 of keywords we follow, not search volume |
+| Rising keywords (volume and VPH) | Own data | built (ticket 14): vidIQ's layout, pickers, filters, columns and x100 display; keywords from trending-chart tags (All) or the ones we follow (Niche), growth from daily view counts, not search volume; Monthly can't be picked (30-day rule) |
 | Saved keywords | Same | built |
 | Keyword search overview | Own data | built |
 | Related keywords, Matching terms, Questions | Own data | keyword-extras 01 |

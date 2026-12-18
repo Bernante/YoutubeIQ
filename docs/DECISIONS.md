@@ -42,6 +42,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 
 23. **Goal: full vidIQ parity (2026-12-17):** the user wants every vidIQ feature, as close to 100% the same as possible. `docs/PARITY.md` lists all of them with what can match and what can't. Every ticket starts from its feature's entry in the REA reports, and updates its row in PARITY.md when done. This widens #4 (v1 scope); #13 (own name, logo, graphics and code) still holds.
 24. **Scores follow vidIQ's measured rules (2026-12-17):** the outlier score uses the latest 10 videos of the same kind including the video itself (was: the last 30), and competition and rarely searched keywords follow the fit in `docs/calibration.md`. Replaces the outlier and competition formulas in `tickets/v1-data-core/spec.md`.
+25. **Rising copies vidIQ's page (2026-12-18):** the user wants Keywords > Rising 100% like vidIQ, including the shown Volume growth = the real percent x 100 (vidIQ's own display), rounded in vidIQ's steps. "All keywords" (the default) are tags shared by videos on YouTube's US trending charts, followed daily; "Niche keywords" are Saved, For you ideas and keywords searched in the last 30 days. Metric Volume or VPH, period Daily or Weekly (Monthly needs 60 days of counts, so it is shown but can't be picked: 30-day rule, #7), Language and Topic (YouTube category) on All keywords only, as on vidIQ. Replaces ticket 14's source chips and "real percent" line.
 
 ## Order of work from 2026-12-18
 

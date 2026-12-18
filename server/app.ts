@@ -16,7 +16,7 @@ import { createKeywords } from './keywords.ts';
 import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createOutlierSearch } from './outlier-search.ts';
-import { createRising, RISING_SOURCES, type RisingSource } from './rising.ts';
+import { createRising, parseRisingQuery } from './rising.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
 import { createSearches, SearchLimitError } from './searches.ts';
 import { databaseBytes, openStore } from './store.ts';
@@ -225,9 +225,7 @@ export function createApp(deps: AppDeps) {
     }
     if (req.method === 'POST' && path === '/api/settings/topics') return sendJson(res, 200, await forYou.setTopics((await readJson(req)).topics));
     if (req.method === 'GET' && path === '/api/keywords/rising') {
-      const source = url.searchParams.get('source');
-      if (source && !RISING_SOURCES.includes(source as RisingSource)) throw new BadRequestError(`source is one of ${RISING_SOURCES.join(', ')}`);
-      return sendJson(res, 200, await rising.page(source as RisingSource | null));
+      return sendJson(res, 200, await rising.page(parseRisingQuery(url.searchParams)));
     }
     if (req.method === 'GET' && path === '/api/keywords/limit') return sendJson(res, 200, await searches.limit());
     if (req.method === 'GET' && path === '/api/keywords') {

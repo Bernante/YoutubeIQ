@@ -107,6 +107,7 @@ export function ManageTopics({ list, onSaved, onClose }: { list: ForYouList; onS
 const DEMANDS: Record<number, string> = { 0: 'Any', 1_000: '1K and up', 10_000: '10K and up', 100_000: '100K and up', 1_000_000: '1M and up' };
 const COMPETITIONS: Record<number, string> = { 0: 'Any', 19.99: 'Very low', 39.99: 'Low or less', 59.99: 'Medium or less', 79.99: 'High or less' };
 const WORDS: Record<number, string> = { 0: 'Any', 2: '2 or fewer', 3: '3 or fewer', 4: '4 or fewer' };
+const GROWTHS: Record<number, string> = { 0: 'Any', 25: '25% and up', 50: '50% and up', 100: '100% and up' }; // vidIQ's presets
 
 function NumberSelect({ label, options, value, onChange }: { label: string; options: Record<number, string>; value: number; onChange: (value: number) => void }) {
   return (
@@ -119,14 +120,17 @@ function NumberSelect({ label, options, value, onChange }: { label: string; opti
 }
 
 /** vidIQ's filter row: Gems, Search volume (our demand), Competition, More filters, Export. */
-export function KeywordFilterRow({ filters, onChange, rows, filename }: { filters: KeywordFilters; onChange: (f: KeywordFilters) => void; rows: Idea[]; filename: string }) {
+/** `growth`: Rising's growth filter in More filters. `csv`: the export's rows (header first) when not the usual columns. */
+export function KeywordFilterRow({ filters, onChange, rows, filename, growth, csv }: {
+  filters: KeywordFilters; onChange: (f: KeywordFilters) => void; rows: Idea[]; filename: string; growth?: boolean; csv?: string[][];
+}) {
   const set = (patch: Partial<KeywordFilters>) => onChange({ ...filters, ...patch });
   function exportCsv() {
-    const csv = toCsv([
+    const text = toCsv(csv ?? [
       ['Keyword', 'Topic', 'Demand (from views)', 'Competition', 'Overall', 'Number of words'],
       ...rows.map((r) => [r.keyword, r.topic ?? '', r.score ? String(r.score.rare ? 0 : r.score.demand) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
     ]);
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
     Object.assign(document.createElement('a'), { href: url, download: filename }).click();
     URL.revokeObjectURL(url);
   }
@@ -140,8 +144,10 @@ export function KeywordFilterRow({ filters, onChange, rows, filename }: { filter
       <Chip label="Competition" value={filters.maxCompetition ? COMPETITIONS[filters.maxCompetition] : ''} onClear={() => set({ maxCompetition: 0 })}>
         <NumberSelect label="Competition" options={COMPETITIONS} value={filters.maxCompetition} onChange={(maxCompetition) => set({ maxCompetition })} />
       </Chip>
-      <Chip label="More filters" value={filters.maxWords ? `${WORDS[filters.maxWords]} words` : ''} onClear={() => set({ maxWords: 0 })}>
+      <Chip label="More filters" value={[filters.maxWords ? `${WORDS[filters.maxWords]} words` : '', filters.minGrowth ? `growth ${GROWTHS[filters.minGrowth]}` : ''].filter(Boolean).join(', ')}
+        onClear={() => set({ maxWords: 0, minGrowth: 0 })}>
         <NumberSelect label="Number of words" options={WORDS} value={filters.maxWords} onChange={(maxWords) => set({ maxWords })} />
+        {growth && <NumberSelect label="Volume growth" options={GROWTHS} value={filters.minGrowth} onChange={(minGrowth) => set({ minGrowth })} />}
       </Chip>
       {JSON.stringify(filters) !== JSON.stringify(NO_FILTERS) && <button className="link-btn" onClick={() => onChange(NO_FILTERS)}>Reset</button>}
       <span className="push" />

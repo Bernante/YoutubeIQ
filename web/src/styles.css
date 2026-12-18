@@ -420,3 +420,10 @@ button { font: inherit; }
 .tag-pill:hover { background: var(--surface-2); }
 .tool-description { margin: 0; padding: 16px; border-radius: 12px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; }
 .kw-note { max-width: 1088px; margin-top: 16px; }
+
+/* Rising keywords (vidIQ's table: sortable headers, VPH history line) */
+.th-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+th[aria-sort] .th-sort { color: var(--ink); }
+th[aria-sort="descending"] .th-sort::after { content: ' ↓'; }
+th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
+.sparkline polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
