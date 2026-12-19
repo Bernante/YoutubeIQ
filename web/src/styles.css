@@ -44,6 +44,7 @@ button { font: inherit; }
 .account { margin-top: auto; display: flex; align-items: center; gap: 8px; height: 33px; padding: 0 9px; }
 .account-avatar { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-2); color: var(--ground); font: 700 11px var(--display); }
 .account strong { display: block; font-size: 14px; line-height: 16px; }
+.credit-balance { padding: 4px 9px 0; }
 .signed-in { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 9px 0; font-size: 12px; min-width: 0; }
 .signed-in span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .faint { color: var(--faint); font-size: 12px; line-height: 15px; }
@@ -367,7 +368,7 @@ button { font: inherit; }
 }
 @media (max-width: 900px) {
   .rail, .sidebar .pill-btn,
-  .sidebar :is(.nav-item, .nav-group, .account, .signed-in) span { display: none; }
+  .sidebar :is(.nav-item, .nav-group, .account, .signed-in) span, .sidebar .credit-balance { display: none; }
   .sidebar { width: 54px; padding: 8px 4px; }
   .sidebar :is(.nav-item, .nav-group, .account) { width: 100%; justify-content: center; }
   .sidebar .account-avatar { display: grid; }

@@ -1,5 +1,6 @@
 import { reason, type Alerts, type Telegram } from './alerts.ts';
 import type { Analytics } from './analytics.ts';
+import type { Vidiq } from './vidiq.ts';
 import type { Channels } from './channels.ts';
 import type { ForYou } from './for-you.ts';
 import type { MostViewed } from './most-viewed.ts';
@@ -25,7 +26,7 @@ const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, 
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; alerts: Alerts; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; alerts: Alerts; analytics: Analytics; vidiq: Pick<Vidiq, 'credits'>; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -61,6 +62,7 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
         ['Channel stats: ', deps.channels.snapshotDaily],
         ['Cleanup: ', () => pruneYouTubeData(store, deps.now())],
         ['Reconnect reminder: ', deps.analytics.remindReconnect],
+        ['vidIQ credits: ', async () => { await deps.vidiq.credits(); }], // sends the 80% warning (0 credits)
         ['For you: ', () => oneForYou(async () => {
           const done = await deps.forYou.run();
           notes.push(...done.notes.map((n) => 'For you: ' + n));

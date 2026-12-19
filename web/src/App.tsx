@@ -99,6 +99,29 @@ const SEARCH_BOX: Partial<Record<Tab, { placeholder: string; title: string }>> =
 };
 const KEYWORD_BOX = { placeholder: 'Search for a winning keyword', title: "A new keyword costs 100 YouTube units (1 of today's 50 searches); one searched in the last 24 hours is free." };
 
+type Credits = { connected: false } | { connected: true; plan: string | null; credits: number; of: number; used: number; limit: number };
+
+/** vidIQ's sidebar line under the account (vidiq-data ticket 02), read every 30 s while the page is open, as vidIQ does. */
+function CreditBalance() {
+  const [credits, setCredits] = useState<Credits | null>(null);
+  useEffect(() => {
+    const load = () => fetch('/api/vidiq/credits')
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then(setCredits, () => setCredits(null));
+    load();
+    const timer = setInterval(load, 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!credits?.connected) return null;
+  const fmt = (n: number) => n.toLocaleString('en-US');
+  return (
+    <div className="credit-balance faint" title={`youtubeIQ used ${fmt(credits.used)} of its ${fmt(credits.limit)} vidIQ credits today (limit in Settings).`}>
+      {credits.plan && <span className="block">{credits.plan}</span>}
+      <span className="block">Credit balance: {fmt(credits.credits)} of {fmt(credits.of)} credits remaining</span>
+    </div>
+  );
+}
+
 function SearchBox({ tab, q }: { tab: Tab; q?: string }) {
   const box = SEARCH_BOX[tab] ?? KEYWORD_BOX;
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -150,6 +173,7 @@ export function App() {
           <span className="account-avatar" aria-hidden>AD</span>
           <span><strong>Agent Desk</strong><span className="faint block">@agentdesklab</span></span>
         </a>
+        <CreditBalance />
         <SignedIn me={me} />
       </nav>
       <div className="main">

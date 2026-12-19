@@ -4,9 +4,11 @@ import type { Telegram } from './alerts.ts';
 import { cookie, randomToken, readCookies, sameText, sendPage } from './auth.ts';
 import { InputError } from './channels.ts';
 import { isVercelPreview, LOCAL_HOSTS, serverSettings } from './config.ts';
+import { nextPacificMidnight, pacificDay } from './pacific.ts';
 import { readSetting, writeSetting } from './settings.ts';
 import type { Store } from './store.ts';
 import { decryptText, encryptText, MIN_TOKEN_KEY, tokenKey } from './token-crypt.ts';
+import CREDITS from './vidiq-credits.json' with { type: 'json' };
 
 const MCP = 'https://mcp.vidiq.com/mcp';
 const AUTHORIZE = MCP + '/authorize';
@@ -18,6 +20,17 @@ const REFRESH_EARLY_MS = 120_000; // refresh 2 minutes before the access token e
 const BACK = '/#/settings';
 const CLIENT_SETTING = 'vidiq_client';
 export const BROKEN_MESSAGE = 'vidIQ connection stopped: reconnect in Settings';
+export const LIMIT_MESSAGE = 'Daily vidIQ credit limit reached';
+const LIMIT_SETTING = 'vidiq_daily_limit';
+const WARNED_SETTING = 'vidiq_credit_warning_day';
+export const DEFAULT_DAILY_LIMIT = 20;
+const DAY_MS = 86_400_000;
+/** How long a reply is reused (ticket 02): live numbers 1 hour, account and balance 1 minute, research 24 hours. */
+const MAX_AGE: Record<string, number> = {
+  vidiq_video_stats: 3_600_000, vidiq_channel_analytics: 3_600_000,
+  vidiq_balance: 60_000, vidiq_user_channels: 60_000, vidiq_get_profile: 60_000,
+};
+const COSTS: Record<string, number | null> = CREDITS;
 
 /** vidIQ answered with an error, or not at all. */
 export class VidiqError extends Error {}
@@ -211,10 +224,52 @@ export function createVidiq(deps: {
     return answer.value;
   }
 
-  /** Calls one vidIQ MCP tool. Research tools spend vidIQ credits (docs/vidiq-access.md). */
-  async function callTool(name: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
-    const out = await request('tools/call', { name, arguments: args }) as ToolResult;
-    if (out.isError) throw new VidiqError(`vidIQ ${name}: ${out.content?.map((c) => c.text).join(' ') || 'error'}`);
+  /** Credits youtubeIQ spent today (Pacific day) against the owner's daily limit. */
+  async function spend() {
+    const t = deps.now();
+    const day = pacificDay(t);
+    const row = await store.get<{ credits: number }>('SELECT credits FROM vidiq_spend WHERE day = $1', [day]);
+    const limit = await readSetting<number>(store, LIMIT_SETTING) ?? DEFAULT_DAILY_LIMIT;
+    return { used: row?.credits ?? 0, limit, day, resetsAt: nextPacificMidnight(t).toISOString() };
+  }
+
+  /** Books `credits` for today before the call; false (nothing booked) when that would pass the daily limit. */
+  async function charge(day: string, credits: number, limit: number): Promise<boolean> {
+    // One conditional statement, so two servers can't both slip past the limit.
+    return credits <= limit && await store.run(`
+      INSERT INTO vidiq_spend (day, credits) VALUES ($1, $2)
+      ON CONFLICT (day) DO UPDATE SET credits = vidiq_spend.credits + excluded.credits
+      WHERE vidiq_spend.credits + excluded.credits <= $3`, [day, credits, limit]) > 0;
+  }
+
+  /**
+   * Calls one vidIQ MCP tool through the team's reply cache and daily credit limit: a recent reply is reused for free;
+   * past the limit the last cached reply comes back with `notice`, or the call is refused.
+   */
+  async function callTool(name: string, args: Record<string, unknown> = {}): Promise<ToolResult & { notice?: string }> {
+    const hash = createHash('sha256').update(stableJson(args)).digest('hex');
+    const cached = await store.get<{ reply: string; fetched_at: string }>('SELECT reply, fetched_at FROM vidiq_cache WHERE tool = $1 AND args_hash = $2', [name, hash]);
+    if (cached && deps.now().getTime() - Date.parse(cached.fetched_at) < (MAX_AGE[name] ?? DAY_MS)) return JSON.parse(cached.reply);
+
+    const cost = COSTS[name];
+    if (cost === null) throw new VidiqError(`youtubeIQ doesn't know what ${name} costs, so it won't call it.`);
+    const { day, limit } = await spend();
+    if (cost && !(await charge(day, cost, limit))) {
+      if (cached) return { ...JSON.parse(cached.reply), notice: LIMIT_MESSAGE };
+      throw new VidiqError(LIMIT_MESSAGE + '.');
+    }
+    let out: ToolResult;
+    try {
+      out = await request('tools/call', { name, arguments: args }) as ToolResult;
+      if (out.isError) throw new VidiqError(`vidIQ ${name}: ${out.content?.map((c) => c.text).join(' ') || 'error'}`);
+    } catch (err) {
+      // vidIQ refunds failed calls, so the day's count gives them back too.
+      if (cost) await store.run('UPDATE vidiq_spend SET credits = credits - $2 WHERE day = $1', [day, cost]);
+      throw err;
+    }
+    await store.run(`INSERT INTO vidiq_cache (tool, args_hash, reply, fetched_at, credits) VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (tool, args_hash) DO UPDATE SET reply = excluded.reply, fetched_at = excluded.fetched_at, credits = excluded.credits`,
+    [name, hash, JSON.stringify(out), deps.now().toISOString(), cost ?? 0]);
     return out;
   }
 
@@ -247,9 +302,60 @@ export function createVidiq(deps: {
     };
   }
 
+  /** The owner's daily credit limit (Settings): a whole number of credits. */
+  async function setDailyLimit(limit: unknown) {
+    if (!Number.isInteger(limit) || (limit as number) < 0 || (limit as number) > 100_000) {
+      throw new InputError('The daily vidIQ credit limit is a whole number from 0 to 100,000.');
+    }
+    await writeSetting(store, LIMIT_SETTING, limit);
+    return spend();
+  }
+
+  /**
+   * The sidebar's "Credit balance: X of Y credits remaining", as vidIQ counts it: X = all credits left, Y = the monthly
+   * allowance plus the add-on pool. Read through the cache (at most once a minute); Telegram once a day at 80% used.
+   */
+  async function credits() {
+    if (!(await readRow())) return { connected: false as const };
+    const reply = await callTool('vidiq_balance') as ToolResult & { _meta?: { widgetData?: { planName?: string } } };
+    const b = reply.structuredContent as { totalCredits: number; renewableCredits: number; maxRenewableCredits: number; maxAddOnCredits: number };
+    const of = b.maxRenewableCredits + b.maxAddOnCredits;
+    const usedShare = b.maxRenewableCredits ? 1 - b.renewableCredits / b.maxRenewableCredits : 0;
+    if (usedShare >= 0.8) {
+      const day = pacificDay(deps.now());
+      // One conditional write, so two servers reading the balance at once send one message.
+      const first = await store.run(`INSERT INTO settings (key, value) VALUES ($1, $2)
+        ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE settings.value <> excluded.value`, [WARNED_SETTING, JSON.stringify(day)]);
+      if (first) {
+        await deps.telegram.send(`vidIQ: ${Math.round(usedShare * 100)}% of this month's ${b.maxRenewableCredits} credits used (${b.totalCredits} of ${of} credits remaining).`).catch(() => {});
+      }
+    }
+    const { used, limit } = await spend();
+    return { connected: true as const, plan: reply._meta?.widgetData?.planName ?? null, credits: b.totalCredits, of, used, limit };
+  }
+
+  /**
+   * vidIQ's Free plan gate: on Free, a page shows only the first `freeCount` rows (vidIQ's Free count for that page,
+   * in its ticket) and `locked` tells it how many to put behind vidIQ's upsell line. The plan comes from vidiq_balance (0 credits).
+   */
+  async function cutForPlan<T>(rows: T[], freeCount: number): Promise<{ rows: T[]; locked: number }> {
+    const reply = await callTool('vidiq_balance') as { _meta?: { widgetData?: { planName?: string } } };
+    if (reply._meta?.widgetData?.planName !== 'Free') return { rows, locked: 0 };
+    return { rows: rows.slice(0, freeCount), locked: Math.max(0, rows.length - freeCount) };
+  }
+
   /** Forgets the vidIQ connection here (vidIQ publishes no revoke address). */
   const disconnect = () => store.run('DELETE FROM vidiq_connection WHERE id = 1');
 
-  return { connect, callback, callTool, listTools, status, disconnect };
+  return { connect, callback, callTool, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan };
 }
 export type Vidiq = ReturnType<typeof createVidiq>;
+
+/** JSON with object keys sorted, so the same arguments in another order hit the same cache row. */
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${stableJson((value as Record<string, unknown>)[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
