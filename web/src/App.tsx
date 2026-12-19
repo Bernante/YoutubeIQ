@@ -99,7 +99,7 @@ const SEARCH_BOX: Partial<Record<Tab, { placeholder: string; title: string }>> =
 };
 const KEYWORD_BOX = { placeholder: 'Search for a winning keyword', title: "A new keyword costs 100 YouTube units (1 of today's 50 searches); one searched in the last 24 hours is free." };
 
-type Credits = { connected: false } | { connected: true; plan: string | null; credits: number; of: number; used: number; limit: number };
+export type Credits = { connected: false } | { connected: true; plan: string | null; credits: number; of: number; used: number; limit: number };
 
 /** vidIQ's sidebar line under the account (vidiq-data ticket 02), read every 30 s while the page is open, as vidIQ does. */
 function CreditBalance() {
@@ -173,8 +173,8 @@ export function App() {
           <span className="account-avatar" aria-hidden>AD</span>
           <span><strong>Agent Desk</strong><span className="faint block">@agentdesklab</span></span>
         </a>
-        <CreditBalance />
         <SignedIn me={me} />
+        <CreditBalance />
       </nav>
       <div className="main">
         <header className="topbar">

@@ -8,7 +8,7 @@ import { nextPacificMidnight, pacificDay } from './pacific.ts';
 import { readSetting, writeSetting } from './settings.ts';
 import type { Store } from './store.ts';
 import { decryptText, encryptText, MIN_TOKEN_KEY, tokenKey } from './token-crypt.ts';
-import CREDITS from './vidiq-credits.json' with { type: 'json' };
+import TOOLS from './vidiq-credits.json' with { type: 'json' };
 
 const MCP = 'https://mcp.vidiq.com/mcp';
 const AUTHORIZE = MCP + '/authorize';
@@ -30,7 +30,11 @@ const MAX_AGE: Record<string, number> = {
   vidiq_video_stats: 3_600_000, vidiq_channel_analytics: 3_600_000,
   vidiq_balance: 60_000, vidiq_user_channels: 60_000, vidiq_get_profile: 60_000,
 };
-const COSTS: Record<string, number | null> = CREDITS;
+const COSTS: Record<string, number | null> = TOOLS.credits;
+/** Only replies of tools vidIQ marks read-only are reused: a tool that changes something or polls a job always runs. */
+const CACHED = new Set(TOOLS.readOnly);
+type Balance = { totalCredits: number; renewableCredits: number; maxRenewableCredits: number; maxAddOnCredits: number };
+type BalanceReply = ToolResult & { _meta?: { widgetData?: { planName?: string } } };
 
 /** vidIQ answered with an error, or not at all. */
 export class VidiqError extends Error {}
@@ -143,6 +147,7 @@ export function createVidiq(deps: {
       ON CONFLICT (id) DO UPDATE SET client_id = excluded.client_id, access_token = excluded.access_token, refresh_token = excluded.refresh_token,
         expires_at = excluded.expires_at, connected_by = excluded.connected_by, connected_at = excluded.connected_at, last_error = NULL`,
     [client, encryptText(key!, body.access_token), encryptText(key!, body.refresh_token), expiresAt(body), connectedBy, deps.now().toISOString()]);
+    await store.run('DELETE FROM vidiq_cache'); // replies of the account connected before
     redirect(res, BACK, [clearState]);
   }
 
@@ -248,12 +253,15 @@ export function createVidiq(deps: {
    */
   async function callTool(name: string, args: Record<string, unknown> = {}): Promise<ToolResult & { notice?: string }> {
     const hash = createHash('sha256').update(stableJson(args)).digest('hex');
-    const cached = await store.get<{ reply: string; fetched_at: string }>('SELECT reply, fetched_at FROM vidiq_cache WHERE tool = $1 AND args_hash = $2', [name, hash]);
+    const cached = CACHED.has(name)
+      ? await store.get<{ reply: string; fetched_at: string }>('SELECT reply, fetched_at FROM vidiq_cache WHERE tool = $1 AND args_hash = $2', [name, hash])
+      : undefined;
     if (cached && deps.now().getTime() - Date.parse(cached.fetched_at) < (MAX_AGE[name] ?? DAY_MS)) return JSON.parse(cached.reply);
 
     const cost = COSTS[name];
     if (cost === null) throw new VidiqError(`youtubeIQ doesn't know what ${name} costs, so it won't call it.`);
     const { day, limit } = await spend();
+    // shortcut: two identical calls at the same moment both miss the cache and both pay; share one in-flight call if that shows up.
     if (cost && !(await charge(day, cost, limit))) {
       if (cached) return { ...JSON.parse(cached.reply), notice: LIMIT_MESSAGE };
       throw new VidiqError(LIMIT_MESSAGE + '.');
@@ -263,11 +271,12 @@ export function createVidiq(deps: {
       out = await request('tools/call', { name, arguments: args }) as ToolResult;
       if (out.isError) throw new VidiqError(`vidIQ ${name}: ${out.content?.map((c) => c.text).join(' ') || 'error'}`);
     } catch (err) {
-      // vidIQ refunds failed calls, so the day's count gives them back too.
+      // vidIQ refunds failed calls (its tools say so), so the day's count gives them back too.
+      // shortcut: a timeout after vidIQ already charged is also given back; the count may then run a call behind.
       if (cost) await store.run('UPDATE vidiq_spend SET credits = credits - $2 WHERE day = $1', [day, cost]);
       throw err;
     }
-    await store.run(`INSERT INTO vidiq_cache (tool, args_hash, reply, fetched_at, credits) VALUES ($1, $2, $3, $4, $5)
+    if (CACHED.has(name)) await store.run(`INSERT INTO vidiq_cache (tool, args_hash, reply, fetched_at, credits) VALUES ($1, $2, $3, $4, $5)
       ON CONFLICT (tool, args_hash) DO UPDATE SET reply = excluded.reply, fetched_at = excluded.fetched_at, credits = excluded.credits`,
     [name, hash, JSON.stringify(out), deps.now().toISOString(), cost ?? 0]);
     return out;
@@ -317,21 +326,31 @@ export function createVidiq(deps: {
    */
   async function credits() {
     if (!(await readRow())) return { connected: false as const };
-    const reply = await callTool('vidiq_balance') as ToolResult & { _meta?: { widgetData?: { planName?: string } } };
-    const b = reply.structuredContent as { totalCredits: number; renewableCredits: number; maxRenewableCredits: number; maxAddOnCredits: number };
-    const of = b.maxRenewableCredits + b.maxAddOnCredits;
-    const usedShare = b.maxRenewableCredits ? 1 - b.renewableCredits / b.maxRenewableCredits : 0;
-    if (usedShare >= 0.8) {
-      const day = pacificDay(deps.now());
-      // One conditional write, so two servers reading the balance at once send one message.
-      const first = await store.run(`INSERT INTO settings (key, value) VALUES ($1, $2)
-        ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE settings.value <> excluded.value`, [WARNED_SETTING, JSON.stringify(day)]);
-      if (first) {
-        await deps.telegram.send(`vidIQ: ${Math.round(usedShare * 100)}% of this month's ${b.maxRenewableCredits} credits used (${b.totalCredits} of ${of} credits remaining).`).catch(() => {});
-      }
-    }
+    const { balance, plan } = await readBalance();
+    const total = balance.maxRenewableCredits + balance.maxAddOnCredits;
+    const usedShare = balance.maxRenewableCredits ? 1 - balance.renewableCredits / balance.maxRenewableCredits : 0;
+    if (usedShare >= 0.8) await warnOncePerDay(`vidIQ: ${Math.round(usedShare * 100)}% of this month's ${balance.maxRenewableCredits} credits used (${balance.totalCredits} of ${total} credits remaining).`);
     const { used, limit } = await spend();
-    return { connected: true as const, plan: reply._meta?.widgetData?.planName ?? null, credits: b.totalCredits, of, used, limit };
+    return { connected: true as const, plan, credits: balance.totalCredits, of: total, used, limit };
+  }
+
+  /** vidIQ's credit balance and plan name (vidiq_balance, 0 credits, through the 1-minute cache). */
+  async function readBalance(): Promise<{ balance: Balance; plan: string | null }> {
+    const reply = await callTool('vidiq_balance') as BalanceReply;
+    const balance = reply.structuredContent as Partial<Balance> | undefined;
+    const fields = ['totalCredits', 'renewableCredits', 'maxRenewableCredits', 'maxAddOnCredits'] as const;
+    if (!balance || fields.some((f) => typeof balance[f] !== 'number')) throw new VidiqError('vidIQ sent a credit balance youtubeIQ cannot read.');
+    return { balance: balance as Balance, plan: reply._meta?.widgetData?.planName ?? null };
+  }
+
+  /** One Telegram message per Pacific day; a failed send is tried again on the next read. */
+  async function warnOncePerDay(text: string) {
+    const day = JSON.stringify(pacificDay(deps.now()));
+    // One conditional write, so two servers reading the balance at once send one message.
+    const first = await store.run(`INSERT INTO settings (key, value) VALUES ($1, $2)
+      ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE settings.value <> excluded.value`, [WARNED_SETTING, day]);
+    if (!first) return;
+    await deps.telegram.send(text).catch(() => store.run('DELETE FROM settings WHERE key = $1 AND value = $2', [WARNED_SETTING, day]));
   }
 
   /**
@@ -339,13 +358,15 @@ export function createVidiq(deps: {
    * in its ticket) and `locked` tells it how many to put behind vidIQ's upsell line. The plan comes from vidiq_balance (0 credits).
    */
   async function cutForPlan<T>(rows: T[], freeCount: number): Promise<{ rows: T[]; locked: number }> {
-    const reply = await callTool('vidiq_balance') as { _meta?: { widgetData?: { planName?: string } } };
-    if (reply._meta?.widgetData?.planName !== 'Free') return { rows, locked: 0 };
+    if ((await readBalance()).plan !== 'Free') return { rows, locked: 0 };
     return { rows: rows.slice(0, freeCount), locked: Math.max(0, rows.length - freeCount) };
   }
 
   /** Forgets the vidIQ connection here (vidIQ publishes no revoke address). */
-  const disconnect = () => store.run('DELETE FROM vidiq_connection WHERE id = 1');
+  async function disconnect() {
+    await store.run('DELETE FROM vidiq_connection WHERE id = 1');
+    await store.run('DELETE FROM vidiq_cache');
+  }
 
   return { connect, callback, callTool, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan };
 }

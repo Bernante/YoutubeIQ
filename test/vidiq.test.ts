@@ -382,3 +382,62 @@ test('on the Free plan a list is cut to vidIQ\'s Free count; a paid plan sees it
     assert.deepEqual(await h.app.vidiq.cutForPlan(rows, 3), { rows, locked: 0 });
   } finally { await h.close(); }
 });
+
+test('a tool that changes something or polls a job always goes to vidIQ, never to the cache', async () => {
+  const vidiq = fakeVidiq({ tools: { vidiq_job_poll: BALANCE } });
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  try {
+    await connect(h, vidiq);
+    const before = toolCalls(vidiq);
+    await h.app.vidiq.callTool('vidiq_job_poll', { mcpJobId: 'j1' });
+    await h.app.vidiq.callTool('vidiq_job_poll', { mcpJobId: 'j1' });
+    assert.equal(toolCalls(vidiq) - before, 2);
+  } finally { await h.close(); }
+});
+
+test('connecting or disconnecting vidIQ forgets the cached replies of the old account', async () => {
+  const vidiq = fakeVidiq({ tools: { vidiq_keyword_research: KEYWORDS } });
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  try {
+    await connect(h, vidiq);
+    await h.app.vidiq.callTool('vidiq_keyword_research', { keyword: 'a' });
+    await connect(h, vidiq);
+    const before = toolCalls(vidiq);
+    await h.app.vidiq.callTool('vidiq_keyword_research', { keyword: 'a' });
+    assert.equal(toolCalls(vidiq) - before, 1, 'reconnected: asked again');
+    await h.send('DELETE', '/api/vidiq/connection');
+    await assert.rejects(h.app.vidiq.callTool('vidiq_keyword_research', { keyword: 'a' }), /Connect vidIQ in Settings first/);
+  } finally { await h.close(); }
+});
+
+test('when the 80% Telegram message fails, the next balance read tries again the same day', async () => {
+  const vidiq = fakeVidiq({ tools: { vidiq_balance: REAL_BALANCE } });
+  let telegramDown = true;
+  const h = await startTestApp({
+    env: ENV,
+    fixtures: (url, init) => url.hostname === 'api.telegram.org'
+      ? (telegramDown ? Response.json({ ok: false, description: 'down' }, { status: 502 }) : undefined) : vidiq.responder(url, init),
+  });
+  try {
+    await connect(h, vidiq);
+    assert.equal((await h.get('/api/vidiq/credits')).status, 200, 'a failed warning never breaks the sidebar');
+    telegramDown = false;
+    h.clock.advance(61_000);
+    await h.get('/api/vidiq/credits');
+    assert.equal(h.telegram.filter((m: any) => m.text.startsWith('vidIQ:')).length, 2, 'failed try, then the one that went out');
+    h.clock.advance(61_000);
+    await h.get('/api/vidiq/credits');
+    assert.equal(h.telegram.filter((m: any) => m.text.startsWith('vidIQ:')).length, 2, 'sent: no more today');
+  } finally { await h.close(); }
+});
+
+test('a balance reply without vidIQ\'s numbers is a vidIQ error, not NaN', async () => {
+  const vidiq = fakeVidiq({ tools: { vidiq_balance: { content: [], structuredContent: { type: 'limited' } } } });
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  try {
+    await connect(h, vidiq);
+    const res = await h.get('/api/vidiq/credits');
+    assert.equal(res.status, 502);
+    assert.match(res.body.error, /balance/);
+  } finally { await h.close(); }
+});

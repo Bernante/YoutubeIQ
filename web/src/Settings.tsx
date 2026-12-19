@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link2 } from 'lucide-react';
 import { api, type Me } from './api.ts';
+import type { Credits } from './App.tsx';
 import { ago } from './video.tsx';
 
 type VidiqStatus =
@@ -48,8 +49,8 @@ export function Settings({ role }: { role: Me['role'] | null }) {
 function DailyLimit({ owner }: { owner: boolean }) {
   const [spend, setSpend] = useState<{ used: number; limit: number } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => { api<{ connected: boolean; used?: number; limit?: number }>('GET', '/api/vidiq/credits')
-    .then((c) => c.connected && setSpend({ used: c.used!, limit: c.limit! }), (e: Error) => setMessage(e.message)); }, []);
+  useEffect(() => { api<Credits>('GET', '/api/vidiq/credits')
+    .then((c) => c.connected && setSpend(c), (e: Error) => setMessage(e.message)); }, []);
   const save = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const limit = Number(new FormData(e.currentTarget).get('limit'));
