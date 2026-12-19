@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
-  Bot, ChevronDown, Flame, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Sparkles, Telescope, Trophy, Users, type LucideIcon,
+  Bot, ChevronDown, CircleHelp, Flame, Languages, Moon, PanelLeft, Settings2, Star, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, type Me } from './api.ts';
+import { AFFILIATE_ICON, MCP_ICON } from './vidiq-icons.ts';
 import { SEARCH_COST } from './ChannelCards.tsx';
 import { Competitors } from './Competitors.tsx';
 import { MostViewed } from './MostViewed.tsx';
@@ -112,7 +113,8 @@ function useCredits() {
   return credits?.connected ? credits : null;
 }
 
-type VidiqAccount = { connected: boolean; email?: string | null; channels?: { id: string; title: string; handle: string }[] };
+type VidiqAccount = { connected: boolean; email?: string | null; channels?: { id: string; title: string; handle: string; thumbnail: string | null }[] };
+const VIDIQ = 'https://app.vidiq.com';
 
 /** The connected vidIQ account (email and its YouTube channels), as vidIQ's own account row shows it. */
 function useVidiqAccount() {
@@ -186,6 +188,7 @@ function AccountRow({ me }: { me: Me | null }) {
   const credits = useCredits();
   const vidiq = useVidiqAccount();
   const [open, setOpen] = useState<'menu' | 'credits' | null>(null);
+  const [languages, setLanguages] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(null), []);
   useDismiss(open !== null, close, ref);
@@ -209,12 +212,28 @@ function AccountRow({ me }: { me: Me | null }) {
       )}
       {open === 'credits' && credits && <CreditPopover c={credits} />}
       {open === 'menu' && (
+        // vidIQ's account menu (app.vidiq.com, measured 2026-12-19): same items, order, icons and sizes.
+        // Plans, MCP and Affiliate Center are vidIQ's own pages, so they open there.
         <div className="account-menu" role="menu">
-          <a role="menuitem" href="#/settings" onClick={close}><SettingsIcon size={18} aria-hidden /><span>Account Settings</span></a>
-          {me?.email && <button role="menuitem" onClick={signOut}><LogOut size={18} aria-hidden /><span>Logout</span></button>}
-          {vidiq?.channels?.length ? <p className="account-menu-head">Accounts</p> : null}
+          <a role="menuitem" href={VIDIQ + '/plans'} target="_blank" rel="noreferrer" onClick={close}><Star size={14} aria-hidden /><p>Plans</p></a>
+          <a role="menuitem" href="#/settings" onClick={close}><SettingsIcon size={14} aria-hidden /><p>Account Settings</p></a>
+          <a role="menuitem" href="#/settings" onClick={close}><Settings2 size={14} aria-hidden /><p>Channel Settings</p></a>
+          <a role="menuitem" href={VIDIQ + '/account/settings/mcp'} target="_blank" rel="noreferrer" onClick={close}><span className="menu-svg" dangerouslySetInnerHTML={{ __html: MCP_ICON }} /><p>MCP</p></a>
+          <a role="menuitem" href={VIDIQ + '/affiliates'} target="_blank" rel="noreferrer" onClick={close}><span className="menu-svg" dangerouslySetInnerHTML={{ __html: AFFILIATE_ICON }} /><p>Affiliate Center</p></a>
+          <a role="menuitem" href="https://support.vidiq.com" target="_blank" rel="noreferrer" onClick={close}><CircleHelp size={14} aria-hidden /><p>Help</p></a>
+          <button role="menuitem" aria-expanded={languages} onClick={() => setLanguages(!languages)}><Languages size={16} aria-hidden /><p>English</p><ChevronDown className={'menu-chevron' + (languages ? ' up' : '')} size={14} aria-hidden /></button>
+          {languages && <button role="menuitemradio" aria-checked className="menu-sub" onClick={close}><p>English</p></button>}
+          <div role="menuitem" className="menu-switch-row"><Moon size={14} aria-hidden /><p>Dark Mode</p>
+            <button role="switch" aria-checked aria-disabled title="youtubeIQ has only the dark look for now" className="menu-switch on" /></div>
+          <div role="menuitem" className="menu-switch-row"><PanelLeft size={14} aria-hidden /><p>Expand sidebar on hover <CircleHelp size={12} aria-hidden /></p>
+            <button role="switch" aria-checked={false} aria-disabled title="youtubeIQ's sidebar doesn't fold yet" className="menu-switch" /></div>
+          {me?.email && <button role="menuitem" onClick={signOut}><LogOut size={16} aria-hidden /><p>Logout</p></button>}
+          <div className="account-menu-head"><p>ACCOUNTS</p><a className="menu-add" href="#/settings" onClick={close}>Add <Plus size={12} aria-hidden /></a></div>
           {vidiq?.channels?.map((c) => (
-            <a key={c.id} role="menuitem" href="#/settings" onClick={close} title={c.handle}><span className="account-avatar" aria-hidden>{initials(c.title)}</span><span>{c.title}</span></a>
+            <a key={c.id} className="menu-channel" href="#/settings" onClick={close} title={c.handle}>
+              {c.thumbnail ? <img src={c.thumbnail} alt="" width={28} height={28} /> : <span className="account-avatar" aria-hidden>{initials(c.title)}</span>}
+              <span>{c.title}</span>
+            </a>
           ))}
         </div>
       )}

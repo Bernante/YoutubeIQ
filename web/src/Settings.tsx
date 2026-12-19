@@ -6,7 +6,7 @@ import { ago } from './video.tsx';
 
 type VidiqStatus =
   | { connected: false; reconnect?: true }
-  | { connected: true; connectedBy: string | null; connectedAt: string; email: string | null; channels: { id: string; title: string; handle: string }[] };
+  | { connected: true; connectedBy: string | null; connectedAt: string; email: string | null; channels: { id: string; title: string; handle: string; thumbnail: string | null }[] };
 
 /** Settings: the vidIQ account youtubeIQ takes its data from (vidiq-data ticket 01). */
 export function Settings({ role }: { role: Me['role'] | null }) {
