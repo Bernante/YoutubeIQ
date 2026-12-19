@@ -5,7 +5,7 @@ import { ChannelNotFoundError, createChannels, InputError, parseGrowthQuery } fr
 import { createAlerts, createTelegram } from './alerts.ts';
 import { createAnalytics } from './analytics.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
-import { createAuth, sendPage } from './auth.ts';
+import { createAuth, sendPage, sendSignIn } from './auth.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { toCsv } from './csv.ts';
 import { createForYou } from './for-you.ts';
@@ -315,7 +315,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && webRoot) {
       return void (async () => {
         if (auth.enabled && !(await auth.user(req, res))) {
-          if (path === '/' || path === '/index.html') return sendPage(res, 200, 'Sign in', 'Sign in with your Google account to continue.');
+          if (path === '/' || path === '/index.html') return sendSignIn(res);
           return sendJson(res, 401, { error: 'Sign in first.' });
         }
         await sendStatic(res, webRoot, path);

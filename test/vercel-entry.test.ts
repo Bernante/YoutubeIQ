@@ -73,7 +73,10 @@ test('a page route through the Vercel entry shows the sign-in page to a stranger
   const viaEntry = await fetch(entry.url + '/');
   assert.equal(viaEntry.status, 200);
   const page = await viaEntry.text();
-  assert.match(page, /Sign in with Google/);
+  // vidIQ's sign-in card (app.vidiq.com/auth/login, measured 2026-12-19): title, subtitle, Continue with Google.
+  assert.match(page, /Welcome to youtubeIQ/);
+  assert.match(page, /Sign in or sign up/);
+  assert.match(page, /<a [^>]*href="\/auth\/login"[^>]*>[\s\S]*Continue with Google[\s\S]*?<\/a>/);
   assert.equal(page, await (await server.raw('/')).text());
 });
 
