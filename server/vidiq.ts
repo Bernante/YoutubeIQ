@@ -389,13 +389,25 @@ export function createVidiq(deps: {
     if (await connected()) await callTool('vidiq_daily_credits_claim'); // a broken connection waits for Reconnect
   }
 
+  /**
+   * "Connect your YouTube channel" / "Re-authenticate" (vidiq-data 10): vidIQ's own channel connect (0 credits). vidIQ
+   * answers with a link only the owner can open in their browser (Google consent at vidIQ), never fetched here.
+   */
+  async function connectChannel(): Promise<{ status: string | null; url: string }> {
+    if (!(await connected())) throw new InputError('Connect vidIQ first (Account Settings).');
+    const reply = await callTool('vidiq_connect_youtube_channel') as ToolResult & { _meta?: { widgetData?: { status?: string; authorizationUrl?: string } } };
+    const widget = reply._meta?.widgetData;
+    if (!widget?.authorizationUrl?.startsWith('https://')) throw new VidiqError('vidIQ sent no channel connect link youtubeIQ can read.');
+    return { status: widget.status ?? null, url: widget.authorizationUrl };
+  }
+
   /** Forgets the vidIQ connection here (vidIQ publishes no revoke address). */
   async function disconnect() {
     await store.run('DELETE FROM vidiq_connection WHERE id = 1');
     await store.run('DELETE FROM vidiq_cache');
   }
 
-  return { connect, callback, callTool, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, claimDaily, peek, connected };
+  return { connect, callback, callTool, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, claimDaily, peek, connected, connectChannel };
 }
 export type Vidiq = ReturnType<typeof createVidiq>;
 

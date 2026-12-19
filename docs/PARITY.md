@@ -71,7 +71,7 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Reviews | Same | ai-tools 14 |
 | Thumbnails page | Own data | thumbnails-video 03 |
 | YT preview | Same | thumbnails-video 02 |
-| Channel settings | Same | your-channel 01 |
+| Channel settings (and Connect channel, once, like vidIQ) | Same | vidiq-data 10 (built: Channel Settings page, Add Channel dialog, current channel in the account menu, vidIQ's gate on Top Search Terms; Instagram block shown, connect in other-sites) |
 | Shared sidebar (every page in this section) | Same | built |
 | AI Coach chat | Own data | ai-tools 08 |
 | AI Coach modes (Regular, Deep thinking, MAX) | Own data | ai-tools 08 |

@@ -18,7 +18,7 @@ const CACHE_MS = 6 * 3_600_000;
 const DAY = 86_400_000;
 // While the Google sign-in app is in Testing mode, Google ends the access after 7 days (DECISIONS.md #16).
 const REMIND_AFTER_MS = 6 * DAY;
-const BACK = '/#/research/keywords?sub=top';
+const BACK = '/#/channel-settings'; // the channel is connected once, in Channel Settings (vidiq-data 10)
 
 export type SearchTerm = { term: string; views: number; minutes: number };
 export type TopSearchTerms =
@@ -98,7 +98,7 @@ export function createAnalytics(deps: {
   /** Sends me to Google; the one-time state ties Google's answer to this browser. */
   function connect(res: http.ServerResponse) {
     if (isVercelPreview(deps.env)) {
-      throw new InputError("Connect my channel doesn't work on a branch preview: Google only accepts addresses listed in advance. Use the live app.");
+      throw new InputError("Re-authenticate (Channel Settings) doesn't work on a branch preview: Google only accepts addresses listed in advance. Use the live app.");
     }
     const client = CLIENTS[activeClient];
     if (!client.id || !client.secret) throw new InputError(`Add ${client.settings} first${onLaptop ? ' (scripts/setup-wizard.sh)' : ''}.`);
@@ -228,7 +228,7 @@ export function createAnalytics(deps: {
     if (!row || row.status !== 'ok' || row.reminded_at) return;
     if (deps.now().getTime() - Date.parse(row.connected_at) < REMIND_AFTER_MS) return;
     await deps.telegram.send('youtubeIQ: reconnect your channel. Google ends the YouTube Analytics connection tomorrow (sign-in app in Testing mode). '
-      + 'Open Research > Keywords > Top Search Terms and click Disconnect, then Connect my channel.');
+      + 'Open Channel Settings (account menu) and click Re-authenticate.');
     await store.run('UPDATE analytics_connection SET reminded_at = $1 WHERE id = 1', [deps.now().toISOString()]);
   }
 

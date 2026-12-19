@@ -108,3 +108,18 @@ vidIQ's tool opens in a 1,517 px wide window inside YouTube, ours fills the page
 | Thumbnail | 16:9, views + VPH pills bottom left, length bottom right | same | |
 | Search box height | 42 | 42 | 0 |
 | Under the thumbnail | title (2 lines), channel • age | same | |
+
+## Channel Settings (vidiq-data 10)
+
+Checked 2026-12-19 at **1426 x 788** against app.vidiq.com/channel-settings, same day, same size (`getBoundingClientRect`).
+
+| Part | vidIQ | ours | diff |
+|---|---|---|---|
+| YouTube card x / y / size | 377 / 86, 992 x 149 | 377 / 86, 992 x 148 | 1 |
+| Instagram card y / size | 283, 992 x 173 | 282, 992 x 172 | 1 |
+| Card title x / y, size | 402 / 111, 21 px 660 | 401 / 110, 21 px 660 | 1 |
+| Channel picture | 414 / 160, 32 x 32 | 413 / 160, 32 x 32 | 1 |
+| Buttons y / height, right edge | 158 / 36, 1332 | 158 / 36, 1332 | 0 |
+| Button widths | 127, 157, 174 | 134, 165, 182 | +7/+8: vidIQ's font is not loaded yet (ticket 16) |
+| Add Channel dialog | 533 / 267, 360 x 254 | 533 / 268, 360 x 252 | 2 |
+| Dialog option text x | 614, 603 | 613, 605 | 2 |

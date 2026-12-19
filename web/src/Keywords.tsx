@@ -27,7 +27,7 @@ const COST = 'Costs 100 YouTube units: uses 1 of today\'s 50 keyword searches (f
 
 /** Keywords tab: ideas for my channel until a topic is searched, then its scores and autocomplete ideas; and the team's saved keywords. */
 export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
-  // ?sub=top: where Google sends me back after "Connect my channel".
+  // ?sub=top: the Top Search Terms tab (links from Research's top three).
   const [sub, setSub] = useState<'for-you' | 'top' | 'rising' | 'saved' | 'rank' | 'tags'>(() => (new URLSearchParams(location.hash.split('?')[1]).get('sub') === 'top' ? 'top' : 'for-you'));
   const [result, setResult] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);

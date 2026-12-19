@@ -44,7 +44,7 @@ Before ticket 05, everything was in `data/youtubeiq.db`. Copy it into the new da
 
 3. It prints a table with the rows in the old file (`source`), the rows it added (`copied`) and the rows now in the new database (`target`). If any table has fewer rows than the old file, it stops and saves nothing.
 4. Running it again is safe: rows already copied are skipped, so `copied` shows 0.
-5. Start youtubeIQ and press "Connect my channel" again: the analytics sign-in is not copied (it was locked with a laptop-only key).
+5. Start youtubeIQ and open the account menu > **Channel Settings** > **Re-authenticate**: the analytics sign-in is not copied (it was locked with a laptop-only key).
 
 Keep `data/youtubeiq.db` until the online version has run a full day without errors.
 
@@ -60,11 +60,11 @@ youtubeIQ runs on Vercel (pages and server code, `vercel.json`) with its databas
   - **60-day rule:** in a public repository, GitHub turns scheduled workflows off after 60 days without any change to the repository, and emails you first. To turn it back on: **Actions** > **Jobs** > **Enable workflow**. A private repository has no such rule.
   - **Free minutes:** a private repository gets 2,000 free GitHub Actions minutes a month; the hourly job alone uses roughly 750 (each run is rounded up to a whole minute). Public repositories have no limit.
 - **Backups:** GitHub's **Backup** workflow (`.github/workflows/backup.yml`) makes an encrypted copy of the live database every night at 18:30 UTC (02:30 Manila) and keeps it 14 days (secrets `DATABASE_URL_PRODUCTION` and `BACKUP_KEY`; keep your own copy of `BACKUP_KEY` in a password manager). A failure sends a Telegram message. Restoring one: `docs/restore.md`.
-- **Connect my channel (Top Search Terms) online:** it uses the same Web OAuth client as the sign-in, so Google must know its callback and scope once:
+- **Connect the channel (Channel Settings > Re-authenticate; Top Search Terms needs it) online:** it uses the same Web OAuth client as the sign-in, so Google must know its callback and scope once:
   1. Google Cloud Console > **APIs & Services** > **Credentials** > the Web client (the one in `GOOGLE_CLIENT_ID`) > **Authorized redirect URIs** > **Add URI**: `https://<the live address>/api/analytics/callback` (the live address is `PUBLIC_URL`) > **Save**.
   2. **APIs & Services** > **OAuth consent screen** (Google Auth Platform) > **Data Access** > **Add or remove scopes** > tick `.../auth/yt-analytics.readonly` (YouTube Analytics API, read-only) > **Update** > **Save**. If it isn't listed: **Library** > search "YouTube Analytics API" > **Enable**, then try again.
   3. Vercel project > **Settings** > **Environment Variables** > add `TOKEN_KEY` (Production only) with a long random value: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`. It encrypts the saved Google access; changing it means connecting again. Then **Deployments** > ⋮ on the latest production deployment > **Redeploy**, so the live app gets it.
-  4. Open the live app > **Research** > **Keywords** > **Top Search Terms** > **Connect my channel**.
+  4. Open the live app > account menu (bottom of the left menu) > **Channel Settings** > **Re-authenticate**. It opens vidIQ's channel check in a new tab and Google's sign-in for youtubeIQ in this one.
   Branch previews can't connect (Google only accepts addresses listed in advance). On the laptop it keeps using the Desktop client (`YOUTUBE_OAUTH_CLIENT_ID`, localhost).
 - **Connect vidIQ (vidIQ's own data, DECISIONS #28):** vidIQ only accepts sign-ins that return to `localhost`, so the live app is connected **from the laptop**, saving straight into the live database. The live app then keeps and renews that connection by itself. Nothing to set up at vidIQ: youtubeIQ registers itself on the first click.
   1. On the laptop, in Git Bash in the project folder, start youtubeIQ on the live database (`DATABASE_URL_PRODUCTION` and `TOKEN_KEY` from `server.env`; the same `TOKEN_KEY` as Vercel's, or the live app can't read the saved access):

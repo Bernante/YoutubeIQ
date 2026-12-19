@@ -1,0 +1,29 @@
+{
+  "_meta": {
+    "widgetData": {
+      "status": "verification_required",
+      "kind": "youtube_mfa",
+      "purpose": "verify_before_connect",
+      "authorizationUrl": "https://mcp.vidiq.com/mcp/mfa/youtube/start?elicitation_id=ID&handoff_token=TOKEN",
+      "widgetLayout": "variant",
+      "widgetExperiment": {
+        "flagKey": "mcp-account-connection-cards",
+        "variant": "variant",
+        "toolName": "vidiq_connect_youtube_channel",
+        "clientProduct": null
+      }
+    },
+    "analyticsToken": "TOKEN"
+  },
+  "content": [
+    {
+      "type": "text",
+      "text": "Confirm an already connected YouTube channel, then call this tool again to connect the new channel.\n\nOpen this link to continue: https://mcp.vidiq.com/mcp/mfa/youtube/start?elicitation_id=ID&handoff_token=TOKEN\n\nTell the user to tick every permission box on Google's screen. Only the user can do this, in their own browser: you cannot do it for them, and you must not open or fetch the link yourself. Stop here and give the user the link and what to do in your reply, even if they are not following along right now. Once they tell you it is done, retry the request that needed it."
+    }
+  ],
+  "structuredContent": {
+    "status": "verification_required",
+    "kind": "youtube_mfa",
+    "message": "Confirm an already connected YouTube channel, then call this tool again to connect the new channel.\n\nOpen this link to continue: https://mcp.vidiq.com/mcp/mfa/youtube/start?elicitation_id=ID&handoff_token=TOKEN\n\nTell the user to tick every permission box on Google's screen. Only the user can do this, in their own browser: you cannot do it for them, and you must not open or fetch the link yourself. Stop here and give the user the link and what to do in your reply, even if they are not following along right now. Once they tell you it is done, retry the request that needed it."
+  }
+}

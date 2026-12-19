@@ -62,7 +62,7 @@ if (import.meta.main) {
   try {
     const counts = await copyFromSqlite(process.argv[2] ?? projectRoot + 'data/youtubeiq.db', app.store);
     console.table(counts);
-    console.log('Copy done. The analytics connection was not copied: use "Connect my channel" again.');
+    console.log('Copy done. The analytics connection was not copied: click Re-authenticate in Channel Settings.');
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
     process.exitCode = 1;

@@ -69,7 +69,7 @@ test('before connecting, top search terms say so; after, they list my YouTube-se
 
     const back = await connect(h);
     assert.equal(back.status, 302);
-    assert.equal(back.headers.get('location'), '/#/research/keywords?sub=top');
+    assert.equal(back.headers.get('location'), '/#/channel-settings');
 
     const res = await h.get('/api/keywords/top-search-terms?days=7');
     assert.equal(res.status, 200);
@@ -317,7 +317,7 @@ test('the daily job sends one Telegram reminder 6 days after connecting (Google 
     h.clock.advance(86_400_000);
     await h.app.jobs.run('daily');
     assert.equal(h.telegram.length, 1);
-    assert.match((h.telegram[0] as { text: string }).text, /reconnect/i);
+    assert.match((h.telegram[0] as { text: string }).text, /Channel Settings.*Re-authenticate/);
     h.clock.advance(86_400_000);
     await h.app.jobs.run('daily');
     assert.equal(h.telegram.length, 1, 'only one reminder per connection');
