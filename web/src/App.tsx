@@ -112,6 +112,17 @@ function useCredits() {
   return credits?.connected ? credits : null;
 }
 
+type VidiqAccount = { connected: boolean; email?: string | null; channels?: { id: string; title: string; handle: string }[] };
+
+/** The connected vidIQ account (email and its YouTube channels), as vidIQ's own account row shows it. */
+function useVidiqAccount() {
+  const [account, setAccount] = useState<VidiqAccount | null>(null);
+  useEffect(() => { api<VidiqAccount>('GET', '/api/vidiq').then(setAccount, () => setAccount(null)); }, []);
+  return account?.connected ? account : null;
+}
+
+const initials = (title: string) => title.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
+
 /** Closes an open menu or popover on Escape or a click outside `ref`. */
 function useDismiss(open: boolean, close: () => void, ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -173,6 +184,7 @@ function CreditPopover({ c }: { c: Balance }) {
 /** vidIQ's account row at the bottom of the sidebar: settings icon, email and plan (opens the account menu), credit ring. */
 function AccountRow({ me }: { me: Me | null }) {
   const credits = useCredits();
+  const vidiq = useVidiqAccount();
   const [open, setOpen] = useState<'menu' | 'credits' | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(null), []);
@@ -184,7 +196,7 @@ function AccountRow({ me }: { me: Me | null }) {
       <button className="account" aria-label="Open account menu" aria-expanded={open === 'menu'} onClick={() => toggle('menu')}>
         <SettingsIcon size={18} aria-hidden />
         <span className="account-text">
-          <span className="account-email">{me?.email ?? 'Agent Desk'}</span>
+          <span className="account-email">{vidiq?.email ?? me?.email ?? 'vidIQ not connected'}</span>
           {credits?.plan && <span className="account-plan">{credits.plan}</span>}
         </span>
       </button>
@@ -200,8 +212,10 @@ function AccountRow({ me }: { me: Me | null }) {
         <div className="account-menu" role="menu">
           <a role="menuitem" href="#/settings" onClick={close}><SettingsIcon size={18} aria-hidden /><span>Account Settings</span></a>
           {me?.email && <button role="menuitem" onClick={signOut}><LogOut size={18} aria-hidden /><span>Logout</span></button>}
-          <p className="account-menu-head">Accounts</p>
-          <a role="menuitem" href="#/settings" onClick={close}><span className="account-avatar" aria-hidden>AD</span><span>Agent Desk</span></a>
+          {vidiq?.channels?.length ? <p className="account-menu-head">Accounts</p> : null}
+          {vidiq?.channels?.map((c) => (
+            <a key={c.id} role="menuitem" href="#/settings" onClick={close} title={c.handle}><span className="account-avatar" aria-hidden>{initials(c.title)}</span><span>{c.title}</span></a>
+          ))}
         </div>
       )}
     </div>
