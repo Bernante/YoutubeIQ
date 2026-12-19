@@ -5,7 +5,7 @@ import { ago } from './video.tsx';
 
 type VidiqStatus =
   | { connected: false; reconnect?: true }
-  | { connected: true; connectedBy: string | null; connectedAt: string };
+  | { connected: true; connectedBy: string | null; connectedAt: string; email: string | null; channels: { id: string; title: string; handle: string }[] };
 
 /** Settings: the vidIQ account youtubeIQ takes its data from (vidiq-data ticket 01). */
 export function Settings({ role }: { role: Me['role'] | null }) {
@@ -23,7 +23,9 @@ export function Settings({ role }: { role: Me['role'] | null }) {
         : !vidiq ? <p className="hint">Loading…</p>
         : vidiq.connected ? (
           <>
-            <p>Connected{vidiq.connectedBy ? ` by ${vidiq.connectedBy}` : ''}, {ago(vidiq.connectedAt)}.</p>
+            <p>Connected as <strong>{vidiq.email ?? 'unknown'}</strong></p>
+            <p className="hint">Channels: {vidiq.channels.length ? vidiq.channels.map((c) => `${c.title} (${c.handle})`).join(', ') : 'none connected at vidIQ'}</p>
+            <p className="hint">Connected{vidiq.connectedBy ? ` by ${vidiq.connectedBy}` : ''} {ago(vidiq.connectedAt)}.</p>
             {owner && <div className="card-foot"><button className="btn btn--ghost" onClick={disconnect}>Disconnect</button></div>}
           </>
         ) : (

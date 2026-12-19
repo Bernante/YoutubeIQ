@@ -66,3 +66,8 @@ youtubeIQ runs on Vercel (pages and server code, `vercel.json`) with its databas
   3. Vercel project > **Settings** > **Environment Variables** > add `TOKEN_KEY` (Production only) with a long random value: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`. It encrypts the saved Google access; changing it means connecting again. Then **Deployments** > ⋮ on the latest production deployment > **Redeploy**, so the live app gets it.
   4. Open the live app > **Research** > **Keywords** > **Top Search Terms** > **Connect my channel**.
   Branch previews can't connect (Google only accepts addresses listed in advance). On the laptop it keeps using the Desktop client (`YOUTUBE_OAUTH_CLIENT_ID`, localhost).
+- **Connect vidIQ (vidIQ's own data, DECISIONS #28):** nothing to set up at vidIQ: youtubeIQ registers itself with vidIQ's MCP server on the first click. It needs `TOKEN_KEY` (step 3 above), which encrypts the saved vidIQ access too.
+  1. Open the live app > click **Agent Desk** at the bottom of the left menu (Settings) > **vidIQ** > **Connect vidIQ** (owners only).
+  2. Sign in at vidIQ with the account that has the channel connected, and allow access.
+  3. Settings shows **Connected as** with that account's email and channels. The connection renews itself. If vidIQ ever refuses it, a Telegram message says "vidIQ connection stopped: reconnect in Settings" and Settings shows **Reconnect**.
+  Branch previews can't connect. On the laptop the callback is `http://localhost:4545/api/vidiq/callback`; the laptop and the live app each keep their own connection.

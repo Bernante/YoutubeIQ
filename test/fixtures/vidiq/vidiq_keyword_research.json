@@ -1,0 +1,947 @@
+{
+  "_meta": {
+    "widgetData": {
+      "mode": "research",
+      "country": null,
+      "query": null,
+      "seedKeyword": {
+        "keyword": "claude code",
+        "relatedScore": null,
+        "volume": 100,
+        "competition": 73,
+        "overall": 70.8,
+        "estimatedMonthlySearch": 38763400,
+        "baselineMonthlySearches30d": 45040084,
+        "searchDemandGrowthPct": null,
+        "metricsAsOf": "2026-12-18T09:23:22.000Z",
+        "monthlySearchesDisplay": "38,763,400",
+        "volumeScoreLabel": "Very high",
+        "countryVolume": null,
+        "topMarkets": [
+          {
+            "country": "IN",
+            "pct": 0.14378643
+          },
+          {
+            "country": "BR",
+            "pct": 0.13878548
+          },
+          {
+            "country": "US",
+            "pct": 0.07542771
+          },
+          {
+            "country": "PK",
+            "pct": 0.04711412
+          },
+          {
+            "country": "VN",
+            "pct": 0.046174094
+          },
+          {
+            "country": "JP",
+            "pct": 0.030268848
+          },
+          {
+            "country": "BD",
+            "pct": 0.029103216
+          },
+          {
+            "country": "TR",
+            "pct": 0.028426396
+          },
+          {
+            "country": "ES",
+            "pct": 0.02714796
+          },
+          {
+            "country": "DE",
+            "pct": 0.02677195
+          },
+          {
+            "country": "GB",
+            "pct": 0.019364541
+          },
+          {
+            "country": "MA",
+            "pct": 0.017334085
+          },
+          {
+            "country": "PH",
+            "pct": 0.01710848
+          },
+          {
+            "country": "CA",
+            "pct": 0.015642038
+          },
+          {
+            "country": "FR",
+            "pct": 0.014664411
+          },
+          {
+            "country": "CO",
+            "pct": 0.014025193
+          },
+          {
+            "country": "MX",
+            "pct": 0.013724384
+          },
+          {
+            "country": "ID",
+            "pct": 0.012596353
+          },
+          {
+            "country": "NL",
+            "pct": 0.01176913
+          },
+          {
+            "country": "PE",
+            "pct": 0.011468321
+          }
+        ],
+        "dailyVolume": [
+          {
+            "date": "2026-11-18",
+            "searchVolume": 1439542,
+            "growth": null
+          },
+          {
+            "date": "2026-11-19",
+            "searchVolume": 1369688,
+            "growth": -4.852515591764603
+          },
+          {
+            "date": "2026-11-20",
+            "searchVolume": 1382937,
+            "growth": 0.9673005823223976
+          },
+          {
+            "date": "2026-11-21",
+            "searchVolume": 1431773,
+            "growth": 3.5313249988972744
+          },
+          {
+            "date": "2026-11-22",
+            "searchVolume": 1423602,
+            "growth": -0.5706910243453396
+          },
+          {
+            "date": "2026-11-23",
+            "searchVolume": 1403617,
+            "growth": -1.4038333747775011
+          },
+          {
+            "date": "2026-11-24",
+            "searchVolume": 1484174,
+            "growth": 5.739243682571528
+          },
+          {
+            "date": "2026-11-25",
+            "searchVolume": 1494341,
+            "growth": 0.6850274967759845
+          },
+          {
+            "date": "2026-11-26",
+            "searchVolume": 1532828,
+            "growth": 2.575516565496095
+          },
+          {
+            "date": "2026-11-27",
+            "searchVolume": 1422308,
+            "growth": -7.210202318851169
+          },
+          {
+            "date": "2026-11-28",
+            "searchVolume": 1299680,
+            "growth": -8.621761250024608
+          },
+          {
+            "date": "2026-11-29",
+            "searchVolume": 1326291,
+            "growth": 2.0475040009848575
+          },
+          {
+            "date": "2026-11-30",
+            "searchVolume": 1311960,
+            "growth": -1.0805321004214008
+          },
+          {
+            "date": "2026-12-01",
+            "searchVolume": 1378692,
+            "growth": 5.086435562059819
+          },
+          {
+            "date": "2026-12-02",
+            "searchVolume": 1305015,
+            "growth": -5.343978205429494
+          },
+          {
+            "date": "2026-12-03",
+            "searchVolume": 1358616,
+            "growth": 4.107309111389524
+          },
+          {
+            "date": "2026-12-04",
+            "searchVolume": 1211382,
+            "growth": -10.837057711671289
+          },
+          {
+            "date": "2026-12-05",
+            "searchVolume": 1207247,
+            "growth": -0.3413456696566401
+          },
+          {
+            "date": "2026-12-06",
+            "searchVolume": 1245901,
+            "growth": 3.201830279967562
+          },
+          {
+            "date": "2026-12-07",
+            "searchVolume": 1232623,
+            "growth": -1.0657347574165204
+          },
+          {
+            "date": "2026-12-08",
+            "searchVolume": 1275755,
+            "growth": 3.4992045418591085
+          },
+          {
+            "date": "2026-12-09",
+            "searchVolume": 1205819,
+            "growth": -5.481930307935301
+          },
+          {
+            "date": "2026-12-10",
+            "searchVolume": 1144773,
+            "growth": -5.062617192132484
+          },
+          {
+            "date": "2026-12-11",
+            "searchVolume": 1153858,
+            "growth": 0.7936071168694581
+          },
+          {
+            "date": "2026-12-12",
+            "searchVolume": 1170326,
+            "growth": 1.4272120139566569
+          },
+          {
+            "date": "2026-12-13",
+            "searchVolume": 1082534,
+            "growth": -7.501499582167703
+          },
+          {
+            "date": "2026-12-14",
+            "searchVolume": 1146258,
+            "growth": 5.886558759355364
+          },
+          {
+            "date": "2026-12-15",
+            "searchVolume": 1122548,
+            "growth": -2.0684697511380508
+          },
+          {
+            "date": "2026-12-16",
+            "searchVolume": 1118382,
+            "growth": -0.37111998774217225
+          },
+          {
+            "date": "2026-12-17",
+            "searchVolume": 1080931,
+            "growth": -3.348676927919083
+          }
+        ]
+      },
+      "relatedKeywords": [
+        {
+          "keyword": "claude code tutorial",
+          "relatedScore": null,
+          "volume": 91.97345175218929,
+          "competition": 59,
+          "overall": 71.58407105131357,
+          "estimatedMonthlySearch": 1449686,
+          "baselineMonthlySearches30d": 1808210.9,
+          "searchDemandGrowthPct": null,
+          "metricsAsOf": "2026-12-18T09:23:22.000Z",
+          "monthlySearchesDisplay": "1,449,686",
+          "volumeScoreLabel": "Very high",
+          "countryVolume": null,
+          "topMarkets": [
+            {
+              "country": "IN",
+              "pct": 0.18668596
+            },
+            {
+              "country": "US",
+              "pct": 0.07814761
+            },
+            {
+              "country": "BR",
+              "pct": 0.06946454
+            },
+            {
+              "country": "BD",
+              "pct": 0.05788712
+            },
+            {
+              "country": "DE",
+              "pct": 0.05209841
+            },
+            {
+              "country": "ID",
+              "pct": 0.031837918
+            },
+            {
+              "country": "PK",
+              "pct": 0.030390738
+            },
+            {
+              "country": "VN",
+              "pct": 0.027496383
+            },
+            {
+              "country": "IT",
+              "pct": 0.027496383
+            },
+            {
+              "country": "ES",
+              "pct": 0.026049204
+            },
+            {
+              "country": "MX",
+              "pct": 0.02170767
+            },
+            {
+              "country": "PH",
+              "pct": 0.02170767
+            },
+            {
+              "country": "PL",
+              "pct": 0.020260492
+            },
+            {
+              "country": "CO",
+              "pct": 0.020260492
+            },
+            {
+              "country": "GB",
+              "pct": 0.018813314
+            },
+            {
+              "country": "MA",
+              "pct": 0.015918959
+            },
+            {
+              "country": "TR",
+              "pct": 0.015918959
+            },
+            {
+              "country": "FR",
+              "pct": 0.01447178
+            },
+            {
+              "country": "NL",
+              "pct": 0.013024602
+            },
+            {
+              "country": "AE",
+              "pct": 0.011577424
+            }
+          ]
+        },
+        {
+          "keyword": "claude code skills",
+          "relatedScore": null,
+          "volume": 92.60258089772215,
+          "competition": 50.3,
+          "overall": 75.4415485386333,
+          "estimatedMonthlySearch": 1597420,
+          "baselineMonthlySearches30d": 1894293.4,
+          "searchDemandGrowthPct": null,
+          "metricsAsOf": "2026-12-18T09:23:22.000Z",
+          "monthlySearchesDisplay": "1,597,420",
+          "volumeScoreLabel": "Very high",
+          "countryVolume": null,
+          "topMarkets": [
+            {
+              "country": "BR",
+              "pct": 0.13464053
+            },
+            {
+              "country": "IN",
+              "pct": 0.12287582
+            },
+            {
+              "country": "US",
+              "pct": 0.08366013
+            },
+            {
+              "country": "PK",
+              "pct": 0.048366014
+            },
+            {
+              "country": "TR",
+              "pct": 0.041830067
+            },
+            {
+              "country": "ES",
+              "pct": 0.03398693
+            },
+            {
+              "country": "VN",
+              "pct": 0.03006536
+            },
+            {
+              "country": "MA",
+              "pct": 0.02875817
+            },
+            {
+              "country": "DE",
+              "pct": 0.02745098
+            },
+            {
+              "country": "GB",
+              "pct": 0.026143791
+            },
+            {
+              "country": "CO",
+              "pct": 0.023529412
+            },
+            {
+              "country": "BD",
+              "pct": 0.023529412
+            },
+            {
+              "country": "PH",
+              "pct": 0.018300654
+            },
+            {
+              "country": "MX",
+              "pct": 0.016993465
+            },
+            {
+              "country": "IT",
+              "pct": 0.015686275
+            },
+            {
+              "country": "PE",
+              "pct": 0.015686275
+            },
+            {
+              "country": "AR",
+              "pct": 0.014379085
+            },
+            {
+              "country": "DZ",
+              "pct": 0.014379085
+            },
+            {
+              "country": "CA",
+              "pct": 0.014379085
+            },
+            {
+              "country": "JP",
+              "pct": 0.014379085
+            }
+          ]
+        },
+        {
+          "keyword": "claude code for beginners",
+          "relatedScore": null,
+          "volume": 82.07102434198549,
+          "competition": 58,
+          "overall": 66.04261460519129,
+          "estimatedMonthlySearch": 314712,
+          "baselineMonthlySearches30d": 421622.5,
+          "searchDemandGrowthPct": null,
+          "metricsAsOf": "2026-12-18T09:23:22.000Z",
+          "monthlySearchesDisplay": "314,712",
+          "volumeScoreLabel": "Very high",
+          "countryVolume": null,
+          "topMarkets": [
+            {
+              "country": "IN",
+              "pct": 0.3015873
+            },
+            {
+              "country": "US",
+              "pct": 0.11111111
+            },
+            {
+              "country": "GB",
+              "pct": 0.06349207
+            },
+            {
+              "country": "NP",
+              "pct": 0.03968254
+            },
+            {
+              "country": "BD",
+              "pct": 0.031746034
+            },
+            {
+              "country": "AE",
+              "pct": 0.031746034
+            },
+            {
+              "country": "AU",
+              "pct": 0.031746034
+            },
+            {
+              "country": "DE",
+              "pct": 0.031746034
+            },
+            {
+              "country": "PK",
+              "pct": 0.031746034
+            },
+            {
+              "country": "NL",
+              "pct": 0.023809524
+            },
+            {
+              "country": "ZA",
+              "pct": 0.023809524
+            },
+            {
+              "country": "MX",
+              "pct": 0.023809524
+            },
+            {
+              "country": "TR",
+              "pct": 0.023809524
+            },
+            {
+              "country": "VN",
+              "pct": 0.023809524
+            },
+            {
+              "country": "TH",
+              "pct": 0.015873017
+            },
+            {
+              "country": "ET",
+              "pct": 0.015873017
+            },
+            {
+              "country": "MA",
+              "pct": 0.015873017
+            },
+            {
+              "country": "ID",
+              "pct": 0.015873017
+            },
+            {
+              "country": "CA",
+              "pct": 0.015873017
+            },
+            {
+              "country": "BR",
+              "pct": 0.007936508
+            }
+          ]
+        },
+        {
+          "keyword": "how to use claude code",
+          "relatedScore": null,
+          "volume": 95.7758889967959,
+          "competition": 61,
+          "overall": 73.06553339807755,
+          "estimatedMonthlySearch": 2606142,
+          "baselineMonthlySearches30d": 3366539.2,
+          "searchDemandGrowthPct": null,
+          "metricsAsOf": "2026-12-18T09:23:22.000Z",
+          "monthlySearchesDisplay": "2,606,142",
+          "volumeScoreLabel": "Very high",
+          "countryVolume": null,
+          "topMarkets": [
+            {
+              "country": "IN",
+              "pct": 0.2897685
+            },
+            {
+              "country": "PK",
+              "pct": 0.123226285
+            },
+            {
+              "country": "US",
+              "pct": 0.08961912
+            },
+            {
+              "country": "BD",
+              "pct": 0.0575056
+            },
+            {
+              "country": "NG",
+              "pct": 0.036594473
+            },
+            {
+              "country": "PH",
+              "pct": 0.03510082
+            },
+            {
+              "country": "GB",
+              "pct": 0.027632562
+            },
+            {
+              "country": "CA",
+              "pct": 0.020911127
+            },
+            {
+              "country": "VN",
+              "pct": 0.01867065
+            },
+            {
+              "country": "NP",
+              "pct": 0.017176997
+            },
+            {
+              "country": "DE",
+              "pct": 0.016430171
+            },
+            {
+              "country": "BR",
+              "pct": 0.014189694
+            },
+            {
+              "country": "MA",
+              "pct": 0.013442867
+            },
+            {
+              "country": "AE",
+              "pct": 0.01120239
+            },
+            {
+              "country": "AU",
+              "pct": 0.010455564
+            },
+            {
+              "country": "TR",
+              "pct": 0.009708738
+            },
+            {
+              "country": "SG",
+              "pct": 0.009708738
+            },
+            {
+              "country": "ET",
+              "pct": 0.009708738
+            },
+            {
+              "country": "JP",
+              "pct": 0.00746826
+            },
+            {
+              "country": "NL",
+              "pct": 0.00746826
+            }
+          ]
+        },
+        {
+          "keyword": "claude code hooks",
+          "relatedScore": null,
+          "volume": 69.84656831649183,
+          "competition": 32.6,
+          "overall": 68.8679409898951,
+          "estimatedMonthlySearch": 47753,
+          "baselineMonthlySearches30d": 36767.1,
+          "searchDemandGrowthPct": null,
+          "metricsAsOf": "2026-12-18T09:23:22.000Z",
+          "monthlySearchesDisplay": "47,753",
+          "volumeScoreLabel": "High",
+          "countryVolume": null,
+          "topMarkets": [
+            {
+              "country": "IN",
+              "pct": 0.21428572
+            },
+            {
+              "country": "RO",
+              "pct": 0.071428575
+            },
+            {
+              "country": "CA",
+              "pct": 0.071428575
+            },
+            {
+              "country": "DE",
+              "pct": 0.071428575
+            },
+            {
+              "country": "NP",
+              "pct": 0.071428575
+            },
+            {
+              "country": "TR",
+              "pct": 0.071428575
+            },
+            {
+              "country": "GB",
+              "pct": 0.071428575
+            },
+            {
+              "country": "AU",
+              "pct": 0.071428575
+            },
+            {
+              "country": "ES",
+              "pct": 0.071428575
+            },
+            {
+              "country": "RS",
+              "pct": 0.071428575
+            },
+            {
+              "country": "CL",
+              "pct": 0.071428575
+            },
+            {
+              "country": "BD",
+              "pct": 0.071428575
+            }
+          ]
+        }
+      ],
+      "sort": null,
+      "risingKeywords": [],
+      "questions": [],
+      "matchingTerms": [],
+      "period": null,
+      "availableTopics": [],
+      "vphDailyViews": [
+        {
+          "date": "2026-11-20",
+          "viewsPerHour": 454178
+        },
+        {
+          "date": "2026-11-21",
+          "viewsPerHour": 449096
+        },
+        {
+          "date": "2026-11-22",
+          "viewsPerHour": 440607
+        },
+        {
+          "date": "2026-11-23",
+          "viewsPerHour": 496752
+        },
+        {
+          "date": "2026-11-24",
+          "viewsPerHour": 481851
+        },
+        {
+          "date": "2026-11-25",
+          "viewsPerHour": 491995
+        },
+        {
+          "date": "2026-11-26",
+          "viewsPerHour": 492029
+        },
+        {
+          "date": "2026-11-27",
+          "viewsPerHour": 476983
+        },
+        {
+          "date": "2026-11-28",
+          "viewsPerHour": 441413
+        },
+        {
+          "date": "2026-11-29",
+          "viewsPerHour": 585531
+        },
+        {
+          "date": "2026-11-30",
+          "viewsPerHour": 520371
+        },
+        {
+          "date": "2026-12-01",
+          "viewsPerHour": 492301
+        },
+        {
+          "date": "2026-12-02",
+          "viewsPerHour": 525739
+        },
+        {
+          "date": "2026-12-03",
+          "viewsPerHour": 448735
+        },
+        {
+          "date": "2026-12-04",
+          "viewsPerHour": 496374
+        },
+        {
+          "date": "2026-12-05",
+          "viewsPerHour": 462137
+        },
+        {
+          "date": "2026-12-06",
+          "viewsPerHour": 536739
+        },
+        {
+          "date": "2026-12-07",
+          "viewsPerHour": 481485
+        },
+        {
+          "date": "2026-12-08",
+          "viewsPerHour": 462760
+        },
+        {
+          "date": "2026-12-09",
+          "viewsPerHour": 449894
+        },
+        {
+          "date": "2026-12-10",
+          "viewsPerHour": 494398
+        },
+        {
+          "date": "2026-12-11",
+          "viewsPerHour": 469491
+        },
+        {
+          "date": "2026-12-12",
+          "viewsPerHour": 489523
+        },
+        {
+          "date": "2026-12-13",
+          "viewsPerHour": 473691
+        },
+        {
+          "date": "2026-12-14",
+          "viewsPerHour": 472732
+        },
+        {
+          "date": "2026-12-15",
+          "viewsPerHour": 465261
+        },
+        {
+          "date": "2026-12-16",
+          "viewsPerHour": 520105
+        },
+        {
+          "date": "2026-12-17",
+          "viewsPerHour": 486876
+        }
+      ],
+      "viewMomentum": [
+        {
+          "date": "2026-11-20",
+          "viewsPerHour": 454178
+        },
+        {
+          "date": "2026-11-21",
+          "viewsPerHour": 449096
+        },
+        {
+          "date": "2026-11-22",
+          "viewsPerHour": 440607
+        },
+        {
+          "date": "2026-11-23",
+          "viewsPerHour": 496752
+        },
+        {
+          "date": "2026-11-24",
+          "viewsPerHour": 481851
+        },
+        {
+          "date": "2026-11-25",
+          "viewsPerHour": 491995
+        },
+        {
+          "date": "2026-11-26",
+          "viewsPerHour": 492029
+        },
+        {
+          "date": "2026-11-27",
+          "viewsPerHour": 476983
+        },
+        {
+          "date": "2026-11-28",
+          "viewsPerHour": 441413
+        },
+        {
+          "date": "2026-11-29",
+          "viewsPerHour": 585531
+        },
+        {
+          "date": "2026-11-30",
+          "viewsPerHour": 520371
+        },
+        {
+          "date": "2026-12-01",
+          "viewsPerHour": 492301
+        },
+        {
+          "date": "2026-12-02",
+          "viewsPerHour": 525739
+        },
+        {
+          "date": "2026-12-03",
+          "viewsPerHour": 448735
+        },
+        {
+          "date": "2026-12-04",
+          "viewsPerHour": 496374
+        },
+        {
+          "date": "2026-12-05",
+          "viewsPerHour": 462137
+        },
+        {
+          "date": "2026-12-06",
+          "viewsPerHour": 536739
+        },
+        {
+          "date": "2026-12-07",
+          "viewsPerHour": 481485
+        },
+        {
+          "date": "2026-12-08",
+          "viewsPerHour": 462760
+        },
+        {
+          "date": "2026-12-09",
+          "viewsPerHour": 449894
+        },
+        {
+          "date": "2026-12-10",
+          "viewsPerHour": 494398
+        },
+        {
+          "date": "2026-12-11",
+          "viewsPerHour": 469491
+        },
+        {
+          "date": "2026-12-12",
+          "viewsPerHour": 489523
+        },
+        {
+          "date": "2026-12-13",
+          "viewsPerHour": 473691
+        },
+        {
+          "date": "2026-12-14",
+          "viewsPerHour": 472732
+        },
+        {
+          "date": "2026-12-15",
+          "viewsPerHour": 465261
+        },
+        {
+          "date": "2026-12-16",
+          "viewsPerHour": 520105
+        },
+        {
+          "date": "2026-12-17",
+          "viewsPerHour": 486876
+        }
+      ]
+    }
+  },
+  "content": [
+    {
+      "type": "text",
+      "text": "## Keyword research — mode: research\n\n### seedKeyword (1)\n| keyword | volume | competition | overall | estimatedMonthlySearch | searchDemandGrowthPct | topMarkets (top 3) | dailyVolume (latest day) |\n|---|---|---|---|---|---|---|---|\n| claude code | 100 | 73 | 71 | 38763400 | null | IN 14%, BR 14%, US 8% | 2026-12-17: 1080931 (-3.3%) |\n\n### relatedKeywords (5)\n| keyword | volume | competition | overall | estimatedMonthlySearch | searchDemandGrowthPct | topMarkets (top 3) |\n|---|---|---|---|---|---|---|\n| claude code tutorial | 92 | 59 | 72 | 1449686 | null | IN 19%, US 8%, BR 7% |\n| claude code skills | 93 | 50 | 75 | 1597420 | null | BR 13%, IN 12%, US 8% |\n| claude code for beginners | 82 | 58 | 66 | 314712 | null | IN 30%, US 11%, GB 6% |\n| how to use claude code | 96 | 61 | 73 | 2606142 | null | IN 29%, PK 12%, US 9% |\n| claude code hooks | 70 | 33 | 69 | 47753 | null | IN 21%, RO 7%, CA 7% |\n\nNote: Null or missing values are unknown, not 0: report those rows separately and keep real zeros and negative changes.\nNote: Exception: a null searchDemandGrowthPct means no stored change, usually because demand moved less than ±30%. It does not mean demand data is missing.\nNote: topMarkets shows at most the top three countries by search share: an absent country is unknown, not 0%.\nNote: dailyVolume (latest day), on seedKeyword only, is the seed's most recent day of searches and its day-over-day change. It is search demand, not video views."
+    }
+  ]
+}

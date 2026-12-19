@@ -28,7 +28,7 @@ type RpcMessage = { id?: number; result?: unknown; error?: { message?: string } 
 export type ToolResult = { content?: { type: string; text?: string }[]; structuredContent?: unknown; isError?: boolean };
 export type VidiqStatus =
   | { connected: false; reconnect?: true }
-  | { connected: true; connectedBy: string | null; connectedAt: string };
+  | { connected: true; connectedBy: string | null; connectedAt: string; email: string | null; channels: { id: string; title: string; handle: string }[] };
 
 /**
  * "Connect vidIQ" (vidiq-data ticket 01, DECISIONS #28): an owner signs in at vidIQ once; youtubeIQ keeps an encrypted,
@@ -217,7 +217,17 @@ export function createVidiq(deps: {
     const row = await readRow();
     if (!row) return { connected: false };
     if (row.last_error) return { connected: false, reconnect: true };
-    return { connected: true, connectedBy: row.connected_by, connectedAt: row.connected_at };
+    let account: { authenticatedAs?: string; channels?: { channelId: string; title: string; handle: string }[] };
+    try {
+      account = (await callTool('vidiq_user_channels')).structuredContent as typeof account; // free: 0 credits
+    } catch (err) {
+      if (err instanceof VidiqError && (await readRow())?.last_error) return { connected: false, reconnect: true };
+      throw err;
+    }
+    return {
+      connected: true, connectedBy: row.connected_by, connectedAt: row.connected_at, email: account?.authenticatedAs ?? null,
+      channels: (account?.channels ?? []).map((c) => ({ id: c.channelId, title: c.title, handle: c.handle })),
+    };
   }
 
   /** Forgets the vidIQ connection here (vidIQ publishes no revoke address). */

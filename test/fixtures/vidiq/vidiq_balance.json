@@ -1,0 +1,32 @@
+{
+  "_meta": {
+    "widgetData": {
+      "type": "limited",
+      "totalCredits": 64,
+      "renewableCredits": 0,
+      "maxRenewableCredits": 150,
+      "renewableResetsAt": "2027-01-06T16:11:44.581915Z",
+      "addOnCredits": 64,
+      "maxAddOnCredits": 120,
+      "planName": "Free"
+    }
+  },
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"type\":\"limited\",\"totalCredits\":64,\"renewableCredits\":0,\"maxRenewableCredits\":150,\"renewableResetsAt\":\"2027-01-06T16:11:44.581915Z\",\"addOnCredits\":64,\"maxAddOnCredits\":120,\"_credits\":{\"used\":0}}"
+    }
+  ],
+  "structuredContent": {
+    "type": "limited",
+    "totalCredits": 64,
+    "renewableCredits": 0,
+    "maxRenewableCredits": 150,
+    "renewableResetsAt": "2027-01-06T16:11:44.581915Z",
+    "addOnCredits": 64,
+    "maxAddOnCredits": 120,
+    "_credits": {
+      "used": 0
+    }
+  }
+}

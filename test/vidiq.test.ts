@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { startTestApp, TEST_ENV } from './harness.ts';
 
 const ENV = { ...TEST_ENV, TOKEN_KEY: 'a-test-token-key-that-is-long-enough-123' };
@@ -23,7 +24,7 @@ type FakeState = {
 
 /** vidIQ's MCP server: dynamic registration, PKCE authorize/token, rotating refresh tokens, Streamable HTTP JSON-RPC. */
 function fakeVidiq(over: Partial<FakeState> = {}) {
-  const s: FakeState = { registered: 0, live: new Set(), issued: 0, access: new Set(), tools: {}, seen: [], ...over };
+  const s: FakeState = { registered: 0, live: new Set(), issued: 0, access: new Set(), seen: [], ...over, tools: { vidiq_user_channels: USER_CHANNELS, ...over.tools } };
   const challenges = new Map<string, string>();
   const tokens = () => {
     s.issued++;
@@ -113,6 +114,9 @@ test('connect registers youtubeIQ at vidIQ once and sends me to vidIQ with PKCE'
   } finally { await h.close(); }
 });
 
+/** vidIQ's real vidiq_user_channels reply (2026-12-19), email replaced. */
+const USER_CHANNELS = JSON.parse(readFileSync(new URL('fixtures/vidiq/vidiq_user_channels.json', import.meta.url), 'utf8'));
+
 const BALANCE = { content: [{ type: 'text', text: '{"credits":27}' }] };
 
 test('after connecting, a tool call goes through an MCP session with my vidIQ access', async () => {
@@ -123,7 +127,11 @@ test('after connecting, a tool call goes through an MCP session with my vidIQ ac
     const back = await connect(h, vidiq);
     assert.equal(back.status, 302);
     assert.equal(back.headers.get('location'), '/#/settings');
-    assert.deepEqual((await h.get('/api/vidiq')).body, { connected: true, connectedBy: null, connectedAt: '2026-12-18T12:00:00.000Z' });
+    assert.deepEqual((await h.get('/api/vidiq')).body, {
+      connected: true, connectedBy: null, connectedAt: '2026-12-18T12:00:00.000Z',
+      email: 'owner@example.com', channels: [{ id: 'UCpbgloPu2UqmfGUVGLj4VXQ', title: 'Agent Desk', handle: '@agentdesklab' }],
+    });
+    vidiq.state.seen.length = 0;
 
     assert.deepEqual(await h.app.vidiq.callTool('vidiq_balance'), BALANCE);
     assert.deepEqual(vidiq.state.seen, [

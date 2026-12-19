@@ -1,0 +1,24 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"channels\":[{\"channelId\":\"UCpbgloPu2UqmfGUVGLj4VXQ\",\"title\":\"Agent Desk\",\"handle\":\"@agentdesklab\",\"subscriberCount\":12,\"viewCount\":9276,\"videoCount\":8}],\"authenticatedAs\":\"owner@example.com\",\"_credits\":{\"used\":0}}"
+    }
+  ],
+  "structuredContent": {
+    "channels": [
+      {
+        "channelId": "UCpbgloPu2UqmfGUVGLj4VXQ",
+        "title": "Agent Desk",
+        "handle": "@agentdesklab",
+        "subscriberCount": 12,
+        "viewCount": 9276,
+        "videoCount": 8
+      }
+    ],
+    "authenticatedAs": "owner@example.com",
+    "_credits": {
+      "used": 0
+    }
+  }
+}
