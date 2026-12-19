@@ -52,4 +52,4 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\\youtubeiq). Ask the user to OK merging `vidiq-data-02-sidebar-parity`, and the open free-vs-credits question; then V3 `tickets/vidiq-data/issues/03-keywords-from-vidiq.md` (TDD + code-review skills).
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Ask the user to OK merging `vidiq-data-02-sidebar-parity`, and the open free-vs-credits question; then V3 `tickets/vidiq-data/issues/03-keywords-from-vidiq.md` (TDD + code-review skills).
