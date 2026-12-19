@@ -1,4 +1,4 @@
-// Writes docs/vidiq-mcp-tools.md from a saved vidIQ `tools/list` reply: node scripts/vidiq-tools-doc.mjs data/vidiq-tools.json
+// Writes docs/vidiq-mcp-tools.md and server/vidiq-credits.json from a saved vidIQ `tools/list` reply: node scripts/vidiq-tools-doc.mjs data/vidiq-tools.json
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const [file] = process.argv.slice(2);
@@ -28,4 +28,16 @@ for (const t of tools) {
   out.push(...(rows.length ? ['| Input | Type | Required | Description |', '|---|---|---|---|', ...rows] : ['No input.']), '');
 }
 writeFileSync('docs/vidiq-mcp-tools.md', out.join('\n'));
+
+// Credits a call may spend, for the daily limit: the plain price; a price that depends on size takes the highest number
+// its Cost line names; no Cost line costs 0; a Cost line without a number is null (youtubeIQ refuses to call it).
+// shortcut: the highest number over-books size-priced tools against the daily limit; book vidIQ's quote when a page uses one.
+// readOnly: the tools vidIQ marks read-only, the only ones whose replies are cached.
+const credits = Object.fromEntries(tools.map((t) => {
+  const line = t.description.match(/Cost[^\n]*/)?.[0];
+  const numbers = (line?.match(/\d[\d,]*/g) ?? []).map((n) => Number(n.replace(/,/g, '')));
+  return [t.name, !line ? 0 : numbers.length ? Math.max(...numbers) : null];
+}));
+const readOnly = tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name);
+writeFileSync('server/vidiq-credits.json', JSON.stringify({ credits, readOnly }, null, 2) + '\n');
 console.log(`docs/vidiq-mcp-tools.md: ${tools.length} tools`);

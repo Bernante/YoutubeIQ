@@ -165,7 +165,7 @@ export function createApp(deps: AppDeps) {
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const vidiq = createVidiq({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const jobs = createJobs({
-    store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, telegram, now: deps.now,
+    store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, vidiq, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -254,6 +254,8 @@ export function createApp(deps: AppDeps) {
       return;
     }
     if (req.method === 'GET' && path === '/api/vidiq') return sendJson(res, 200, await vidiq.status());
+    if (req.method === 'GET' && path === '/api/vidiq/credits') return sendJson(res, 200, await vidiq.credits());
+    if (req.method === 'POST' && path === '/api/settings/vidiq-limit') return sendJson(res, 200, await vidiq.setDailyLimit((await readJson(req)).limit));
     if (req.method === 'GET' && path === '/api/vidiq/connect') return vidiq.connect(res);
     if (req.method === 'GET' && path === '/api/vidiq/callback') return vidiq.callback(req, res, url, user.email);
     if (req.method === 'DELETE' && path === '/api/vidiq/connection') {

@@ -7,7 +7,7 @@ import type { Params, Store } from './store.ts';
 const TABLES = [
   'quota_ledger', 'quota_warnings', 'channels', 'videos', 'video_snapshots', 'channel_snapshots', 'job_runs', 'alerts',
   'alert_history', 'keyword_cache', 'keyword_searches', 'saved_keywords', 'settings', 'chart_videos', 'chart_entries',
-  'chart_channels', 'for_you_ideas', 'rising_keywords', 'rising_views',
+  'chart_channels', 'for_you_ideas', 'rising_keywords', 'rising_views', 'vidiq_cache', 'vidiq_spend',
 ];
 /**
  * Not copied: the Google sign-in for Top Search Terms (encrypted with a laptop key: connect again online), sign-in
