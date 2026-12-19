@@ -6,7 +6,7 @@
 
 **Status:** ready-for-human
 
-**Progress (2026-12-19):** built on branch `vidiq-data-01-connect-vidiq`. Left for the user: read the `claude code` numbers on the vidIQ Keywords page (server can't: Cloudflare, see `docs/vidiq-access.md`), OK the merge, then Connect vidIQ once on the live app.
+**Progress (2026-12-19):** built on branch `vidiq-data-01-connect-vidiq`. Paid check done (numbers match, related rows differ: `docs/vidiq-access.md`). Left for the user: OK the merge, then Connect vidIQ once on the live app.
 
 **Needs the user once:** sign in at vidIQ with the account that has Agent Desk connected (mexc1203). Claude gives the click-list (wizard style).
 
@@ -20,5 +20,5 @@
 - [x] Tests with a fake vidIQ server: connect round trip, refresh, rotation saved, refresh failure alert, members can't connect.
 - [x] One real run (0 credits): save `tools/list` to `docs/vidiq-mcp-tools.md` (name, description, input schema, credits), `vidiq_balance` and `vidiq_user_channels` replies to `test/fixtures/vidiq/`.
 - [x] Probe (0 credits): does the MCP access token work on the web API (`GET https://api.vidiq.com/auth/user` with `x-vidiq-auth`)? Write yes/no in `docs/vidiq-access.md`.
-- [ ] One paid check (5 credits): `vidiq_keyword_research` for one keyword vs the vidIQ web page for the same keyword; write both numbers in `docs/vidiq-access.md`.
+- [x] One paid check (5 credits): `vidiq_keyword_research` for one keyword vs the vidIQ web page for the same keyword; write both numbers in `docs/vidiq-access.md`.
 - [x] README: Online > Connect vidIQ.
