@@ -365,13 +365,18 @@ export function createVidiq(deps: {
     return { rows: rows.slice(0, freeCount), locked: Math.max(0, rows.length - freeCount) };
   }
 
+  /** Adds today's free vidIQ credits (0 credits, once a UTC day; DECISIONS #29). Not connected: nothing to claim. */
+  async function claimDaily() {
+    if (await readRow()) await callTool('vidiq_daily_credits_claim');
+  }
+
   /** Forgets the vidIQ connection here (vidIQ publishes no revoke address). */
   async function disconnect() {
     await store.run('DELETE FROM vidiq_connection WHERE id = 1');
     await store.run('DELETE FROM vidiq_cache');
   }
 
-  return { connect, callback, callTool, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan };
+  return { connect, callback, callTool, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, claimDaily };
 }
 export type Vidiq = ReturnType<typeof createVidiq>;
 

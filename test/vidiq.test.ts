@@ -371,6 +371,24 @@ test('the daily job warns at 80% of the monthly credits even when nobody opens a
   } finally { await h.close(); }
 });
 
+/** vidIQ's real reply when today's claim was already made (2026-12-19). */
+const CLAIMED = JSON.parse(readFileSync(new URL('fixtures/vidiq/vidiq_daily_credits_claim.json', import.meta.url), 'utf8'));
+
+test('the daily job claims vidIQ\'s free daily credits once connected; "already claimed" is not a failure', async () => {
+  const vidiq = fakeVidiq({ tools: { vidiq_balance: REAL_BALANCE, vidiq_daily_credits_claim: CLAIMED } });
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  const claims = () => vidiq.state.seen.filter((s) => s.method === 'tools/call').length;
+  try {
+    assert.equal((await h.app.jobs.run('daily')).detail?.includes('vidIQ') ?? false, false, 'not connected: no claim, no error');
+    await connect(h, vidiq);
+    const before = claims();
+    const run = await h.app.jobs.run('daily');
+    assert.ok(!run.detail?.includes('vidIQ daily credits'), run.detail ?? '');
+    assert.equal(claims() - before, 2, 'the claim, then the balance read');
+    assert.equal((await h.app.vidiq.spend()).used, 0, 'a claim costs nothing');
+  } finally { await h.close(); }
+});
+
 test('on the Free plan a list is cut to vidIQ\'s Free count; a paid plan sees it whole', async () => {
   const pro = structuredClone(REAL_BALANCE);
   pro._meta.widgetData.planName = 'Boost';

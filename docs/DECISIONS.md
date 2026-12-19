@@ -49,6 +49,8 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 
 28. **How youtubeIQ reaches vidIQ's data (2026-12-19):** through vidIQ's MCP server `https://mcp.vidiq.com/mcp`, signed in once by an owner with OAuth (dynamic client registration, PKCE, refresh tokens; vidIQ made it for outside apps), token encrypted with `TOKEN_KEY` and refreshed by the server. vidIQ's web API (`api.vidiq.com`, the web app's own login token) only for pages with no MCP tool, after vidiq-data ticket 01 checks whether the MCP token works there. Each research call costs 5 vidIQ credits (Free plan: 150 a month), so replies are cached (24 h research, 1 h live stats) with a team-wide daily credit limit. youtubeIQ shows only what vidIQ shows for the account's plan. The YouTube channel is connected once in Channel Settings with a channel switcher, like vidIQ. Research: `docs/vidiq-access.md`; tickets: `tickets/vidiq-data/`.
 
+29. **vidIQ numbers with credits, daily claim on (2026-12-19):** asked after the user wanted vidIQ's paid data free. youtubeIQ never gets around vidIQ's credit meter. The user chose vidIQ's own numbers paid with credits (not youtubeIQ's free formulas, not a mix); the 24 h cache and the daily limit (#28) protect the credits. youtubeIQ also claims vidIQ's free daily credits once a UTC day with `vidiq_daily_credits_claim` (free, adds credits only): vidiq-data ticket 13. The sidebar copy (account row, credit ring, popover) was merged and put live the same day.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.
