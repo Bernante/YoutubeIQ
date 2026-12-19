@@ -26,7 +26,7 @@ The user is not a developer: Claude runs every command and gives one click-list 
 | Vercel settings | done (scratchpad script `vercel-env.mjs`, names only printed): YOUTUBE_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, AGENT_DESK_HANDLE (production + preview); DATABASE_URL (production = live, preview = preview); TOKEN_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OWNER_EMAIL, ALLOWED_EMAILS (production, sensitive); PUBLIC_URL (production, plain: `--sensitive` failed for it). |
 | GitHub secrets | done: YOUTUBE_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, AGENT_DESK_HANDLE, DATABASE_URL_PRODUCTION, DATABASE_URL_PREVIEW, BACKUP_KEY (gh at `C:/Program Files/GitHub CLI/gh.exe`). |
 | Copy laptop data | done 2026-12-18 (all 18 tables match). Database addresses now have the password `@` written as `%40` (pg_dump misread it): changed in `server.env` and both GitHub secrets; Vercel keeps the old form (Node reads it fine). |
-| Go live | done: live site answers (latest production deploy already had the settings, no redeploy needed); hourly job run passed; backup run passed (artifact 660 KB). Owner signed in and Connect my channel done (analytics_connection ok, 2026-12-18 15:43 UTC, Google account mexc1203 = Agent Desk). Deployment Protection already Standard (checked by API). OWNER_EMAIL is now a list (commit c9a165c): patrickbernante44, mexc1203, wups07124 are all owners; each new Gmail must also be a Google test user. **Left:** turn Deployment Checks on (user could not find the page yet). |
+| Go live | done: live site answers (latest production deploy already had the settings, no redeploy needed); hourly job run passed; backup run passed (artifact 660 KB). Owner signed in and Connect my channel done (analytics_connection ok, 2026-12-18 15:43 UTC, Google account mexc1203 = Agent Desk). Deployment Protection already Standard (checked by API). OWNER_EMAIL is now a list (commit c9a165c): patrickbernante44, mexc1203, wups07124 are all owners; each new Gmail must also be a Google test user. Deployment Checks on (2026-12-19, GitHub check `check` imported via commit SHA + Show All Checks). |
 
 Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm run tasks:remove`, phone checklist, then the `check.yml` shortcut, `production` environment, DECISIONS + memory (see the ticket).
 
@@ -34,7 +34,7 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 
 - Research written: `docs/vidiq-access.md` (vidIQ MCP OAuth metadata read live, web-app token keep/refresh from the bundle, MCP tools + credit costs, where vidIQ connects the channel). DECISIONS #28.
 - Tickets: `tickets/vidiq-data/` (spec + 10), placed first in `tickets/ORDER.md` as V1-V10. V1 = Connect vidIQ (needs the user to sign in at vidIQ once, as mexc1203). V3 = channel connect like vidIQ (the parity gap).
-- Still open from ticket 12: Deployment Checks on; part 2 a day after going online.
+- Still open from ticket 12: part 2 a day after going online.
 
 ## First message for the new chat
 
