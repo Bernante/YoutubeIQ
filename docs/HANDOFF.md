@@ -36,6 +36,12 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 - Tickets: `tickets/vidiq-data/` (spec + 10), placed first in `tickets/ORDER.md` as V1-V10. V1 = Connect vidIQ (needs the user to sign in at vidIQ once, as mexc1203). V3 = channel connect like vidIQ (the parity gap).
 - Still open from ticket 12: part 2 a day after going online.
 
+## V1 Connect vidIQ (done 2026-12-19, live)
+
+- Merged to `main`, live deploy Ready, migration 006 applied to the live database. Settings page: click "Agent Desk" at the bottom of the left menu.
+- Laptop test connection lives in the preview database (laptop app run with `DATABASE_URL` = preview, `TOKEN_KEY` from `server.env`; the laptop's own PGlite database is stale, missing tables). **Left:** the owner clicks Connect vidIQ once on the live Settings page.
+- Findings in `docs/vidiq-access.md` (results section): 137 tools (`docs/vidiq-mcp-tools.md`), MCP token works on `api.vidiq.com/auth/user` but Cloudflare blocks server calls to `/xwords/hottersearch`, keyword `claude code` numbers match the vidIQ page (71, 38,763,400, High) but related rows differ (ticket 03 must find the right mode). Credits now 59.
+
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Build V1: `/mattpocock-skills:implement tickets/vidiq-data/issues/01-connect-vidiq.md`
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Build V2: `tickets/vidiq-data/issues/02-credits-cache-and-limit.md` (TDD + code-review skills)
