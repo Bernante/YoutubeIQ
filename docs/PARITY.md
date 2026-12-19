@@ -6,7 +6,8 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 |---|---|---|---|
 | **Same** | Same job, same layout, same result | 30 | 132 |
 | **Own data** | Same job and layout, but the numbers or AI text come from our sources, so they differ from vidIQ's | 56 | 86 |
-| **Can't** | Needs people, courses or data only vidIQ or another company has | 7 | 1 |
+| **Copied via vidIQ** | Was "Can't" (needs people, courses or data only vidIQ has); same layout, content read from vidIQ (vidiq-data 11, user 2026-12-19) | 7 | 1 |
+| **Can't** | | 0 | 0 |
 | **Skip** | vidIQ's own business or plumbing: billing, upgrade popups, credits, tracking, sign-up, translations, affiliate | 20 | 78 |
 | **Total** | | 113 | 297 |
 
@@ -56,7 +57,7 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Competitors page | Own data (60-day and 12-month history blocked by the 30-day storage rule) | built |
 | Add competitor deep link | Same | your-channel 11 |
 | Setup keywords / setup competitors | Same | your-channel 11 |
-| Subscribers page | Can't (who else your viewers watch is not in any public API) |  |
+| Subscribers page | Copied via vidIQ (was Can't: who else your viewers watch is not in any public API) | vidiq-data 11 |
 | Compare views | Same | your-channel 11 |
 | Optimize video list | Same | your-channel 02 |
 | Unlock video (credits) | Skip |  |
@@ -108,19 +109,19 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Slack integration | Own data | built (Telegram), rest ai-tools 15 |
 | Team settings and Teams setup | Same | built (owner + members) |
 | Admin settings and MCN dashboard | Skip |  |
-| Coaching plans and checkout | Can't (real people) |  |
-| 1-on-1 human coaching | Can't (real people) |  |
-| Coach matching quiz and directory | Can't (real people) |  |
+| Coaching plans and checkout | Copied via vidIQ (was Can't: real people) | vidiq-data 11 |
+| 1-on-1 human coaching | Copied via vidIQ (was Can't: real people) | vidiq-data 11 |
+| Coach matching quiz and directory | Copied via vidIQ (was Can't: real people) | vidiq-data 11 |
 | Affiliate program | Skip |  |
 | Refer a friend | Skip |  |
-| Learn (Masterclasses) | Can't (their own course videos) |  |
+| Learn (Masterclasses) | Copied via vidIQ (was Can't: their own course videos) | vidiq-data 11 |
 | MCP welcome / Claude or ChatGPT sign-in | Same | ai-tools 15 |
 | Boost page | Skip |  |
 | Dashboard (legacy) | Skip |  |
 | Onboarding flow (legacy) | Skip |  |
 | Onboarding v2 AI channel analysis | Own data | ai-tools 16 |
-| Instagram onboarding and insights | Can't (needs Instagram data) |  |
-| Instagram Daily Reels (AI Coach) | Can't (needs Instagram data) |  |
+| Instagram onboarding and insights | Copied via vidIQ (was Can't: needs Instagram data) | vidiq-data 11 |
+| Instagram Daily Reels (AI Coach) | Copied via vidIQ (was Can't: needs Instagram data) | vidiq-data 11 |
 | Idea validation | Own data | ai-tools 06 |
 | AI comment replies (comment responder) | Own data | ai-tools 12 |
 | Shorts pre-publish forecast | Own data | ai-tools 13 |
@@ -328,7 +329,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-55 vidIQ AI header button (Today's suggestion / Toolkit) | Own data | extension-studio 07 |
 | ST-56 Use vidIQ in ChatGPT and Claude (connect coachmark / MCP card) | Same | extension-studio 07 |
 | ST-57 Optimize your latest video (dashboard panel) | Own data | extension-studio 07 |
-| ST-58 vidIQ YouTube Education video (dashboard) | Can't |  |
+| ST-58 vidIQ YouTube Education video (dashboard) | Copied via vidIQ (was Can't) | vidiq-data 11 |
 | ST-59 Channel Audit button on dashboard | Same | your-channel 06 |
 | ST-60 Studio left-nav vidIQ shortcuts | Same | extension-studio 07 |
 | ST-61 Injected vidIQ tabs (Content / Analytics / Community) | Same | extension-studio 07 |

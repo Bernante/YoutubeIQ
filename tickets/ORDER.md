@@ -31,6 +31,7 @@ Before the feature tickets below: these swap youtubeIQ's own numbers for vidIQ's
 | V8 | My channel from vidIQ | `/mattpocock-skills:implement tickets/vidiq-data/issues/07-my-channel-from-vidiq.md` |
 | V9 | AI scores and texts from vidIQ | `/mattpocock-skills:implement tickets/vidiq-data/issues/08-ai-scores-and-texts-from-vidiq.md` |
 | V10 | vidIQ web API for pages with no MCP tool (triage after V1) | `/mattpocock-skills:implement tickets/vidiq-data/issues/09-web-api-for-pages-without-a-tool.md` |
+| V11 | The last 8 vidIQ features (were "Can't") | `/mattpocock-skills:implement tickets/vidiq-data/issues/11-last-eight-features.md` |
 
 ## Then: the vidIQ features
 
