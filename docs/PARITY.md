@@ -10,6 +10,8 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | **Skip** | vidIQ's own business or plumbing: billing, upgrade popups, credits, tracking, sign-up, translations, affiliate | 20 | 78 |
 | **Total** | | 113 | 297 |
 
+**2026-12-19 (DECISIONS #27, #28):** "Own data" rows move to vidIQ's own numbers through `tickets/vidiq-data/`; each of those tickets updates its rows here. The reasons below hold only while vidIQ is not connected.
+
 ## Why some numbers can never match
 
 - **Search volume:** vidIQ's own estimate. YouTube gives it to nobody; ours is demand from views (`docs/keywords-rea.md`).

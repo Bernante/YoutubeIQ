@@ -15,6 +15,23 @@ Add this after each command: `Make a new branch from the latest finished ticket 
 | 3 | Connect my channel online | `/mattpocock-skills:implement tickets/vercel-supabase/issues/11-connect-channel-online.md` |
 | 4 | Accounts and switch-over (with you) | `/mattpocock-skills:wizard tickets/vercel-supabase/issues/12-setup-and-switch-over.md` |
 
+## Next: vidIQ's own data (DECISIONS #28)
+
+Before the feature tickets below: these swap youtubeIQ's own numbers for vidIQ's. A feature ticket below whose data a vidIQ-data ticket supplies builds only the layout on top of it.
+
+| # | Ticket | Command |
+|---|---|---|
+| V1 | Connect vidIQ (sign in once, with you) | `/mattpocock-skills:implement tickets/vidiq-data/issues/01-connect-vidiq.md` |
+| V2 | Credits, reply cache and daily limit | `/mattpocock-skills:implement tickets/vidiq-data/issues/02-credits-cache-and-limit.md` |
+| V3 | Connect the channel once, like vidIQ | `/mattpocock-skills:implement tickets/vidiq-data/issues/10-channel-connect-like-vidiq.md` |
+| V4 | Keywords from vidIQ | `/mattpocock-skills:implement tickets/vidiq-data/issues/03-keywords-from-vidiq.md` |
+| V5 | Outliers, trending and similar videos from vidIQ | `/mattpocock-skills:implement tickets/vidiq-data/issues/04-outliers-and-trending-from-vidiq.md` |
+| V6 | Channels from vidIQ | `/mattpocock-skills:implement tickets/vidiq-data/issues/05-channels-from-vidiq.md` |
+| V7 | Video history from vidIQ | `/mattpocock-skills:implement tickets/vidiq-data/issues/06-video-history-from-vidiq.md` |
+| V8 | My channel from vidIQ | `/mattpocock-skills:implement tickets/vidiq-data/issues/07-my-channel-from-vidiq.md` |
+| V9 | AI scores and texts from vidIQ | `/mattpocock-skills:implement tickets/vidiq-data/issues/08-ai-scores-and-texts-from-vidiq.md` |
+| V10 | vidIQ web API for pages with no MCP tool (triage after V1) | `/mattpocock-skills:implement tickets/vidiq-data/issues/09-web-api-for-pages-without-a-tool.md` |
+
 ## Then: the vidIQ features
 
 | # | Group | Ticket | Command |
