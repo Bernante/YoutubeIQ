@@ -89,6 +89,7 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['DELETE', /^\/api\/analytics\/connection$/],
   ['GET', /^\/api\/vidiq\/(connect|callback)$/],
   ['DELETE', /^\/api\/vidiq\/connection$/],
+  ['POST', /^\/api\/vidiq\/connect-channel$/],
   ['POST', /^\/api\/settings\//],
   ['POST', /^\/api\/keywords\/for-you\/run$/],
 ];
@@ -263,6 +264,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/vidiq/credits') return sendJson(res, 200, await vidiq.credits());
     if (req.method === 'POST' && path === '/api/settings/vidiq-limit') return sendJson(res, 200, await vidiq.setDailyLimit((await readJson(req)).limit));
     if (req.method === 'GET' && path === '/api/vidiq/connect') return vidiq.connect(res);
+    if (req.method === 'POST' && path === '/api/vidiq/connect-channel') return sendJson(res, 200, await vidiq.connectChannel());
     if (req.method === 'GET' && path === '/api/vidiq/callback') return vidiq.callback(req, res, url, user.email);
     if (req.method === 'DELETE' && path === '/api/vidiq/connection') {
       await vidiq.disconnect();

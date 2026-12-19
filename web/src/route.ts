@@ -2,7 +2,7 @@
 export const TABS = ['for-you', 'keywords', 'videos', 'shorts', 'channels', 'thumbnails'] as const;
 export type Tab = (typeof TABS)[number];
 
-export const PAGES = ['chat', 'feed', 'optimize', 'race-to-4k', 'competitors', 'most-viewed', 'settings'] as const;
+export const PAGES = ['chat', 'feed', 'optimize', 'race-to-4k', 'competitors', 'most-viewed', 'settings', 'channel-settings'] as const;
 export type OtherPage = (typeof PAGES)[number];
 
 export type Route = { page: 'research'; tab: Tab; q?: string } | { page: OtherPage };

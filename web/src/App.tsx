@@ -10,6 +10,7 @@ import { MostViewed } from './MostViewed.tsx';
 import { OUTLIER_COST } from './Outliers.tsx';
 import { Research } from './Research.tsx';
 import { Settings } from './Settings.tsx';
+import { AddChannelDialog, ChannelSettings, channelLimit } from './ChannelSettings.tsx';
 import { parseRoute, type Route, type Tab } from './route.ts';
 import { ComingSoon } from './video.tsx';
 
@@ -28,6 +29,7 @@ const MORE: NavItem[] = [
 ];
 /** Opened from the account block at the bottom of the sidebar, as in vidIQ. */
 const SETTINGS: NavItem = { page: 'settings', label: 'Settings', icon: SettingsIcon };
+const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Settings', icon: Settings2 };
 
 /** Who is signed in and their role; null until the server answers. */
 function useMe(): Me | null {
@@ -189,6 +191,7 @@ function AccountRow({ me }: { me: Me | null }) {
   const vidiq = useVidiqAccount();
   const [open, setOpen] = useState<'menu' | 'credits' | null>(null);
   const [languages, setLanguages] = useState(false);
+  const [adding, setAdding] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(null), []);
   useDismiss(open !== null, close, ref);
@@ -211,13 +214,14 @@ function AccountRow({ me }: { me: Me | null }) {
         </button>
       )}
       {open === 'credits' && credits && <CreditPopover c={credits} />}
+      {adding && <AddChannelDialog atLimit={(vidiq?.channels?.length ?? 0) >= channelLimit(credits?.plan)} onClose={() => setAdding(false)} />}
       {open === 'menu' && (
         // vidIQ's account menu (app.vidiq.com, measured 2026-12-19): same items, order, icons and sizes.
         // Plans, MCP and Affiliate Center are vidIQ's own pages, so they open there.
         <div className="account-menu" role="menu">
           <a role="menuitem" href={VIDIQ + '/plans'} target="_blank" rel="noreferrer" onClick={close}><Star size={14} aria-hidden /><p>Plans</p></a>
           <a role="menuitem" href="#/settings" onClick={close}><SettingsIcon size={14} aria-hidden /><p>Account Settings</p></a>
-          <a role="menuitem" href="#/settings" onClick={close}><Settings2 size={14} aria-hidden /><p>Channel Settings</p></a>
+          <a role="menuitem" href="#/channel-settings" onClick={close}><Settings2 size={14} aria-hidden /><p>Channel Settings</p></a>
           <a role="menuitem" href={VIDIQ + '/account/settings/mcp'} target="_blank" rel="noreferrer" onClick={close}><span className="menu-svg" dangerouslySetInnerHTML={{ __html: MCP_ICON }} /><p>MCP</p></a>
           <a role="menuitem" href={VIDIQ + '/affiliates'} target="_blank" rel="noreferrer" onClick={close}><span className="menu-svg" dangerouslySetInnerHTML={{ __html: AFFILIATE_ICON }} /><p>Affiliate Center</p></a>
           <a role="menuitem" href="https://support.vidiq.com" target="_blank" rel="noreferrer" onClick={close}><CircleHelp size={14} aria-hidden /><p>Help</p></a>
@@ -228,9 +232,10 @@ function AccountRow({ me }: { me: Me | null }) {
           <div role="menuitem" className="menu-switch-row"><PanelLeft size={14} aria-hidden /><p>Expand sidebar on hover <CircleHelp size={12} aria-hidden /></p>
             <button role="switch" aria-checked={false} aria-disabled title="youtubeIQ's sidebar doesn't fold yet" className="menu-switch" /></div>
           {me?.email && <button role="menuitem" onClick={signOut}><LogOut size={16} aria-hidden /><p>Logout</p></button>}
-          <div className="account-menu-head"><p>ACCOUNTS</p><a className="menu-add" href="#/settings" onClick={close}>Add <Plus size={12} aria-hidden /></a></div>
-          {vidiq?.channels?.map((c) => (
-            <a key={c.id} className="menu-channel" href="#/settings" onClick={close} title={c.handle}>
+          <div className="account-menu-head"><p>ACCOUNTS</p>{me?.role === 'owner' && <button className="menu-add" onClick={() => { close(); setAdding(true); }}>Add <Plus size={12} aria-hidden /></button>}</div>
+          {/* vidIQ marks the channel in use (aria-current, raised row); youtubeIQ uses the first connected channel. */}
+          {vidiq?.channels?.map((c, i) => (
+            <a key={c.id} className="menu-channel" href="#/channel-settings" onClick={close} title={c.handle} aria-current={i === 0 ? 'true' : undefined}>
               {c.thumbnail ? <img src={c.thumbnail} alt="" width={28} height={28} /> : <span className="account-avatar" aria-hidden>{initials(c.title)}</span>}
               <span>{c.title}</span>
             </a>
@@ -271,7 +276,7 @@ export function App() {
   const route = useRoute();
   const me = useMe();
   const [moreOpen, setMoreOpen] = useState(true);
-  const item = [...NAV, ...MORE, SETTINGS].find((i) => i.page === route.page)!;
+  const item = [...NAV, ...MORE, SETTINGS, CHANNEL_SETTINGS].find((i) => i.page === route.page)!;
 
   return (
     <div className="shell">
@@ -301,6 +306,7 @@ export function App() {
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
             : route.page === 'settings' ? <Settings role={me?.role ?? null} />
+            : route.page === 'channel-settings' ? <ChannelSettings role={me?.role ?? null} />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}
         </main>
       </div>

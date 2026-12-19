@@ -27,20 +27,19 @@ export function TopSearchTerms({ savedSet, toggleSave }: { savedSet: Set<string>
     return () => ctrl.abort();
   }, [days]);
 
-  const disconnect = () => api('DELETE', '/api/analytics/connection').then(() => setData({ connected: false }), (e: Error) => setError(e.message));
   const owner = me?.role === 'owner';
 
   if (error) return <p className="notice notice--error">{error}</p>;
   if (data && !data.connected) {
+    // vidIQ's gate for a page that needs the channel (vidiq-data 10): the channel is connected once, in Channel Settings.
     return (
       <div className="empty">
         <Link2 size={32} aria-hidden />
-        <strong>{data.reconnect ? 'Reconnect your channel' : 'Connect your channel first'}</strong>
-        <p>{data.reconnect
-          ? 'Google no longer accepts the saved sign-in (it was removed or expired). Connect again to see your search terms.'
-          : 'Sign in with the Google account that owns your YouTube channel. youtubeIQ only asks to read YouTube Analytics. Free: no YouTube units.'}</p>
-        {owner ? <a className="btn btn--primary" href="/api/analytics/connect">{data.reconnect ? 'Reconnect' : 'Connect my channel'}</a>
+        <strong>This channel isn't connected to vidIQ</strong>
+        {data.reconnect && <p>Google no longer accepts the saved sign-in (it was removed or expired). Re-authenticate to see your search terms.</p>}
+        {owner ? <a className="btn btn--primary" href="#/channel-settings">Connect your YouTube channel</a>
           : me && <p className="hint">Only the owner can connect the channel.</p>}
+        <a className="hint" href="#/channel-settings">Or switch to a connected channel</a>
       </div>
     );
   }
@@ -49,8 +48,6 @@ export function TopSearchTerms({ savedSet, toggleSave }: { savedSet: Set<string>
     <>
       <div className="chip-row">
         {PERIODS.map((d) => <button key={d} className={'chip' + (d === days ? ' on' : '')} onClick={() => setDays(d)}>Last {d} days</button>)}
-        <span className="push" />
-        {owner && data?.connected && <button className="chip chip--outline" onClick={disconnect} title="Forget the channel here and end youtubeIQ's access at Google">Disconnect</button>}
       </div>
       {data?.connected && data.terms.length === 0 ? (
         <div className="empty"><strong>No search traffic in this period</strong><p>Nobody found your videos through YouTube search in the last {days} days. Try a longer period.</p></div>

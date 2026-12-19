@@ -87,9 +87,10 @@ button { font: inherit; }
 .menu-switch.on::after { left: 12px; }
 .account-menu-head { display: flex; align-items: center; justify-content: space-between; margin-top: 23px; padding: 0 5px 0 6px; }
 .account-menu-head p { color: var(--muted); font: 660 11px/16.5px Inter, sans-serif; }
-.menu-add { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: rgb(11, 94, 229); color: #fff; font: 660 12px/16.8px Inter, sans-serif; text-decoration: none; }
-.menu-channel { display: flex; align-items: center; gap: 8px; height: 36px; padding: 4px 6px; border-radius: 12px; background: var(--surface-3); color: var(--ink); font: 400 14px/21px Inter, sans-serif; text-decoration: none; }
+.menu-add { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: rgb(11, 94, 229); color: #fff; font: 660 12px/16.8px Inter, sans-serif; text-decoration: none; border: 0; cursor: pointer; }
+.menu-channel { display: flex; align-items: center; gap: 8px; height: 36px; padding: 4px 6px; border-radius: 12px; background: none; color: var(--ink); font: 400 14px/21px Inter, sans-serif; text-decoration: none; }
 .menu-channel img { border-radius: 50%; }
+.menu-channel[aria-current="true"] { background: var(--surface-3); } /* vidIQ raises only the channel in use */
 .faint { color: var(--faint); font-size: 12px; line-height: 15px; }
 .block { display: block; }
 
@@ -472,3 +473,32 @@ th[aria-sort="descending"] .th-sort::after { content: ' ↓'; }
 th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .sparkline polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
 .kw-more { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 16px 0; font-weight: 600; }
+
+/* Channel Settings (vidiq-data 10): measured on app.vidiq.com/channel-settings, 1426x788, 2026-12-19 */
+.channel-settings { display: flex; flex-direction: column; gap: 48px; max-width: 1008px; margin: 0 auto; padding-right: 16px; } /* .content has no right padding: 16 here centres the 992 px cards as vidIQ does */
+.auth-card { padding: 24px; border-radius: 16px; background: var(--surface); }
+.auth-card h3 { margin-bottom: 16px; font: 660 21px/32px Inter, sans-serif; }
+.auth-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding-right: 13px; }
+.auth-channel { display: flex; align-items: center; gap: 16px; padding-left: 12px; font: 660 16px/24px Inter, sans-serif; }
+.auth-channel img, .auth-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--surface-3); }
+.auth-actions { display: flex; gap: 12px; }
+.auth-empty { margin: 0 0 16px; color: var(--muted); font: 460 16px/24px Inter, sans-serif; }
+.pill { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 8px 12px; border: 0; border-radius: 999px; font: 660 14px/20px Inter, sans-serif; white-space: nowrap; cursor: pointer; }
+.pill:disabled { cursor: not-allowed; }
+.pill--light { background: #fff; color: #161922; }
+.pill--danger { background: #ef768e; color: #0a0d15; }
+.ig-icon { width: 20px; height: 20px; border-radius: 6px; background: radial-gradient(circle at 30% 110%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%); }
+@media (max-width: 720px) { .auth-row { flex-wrap: wrap; padding-right: 0; } .auth-actions { flex-wrap: wrap; } }
+/* Add Channel dialog: 360 px wide, options 311x72 (live 2026-12-19) */
+.add-channel-scrim { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgb(0 0 0 / .55); }
+.add-channel { position: static; display: flex; flex-direction: column; gap: 12px; width: 360px; max-width: 94vw; margin: 0; padding: 24px; border: 0; border-radius: 16px; background: var(--surface-2); color: var(--ink); }
+.add-channel header { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 8px; }
+.add-channel header p { margin: 0; font: 660 16px/24px Inter, sans-serif; }
+.add-channel-x { border: 0; background: none; color: var(--ink); font-size: 22px; line-height: 1; cursor: pointer; }
+.add-channel-option { display: flex; align-items: center; justify-content: flex-start; gap: 12px; height: 72px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
+.add-channel-option:hover:not(:disabled) { background: var(--surface-3); }
+.add-channel-option:disabled { cursor: not-allowed; }
+.add-channel-option strong { display: block; font: 660 14px/21px Inter, sans-serif; }
+.add-channel-option small { display: block; color: var(--faint); font: 460 12px/18px Inter, sans-serif; }
+.yt-icon { position: relative; width: 28px; height: 20px; border-radius: 5px; background: #f00; }
+.yt-icon::after { content: ''; position: absolute; left: 11px; top: 6px; border-left: 8px solid #fff; border-top: 4px solid transparent; border-bottom: 4px solid transparent; }

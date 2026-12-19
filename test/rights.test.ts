@@ -106,8 +106,8 @@ test('only the owner can connect or disconnect the channel; members can read top
   const { h, signIn, as } = await teamApp();
   t.after(h.close);
   const member = await signIn('member@gmail.com');
-  for (const [method, path] of [['GET', '/api/analytics/connect'], ['GET', '/api/analytics/callback'], ['DELETE', '/api/analytics/connection']]) {
-    const res = await as(member, method, path);
+  for (const [method, path] of [['GET', '/api/analytics/connect'], ['GET', '/api/analytics/callback'], ['DELETE', '/api/analytics/connection'], ['POST', '/api/vidiq/connect-channel']]) {
+    const res = await as(member, method, path, method === 'POST' ? {} : undefined);
     assert.equal(res.status, 403, `${method} ${path}`);
   }
   assert.deepEqual((await as(member, 'GET', '/api/keywords/top-search-terms')).body, { connected: false });
