@@ -42,12 +42,14 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 - Laptop test connection lives in the preview database (laptop app run with `DATABASE_URL` = preview, `TOKEN_KEY` from `server.env`; the laptop's own PGlite database is stale, missing tables). Live connection made 2026-12-19 04:43 UTC **from the laptop into the live database** (vidIQ registers only `localhost` return addresses: README > Connect vidIQ). Branch `vidiq-data-01-laptop-connect`: live Connect button shows a "connect from the laptop" page.
 - Findings in `docs/vidiq-access.md` (results section): 137 tools (`docs/vidiq-mcp-tools.md`), MCP token works on `api.vidiq.com/auth/user` but Cloudflare blocks server calls to `/xwords/hottersearch`, keyword `claude code` numbers match the vidIQ page (71, 38,763,400, High) but related rows differ (ticket 03 must find the right mode). Credits now 59.
 
-## V2 Credits, cache and daily limit (built 2026-12-19, branch `vidiq-data-02-credits`, not merged)
+## V2 Credits, cache and daily limit (merged + live 2026-12-19)
 
-- Preview: https://youtube-lgnp1wep6-na-6103.vercel.app (migration 007 applied to the preview database). Ticket notes list what was built.
-- To merge: user OK, then `npm run migrate` on the live database (`DATABASE_URL_PRODUCTION`; the script prints "Applied 007..." then may hang on closing: stop it), then merge to `main`.
-- Preview Supabase was unhealthy during the session (first statement on each new connection cancelled by "statement timeout"; the laptop app then stalls). Not from V2; check it before blaming code.
+- Merged to `main` (7b1715a); migration 007 applied to the live and preview databases.
+- Sidebar parity on branch `vidiq-data-02-sidebar-parity` (b4d6b02, pushed, preview): account row (settings icon + email + plan, opens account menu), 30 px credit ring, credit popover (remaining, monthly reset, 0..total bar, Upgrade to app.vidiq.com/plans). Measured live against vidIQ at 1426x788: popover 240x198 both, every block within 1 px. **Not merged: waits for the user's OK.** The account menu has only the items youtubeIQ has pages for (Account Settings, Logout, Accounts > Agent Desk); vidIQ's other items (Plans, Channel Settings, MCP, Affiliate Center, Help, English, Dark Mode, Expand sidebar on hover, Accounts > Add) are not copied yet.
+- User asked twice to get vidIQ's paid data free. Told: vidIQ meters credits on its own server; youtubeIQ won't bypass it. Free levers only: the 150 monthly credits, the free daily claim (`vidiq_daily_credits_claim`, not built yet, user asked to decide), and the reply cache. Open product question to the user: free own calculations vs vidIQ's numbers with credits vs mixed.
+- Preview Supabase was unhealthy (first statement on a new connection cancelled by "statement timeout"; the laptop app then stalls). For look-only checks, the scratchpad server served `dist/` with real numbers.
+- Debug Chrome: `chrome.exe --remote-debugging-port=9333 --user-data-dir=%USERPROFILE%\.rea-vidiq-profile`, signed in to vidIQ.
 
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Merge V2 if the user OKs it (see V2 section), then build V3: `tickets/vidiq-data/issues/03-keywords-from-vidiq.md` (TDD + code-review skills)
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\\youtubeiq). Ask the user to OK merging `vidiq-data-02-sidebar-parity`, and the open free-vs-credits question; then V3 `tickets/vidiq-data/issues/03-keywords-from-vidiq.md` (TDD + code-review skills).
