@@ -225,3 +225,16 @@ test('disconnect forgets the vidIQ access', async () => {
     await assert.rejects(h.app.vidiq.callTool('vidiq_balance'), /Connect vidIQ in Settings first/);
   } finally { await h.close(); }
 });
+
+test('an answer vidIQ sends that is not JSON is a vidIQ error, not a crash', async () => {
+  const vidiq = fakeVidiq();
+  const h = await startTestApp({
+    env: ENV,
+    fixtures: (url, init) => url.href === MCP && JSON.parse(String(init?.body)).method === 'tools/call'
+      ? new Response('<html>busy</html>', { headers: { 'content-type': 'text/html' } }) : vidiq.responder(url, init),
+  });
+  try {
+    await connect(h, vidiq);
+    await assert.rejects(h.app.vidiq.callTool('vidiq_balance'), /cannot read/);
+  } finally { await h.close(); }
+});

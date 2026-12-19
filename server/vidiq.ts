@@ -109,7 +109,7 @@ export function createVidiq(deps: {
     }
     const client = await clientId();
     const tokenRes = await form(TOKEN, { grant_type: 'authorization_code', code, redirect_uri: redirectUri, client_id: client, code_verifier: verifier, resource: MCP });
-    const body = tokenRes.ok ? await tokenRes.json() as Tokens : {};
+    const body = tokenRes.ok ? await tokenRes.json().catch(() => ({})) as Tokens : {};
     if (!body.access_token || !body.refresh_token) {
       return sendPage(res, 502, 'Connect failed', `vidIQ gave no lasting access (token ${tokenRes.status}). Try again.`, [clearState], back);
     }
@@ -166,9 +166,14 @@ export function createVidiq(deps: {
     if (!res.ok) throw new VidiqError(`vidIQ answered ${res.status}. Try again later.`);
     const text = await res.text();
     // shortcut: reads one `data:` line per event, which is how JSON-RPC messages are sent; join lines if vidIQ ever splits one.
-    const messages: RpcMessage[] = (res.headers.get('content-type') ?? '').includes('text/event-stream')
-      ? text.split(/\r?\n/).filter((line) => line.startsWith('data:')).map((line) => JSON.parse(line.slice(5)))
-      : [JSON.parse(text)].flat();
+    let messages: RpcMessage[];
+    try {
+      messages = (res.headers.get('content-type') ?? '').includes('text/event-stream')
+        ? text.split(/\r?\n/).filter((line) => line.startsWith('data:')).map((line) => JSON.parse(line.slice(5)))
+        : [JSON.parse(text)].flat();
+    } catch {
+      throw new VidiqError('vidIQ sent an answer youtubeIQ cannot read. Try again later.');
+    }
     const message = messages.find((m) => m.id === id);
     if (!message) throw new VidiqError('vidIQ gave no answer.');
     if (message.error) throw new VidiqError(`vidIQ: ${message.error.message ?? 'error'}`);

@@ -4,7 +4,9 @@
 
 **Blocked by:** none (vercel-supabase 11 gave `TOKEN_KEY`).
 
-**Status:** built on branch `vidiq-data-01-connect-vidiq` (2026-12-19); left: the web-page side of the paid check (see `docs/vidiq-access.md`), merge, and connecting once on the live app
+**Status:** ready-for-human
+
+**Progress (2026-12-19):** built on branch `vidiq-data-01-connect-vidiq`. Left for the user: read the `claude code` numbers on the vidIQ Keywords page (server can't: Cloudflare, see `docs/vidiq-access.md`), OK the merge, then Connect vidIQ once on the live app.
 
 **Needs the user once:** sign in at vidIQ with the account that has Agent Desk connected (mexc1203). Claude gives the click-list (wizard style).
 
