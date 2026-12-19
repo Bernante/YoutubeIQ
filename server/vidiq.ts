@@ -33,7 +33,7 @@ const MAX_AGE: Record<string, number> = {
 const COSTS: Record<string, number | null> = TOOLS.credits;
 /** Only replies of tools vidIQ marks read-only are reused: a tool that changes something or polls a job always runs. */
 const CACHED = new Set(TOOLS.readOnly);
-type Balance = { totalCredits: number; renewableCredits: number; maxRenewableCredits: number; maxAddOnCredits: number };
+type Balance = { totalCredits: number; renewableCredits: number; maxRenewableCredits: number; addOnCredits: number; maxAddOnCredits: number; renewableResetsAt?: string };
 type BalanceReply = ToolResult & { _meta?: { widgetData?: { planName?: string } } };
 
 /** vidIQ answered with an error, or not at all. */
@@ -331,14 +331,17 @@ export function createVidiq(deps: {
     const usedShare = balance.maxRenewableCredits ? 1 - balance.renewableCredits / balance.maxRenewableCredits : 0;
     if (usedShare >= 0.8) await warnOncePerDay(`vidIQ: ${Math.round(usedShare * 100)}% of this month's ${balance.maxRenewableCredits} credits used (${balance.totalCredits} of ${total} credits remaining).`);
     const { used, limit } = await spend();
-    return { connected: true as const, plan, credits: balance.totalCredits, of: total, used, limit };
+    return {
+      connected: true as const, plan, credits: balance.totalCredits, of: total, monthly: balance.renewableCredits, addOn: balance.addOnCredits,
+      monthlyMax: balance.maxRenewableCredits, monthlyResetsAt: balance.renewableResetsAt ?? null, used, limit,
+    };
   }
 
   /** vidIQ's credit balance and plan name (vidiq_balance, 0 credits, through the 1-minute cache). */
   async function readBalance(): Promise<{ balance: Balance; plan: string | null }> {
     const reply = await callTool('vidiq_balance') as BalanceReply;
     const balance = reply.structuredContent as Partial<Balance> | undefined;
-    const fields = ['totalCredits', 'renewableCredits', 'maxRenewableCredits', 'maxAddOnCredits'] as const;
+    const fields = ['totalCredits', 'renewableCredits', 'maxRenewableCredits', 'addOnCredits', 'maxAddOnCredits'] as const;
     if (!balance || fields.some((f) => typeof balance[f] !== 'number')) throw new VidiqError('vidIQ sent a credit balance youtubeIQ cannot read.');
     return { balance: balance as Balance, plan: reply._meta?.widgetData?.planName ?? null };
   }
