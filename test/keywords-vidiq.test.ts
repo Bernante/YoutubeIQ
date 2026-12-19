@@ -35,7 +35,7 @@ test('with vidIQ connected, a keyword search shows vidIQ\'s own numbers and spen
     rare: false, results: null, topViews: null, updatedAt: '2026-12-18T09:23:22.000Z',
   });
   assert.equal(body.notice, undefined);
-  assert.deepEqual(body.ideas.map(row), [ // vidIQ's Related rows, from the same reply
+  assert.deepEqual(body.ideas.map(row), [ // the MCP research reply's related rows (not the list vidIQ's page shows: ticket 03 notes)
     ['claude code tutorial', 72, 1_449_686, 59], ['claude code skills', 75, 1_597_420, 50], ['claude code for beginners', 66, 314_712, 58],
   ]);
   assert.equal(body.more, "Don't miss out on 2 more related keywords");
@@ -78,7 +78,7 @@ test('a full list (vidIQ\'s 100-row maximum) says 297 more, as vidIQ\'s page doe
   assert.equal((await h.get('/api/keywords/list?q=claude%20code&tab=matching')).body.more, "Don't miss out on 297 more matching terms");
 });
 
-test('Related lists vidIQ\'s related keywords from the same research reply, at no extra cost', async (t) => {
+test('Related lists the research reply\'s related keywords, at no extra cost', async (t) => {
   const { h, paidCalls } = await connectedApp();
   t.after(h.close);
   await h.get('/api/keywords?q=claude%20code');
@@ -111,4 +111,11 @@ test('saved keywords show vidIQ\'s numbers once searched, keep them after the ca
   h.clock.advance(25 * 3_600_000);
   assert.deepEqual(await scores(), { 'claude code': ['vidiq', 70.8], 'never searched': null });
   assert.equal(paidCalls(), 1);
+});
+
+test('a list with no keyword is refused before any paid vidIQ call', async (t) => {
+  const { h, paidCalls } = await connectedApp();
+  t.after(h.close);
+  assert.equal((await h.get('/api/keywords/list?q=%20&tab=matching')).status, 400);
+  assert.equal(paidCalls(), 0);
 });

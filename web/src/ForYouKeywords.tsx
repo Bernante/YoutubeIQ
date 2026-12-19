@@ -133,7 +133,7 @@ export function KeywordFilterRow({ filters, onChange, rows, filename, growth, cs
   function exportCsv() {
     const text = toCsv(csv ?? [
       ['Keyword', 'Topic', 'Demand (from views)', 'Competition', 'Overall', 'Number of words'],
-      ...rows.map((r) => [r.keyword, r.topic ?? '', r.score ? String(r.score.rare ? 0 : r.score.demand) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
+      ...rows.map((r) => [r.keyword, r.topic ?? '', r.score ? (r.score.source === 'vidiq' ? demandText(r.score).replace(/,/g, '') : String(r.score.rare ? 0 : r.score.demand)) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
     ]);
     const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
     Object.assign(document.createElement('a'), { href: url, download: filename }).click();

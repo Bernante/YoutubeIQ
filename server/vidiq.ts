@@ -251,12 +251,18 @@ export function createVidiq(deps: {
    * Calls one vidIQ MCP tool through the team's reply cache and daily credit limit: a recent reply is reused for free;
    * past the limit the last cached reply comes back with `notice`, or the call is refused.
    */
-  async function callTool(name: string, args: Record<string, unknown> = {}): Promise<ToolResult & { notice?: string }> {
+  /** The cached reply for this call (any age), its hash, and whether it is still fresh. */
+  async function cacheRow(name: string, args: Record<string, unknown>) {
     const hash = createHash('sha256').update(stableJson(args)).digest('hex');
     const cached = CACHED.has(name)
       ? await store.get<{ reply: string; fetched_at: string }>('SELECT reply, fetched_at FROM vidiq_cache WHERE tool = $1 AND args_hash = $2', [name, hash])
       : undefined;
-    if (cached && deps.now().getTime() - Date.parse(cached.fetched_at) < (MAX_AGE[name] ?? DAY_MS)) return JSON.parse(cached.reply);
+    return { hash, cached, fresh: !!cached && deps.now().getTime() - Date.parse(cached.fetched_at) < (MAX_AGE[name] ?? DAY_MS) };
+  }
+
+  async function callTool(name: string, args: Record<string, unknown> = {}): Promise<ToolResult & { notice?: string }> {
+    const { hash, cached, fresh } = await cacheRow(name, args);
+    if (fresh) return JSON.parse(cached!.reply);
 
     const cost = COSTS[name];
     if (cost === null) throw new VidiqError(`youtubeIQ doesn't know what ${name} costs, so it won't call it.`);
@@ -284,9 +290,8 @@ export function createVidiq(deps: {
 
   /** A fresh cached reply for this call, or null: never calls vidIQ, so never costs credits. */
   async function peek(name: string, args: Record<string, unknown> = {}): Promise<ToolResult | null> {
-    const hash = createHash('sha256').update(stableJson(args)).digest('hex');
-    const cached = await store.get<{ reply: string; fetched_at: string }>('SELECT reply, fetched_at FROM vidiq_cache WHERE tool = $1 AND args_hash = $2', [name, hash]);
-    return cached && deps.now().getTime() - Date.parse(cached.fetched_at) < (MAX_AGE[name] ?? DAY_MS) ? JSON.parse(cached.reply) : null;
+    const { cached, fresh } = await cacheRow(name, args);
+    return fresh ? JSON.parse(cached!.reply) : null;
   }
 
   /** Whether a working vidIQ connection is saved (no call to vidIQ). */
@@ -377,7 +382,7 @@ export function createVidiq(deps: {
 
   /** Adds today's free vidIQ credits (0 credits, once a UTC day; DECISIONS #29). Not connected: nothing to claim. */
   async function claimDaily() {
-    if (await readRow()) await callTool('vidiq_daily_credits_claim');
+    if (await connected()) await callTool('vidiq_daily_credits_claim'); // a broken connection waits for Reconnect
   }
 
   /** Forgets the vidIQ connection here (vidIQ publishes no revoke address). */

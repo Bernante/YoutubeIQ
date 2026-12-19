@@ -299,6 +299,11 @@ test('the daily job claims vidIQ\'s free daily credits once connected; "already 
     assert.ok(!run.detail?.includes('vidIQ daily credits'), run.detail ?? '');
     assert.equal(claims() - before, 2, 'the claim, then the balance read');
     assert.equal((await h.app.vidiq.spend()).used, 0, 'a claim costs nothing');
+    vidiq.state.refuseRefresh = true;
+    h.clock.advance(2 * HOUR); // access token ends; vidIQ refuses the refresh: the connection is broken
+    await h.app.jobs.run('daily');
+    const broken = await h.app.jobs.run('daily');
+    assert.ok(!broken.detail?.includes('vidIQ daily credits'), 'a broken connection is not claimed with: ' + broken.detail);
   } finally { await h.close(); }
 });
 

@@ -238,7 +238,7 @@ export function createKeywords(deps: {
   const isSearched = async (keyword: string) => (await searches.cached('search:' + keyword)) !== null;
 
   return {
-    search, list: vidiqList, save, saved, unsave, rank, scoreTags, suggestions, cached, isSearched,
+    search, list: vidiqList, save, saved, unsave, stored, rank, scoreTags, suggestions, cached, isSearched,
     score: (keyword: string) => score(keyword, suggestions(keyword)),
   };
 }

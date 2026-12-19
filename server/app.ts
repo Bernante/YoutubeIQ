@@ -230,7 +230,11 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/keywords/rising') {
       return sendJson(res, 200, await rising.page(parseRisingQuery(url.searchParams)));
     }
-    if (req.method === 'GET' && path === '/api/keywords/list') return sendJson(res, 200, await keywords.list(url.searchParams.get('q') ?? '', url.searchParams.get('tab') ?? ''));
+    if (req.method === 'GET' && path === '/api/keywords/list') {
+      const q = url.searchParams.get('q') ?? '';
+      if (!q.trim()) throw new BadRequestError('Type a keyword (?q=...)');
+      return sendJson(res, 200, await keywords.list(q, url.searchParams.get('tab') ?? ''));
+    }
     if (req.method === 'GET' && path === '/api/keywords/limit') return sendJson(res, 200, await searches.limit());
     if (req.method === 'GET' && path === '/api/keywords') {
       const q = url.searchParams.get('q') ?? '';

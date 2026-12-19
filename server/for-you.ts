@@ -188,7 +188,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
     const last = await readSetting<{ at: string; topics: string[] }>(store, LAST_RUN);
     const ideas = await Promise.all((await ideaRows()).map(async (r) => ({
       keyword: r.keyword, topic: r.topic, words: wordCount(r.keyword),
-      score: (await keywords.cached(r.keyword)) ?? currentScore(r.score),
+      score: (await keywords.cached(r.keyword)) ?? await keywords.stored(r.score),
     })));
     const rank = (s: KeywordScore | null) => (!s ? -1 : s.rare ? 0 : s.demand);
     ideas.sort((a, b) => rank(b.score) - rank(a.score) || a.keyword.localeCompare(b.keyword));
