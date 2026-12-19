@@ -42,6 +42,7 @@ youtubeIQ signs in to vidIQ's MCP server (`mcp.vidiq.com`) once, with the owner'
 - Test at the seam: HTTP routes and `jobs.run` with a fake vidIQ MCP server (records calls, returns saved replies from `test/fixtures/vidiq/`).
 - Real replies are saved once from the owner's account in ticket 01 (`tools/list`) and per feature ticket (one real call each, with its credit cost noted).
 - No test spends real credits.
+- **Live check first (mandatory, user 2026-12-19):** before building, open the matching vidIQ page live (signed-in debug Chrome, port 9333) and compare with the ticket; the REA reports are only a map. Write differences into the ticket before coding. No clicks that spend credits, buy or write to YouTube.
 
 ## Out of Scope
 
