@@ -88,8 +88,9 @@ button { font: inherit; }
 .account-menu-head { display: flex; align-items: center; justify-content: space-between; margin-top: 23px; padding: 0 5px 0 6px; }
 .account-menu-head p { color: var(--muted); font: 660 11px/16.5px Inter, sans-serif; }
 .menu-add { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: rgb(11, 94, 229); color: #fff; font: 660 12px/16.8px Inter, sans-serif; text-decoration: none; border: 0; cursor: pointer; }
-.menu-channel { display: flex; align-items: center; gap: 8px; height: 36px; padding: 4px 6px; border-radius: 12px; background: var(--surface-3); color: var(--ink); font: 400 14px/21px Inter, sans-serif; text-decoration: none; }
+.menu-channel { display: flex; align-items: center; gap: 8px; height: 36px; padding: 4px 6px; border-radius: 12px; background: none; color: var(--ink); font: 400 14px/21px Inter, sans-serif; text-decoration: none; }
 .menu-channel img { border-radius: 50%; }
+.menu-channel[aria-current="true"] { background: var(--surface-3); } /* vidIQ raises only the channel in use */
 .faint { color: var(--faint); font-size: 12px; line-height: 15px; }
 .block { display: block; }
 
@@ -497,7 +498,7 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .add-channel-option { display: flex; align-items: center; justify-content: flex-start; gap: 12px; height: 72px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
 .add-channel-option:hover:not(:disabled) { background: var(--surface-3); }
 .add-channel-option:disabled { cursor: not-allowed; }
-.add-channel-option p { margin: 0; font: 660 14px/21px Inter, sans-serif; }
+.add-channel-option strong { display: block; font: 660 14px/21px Inter, sans-serif; }
 .add-channel-option small { display: block; color: var(--faint); font: 460 12px/18px Inter, sans-serif; }
 .yt-icon { position: relative; width: 28px; height: 20px; border-radius: 5px; background: #f00; }
 .yt-icon::after { content: ''; position: absolute; left: 11px; top: 6px; border-left: 8px solid #fff; border-top: 4px solid transparent; border-bottom: 4px solid transparent; }

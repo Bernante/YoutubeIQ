@@ -20,7 +20,9 @@ Seen live on app.vidiq.com (debug Chrome, 1426x788, 2026-12-19): `/channel-setti
 
 - `POST /api/vidiq/connect-channel` (owners): calls `vidiq_connect_youtube_channel` (0 credits) and returns vidIQ's `authorizationUrl`, opened in a new tab. Reply recorded in `test/fixtures/vidiq/vidiq_connect_youtube_channel.json` (an account with a channel gets `verification_required` first).
 - Re-authenticate: vidIQ's connect link in a new tab, and youtubeIQ's Google Analytics sign-in in this tab (it now returns to Channel Settings).
-- Remove this channel: youtubeIQ forgets its Google connection, then opens vidIQ's own Channel Settings. **Gap:** vidIQ removes the channel through its web API (`DELETE /auth/youtube/channels/authentication`), which has no MCP tool, so youtubeIQ cannot remove it from vidIQ itself.
+- Remove this channel (after a confirm): opens vidIQ's own Channel Settings in a new tab and youtubeIQ forgets its Google connection. **Gap:** vidIQ removes the channel through its web API (`DELETE /auth/youtube/channels/authentication`), which has no MCP tool, so youtubeIQ cannot remove it from vidIQ itself.
 - Channel limit: Free = 1 (from vidIQ's plan name); at the limit, Add Channel > YouTube shows "Upgrade to connect" and opens vidIQ's plans. vidIQ's tools don't give the limit of paid plans (no limit applied there).
 - Top Search Terms: no Connect/Disconnect buttons; without the Google connection it shows vidIQ's gate. The 6-day Telegram reminder now says Channel Settings > Re-authenticate.
 - Layout: `docs/layout-check.md` (Channel Settings section).
+- Reviewed 2026-12-19 (standards + spec). Fixed: only links on vidIQ's own sign-in address are opened, blocked popups, member refusal tested, "Add" for owners only, only the channel in use is raised.
+- Not checked live: the real Re-authenticate round trip (vidIQ link + Google sign-in) and what vidIQ's dialog does on Free when YouTube is clicked ("Upgrade to connect" is the extension's text). Switching between several channels is not built: the first channel counts as the one in use (Free has 1).

@@ -232,7 +232,7 @@ function AccountRow({ me }: { me: Me | null }) {
           <div role="menuitem" className="menu-switch-row"><PanelLeft size={14} aria-hidden /><p>Expand sidebar on hover <CircleHelp size={12} aria-hidden /></p>
             <button role="switch" aria-checked={false} aria-disabled title="youtubeIQ's sidebar doesn't fold yet" className="menu-switch" /></div>
           {me?.email && <button role="menuitem" onClick={signOut}><LogOut size={16} aria-hidden /><p>Logout</p></button>}
-          <div className="account-menu-head"><p>ACCOUNTS</p><button className="menu-add" onClick={() => { close(); setAdding(true); }}>Add <Plus size={12} aria-hidden /></button></div>
+          <div className="account-menu-head"><p>ACCOUNTS</p>{me?.role === 'owner' && <button className="menu-add" onClick={() => { close(); setAdding(true); }}>Add <Plus size={12} aria-hidden /></button>}</div>
           {/* vidIQ marks the channel in use (aria-current, raised row); youtubeIQ uses the first connected channel. */}
           {vidiq?.channels?.map((c, i) => (
             <a key={c.id} className="menu-channel" href="#/channel-settings" onClick={close} title={c.handle} aria-current={i === 0 ? 'true' : undefined}>

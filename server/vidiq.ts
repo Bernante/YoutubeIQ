@@ -393,12 +393,13 @@ export function createVidiq(deps: {
    * "Connect your YouTube channel" / "Re-authenticate" (vidiq-data 10): vidIQ's own channel connect (0 credits). vidIQ
    * answers with a link only the owner can open in their browser (Google consent at vidIQ), never fetched here.
    */
-  async function connectChannel(): Promise<{ status: string | null; url: string }> {
+  async function connectChannel(): Promise<{ url: string }> {
     if (!(await connected())) throw new InputError('Connect vidIQ first (Account Settings).');
-    const reply = await callTool('vidiq_connect_youtube_channel') as ToolResult & { _meta?: { widgetData?: { status?: string; authorizationUrl?: string } } };
-    const widget = reply._meta?.widgetData;
-    if (!widget?.authorizationUrl?.startsWith('https://')) throw new VidiqError('vidIQ sent no channel connect link youtubeIQ can read.');
-    return { status: widget.status ?? null, url: widget.authorizationUrl };
+    const reply = await callTool('vidiq_connect_youtube_channel') as ToolResult & { _meta?: { widgetData?: { authorizationUrl?: string } } };
+    const url = reply._meta?.widgetData?.authorizationUrl ?? '';
+    // The owner's browser opens this link: only vidIQ's own sign-in address is passed on.
+    if (!URL.canParse(url) || new URL(url).origin !== new URL(MCP).origin) throw new VidiqError('vidIQ sent no channel connect link youtubeIQ can read.');
+    return { url };
   }
 
   /** Forgets the vidIQ connection here (vidIQ publishes no revoke address). */

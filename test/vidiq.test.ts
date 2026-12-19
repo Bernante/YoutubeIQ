@@ -397,9 +397,20 @@ test('"Connect your YouTube channel" starts vidIQ\'s own channel connect and han
     await connect(h, vidiq);
     const res = await h.send('POST', '/api/vidiq/connect-channel', {});
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body, {
-      status: 'verification_required',
-      url: 'https://mcp.vidiq.com/mcp/mfa/youtube/start?elicitation_id=ID&handoff_token=TOKEN',
-    });
+    assert.deepEqual(res.body, { url: 'https://mcp.vidiq.com/mcp/mfa/youtube/start?elicitation_id=ID&handoff_token=TOKEN' });
+    assert.equal(vidiq.state.calls.filter((c) => c.name === 'vidiq_connect_youtube_channel').length, 1);
+  } finally { await h.close(); }
+});
+
+test('a channel connect link that is not vidIQ\'s own sign-in address is never passed to the browser', async () => {
+  const reply = vidiqFixture('vidiq_connect_youtube_channel');
+  reply._meta.widgetData.authorizationUrl = 'https://evil.example/mcp/mfa/youtube/start';
+  const vidiq = fakeVidiq({ tools: { vidiq_connect_youtube_channel: reply } });
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  try {
+    await connect(h, vidiq);
+    const res = await h.send('POST', '/api/vidiq/connect-channel', {});
+    assert.equal(res.status, 502);
+    assert.doesNotMatch(JSON.stringify(res.body), /evil/);
   } finally { await h.close(); }
 });
