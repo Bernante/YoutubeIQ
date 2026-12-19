@@ -62,11 +62,11 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 ## 2026-12-19 (evening)
 
 - V3 merged to `main` and live (cd168a2). Live vidIQ connection restored (06:49 UTC, mexc1203@gmail.com, channel Agent Desk).
-- Branch `vidiq-data-sidebar-account` (pushed, preview), **waits for the user's OK**: sidebar email = the connected vidIQ account, Accounts = that account's real channels (was fixed text "Agent Desk"); sign-in page copied from vidIQ's `/auth/login` (card, title, subtitle, Google button measured within 1 px). Left out: ChatGPT / Claude / email sign-in (youtubeIQ has only Google), the creator quote (real people endorsing vidIQ), the terms line.
+- Branch `vidiq-data-sidebar-account` merged + live 2026-12-19 (638cc1a): sidebar email = the connected vidIQ account, Accounts = that account's real channels (was fixed text "Agent Desk"); sign-in page copied from vidIQ's `/auth/login` (card, title, subtitle, Google button measured within 1 px). Left out: ChatGPT / Claude / email sign-in (youtubeIQ has only Google), the creator quote (real people endorsing vidIQ), the terms line.
 - Still not like vidIQ: one shared vidIQ account for the whole team (vidIQ's sign-in returns only to `localhost`, so each person can't sign in with their own vidIQ on the live site).
 - Same branch, later: account menu copied from vidIQ (Plans, Account Settings, Channel Settings, MCP, Affiliate Center, Help, English, Dark Mode, Expand sidebar on hover, Logout, ACCOUNTS + Add, channel rows with pictures from the `channels` table); sizes measured live (items 36 px, icons +9, text +32, switches 26x16). Plans / MCP / Affiliate / Help open vidIQ's own pages. Dark Mode and Expand-on-hover switches show vidIQ's states but don't work yet: tickets vidiq-data 14 and 15.
 - The laptop app on the live database failed to start once with "canceling statement due to statement timeout" (Supabase); a direct query a minute later worked.
 
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Ask the user to OK merging `vidiq-data-sidebar-account`; then the next V ticket in tickets/ORDER.md (TDD + code-review skills).
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: the next V ticket in tickets/ORDER.md (TDD + code-review skills).
