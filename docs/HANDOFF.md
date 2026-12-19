@@ -59,6 +59,13 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 - **Live database has NO vidIQ connection** (checked 2026-12-19; only the preview database has one). The live app falls back to own numbers until an owner reconnects from the laptop (README > Connect vidIQ). Capture script used: scratchpad `vq.ts` (preview database).
 - vidIQ credits now 49 (15 spent on fixtures).
 
+## 2026-12-19 (evening)
+
+- V3 merged to `main` and live (cd168a2). Live vidIQ connection restored (06:49 UTC, mexc1203@gmail.com, channel Agent Desk).
+- Branch `vidiq-data-sidebar-account` (pushed, preview), **waits for the user's OK**: sidebar email = the connected vidIQ account, Accounts = that account's real channels (was fixed text "Agent Desk"); sign-in page copied from vidIQ's `/auth/login` (card, title, subtitle, Google button measured within 1 px). Left out: ChatGPT / Claude / email sign-in (youtubeIQ has only Google), the creator quote (real people endorsing vidIQ), the terms line.
+- Still not like vidIQ: one shared vidIQ account for the whole team (vidIQ's sign-in returns only to `localhost`, so each person can't sign in with their own vidIQ on the live site).
+- The laptop app on the live database failed to start once with "canceling statement due to statement timeout" (Supabase); a direct query a minute later worked.
+
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Ask the user to OK merging `vidiq-data-03-keywords` and to reconnect vidIQ for the live app (from the laptop); then the next V ticket in tickets/ORDER.md (TDD + code-review skills).
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Ask the user to OK merging `vidiq-data-sidebar-account`; then the next V ticket in tickets/ORDER.md (TDD + code-review skills).
