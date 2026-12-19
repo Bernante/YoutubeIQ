@@ -1,0 +1,219 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { startTestApp, TEST_ENV } from './harness.ts';
+
+const ENV = { ...TEST_ENV, TOKEN_KEY: 'a-test-token-key-that-is-long-enough-123' };
+const MCP = 'https://mcp.vidiq.com/mcp';
+const HOUR = 3_600_000;
+
+type FakeState = {
+  registered: number;
+  /** Refresh tokens vidIQ still accepts; each refresh replaces the used one (rotation). */
+  live: Set<string>;
+  issued: number;
+  /** Access tokens the MCP endpoint accepts. */
+  access: Set<string>;
+  refuseRefresh?: boolean;
+  /** The MCP endpoint answers 401 this many more times. */
+  mcp401?: number;
+  tools: Record<string, unknown>;
+  seen: { method: string; auth: string | null; session: string | null }[];
+};
+
+/** vidIQ's MCP server: dynamic registration, PKCE authorize/token, rotating refresh tokens, Streamable HTTP JSON-RPC. */
+function fakeVidiq(over: Partial<FakeState> = {}) {
+  const s: FakeState = { registered: 0, live: new Set(), issued: 0, access: new Set(), tools: {}, seen: [], ...over };
+  const challenges = new Map<string, string>();
+  const tokens = () => {
+    s.issued++;
+    const access = `access-${s.issued}`, refresh = `refresh-${s.issued}`;
+    s.access.clear();
+    s.access.add(access);
+    s.live.add(refresh);
+    return { access_token: access, refresh_token: refresh, expires_in: 3600, token_type: 'Bearer' };
+  };
+  const responder = async (url: URL, init?: RequestInit) => {
+    if (url.href === MCP + '/register') {
+      s.registered++;
+      const body = JSON.parse(String(init?.body));
+      return Response.json({ client_id: 'client-' + s.registered, redirect_uris: body.redirect_uris, token_endpoint_auth_method: 'none' }, { status: 201 });
+    }
+    if (url.href === MCP + '/token') {
+      const form = new URLSearchParams(String(init?.body));
+      if (form.get('grant_type') === 'authorization_code') {
+        const verifier = form.get('code_verifier') ?? '';
+        const challenge = createHash('sha256').update(verifier).digest('base64url');
+        if (challenges.get(form.get('code')!) !== challenge) return Response.json({ error: 'invalid_grant' }, { status: 400 });
+        return tokens();
+      }
+      const used = form.get('refresh_token')!;
+      if (s.refuseRefresh || !s.live.delete(used)) return Response.json({ error: 'invalid_grant' }, { status: 400 });
+      return tokens();
+    }
+    if (url.href === MCP) {
+      const auth = new Headers(init?.headers).get('authorization');
+      const msg = JSON.parse(String(init?.body));
+      s.seen.push({ method: msg.method, auth, session: new Headers(init?.headers).get('mcp-session-id') });
+      if (!auth || !s.access.has(auth.replace('Bearer ', '')) || (s.mcp401 && s.mcp401-- > 0)) {
+        return new Response('unauthorized', { status: 401, headers: { 'www-authenticate': 'Bearer' } });
+      }
+      if (msg.method === 'initialize') {
+        return Response.json({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'vidiq' } } },
+          { headers: { 'mcp-session-id': 'session-1' } });
+      }
+      if (msg.method === 'notifications/initialized') return new Response(null, { status: 202 });
+      if (msg.method === 'tools/call') {
+        const result = s.tools[msg.params.name] ?? { isError: true, content: [{ type: 'text', text: 'unknown tool' }] };
+        // Answered as an event stream, as Streamable HTTP servers may.
+        return new Response(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: msg.id, result })}\n\n`, { headers: { 'content-type': 'text/event-stream' } });
+      }
+      if (msg.method === 'tools/list') return Response.json({ jsonrpc: '2.0', id: msg.id, result: { tools: [{ name: 'vidiq_balance' }] } });
+    }
+    return undefined;
+  };
+  /** vidIQ's sign-in page: the owner says yes, vidIQ remembers the PKCE challenge for the code. */
+  const approve = (authorizeUrl: URL) => {
+    const code = 'code-' + challenges.size;
+    challenges.set(code, authorizeUrl.searchParams.get('code_challenge')!);
+    return code;
+  };
+  return { state: s, responder, approve };
+}
+
+type App = Awaited<ReturnType<typeof startTestApp>>;
+
+/** Runs "Connect vidIQ": our redirect to vidIQ, the owner approves, vidIQ sends the code back. */
+async function connect(h: App, vidiq: ReturnType<typeof fakeVidiq>) {
+  const start = await h.raw('/api/vidiq/connect');
+  const to = new URL(start.headers.get('location')!);
+  const cookie = start.setCookies.find((c) => c.startsWith('yiq_vidiq='))!.split(';')[0];
+  return h.raw(`/api/vidiq/callback?code=${vidiq.approve(to)}&state=${to.searchParams.get('state')}`, { headers: { cookie } });
+}
+
+test('connect registers youtubeIQ at vidIQ once and sends me to vidIQ with PKCE', async () => {
+  const vidiq = fakeVidiq();
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  try {
+    const res = await h.raw('/api/vidiq/connect');
+    assert.equal(res.status, 302);
+    const to = new URL(res.headers.get('location')!);
+    assert.equal(to.origin + to.pathname, MCP + '/authorize');
+    assert.equal(to.searchParams.get('client_id'), 'client-1');
+    assert.equal(to.searchParams.get('response_type'), 'code');
+    assert.equal(to.searchParams.get('redirect_uri'), 'http://localhost:4545/api/vidiq/callback');
+    assert.equal(to.searchParams.get('scope'), 'api');
+    assert.equal(to.searchParams.get('resource'), MCP);
+    assert.equal(to.searchParams.get('code_challenge_method'), 'S256');
+    assert.match(to.searchParams.get('code_challenge')!, /^[\w-]{43}$/);
+    assert.ok(to.searchParams.get('state'));
+
+    await h.raw('/api/vidiq/connect');
+    assert.equal(vidiq.state.registered, 1, 'the client is registered once and kept');
+  } finally { await h.close(); }
+});
+
+const BALANCE = { content: [{ type: 'text', text: '{"credits":27}' }] };
+
+test('after connecting, a tool call goes through an MCP session with my vidIQ access', async () => {
+  const vidiq = fakeVidiq({ tools: { vidiq_balance: BALANCE } });
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  try {
+    assert.deepEqual((await h.get('/api/vidiq')).body, { connected: false });
+    const back = await connect(h, vidiq);
+    assert.equal(back.status, 302);
+    assert.equal(back.headers.get('location'), '/#/settings');
+    assert.deepEqual((await h.get('/api/vidiq')).body, { connected: true, connectedBy: null, connectedAt: '2026-12-18T12:00:00.000Z' });
+
+    assert.deepEqual(await h.app.vidiq.callTool('vidiq_balance'), BALANCE);
+    assert.deepEqual(vidiq.state.seen, [
+      { method: 'initialize', auth: 'Bearer access-1', session: null },
+      { method: 'notifications/initialized', auth: 'Bearer access-1', session: 'session-1' },
+      { method: 'tools/call', auth: 'Bearer access-1', session: 'session-1' },
+    ]);
+    const saved = await h.app.store.get<{ access_token: string }>('SELECT access_token FROM vidiq_connection');
+    assert.ok(!saved!.access_token.includes('access-1'), 'tokens are kept encrypted');
+  } finally { await h.close(); }
+});
+
+test('a callback without the matching state, or a wrong PKCE verifier, stores nothing', async () => {
+  const vidiq = fakeVidiq();
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  try {
+    const start = await h.raw('/api/vidiq/connect');
+    const to = new URL(start.headers.get('location')!);
+    const code = vidiq.approve(to);
+    assert.equal((await h.raw(`/api/vidiq/callback?code=${code}&state=forged`, { headers: { cookie: start.setCookies[0].split(';')[0] } })).status, 400);
+    const wrongVerifier = `yiq_vidiq=${to.searchParams.get('state')}.not-the-verifier`;
+    assert.equal((await h.raw(`/api/vidiq/callback?code=${code}&state=${to.searchParams.get('state')}`, { headers: { cookie: wrongVerifier } })).status, 502);
+    assert.deepEqual((await h.get('/api/vidiq')).body, { connected: false });
+  } finally { await h.close(); }
+});
+
+test('2 minutes before the access ends it is refreshed, and the rotated refresh token is saved', async () => {
+  const vidiq = fakeVidiq({ tools: { vidiq_balance: BALANCE } });
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  try {
+    await connect(h, vidiq);
+    h.clock.advance(HOUR - 3 * 60_000);
+    await h.app.vidiq.callTool('vidiq_balance');
+    assert.equal(vidiq.state.issued, 1, 'still 3 minutes left: no refresh');
+
+    h.clock.advance(2 * 60_000);
+    await h.app.vidiq.callTool('vidiq_balance');
+    assert.equal(vidiq.state.issued, 2, 'refreshed');
+    h.clock.advance(HOUR);
+    await h.app.vidiq.callTool('vidiq_balance'); // works only if refresh-2 (not the used refresh-1) was saved
+    assert.equal(vidiq.state.issued, 3);
+    assert.equal(vidiq.state.seen.at(-1)!.auth, 'Bearer access-3');
+  } finally { await h.close(); }
+});
+
+test('a 401 from vidIQ gets one fresh token and one retry', async () => {
+  const vidiq = fakeVidiq({ tools: { vidiq_balance: BALANCE } });
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  try {
+    await connect(h, vidiq);
+    vidiq.state.mcp401 = 1;
+    assert.deepEqual(await h.app.vidiq.callTool('vidiq_balance'), BALANCE);
+    assert.equal(vidiq.state.issued, 2);
+  } finally { await h.close(); }
+});
+
+test('refresh refused: marked broken, one Telegram message, Settings says reconnect', async () => {
+  const vidiq = fakeVidiq({ tools: { vidiq_balance: BALANCE } });
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  try {
+    await connect(h, vidiq);
+    vidiq.state.refuseRefresh = true;
+    h.clock.advance(HOUR);
+    await assert.rejects(h.app.vidiq.callTool('vidiq_balance'), /reconnect in Settings/);
+    await assert.rejects(h.app.vidiq.callTool('vidiq_balance'), /reconnect in Settings/);
+    assert.deepEqual(h.telegram.map((m: any) => m.text), ['vidIQ connection stopped: reconnect in Settings']);
+    assert.deepEqual((await h.get('/api/vidiq')).body, { connected: false, reconnect: true });
+
+    vidiq.state.refuseRefresh = false;
+    await connect(h, vidiq);
+    assert.equal((await h.get('/api/vidiq')).body.connected, true, 'connecting again fixes it');
+  } finally { await h.close(); }
+});
+
+test('a tool error from vidIQ is an error, not data', async () => {
+  const vidiq = fakeVidiq();
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  try {
+    await connect(h, vidiq);
+    await assert.rejects(h.app.vidiq.callTool('vidiq_nothing'), /vidiq_nothing: unknown tool/);
+  } finally { await h.close(); }
+});
+
+test('disconnect forgets the vidIQ access', async () => {
+  const vidiq = fakeVidiq();
+  const h = await startTestApp({ env: ENV, fixtures: vidiq.responder });
+  try {
+    await connect(h, vidiq);
+    assert.equal((await h.send('DELETE', '/api/vidiq/connection')).status, 204);
+    assert.deepEqual((await h.get('/api/vidiq')).body, { connected: false });
+    await assert.rejects(h.app.vidiq.callTool('vidiq_balance'), /Connect vidIQ in Settings first/);
+  } finally { await h.close(); }
+});

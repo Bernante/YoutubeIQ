@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  Bot, ChevronDown, Flame, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Sparkles, Telescope, Trophy, Users, type LucideIcon,
+  Bot, ChevronDown, Flame, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, type Me } from './api.ts';
 import { SEARCH_COST } from './ChannelCards.tsx';
@@ -8,6 +8,7 @@ import { Competitors } from './Competitors.tsx';
 import { MostViewed } from './MostViewed.tsx';
 import { OUTLIER_COST } from './Outliers.tsx';
 import { Research } from './Research.tsx';
+import { Settings } from './Settings.tsx';
 import { parseRoute, type Route, type Tab } from './route.ts';
 import { ComingSoon } from './video.tsx';
 
@@ -24,6 +25,8 @@ const MORE: NavItem[] = [
   { page: 'competitors', label: 'Competitors', icon: Users },
   { page: 'most-viewed', label: 'Most Viewed', icon: Flame },
 ];
+/** Opened from the account block at the bottom of the sidebar, as in vidIQ. */
+const SETTINGS: NavItem = { page: 'settings', label: 'Settings', icon: SettingsIcon };
 
 /** Who is signed in and their role; null until the server answers. */
 function useMe(): Me | null {
@@ -126,7 +129,7 @@ export function App() {
   const route = useRoute();
   const me = useMe();
   const [moreOpen, setMoreOpen] = useState(true);
-  const item = [...NAV, ...MORE].find((i) => i.page === route.page)!;
+  const item = [...NAV, ...MORE, SETTINGS].find((i) => i.page === route.page)!;
 
   return (
     <div className="shell">
@@ -143,10 +146,10 @@ export function App() {
           <span>More tools</span> <ChevronDown size={16} aria-hidden />
         </button>
         {moreOpen && MORE.map((i) => <NavLink key={i.page} item={i} route={route} />)}
-        <div className="account">
+        <a className="account" href="#/settings" title="Settings">
           <span className="account-avatar" aria-hidden>AD</span>
           <span><strong>Agent Desk</strong><span className="faint block">@agentdesklab</span></span>
-        </div>
+        </a>
         <SignedIn me={me} />
       </nav>
       <div className="main">
@@ -159,6 +162,7 @@ export function App() {
           {route.page === 'research' ? <Research tab={route.tab} q={route.q} role={me?.role ?? null} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
+            : route.page === 'settings' ? <Settings role={me?.role ?? null} />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}
         </main>
       </div>

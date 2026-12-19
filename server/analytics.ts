@@ -1,10 +1,10 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import type http from 'node:http';
 import type { Telegram } from './alerts.ts';
 import { cookie, randomToken, readCookies, sameText, sendPage } from './auth.ts';
 import { InputError } from './channels.ts';
 import { isVercelPreview, LOCAL_HOSTS, serverSettings } from './config.ts';
 import { pacificDay } from './pacific.ts';
+import { decryptText, encryptText, MIN_TOKEN_KEY, tokenKey } from './token-crypt.ts';
 import type { Store } from './store.ts';
 import { YouTubeError } from './youtube.ts';
 
@@ -19,7 +19,6 @@ const DAY = 86_400_000;
 // While the Google sign-in app is in Testing mode, Google ends the access after 7 days (DECISIONS.md #16).
 const REMIND_AFTER_MS = 6 * DAY;
 const BACK = '/#/research/keywords?sub=top';
-const MIN_TOKEN_KEY = 32;
 
 export type SearchTerm = { term: string; views: number; minutes: number };
 export type TopSearchTerms =
@@ -57,37 +56,22 @@ export function createAnalytics(deps: {
   const onLaptop = LOCAL_HOSTS.includes(new URL(publicUrl).hostname);
   const activeClient: ClientKind = onLaptop ? 'desktop' : 'web'; // the Desktop client only accepts a localhost callback
   const redirectUri = publicUrl + '/api/analytics/callback';
-  // The key comes from the settings, not the database or its backup, so a copied database can't be used. TOKEN_KEY
-  // outlives a change of OAuth client; without it (laptop) the key is made from the Desktop client's secret, as before.
-  const tokenKey = env('TOKEN_KEY');
-  // Online there is no fallback: a key made from an empty secret would be one anyone can compute.
-  const key = tokenKey ? createHash('sha256').update('youtubeiq analytics token key|' + tokenKey).digest()
-    : onLaptop && CLIENTS.desktop.secret ? createHash('sha256').update('youtubeiq analytics token|' + CLIENTS.desktop.secret).digest()
-    : null;
+  const tokenKeyText = env('TOKEN_KEY');
+  const key = tokenKey(deps.env, 'youtubeiq analytics token');
 
   type Row = { refresh_token: string; status: string; connected_at: string; reminded_at: string | null; client: ClientKind };
   const readRow = () => store.get<Row>('SELECT refresh_token, status, connected_at, reminded_at, client FROM analytics_connection WHERE id = 1');
   const clearCache = () => store.run(`DELETE FROM keyword_cache WHERE cache_key LIKE '${CACHE_PREFIX}%'`);
   let cachedAccess: { token: string; expiresAt: number } | null = null;
 
-  /** AES-256-GCM; stored as base64url(iv | tag | ciphertext). */
   function encrypt(text: string): string {
     if (!key) throw new InputError('No key to encrypt the Google access with: set TOKEN_KEY.'); // connect refuses before this
-    const iv = randomBytes(12);
-    const cipher = createCipheriv('aes-256-gcm', key, iv);
-    const data = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
-    return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64url');
+    return encryptText(key, text);
   }
   function decrypt(stored: string): string {
-    if (!key) throw new NotHereError();
-    const raw = Buffer.from(stored, 'base64url');
-    const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
-    decipher.setAuthTag(raw.subarray(12, 28));
-    try {
-      return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
-    } catch {
-      throw new NotHereError(); // made with another key (TOKEN_KEY, or the old Desktop secret)
-    }
+    const text = key && decryptText(key, stored);
+    if (!text) throw new NotHereError(); // no key here, or made with another key (TOKEN_KEY, or the old Desktop secret)
+    return text;
   }
 
   async function markRevoked(): Promise<TopSearchTerms> {
@@ -118,7 +102,7 @@ export function createAnalytics(deps: {
     }
     const client = CLIENTS[activeClient];
     if (!client.id || !client.secret) throw new InputError(`Add ${client.settings} first${onLaptop ? ' (scripts/setup-wizard.sh)' : ''}.`);
-    if (!onLaptop && tokenKey.length < MIN_TOKEN_KEY) {
+    if (!onLaptop && tokenKeyText.length < MIN_TOKEN_KEY) {
       throw new InputError(`Add TOKEN_KEY (at least ${MIN_TOKEN_KEY} characters) to Vercel's settings and redeploy first: it encrypts the saved Google access.`);
     }
     const state = randomToken();

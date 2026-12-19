@@ -21,6 +21,7 @@ import { createSearches, SearchLimitError } from './searches.ts';
 import { databaseBytes, openStore } from './store.ts';
 import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { createTracker } from './tracker.ts';
+import { createVidiq, VidiqError } from './vidiq.ts';
 import { createYouTube, YouTubeError } from './youtube.ts';
 
 export type AppDeps = {
@@ -86,6 +87,8 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['DELETE', /^\/api\/channels\/[^/]+$/],
   ['GET', /^\/api\/analytics\/(connect|callback)$/],
   ['DELETE', /^\/api\/analytics\/connection$/],
+  ['GET', /^\/api\/vidiq\/(connect|callback)$/],
+  ['DELETE', /^\/api\/vidiq\/connection$/],
   ['POST', /^\/api\/settings\//],
   ['POST', /^\/api\/keywords\/for-you\/run$/],
 ];
@@ -126,7 +129,7 @@ function sendError(res: http.ServerResponse, err: unknown) {
   if (err instanceof UnsupportedMediaError) return sendJson(res, 415, { error: message });
   if (err instanceof ChannelNotFoundError || err instanceof VideoNotFoundError) return sendJson(res, 404, { error: message });
   if (err instanceof QuotaExceededError || err instanceof SearchLimitError) return sendJson(res, 429, { error: message });
-  if (err instanceof YouTubeError) return sendJson(res, 502, { error: message });
+  if (err instanceof YouTubeError || err instanceof VidiqError) return sendJson(res, 502, { error: message });
   console.error(err);
   sendJson(res, 500, { error: 'Something went wrong. See the server log.' });
 }
@@ -160,6 +163,7 @@ export function createApp(deps: AppDeps) {
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
+  const vidiq = createVidiq({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const jobs = createJobs({
     store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
@@ -249,6 +253,14 @@ export function createApp(deps: AppDeps) {
       res.writeHead(204).end();
       return;
     }
+    if (req.method === 'GET' && path === '/api/vidiq') return sendJson(res, 200, await vidiq.status());
+    if (req.method === 'GET' && path === '/api/vidiq/connect') return vidiq.connect(res);
+    if (req.method === 'GET' && path === '/api/vidiq/callback') return vidiq.callback(req, res, url, user.email);
+    if (req.method === 'DELETE' && path === '/api/vidiq/connection') {
+      await vidiq.disconnect();
+      res.writeHead(204).end();
+      return;
+    }
     if (req.method === 'GET' && path === '/api/keywords/top-search-terms') {
       const days = Number(url.searchParams.get('days') ?? DEFAULT_PERIOD);
       if (!(PERIODS as readonly number[]).includes(days)) throw new BadRequestError('days must be 7, 28 or 90');
@@ -311,6 +323,7 @@ export function createApp(deps: AppDeps) {
     quota,
     jobs,
     store,
+    vidiq,
     close: () => new Promise<void>((resolve) => server.close(() => resolve(store.close()))),
   };
 }

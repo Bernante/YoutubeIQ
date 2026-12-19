@@ -133,3 +133,13 @@ test('only the owner sets the For you topics or starts its run; a member sees th
   assert.equal((await as(member, 'POST', '/api/keywords/for-you/run', {})).status, 403);
   assert.equal((await as(member, 'GET', '/api/keywords/for-you')).status, 200);
 });
+
+test('only the owner can connect or disconnect vidIQ; members see whether it is connected', async (t) => {
+  const { h, signIn, as } = await teamApp();
+  t.after(h.close);
+  const member = await signIn('member@gmail.com');
+  for (const [method, path] of [['GET', '/api/vidiq/connect'], ['GET', '/api/vidiq/callback'], ['DELETE', '/api/vidiq/connection']]) {
+    assert.equal((await as(member, method, path)).status, 403, `${method} ${path}`);
+  }
+  assert.deepEqual((await as(member, 'GET', '/api/vidiq')).body, { connected: false });
+});

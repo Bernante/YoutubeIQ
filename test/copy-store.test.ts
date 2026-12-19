@@ -18,6 +18,7 @@ async function laptop(): Promise<Store> {
   await db.run(`INSERT INTO settings (key, value) VALUES ('topics_mine', '["n8n"]')`);
   await db.run(`INSERT INTO rising_views (video_id, day, views, published_at) VALUES ('v1', '2026-12-18', 10, $1)`, [AT]);
   await db.run(`INSERT INTO analytics_connection (id, refresh_token, status, connected_at) VALUES (1, 'sealed', 'ok', $1)`, [AT]);
+  await db.run(`INSERT INTO vidiq_connection (id, client_id, access_token, refresh_token, expires_at, connected_at) VALUES (1, 'c', 'sealed', 'sealed', $1, $1)`, [AT]);
   await db.run(`INSERT INTO sessions (token_hash, email, created_at, expires_at) VALUES ('h', 'me@x.com', $1, $1)`, [AT]);
   await db.run(`INSERT INTO job_locks (name, acquired_at) VALUES ('hourly', $1)`, [AT]);
   return db;
@@ -25,7 +26,7 @@ async function laptop(): Promise<Store> {
 
 const count = async (db: Store, table: string) => Number((await db.get<{ n: number }>(`SELECT count(*) AS n FROM ${table}`))!.n);
 
-test('the laptop database is copied whole, except its Google sign-in, sessions and job locks; a rerun adds only new rows', async (t) => {
+test('the laptop database is copied whole, except its Google and vidIQ sign-ins, sessions and job locks; a rerun adds only new rows', async (t) => {
   const from = await laptop(), to = openStore();
   t.after(async () => { await from.close(); await to.close(); });
 
@@ -33,7 +34,7 @@ test('the laptop database is copied whole, except its Google sign-in, sessions a
   const row = (table: string) => first.find((c) => c.table === table)!;
   assert.deepEqual([row('channels').copied, row('videos').copied, row('saved_keywords').copied, row('settings').copied], [1, 1, 2, 1]);
   assert.equal((await to.get<{ subscribers: number }>("SELECT subscribers FROM channels"))!.subscribers, 5_000_000_000);
-  for (const table of ['analytics_connection', 'sessions', 'job_locks']) {
+  for (const table of ['analytics_connection', 'vidiq_connection', 'sessions', 'job_locks']) {
     assert.equal(await count(to, table), 0, table);
     assert.equal(first.some((c) => c.table === table), false);
   }

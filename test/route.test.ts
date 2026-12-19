@@ -20,7 +20,7 @@ test('each Research tab has its own link', () => {
 });
 
 test('the other pages open by their own link, with no redirect', () => {
-  for (const page of ['chat', 'feed', 'optimize', 'race-to-4k', 'competitors', 'most-viewed']) {
+  for (const page of ['chat', 'feed', 'optimize', 'race-to-4k', 'competitors', 'most-viewed', 'settings']) {
     assert.deepEqual(parseRoute('#/' + page), { route: { page } }, page);
   }
 });
