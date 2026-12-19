@@ -42,8 +42,13 @@ test('after connecting, a tool call goes through an MCP session with my vidIQ ac
     assert.equal(back.headers.get('location'), '/#/settings');
     assert.deepEqual((await h.get('/api/vidiq')).body, {
       connected: true, connectedBy: null, connectedAt: '2026-12-18T12:00:00.000Z',
-      email: 'owner@example.com', channels: [{ id: 'UCpbgloPu2UqmfGUVGLj4VXQ', title: 'Agent Desk', handle: '@agentdesklab' }],
+      email: 'owner@example.com', channels: [{ id: 'UCpbgloPu2UqmfGUVGLj4VXQ', title: 'Agent Desk', handle: '@agentdesklab', thumbnail: null }],
     });
+    // A tracked channel's saved picture shows in the account menu, as vidIQ shows each channel's picture (no YouTube call).
+    await h.app.store.run(`INSERT INTO channels (id, title, handle, thumbnail, uploads_playlist, views, video_count, added_at, stats_at)
+      VALUES ('UCpbgloPu2UqmfGUVGLj4VXQ', 'Agent Desk', '@agentdesklab', 'https://yt3.ggpht.com/ad.jpg', 'UU1', 1, 1, '', '')`);
+    h.clock.advance(61_000);
+    assert.equal((await h.get('/api/vidiq')).body.channels[0].thumbnail, 'https://yt3.ggpht.com/ad.jpg');
     vidiq.state.seen.length = 0;
 
     assert.deepEqual(await h.app.vidiq.callTool('vidiq_balance'), BALANCE);

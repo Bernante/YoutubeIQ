@@ -69,10 +69,27 @@ button { font: inherit; }
 .credit-bar { display: flex; gap: 2px; height: 8px; border-radius: 48px; overflow: hidden; background: var(--surface-3); }
 .credit-bar-ends { display: flex; justify-content: space-between; color: var(--muted); font-weight: 460; font-size: 11px; line-height: 16.5px; }
 .credit-upgrade { display: flex; align-items: center; justify-content: center; height: 36px; padding: 8px 12px; border-radius: 999px; background: var(--surface-3); color: var(--ink); font-weight: 660; font-size: 14px; text-decoration: none; }
-.account-menu { position: absolute; z-index: 20; bottom: calc(100% + 8px); left: -6px; width: 279px; display: flex; flex-direction: column; padding: 8px; border-radius: 16px; background: var(--surface-2); border: 0.8px solid var(--line); }
-.account-menu [role="menuitem"] { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: 14px/21px Inter, sans-serif; text-decoration: none; text-align: left; cursor: pointer; }
-.account-menu [role="menuitem"]:hover { background: var(--surface-3); }
-.account-menu-head { margin-top: 8px; padding: 8px 14px 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.account-menu { position: absolute; z-index: 20; bottom: calc(100% + 8px); left: -6px; width: 280px; max-height: 520px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 16px; background: var(--surface); box-shadow: 0 2px 8px rgba(0, 0, 0, .08); }
+.account-menu [role="menuitem"], .account-menu .menu-sub { position: relative; display: flex; align-items: center; gap: 0; min-height: 36px; padding: 7.5px 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 400 14px/21px Inter, sans-serif; text-decoration: none; text-align: left; cursor: pointer; }
+.account-menu [role="menuitem"] > svg, .account-menu .menu-svg { flex: none; display: grid; margin-right: 8px; color: var(--muted); }
+.account-menu [role="menuitem"] > svg[width="14"] { margin: 0 9px 0 1px; } /* vidIQ centres its 14 px icons in the 16 px column */
+.account-menu [role="menuitem"] p, .account-menu .menu-sub p { font-weight: 460; }
+.account-menu [role="menuitem"]:hover, .account-menu .menu-sub:hover { background: var(--surface-3); }
+.account-menu .menu-sub { padding-left: 32px; }
+.account-menu [role="menuitem"] > svg.menu-chevron { margin: 0 1px 0 auto; color: var(--muted); transition: transform .2s; }
+.menu-chevron.up { transform: rotate(180deg); }
+.menu-switch-row { align-items: flex-start !important; padding: 7.5px 42px 7.5px 8px !important; cursor: default !important; }
+.account-menu .menu-switch-row > svg[width="14"] { margin-top: 3.5px; }
+.menu-switch-row p svg { margin-left: 4px; vertical-align: -1px; color: var(--muted); }
+.menu-switch { position: absolute; right: 12px; top: 10px; width: 26px; height: 16px; padding: 0; border: 0; border-radius: 999px; background: var(--surface-3); cursor: not-allowed; }
+.menu-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.menu-switch.on { background: rgb(36, 116, 245); }
+.menu-switch.on::after { left: 12px; }
+.account-menu-head { display: flex; align-items: center; justify-content: space-between; margin-top: 23px; padding: 0 5px 0 6px; }
+.account-menu-head p { color: var(--muted); font: 660 11px/16.5px Inter, sans-serif; }
+.menu-add { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: rgb(11, 94, 229); color: #fff; font: 660 12px/16.8px Inter, sans-serif; text-decoration: none; }
+.menu-channel { display: flex; align-items: center; gap: 8px; height: 36px; padding: 4px 6px; border-radius: 12px; background: var(--surface-3); color: var(--ink); font: 400 14px/21px Inter, sans-serif; text-decoration: none; }
+.menu-channel img { border-radius: 50%; }
 .faint { color: var(--faint); font-size: 12px; line-height: 15px; }
 .block { display: block; }
 

@@ -47,7 +47,7 @@ type RpcMessage = { id?: number; result?: unknown; error?: { message?: string } 
 export type ToolResult = { content?: { type: string; text?: string }[]; structuredContent?: unknown; isError?: boolean };
 export type VidiqStatus =
   | { connected: false; reconnect?: true }
-  | { connected: true; connectedBy: string | null; connectedAt: string; email: string | null; channels: { id: string; title: string; handle: string }[] };
+  | { connected: true; connectedBy: string | null; connectedAt: string; email: string | null; channels: { id: string; title: string; handle: string; thumbnail: string | null }[] };
 
 /**
  * "Connect vidIQ" (vidiq-data ticket 01, DECISIONS #28): an owner signs in at vidIQ once; youtubeIQ keeps an encrypted,
@@ -320,9 +320,13 @@ export function createVidiq(deps: {
       if (err instanceof VidiqError && (await readRow())?.last_error) return { connected: false, reconnect: true };
       throw err;
     }
+    const channels = account?.channels ?? [];
+    // Pictures of channels youtubeIQ tracks (vidIQ's reply has none): free, no YouTube call.
+    const pictures = new Map((await Promise.all(channels.map((c) => store.get<{ id: string; thumbnail: string | null }>('SELECT id, thumbnail FROM channels WHERE id = $1', [c.channelId]))))
+      .filter((r) => r !== undefined).map((r) => [r!.id, r!.thumbnail]));
     return {
       connected: true, connectedBy: row.connected_by, connectedAt: row.connected_at, email: account?.authenticatedAs ?? null,
-      channels: (account?.channels ?? []).map((c) => ({ id: c.channelId, title: c.title, handle: c.handle })),
+      channels: channels.map((c) => ({ id: c.channelId, title: c.title, handle: c.handle, thumbnail: pictures.get(c.channelId) ?? null })),
     };
   }
 
