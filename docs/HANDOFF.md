@@ -69,8 +69,8 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 
 ## 2026-12-19 (night): ticket 10, channel connected once
 
-- Numbering: "V3" in `tickets/ORDER.md` is ticket 10; the "V3 keywords" above is ticket 03 = V4 there, already merged. V1-V4 are built once ticket 10 is merged.
-- Built + reviewed on branch `vidiq-data-10-channel-connect` (no migration). **Waits for the user's OK to merge.** Details and gaps: the ticket's "Built" section.
+- Numbering: "V3" in `tickets/ORDER.md` is ticket 10; the "V3 keywords" above is ticket 03 = V4 there, already merged. V1-V4 are merged.
+- Built + reviewed on branch `vidiq-data-10-channel-connect` (no migration). **Merged to `main` (305bc6f), pushed.** Details and gaps: the ticket's "Built" section.
 - Ticket 16 (sign-in page) is being built by another chat in the worktree `Downloads\youtubeiq-sign-in`, branch `vidiq-data-16-sign-in`; it uses migration 008, so the next one is 009.
 - Laptop app on the preview database: `/api/vidiq` got no answer (over 100 s), cause not found. The layout was checked with the built pages and fixed replies.
 

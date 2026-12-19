@@ -4,7 +4,7 @@
 
 **Blocked by:** 01.
 
-**Status:** ready-for-human (review on branch `vidiq-data-10-channel-connect`)
+**Status:** done (merged to `main` 2026-12-19, 305bc6f)
 
 - [x] Page `/channel-settings` (owners), vidIQ's wording and order: "Channel Settings", block "YouTube Authentication" (channel name, "Re-authenticate", "Remove this channel"), block "Instagram Authentication" ("No Instagram account connected.", "Connect Instagram" shown disabled: other-sites tickets).
 - [x] Sidebar account menu (email, plan): channel list with a check on the current channel, "Connect your YouTube channel"; Free shows 1 channel and "Upgrade to connect" (vidIQ's `user.channels.max`, read from vidIQ when connected).
