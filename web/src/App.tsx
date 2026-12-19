@@ -84,9 +84,9 @@ function QuotaCounter() {
 
 /** What the Research box searches for on each tab (vidIQ's box follows the tab too); For You searches keywords. */
 const SEARCH_BOX: Partial<Record<Tab, { placeholder: string; title: string }>> = {
-  videos: { placeholder: 'Search for outlier videos on YouTube', title: OUTLIER_COST },
-  shorts: { placeholder: 'Search for outlier Shorts on YouTube', title: OUTLIER_COST },
-  thumbnails: { placeholder: 'Search for a winning thumbnail', title: OUTLIER_COST },
+  videos: { placeholder: 'Find an outlier video...', title: OUTLIER_COST },
+  shorts: { placeholder: 'Discover a viral short...', title: OUTLIER_COST },
+  thumbnails: { placeholder: 'Search for a winning thumbnail...', title: OUTLIER_COST },
   channels: { placeholder: 'Search for channels by name', title: SEARCH_COST },
 };
 const KEYWORD_BOX = { placeholder: 'Search for a winning keyword', title: "A new keyword costs 100 YouTube units (1 of today's 50 searches); one searched in the last 24 hours is free." };
@@ -281,8 +281,8 @@ export function App() {
   return (
     <div className="shell">
       <div className="rail">
-        <a className="rail-mark" href="#/research/videos" aria-label="youtubeIQ home">IQ</a>
-        <a className="rail-btn" href="#/research/videos" aria-label="New research" title="New research"><Plus size={18} aria-hidden /></a>
+        <a className="rail-mark" href="#/research/for-you" aria-label="youtubeIQ home">IQ</a>
+        <a className="rail-btn" href="#/research/for-you" aria-label="New research" title="New research"><Plus size={18} aria-hidden /></a>
       </div>
       <nav className="sidebar" aria-label="Main">
         {NAV.map((i) => <NavLink key={i.page} item={i} route={route} />)}
@@ -302,7 +302,7 @@ export function App() {
           <QuotaCounter />
         </header>
         <main className="content">
-          {route.page === 'research' ? <Research tab={route.tab} q={route.q} role={me?.role ?? null} />
+          {route.page === 'research' ? <Research tab={route.tab} q={route.q} similar={route.similar} role={me?.role ?? null} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
             : route.page === 'settings' ? <Settings role={me?.role ?? null} />

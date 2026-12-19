@@ -201,7 +201,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
     };
   }
 
-  return { run, retry, setTopics, page };
+  return { run, retry, setTopics, page, topics: async () => (await topics()).topics };
 }
 
 export type ForYou = ReturnType<typeof createForYou>;

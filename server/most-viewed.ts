@@ -14,7 +14,7 @@ export type ChartCategory = 'all' | (typeof CATEGORIES)[number];
 /** Our niche (AI agents and Claude tools for non-coders) until the owner changes it in settings. */
 const DEFAULT_NICHE = ['ai', 'ai agent', 'ai agents', 'claude', 'chatgpt', 'gpt', 'gemini', 'openai', 'anthropic', 'automation'];
 const MAX_NICHE = 50;
-const PERIOD_DAYS = { '48h': 2, '7d': 7, '30d': 30 } as const;
+export const PERIOD_DAYS = { '48h': 2, '7d': 7, '30d': 30 } as const;
 const SORTS = ['vph', 'views'] as const;
 
 type Query = { category: ChartCategory; period: keyof typeof PERIOD_DAYS; sort: (typeof SORTS)[number]; words: string[]; filters: OutlierFilters };

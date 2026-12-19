@@ -294,6 +294,13 @@ export function createVidiq(deps: {
     return fresh ? JSON.parse(cached!.reply) : null;
   }
 
+  /** Every fresh cached reply of one tool, oldest first: never calls vidIQ. */
+  async function cachedReplies(name: string): Promise<ToolResult[]> {
+    const since = new Date(deps.now().getTime() - (MAX_AGE[name] ?? DAY_MS)).toISOString();
+    const rows = await store.all<{ reply: string }>('SELECT reply FROM vidiq_cache WHERE tool = $1 AND fetched_at > $2 ORDER BY fetched_at', [name, since]);
+    return rows.map((r) => JSON.parse(r.reply));
+  }
+
   /** Whether a working vidIQ connection is saved (no call to vidIQ). */
   const connected = async () => { const row = await readRow(); return !!row && !row.last_error; };
 
@@ -375,12 +382,15 @@ export function createVidiq(deps: {
     await deps.telegram.send(text).catch(() => store.run('DELETE FROM settings WHERE key = $1 AND value = $2', [WARNED_SETTING, day]));
   }
 
+  /** Whether the connected vidIQ account is on the Free plan (vidiq_balance, 0 credits, at most once a minute). */
+  const isFree = async () => (await readBalance()).plan === 'Free';
+
   /**
    * vidIQ's Free plan gate: on Free, a page shows only the first `freeCount` rows (vidIQ's Free count for that page,
    * in its ticket) and `locked` tells it how many to put behind vidIQ's upsell line. The plan comes from vidiq_balance (0 credits).
    */
   async function cutForPlan<T>(rows: T[], freeCount: number): Promise<{ rows: T[]; locked: number }> {
-    if ((await readBalance()).plan !== 'Free') return { rows, locked: 0 };
+    if (!(await isFree())) return { rows, locked: 0 };
     return { rows: rows.slice(0, freeCount), locked: Math.max(0, rows.length - freeCount) };
   }
 
@@ -408,7 +418,7 @@ export function createVidiq(deps: {
     await store.run('DELETE FROM vidiq_cache');
   }
 
-  return { connect, callback, callTool, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, claimDaily, peek, connected, connectChannel };
+  return { connect, callback, callTool, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, isFree, claimDaily, peek, cachedReplies, connected, connectChannel };
 }
 export type Vidiq = ReturnType<typeof createVidiq>;
 

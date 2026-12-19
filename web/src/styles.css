@@ -172,16 +172,24 @@ button { font: inherit; }
 /* Card grids: Videos 4 x 257 x 294 (5a), Shorts 5 x 202 x 485 (5c), Channels 3 x 352 x 88 (5e) */
 .grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
 .grid--videos, .grid--thumbnails { grid-template-columns: repeat(auto-fill, 257px); }
-.grid--shorts { grid-template-columns: repeat(auto-fill, 202px); gap: 18px; }
+.grid--shorts { grid-template-columns: repeat(auto-fill, 202px); }
+/* As on vidIQ: always 4 videos or 5 Shorts a row on a desktop, so the blurred last row is a full one. */
+@media (min-width: 1400px) {
+  .grid--videos, .grid--thumbnails { grid-template-columns: repeat(4, minmax(0, 257px)); }
+  .grid--shorts { grid-template-columns: repeat(5, minmax(0, 202px)); }
+}
 .grid--channels { grid-template-columns: repeat(auto-fill, 352px); }
 .grid.is-loading { opacity: 0.5; transition: opacity 0.15s; }
 .vcard { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 16px; background: var(--surface); }
-.vcard--video { width: 257px; height: 294px; }
-.vcard--short { width: 202px; height: 485px; }
+.vcard--video { max-width: 257px; min-height: 294px; height: 100%; }
+.vcard--short { max-width: 202px; min-height: 485px; height: 100%; }
+.vcard-channel { display: flex; flex-wrap: wrap; gap: 0 4px; white-space: normal; }
+.vcard-channel span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vcard-channel span:first-child { max-width: 82%; }
 .vcard:hover { background: var(--surface-2); }
 .vcard-thumb { position: relative; display: block; flex-shrink: 0; border-radius: 12px; overflow: hidden; background: var(--surface-2); }
-.vcard--video .vcard-thumb { width: 243px; height: 137px; }
-.vcard--short .vcard-thumb { width: 190px; height: 317px; }
+.vcard--video .vcard-thumb { aspect-ratio: 243 / 137; }
+.vcard--short .vcard-thumb { aspect-ratio: 190 / 317; }
 .vcard-thumb img, .vcard-thumb .thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
 .vcard-corner { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; }
 .vcard-len { position: absolute; right: 8px; bottom: 8px; padding: 1px 6px; border-radius: 6px; background: rgb(11 15 20 / 0.85); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -191,7 +199,6 @@ button { font: inherit; }
 .vcard-line { display: flex; align-items: center; gap: 6px; padding: 4px 8px 2px; }
 .vcard-line .round-btn { margin-left: auto; position: relative; z-index: 2; }
 .vcard-title { padding: 0 8px; background: none; border: 0; color: var(--ink); text-align: left; font: 600 14px/21px Inter, sans-serif; cursor: pointer; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex-shrink: 0; }
-.vcard--short .vcard-title { -webkit-line-clamp: 3; }
 .vcard-title::after { content: ''; position: absolute; inset: 0; border-radius: 16px; } /* whole card opens the video */
 .vcard .meta { padding: 0 8px; }
 .ccard { display: flex; align-items: center; gap: 12px; width: 352px; height: 88px; padding: 16px; border-radius: 16px; background: var(--surface); }
@@ -202,7 +209,32 @@ button { font: inherit; }
 
 .track-pill { border: 0; cursor: pointer; flex-shrink: 0; }
 .track-pill--on { background: var(--surface-3); color: var(--ink); cursor: default; }
-.chip-row--tight { gap: 12px; } /* one chip more (Exact match) still fits at 1440 */
+.chip-row--tight { gap: 8px; }
+/* Outlier tabs on vidIQ's Free plan (measured live 2026-12-19): locked chips 8 px apart, scrolling sideways; last card row blurred under the offer. */
+.filter-bar { display: flex; align-items: flex-start; gap: 16px; padding-right: 16px; }
+.filter-bar .chip-row { flex: 1; min-width: 0; min-height: 32px; padding-right: 0; }
+.filter-bar .sort { flex-shrink: 0; }
+.chip-row--locked { gap: 8px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
+.chip-row--locked .chip { flex-shrink: 0; background: var(--surface-2); }
+.similar-title { margin-bottom: 16px; font: 600 18px/27px var(--display); }
+.grid { position: relative; }
+.is-blurred { filter: blur(20px) brightness(0.75); }
+.upsell { position: absolute; left: 0; right: 0; bottom: 0; height: 322px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.grid--shorts .upsell { height: 485px; }
+.upsell h3 { margin: 24px 0 12px; font: 600 22px/30px var(--display); }
+.upsell p { max-width: 300px; margin: 0 0 24px; color: var(--muted); font-size: 16px; line-height: 24px; }
+.upsell .btn, .unlock .btn { height: 46px; padding: 0 16px; font-size: 16px; }
+.upsell-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--surface-3); color: var(--accent); }
+.filter-bar + .hint { margin: -12px 0 16px; }
+.dialog-top + .dialog-title { margin-top: 24px; }
+.unlock { width: 420px; text-align: center; }
+.unlock[open] { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.unlock .round-btn { align-self: flex-end; }
+.unlock h2, .unlock p { margin: 0; }
+.unlock p { color: var(--muted); }
+.mv-unlock { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding: 16px; border-radius: 12px; background: var(--surface-2); }
+.mv-unlock p { margin: 0; color: var(--muted); }
+.mv-unlock strong { display: block; color: var(--ink); }
 .add-actions { flex-wrap: wrap; }
 .add-actions .btn { white-space: nowrap; }
 .found-channels { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
