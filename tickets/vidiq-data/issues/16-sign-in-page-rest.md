@@ -4,7 +4,7 @@
 
 **Blocked by:** None.
 
-**Status:** built 2026-12-19 on branch `vidiq-data-16-sign-in`; waits for the keys and the user's OK to merge
+**Status:** built and merged to `main` 2026-12-19; email and Claude sign-in wait for their keys
 
 - [x] Email + password: "OR" divider, Email field ("Enter your email"), password ("Create a password", show/hide button), "Create account", "Already have an account? Log in" (switches to log-in). Real accounts: hashed passwords, only `ALLOWED_EMAILS` / `OWNER_EMAIL` may sign up; same session as Google sign-in. Measure every element live first.
 - [x] Satoshi font (Fontshare, free licence: check the licence text, then self-host it for the sign-in page).

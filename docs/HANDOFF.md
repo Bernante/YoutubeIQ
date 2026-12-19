@@ -71,8 +71,14 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 
 - Numbering: "V3" in `tickets/ORDER.md` is ticket 10; the "V3 keywords" above is ticket 03 = V4 there, already merged. V1-V4 are merged.
 - Built + reviewed on branch `vidiq-data-10-channel-connect` (no migration). **Merged to `main` (305bc6f), pushed.** Details and gaps: the ticket's "Built" section.
-- Ticket 16 (sign-in page) is being built by another chat in the worktree `Downloads\youtubeiq-sign-in`, branch `vidiq-data-16-sign-in`; it uses migration 008, so the next one is 009.
+- Ticket 16 (sign-in page) was built by another chat: see below.
 - Laptop app on the preview database: `/api/vidiq` got no answer (over 100 s), cause not found. The layout was checked with the built pages and fixed replies.
+
+## 2026-12-19 (night): ticket 16, the rest of the sign-in page
+
+- User OK'd; merged to `main`. Migration 008 (`password_accounts`, `email_links`); the next one is 009.
+- The live page shows only Google until the keys are set in Vercel (Production), then redeploy. User-only steps, one at a time (README "More ways to sign in"): Resend + a verified domain (`RESEND_API_KEY`, `EMAIL_FROM`); a Claude Console OAuth app, redirect `https://youtube-iq-azure.vercel.app/auth/claude/callback` (`CLAUDE_CLIENT_ID`, `CLAUDE_CLIENT_SECRET`). Neither is tested with real keys.
+- Left out: the ChatGPT button (OpenAI gives it to selected partners only) and the terms line (youtubeIQ has no terms pages yet).
 
 ## First message for the new chat
 
