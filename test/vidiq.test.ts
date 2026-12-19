@@ -238,3 +238,16 @@ test('an answer vidIQ sends that is not JSON is a vidIQ error, not a crash', asy
     await assert.rejects(h.app.vidiq.callTool('vidiq_balance'), /cannot read/);
   } finally { await h.close(); }
 });
+
+test('vidIQ accepts only localhost return addresses: online, connect shows a page that says to connect from the laptop', async () => {
+  const vidiq = fakeVidiq();
+  const responder = (url: URL, init?: RequestInit) => url.href === MCP + '/register' && !String(init?.body).includes('http://localhost')
+    ? Response.json({ detail: 'redirect_uri is not allowed.' }, { status: 400 }) : vidiq.responder(url, init);
+  const h = await startTestApp({ env: { ...ENV, PUBLIC_URL: 'http://127.0.0.1:4545' }, fixtures: responder });
+  try {
+    const res = await h.raw('/api/vidiq/connect');
+    assert.equal(res.status, 400);
+    assert.match(res.headers.get('content-type')!, /text\/html/);
+    assert.match(await res.text(), /Connect vidIQ from the laptop/);
+  } finally { await h.close(); }
+});

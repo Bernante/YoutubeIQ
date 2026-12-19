@@ -21,6 +21,8 @@ export const BROKEN_MESSAGE = 'vidIQ connection stopped: reconnect in Settings';
 
 /** vidIQ answered with an error, or not at all. */
 export class VidiqError extends Error {}
+/** vidIQ lets only localhost return addresses sign in (seen 2026-12-19), so the live app is connected from the laptop. */
+class LocalOnlyError extends Error {}
 
 type Row = { client_id: string; access_token: string; refresh_token: string; expires_at: string; connected_by: string | null; connected_at: string; last_error: string | null };
 type Tokens = { access_token?: string; refresh_token?: string; expires_in?: number };
@@ -65,7 +67,8 @@ export function createVidiq(deps: {
         response_types: ['code'], token_endpoint_auth_method: 'none', scope: 'api',
       }),
     });
-    const body = await res.json().catch(() => ({})) as { client_id?: string };
+    const body = await res.json().catch(() => ({})) as { client_id?: string; detail?: string };
+    if (res.status === 400 && /redirect_uri/i.test(body.detail ?? '')) throw new LocalOnlyError();
     if (!res.ok || !body.client_id) throw new VidiqError(`vidIQ refused to register youtubeIQ (${res.status}). Try again later.`);
     await writeSetting(store, CLIENT_SETTING, { clientId: body.client_id, redirectUri });
     return body.client_id;
@@ -82,11 +85,20 @@ export function createVidiq(deps: {
     if (!key || (!onLaptop && (deps.env.TOKEN_KEY?.trim() ?? '').length < MIN_TOKEN_KEY)) {
       throw new InputError(`Add TOKEN_KEY (at least ${MIN_TOKEN_KEY} characters) to the settings first: it encrypts the saved vidIQ access.`);
     }
+    let client: string;
+    try {
+      client = await clientId();
+    } catch (err) {
+      if (!(err instanceof LocalOnlyError)) throw err;
+      return sendPage(res, 400, 'Connect vidIQ from the laptop',
+        'vidIQ only lets apps on your own computer sign in, so this address can\'t start it. Ask Claude to open youtubeIQ on the laptop with the live database (README: Connect vidIQ), then click Connect vidIQ there. The live app keeps the connection after that.',
+        [], { href: BACK, label: 'Back to Settings' });
+    }
     const state = randomToken();
     const verifier = randomToken() + randomToken(); // PKCE: 43-128 characters
     const to = new URL(AUTHORIZE);
     to.search = new URLSearchParams({
-      response_type: 'code', client_id: await clientId(), redirect_uri: redirectUri, scope: 'api', state, resource: MCP,
+      response_type: 'code', client_id: client, redirect_uri: redirectUri, scope: 'api', state, resource: MCP,
       code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
     }).toString();
     redirect(res, to.href, [cookie(STATE_COOKIE, `${state}.${verifier}`, 10 * 60)]);

@@ -39,7 +39,7 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 ## V1 Connect vidIQ (done 2026-12-19, live)
 
 - Merged to `main`, live deploy Ready, migration 006 applied to the live database. Settings page: click "Agent Desk" at the bottom of the left menu.
-- Laptop test connection lives in the preview database (laptop app run with `DATABASE_URL` = preview, `TOKEN_KEY` from `server.env`; the laptop's own PGlite database is stale, missing tables). **Left:** the owner clicks Connect vidIQ once on the live Settings page.
+- Laptop test connection lives in the preview database (laptop app run with `DATABASE_URL` = preview, `TOKEN_KEY` from `server.env`; the laptop's own PGlite database is stale, missing tables). Live connection made 2026-12-19 04:43 UTC **from the laptop into the live database** (vidIQ registers only `localhost` return addresses: README > Connect vidIQ). Branch `vidiq-data-01-laptop-connect`: live Connect button shows a "connect from the laptop" page.
 - Findings in `docs/vidiq-access.md` (results section): 137 tools (`docs/vidiq-mcp-tools.md`), MCP token works on `api.vidiq.com/auth/user` but Cloudflare blocks server calls to `/xwords/hottersearch`, keyword `claude code` numbers match the vidIQ page (71, 38,763,400, High) but related rows differ (ticket 03 must find the right mode). Credits now 59.
 
 ## First message for the new chat

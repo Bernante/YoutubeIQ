@@ -4,9 +4,9 @@
 
 **Blocked by:** none (vercel-supabase 11 gave `TOKEN_KEY`).
 
-**Status:** ready-for-human
+**Status:** done
 
-**Progress (2026-12-19):** built on branch `vidiq-data-01-connect-vidiq`. Paid check done (numbers match, related rows differ: `docs/vidiq-access.md`). Left for the user: OK the merge, then Connect vidIQ once on the live app.
+**Progress (2026-12-19):** built on branch `vidiq-data-01-connect-vidiq`. Paid check done (numbers match, related rows differ: `docs/vidiq-access.md`). Merged and live; connected from the laptop into the live database (vidIQ accepts only `localhost` return addresses).
 
 **Needs the user once:** sign in at vidIQ with the account that has Agent Desk connected (mexc1203). Claude gives the click-list (wizard style).
 
