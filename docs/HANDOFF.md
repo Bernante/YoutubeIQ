@@ -80,6 +80,12 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 - The live page shows only Google until the keys are set in Vercel (Production), then redeploy. User-only steps, one at a time (README "More ways to sign in"): Resend + a verified domain (`RESEND_API_KEY`, `EMAIL_FROM`); a Claude Console OAuth app, redirect `https://youtube-iq-azure.vercel.app/auth/claude/callback` (`CLAUDE_CLIENT_ID`, `CLAUDE_CLIENT_SECRET`). Neither is tested with real keys.
 - Left out: the ChatGPT button (OpenAI gives it to selected partners only) and the terms line (youtubeIQ has no terms pages yet).
 
+## 2026-12-19 (late): ticket 04 = V5, outliers and trending from vidIQ
+
+- Built + reviewed on branch `vidiq-data-04-outliers` (no migration), pushed. **Waits for the user's OK to merge.** Details, live findings and gaps: the ticket's "Built" section and PARITY.
+- Server: `server/vidiq-videos.ts`. `/api/outliers/search` (Videos, Shorts, Thumbnails), `/api/outliers/similar`, `/api/trending` (Most Viewed > Trending). `/api/outliers` (tracked) stays free.
+- vidIQ credits 29 left (20 spent on fixtures). On the live app a new phrase or tab costs 5; the youtubeIQ daily limit is 20.
+
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V5 in tickets/ORDER.md (tickets/vidiq-data/issues/04-outliers-and-trending-from-vidiq.md), TDD + code-review skills.
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: merge branch vidiq-data-04-outliers if the user said OK, then V6 in tickets/ORDER.md, TDD + code-review skills.

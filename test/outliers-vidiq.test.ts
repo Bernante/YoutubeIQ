@@ -157,3 +157,28 @@ test('tracked videos show vidIQ\'s score while a vidIQ reply holds it; listing t
   assert.equal(await score(), 3);
   assert.equal(calls().length, 1);
 });
+
+test('on Free, cards past the open ones stay blurred even when vidIQ has few results', async (t) => {
+  const { h, vidiq } = await connectedApp();
+  t.after(h.close);
+  const few = structuredClone(LONG);
+  few._meta.widgetData.videos = few._meta.widgetData.videos.filter((v: any) => v.channelCountry === 'US').slice(0, 10);
+  vidiq.state.tools.vidiq_outliers = few;
+  const { body } = await h.get('/api/outliers/search?kind=video&q=rare%20phrase');
+  assert.deepEqual([body.videos.length, body.open], [10, 8]);
+});
+
+test('on a paid plan a thumbnail search sends vidIQ the filters its tool takes', async (t) => {
+  const { h, calls } = await connectedApp('Boost');
+  t.after(h.close);
+  await h.get('/api/outliers/search?kind=video&by=thumbnail&q=shocked%20face&minViews=1000&minSubs=10000&maxSubs=99999&minScore=2');
+  assert.deepEqual(calls()[0].args, { description: 'shocked face', limit: 50, minViews: 1000, minSubscribers: 10_000, maxSubscribers: 99_999 });
+});
+
+test('a cached vidIQ reply without a video list does not break the tracked list', async (t) => {
+  const { h, vidiq } = await connectedApp();
+  t.after(h.close);
+  vidiq.state.tools.vidiq_outliers = { content: [] };
+  assert.equal((await h.get('/api/outliers/search?kind=video&q=odd')).status, 502);
+  assert.equal((await h.get('/api/outliers')).status, 200);
+});

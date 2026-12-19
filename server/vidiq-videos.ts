@@ -6,7 +6,8 @@ import type { Tracker } from './tracker.ts';
 import { VidiqError, type Vidiq } from './vidiq.ts';
 
 const DAY = 86_400_000;
-/** The countries of vidIQ's Videos, Shorts and Thumbnails tabs ("Country: 4 selected"). The MCP tool takes only one, so its reply is cut to these. */
+/** The countries of vidIQ's Videos, Shorts and Thumbnails tabs ("Country: 4 selected"). The MCP tool takes only one, so its reply is cut to these.
+ * shortcut: a rare phrase can leave fewer cards than vidIQ shows; ask once per country (5 credits each) if that matters. */
 const COUNTRIES = ['US', 'GB', 'CA', 'AU'];
 /** vidIQ's search windows, in days. */
 const WINDOWS = [['thisWeek', 7], ['thisMonth', 30], ['threeMonths', 90], ['sixMonths', 180], ['oneYear', 365], ['twoYears', 730]] as const;
@@ -29,11 +30,16 @@ type Item = {
   likeCount?: number; commentCount?: number; breakoutScore?: number | null; engagementRate?: number | null; vph?: number | null;
 };
 
-/** The videos of a reply: outlier tools send them for vidIQ's widget, vidiq_trending_videos as structured content. */
-function items(reply: object): Item[] {
+/** The videos of a reply, if it has any: outlier tools send them for vidIQ's widget, vidiq_trending_videos as structured content. */
+function findItems(reply: object): Item[] | undefined {
   const r = reply as { _meta?: { widgetData?: { videos?: Item[] } }; structuredContent?: { videos?: Item[] } };
   const list = r._meta?.widgetData?.videos ?? r.structuredContent?.videos;
-  if (!Array.isArray(list)) throw new VidiqError('vidIQ sent a video list youtubeIQ cannot read.');
+  return Array.isArray(list) ? list : undefined;
+}
+
+function items(reply: object): Item[] {
+  const list = findItems(reply);
+  if (!list) throw new VidiqError('vidIQ sent a video list youtubeIQ cannot read.');
   return list;
 }
 
@@ -58,15 +64,23 @@ export function createVidiqVideos(deps: {
   async function list(tool: string, args: Record<string, unknown>, kind: Kind, keep: (v: ReturnType<typeof toVideo>, item: Item) => boolean) {
     const reply = await vidiq.callTool(tool, args);
     const all = items(reply).map((item) => ({ item, video: toVideo(item, kind) })).filter(({ item, video }) => keep(video, item));
-    const { rows, locked } = await vidiq.cutForPlan(all, KINDS[kind].cards);
+    const { rows } = await vidiq.cutForPlan(all, KINDS[kind].cards);
+    const free = await vidiq.isFree();
     const stored = await deps.tracker.storedIds();
     return {
-      source: 'vidiq' as const, updatedAt: null, free: await vidiq.isFree(), open: locked ? KINDS[kind].open : rows.length,
+      source: 'vidiq' as const, updatedAt: null, free, open: free ? Math.min(KINDS[kind].open, rows.length) : rows.length,
       videos: rows.map(({ video }, i) => ({ ...video, match: i + 1, tracked: stored.has(video.id) })),
       ...(reply.notice ? { notice: reply.notice } : {}),
     };
   }
 
+  /** vidIQ's smallest search window that reaches back to `from`. */
+  const windowFor = (from: number) => WINDOWS.find(([, days]) => deps.now().getTime() - days * DAY <= from)?.[0] ?? 'allTime';
+
+  /** The filters both outlier tools take. */
+  const sizeInputs = ({ minViews, minSubs, maxSubs }: OutlierFilters) => ({
+    ...(minViews === undefined ? {} : { minViews }), ...(minSubs === undefined ? {} : { minSubscribers: minSubs }), ...(maxSubs === undefined ? {} : { maxSubscribers: maxSubs }),
+  });
   const inCountries = (item: Item) => COUNTRIES.includes(item.channelCountry ?? '');
 
   /**
@@ -80,7 +94,7 @@ export function createVidiqVideos(deps: {
     const f: OutlierFilters = free ? {} : parsed;
     const byThumbnail = q.get('by') === 'thumbnail';
     if (byThumbnail && phrase) {
-      return list('vidiq_similar_thumbnails', { description: phrase, limit: 50 }, 'video', (video, item) => inCountries(item) && matches(video, f));
+      return list('vidiq_similar_thumbnails', { description: phrase, limit: 50, ...sizeInputs(f) }, 'video', (video, item) => inCountries(item) && matches(video, f));
     }
     const { contentType, window, limit } = KINDS[kind];
     const keyword = phrase ?? (await deps.topics()).map(normalize).join(', ');
@@ -88,18 +102,13 @@ export function createVidiqVideos(deps: {
     const args = {
       contentType, publishedWithin: byThumbnail ? 'allTime' : f.from === undefined ? window : windowFor(f.from), limit, language: 'en',
       ...(keyword ? { keyword } : {}),
-      ...(f.minScore === undefined ? {} : { minOutlierScore: f.minScore }), ...(f.minViews === undefined ? {} : { minViews: f.minViews }),
-      ...(f.minVph === undefined ? {} : { minVph: f.minVph }), ...(f.minSubs === undefined ? {} : { minSubscribers: f.minSubs }),
-      ...(f.maxSubs === undefined ? {} : { maxSubscribers: f.maxSubs }),
+      ...(f.minScore === undefined ? {} : { minOutlierScore: f.minScore }), ...(f.minVph === undefined ? {} : { minVph: f.minVph }), ...sizeInputs(f),
       ...(!free && keyword && q.get('exact') === '1' ? { requireAllTitleTerms: true } : {}), ...(sort ? { sort } : {}),
     };
     // The tool has no input for exact dates and length: those are cut here.
     const { from, to, minSec, maxSec } = f;
     return list('vidiq_outliers', args, kind, (video, item) => inCountries(item) && matches(video, { from, to, minSec, maxSec }));
   }
-
-  /** vidIQ's smallest search window that reaches back to `from`. */
-  const windowFor = (from: number) => WINDOWS.find(([, days]) => deps.now().getTime() - days * DAY <= from)?.[0] ?? 'allTime';
 
   /** "Similar thumbnails" of one video, from any country as on vidIQ. */
   async function similar(videoId: string) {
@@ -132,7 +141,7 @@ export function createVidiqVideos(deps: {
   async function withVidiqScores<T extends { id: string; outlierScore: number | null; likelyAd: boolean }>(videos: T[]): Promise<T[]> {
     if (!(await vidiq.connected())) return videos;
     const replies = [...await vidiq.cachedReplies('vidiq_similar_thumbnails'), ...await vidiq.cachedReplies('vidiq_outliers')];
-    const scores = new Map(replies.flatMap(items).map((v) => [v.videoId, v.breakoutScore]));
+    const scores = new Map(replies.flatMap((r) => findItems(r) ?? []).filter((v) => v.breakoutScore != null).map((v) => [v.videoId, v.breakoutScore]));
     return videos.map((v) => ({ ...v, outlierScore: (v.likelyAd ? null : scores.get(v.id)) ?? v.outlierScore }));
   }
 
