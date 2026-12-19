@@ -5,7 +5,7 @@ import { ChannelNotFoundError, createChannels, InputError, parseGrowthQuery } fr
 import { createAlerts, createTelegram } from './alerts.ts';
 import { createAnalytics } from './analytics.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
-import { createAuth, sendPage, sendSignIn } from './auth.ts';
+import { createAuth, sendPage } from './auth.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { toCsv } from './csv.ts';
 import { createForYou } from './for-you.ts';
@@ -306,7 +306,10 @@ export function createApp(deps: AppDeps) {
   function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
     if (path.startsWith('/auth/')) {
-      return void auth.handle(req, res, new URL(req.url ?? '/', 'http://localhost'))
+      if (req.method === 'POST') {
+        try { guardApi(req, allowedHosts); } catch (err) { return sendError(res, err); }
+      }
+      return void auth.handle(req, res, new URL(req.url ?? '/', 'http://localhost'), () => readJson(req))
         .then((handled) => { if (!handled) notFound(res); })
         .catch((err) => sendError(res, err));
     }
@@ -314,8 +317,9 @@ export function createApp(deps: AppDeps) {
     const webRoot = deps.webRoot;
     if (req.method === 'GET' && webRoot) {
       return void (async () => {
-        if (auth.enabled && !(await auth.user(req, res))) {
-          if (path === '/' || path === '/index.html') return sendSignIn(res);
+        // The sign-in page's font is public, like every static file on Vercel.
+        if (auth.enabled && path !== '/fonts/satoshi-variable.woff2' && !(await auth.user(req, res))) {
+          if (path === '/' || path === '/index.html') return auth.signInPage(res);
           return sendJson(res, 401, { error: 'Sign in first.' });
         }
         await sendStatic(res, webRoot, path);

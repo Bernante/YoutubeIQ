@@ -51,6 +51,8 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 
 29. **vidIQ numbers with credits, daily claim on (2026-12-19):** asked after the user wanted vidIQ's paid data free. youtubeIQ never gets around vidIQ's credit meter. The user chose vidIQ's own numbers paid with credits (not youtubeIQ's free formulas, not a mix); the 24 h cache and the daily limit (#28) protect the credits. youtubeIQ also claims vidIQ's free daily credits once a UTC day with `vidiq_daily_credits_claim` (free, adds credits only): vidiq-data ticket 13. The sidebar copy (account row, credit ring, popover) was merged and put live the same day.
 
+30. **Sign-in like vidIQ's (2026-12-19, adds to #16; the sign-in pages don't follow #13's fonts and colours):** the user asked for the sign-in page 100% like vidIQ's. Besides Google: email + password and Continue with Claude, still only for `OWNER_EMAIL` / `ALLOWED_EMAILS`. Each way shows only once its keys are set, so there are no dead buttons. A confirmation link works at once only in the browser that signed up; elsewhere it asks for a new password (otherwise a stranger could sign up with the owner's email and have their password switched on). No ChatGPT button: OpenAI gives "Sign in with ChatGPT" only to selected partners (waitlist: https://openai.com/form/sign-in-with-chatgpt-interest/). Satoshi's licence (ITF Free Font License 2.0) allows self-hosting but not handing out the file, and the repo is public: the build downloads it.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

@@ -1,7 +1,11 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import type http from 'node:http';
 import { ConfigError, isVercelLive, isVercelPreview, LOCAL_HOSTS, serverSettings } from './config.ts';
 import type { Store } from './store.ts';
+import { createEmailSignIn, SignInRefused } from './email-sign-in.ts';
+import { ClaudeSignInError, createClaudeSignIn } from './claude-sign-in.ts';
+import { escapeHtml, hashToken, randomToken } from './sign-in-tools.ts';
+import { sendForgotPassword, sendResetPassword, sendSignIn } from './sign-in-page.ts';
 
 export type User = { email: string; role: 'owner' | 'member' };
 
@@ -9,6 +13,9 @@ const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO = 'https://openidconnect.googleapis.com/v1/userinfo';
 const STATE_COOKIE = 'yiq_state';
+const CLAUDE_COOKIE = 'yiq_claude';
+const SIGN_UP_COOKIE = 'yiq_signup';
+const BACK_TO_LOGIN = { href: '/', label: 'Back to Login' };
 const SESSION_COOKIE = 'yiq_session';
 const SESSION_DAYS = 30;
 const DAY_MS = 86_400_000;
@@ -19,8 +26,7 @@ export function cookie(name: string, value: string, maxAgeSeconds: number): stri
   return `${name}=${value}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-export const randomToken = () => randomBytes(32).toString('base64url');
-const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+export { randomToken };
 
 /** Google could not be reached or answered with an error. */
 export class SignInError extends Error {}
@@ -42,8 +48,6 @@ export function sameText(a: string, b: string): boolean {
 const emailList = (raw: string | undefined) => (raw ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 
 
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
 /** A small page of our own (sign-in, no access): plain HTML in the app's dark look, no scripts. */
 export function sendPage(res: http.ServerResponse, status: number, title: string, message: string, cookies: string[] = [], action = { href: '/auth/login', label: 'Sign in with Google' }) {
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': cookies, 'cache-control': 'no-store' });
@@ -54,29 +58,6 @@ main{max-width:420px;padding:32px;border:1px solid #232C38;border-radius:16px;ba
 h1{margin:0 0 8px;font-size:22px}p{margin:0 0 24px;color:#9AA6B2}
 a{display:inline-block;padding:10px 20px;border-radius:999px;background:#2FE0A0;color:#0B0F14;font-weight:600;text-decoration:none}</style></head>
 <body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><a href="${action.href}">${escapeHtml(action.label)}</a></main></body></html>`);
-}
-
-/** Google's "G", as on vidIQ's Continue with Google button. */
-const GOOGLE_G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
-
-/**
- * The sign-in page, copied from vidIQ's (app.vidiq.com/auth/login, measured at 1426x788 on 2026-12-19): dark page,
- * 435 px card 64 px from the top in the right column, 40 px logo, "Welcome to ..." / "Sign in or sign up", blue pill button.
- * Left out because youtubeIQ can't offer them or they aren't ours: ChatGPT / Claude / email sign-in, the creator quote, the terms line.
- */
-export function sendSignIn(res: http.ServerResponse) {
-  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in · youtubeIQ</title>
-<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;background:rgb(10,13,21);color:#fff;font:400 16px/24px Helvetica,Arial,sans-serif}
-.wrap{width:868px;max-width:100%;margin:0 auto;padding-top:64px;display:flex;justify-content:flex-end}
-main{width:435px;max-width:100%;padding:36px;border-radius:24px;background:rgb(22,25,34)}
-.logo{width:40px;height:40px;display:grid;place-items:center;border-radius:8px;background:rgb(11,94,229);font:700 16px/1 Helvetica,Arial,sans-serif}
-h1{margin:16px 0 0;font-size:24px;line-height:36px;font-weight:660}p{margin:0 0 24px;color:rgb(130,137,155);font-weight:460}
-a.google{display:flex;align-items:center;justify-content:center;gap:12px;height:46.4px;padding:12px 16px;border-radius:999px;background:rgb(11,94,229);color:#fff;font-weight:660;line-height:22.4px;text-decoration:none}
-@media (max-width:900px){.wrap{justify-content:center;padding:24px 16px}}</style></head>
-<body><div class="wrap"><main><div class="logo" aria-hidden="true">IQ</div><h1>Welcome to youtubeIQ</h1><p>Sign in or sign up</p>
-<a class="google" href="/auth/login">${GOOGLE_G}<span>Continue with Google</span></a></main></div></body></html>`);
 }
 
 export function createAuth(deps: { store: Store; env: Record<string, string | undefined>; now: () => Date; fetch: typeof globalThis.fetch }) {
@@ -98,6 +79,54 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
   const { store } = deps;
   const deleteSession = (token: string) => store.run('DELETE FROM sessions WHERE token_hash = $1', [hashToken(token)]);
   const redirectUri = publicUrl + '/auth/callback';
+  const emailSignIn = createEmailSignIn({ store, env: deps.env, now: deps.now, fetch: deps.fetch, publicUrl, isAllowed: (email) => allowed.has(email) });
+
+  const claude = createClaudeSignIn({ env: deps.env, now: deps.now, fetch: deps.fetch, publicUrl });
+
+  /** Starts a 30-day session for an allowed email; returns the cookie that carries it. */
+  async function newSession(email: string): Promise<string> {
+    const token = randomToken();
+    const now = deps.now();
+    await store.run('INSERT INTO sessions (token_hash, email, created_at, expires_at) VALUES ($1, $2, $3, $4)',
+      [hashToken(token), email, now.toISOString(), new Date(now.getTime() + SESSION_DAYS * DAY_MS).toISOString()]);
+    return cookie(SESSION_COOKIE, token, SESSION_DAYS * 86_400);
+  }
+
+  function json(res: http.ServerResponse, status: number, body: unknown, cookies: string[] = []) {
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'set-cookie': cookies, 'cache-control': 'no-store' });
+    res.end(JSON.stringify(body));
+  }
+
+  /** The email + password routes (vidIQ's form); false when the path is not one of them. */
+  async function handleEmail(req: http.IncomingMessage, res: http.ServerResponse, url: URL, readBody: () => Promise<Record<string, unknown>>): Promise<boolean> {
+    const path = url.pathname;
+    if (req.method === 'GET') {
+      if (path === '/auth/forgot-password') return sendForgotPassword(res), true;
+      if (path === '/auth/reset-password') {
+        const token = url.searchParams.get('token');
+        return sendResetPassword(res, token && await emailSignIn.linkValid(token) ? token : null), true;
+      }
+      if (path === '/auth/confirm-email') {
+        const token = url.searchParams.get('token') ?? '';
+        const email = await emailSignIn.confirm(token, readCookies(req).get(SIGN_UP_COOKIE));
+        if (email) return redirect(res, '/', [cookie(SIGN_UP_COOKIE, '', 0), await newSession(email)]), true;
+        if (await emailSignIn.linkValid(token)) return sendResetPassword(res, token), true;
+        return sendPage(res, 400, 'Link expired', 'This confirmation link is old or was used already. Log in with your email and password, or sign up again.', [], BACK_TO_LOGIN), true;
+      }
+      return false;
+    }
+    if (req.method !== 'POST' || !['/auth/signup', '/auth/password-login', '/auth/forgot-password', '/auth/reset-password'].includes(path)) return false;
+    const body = await readBody();
+    try {
+      if (path === '/auth/signup') return json(res, 200, { sent: true }, [cookie(SIGN_UP_COOKIE, await emailSignIn.signUp(body), 86_400)]), true;
+      if (path === '/auth/forgot-password') return await emailSignIn.forgot(body), json(res, 200, { sent: true }), true;
+      if (path === '/auth/password-login') return json(res, 200, { ok: true }, [await newSession(await emailSignIn.logIn(body))]), true;
+      return json(res, 200, { ok: true }, [await newSession(await emailSignIn.reset(body))]), true;
+    } catch (err) {
+      if (!(err instanceof SignInRefused)) throw err;
+      return json(res, err.status, { error: err.message }), true;
+    }
+  }
 
   function redirect(res: http.ServerResponse, location: string, cookies: string[] = []) {
     res.writeHead(302, { location, 'set-cookie': cookies, 'cache-control': 'no-store' });
@@ -115,12 +144,22 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
   }
 
   /** Handles /auth/* pages; false when the path is not one of them. */
-  async function handle(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<boolean> {
-    if (!enabled || req.method !== 'GET') return false;
+  async function handle(req: http.IncomingMessage, res: http.ServerResponse, url: URL, readBody: () => Promise<Record<string, unknown>>): Promise<boolean> {
+    if (!enabled) return false;
+    if (emailSignIn.enabled && await handleEmail(req, res, url, readBody)) return true;
+    if (req.method !== 'GET') return false;
     if (url.pathname === '/auth/login') return login(res), true;
     if (url.pathname === '/auth/callback') return await callback(req, res, url), true;
+    if (claude.enabled && url.pathname === '/auth/claude') {
+      const { location, cookie: value } = claude.start();
+      return redirect(res, location, [cookie(CLAUDE_COOKIE, value, STATE_MAX_AGE)]), true;
+    }
+    if (claude.enabled && url.pathname === '/auth/claude/callback') return await claudeCallback(req, res, url), true;
     return false;
   }
+
+  /** The sign-in page, with the ways to sign in this server has set up. */
+  const signInPage = (res: http.ServerResponse) => sendSignIn(res, { email: emailSignIn.enabled, claude: claude.enabled });
 
   const roleOf = (email: string): User['role'] => (owners.includes(email) ? 'owner' : 'member');
 
@@ -187,13 +226,28 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
     if (!email || !allowed.has(email)) {
       return sendPage(res, 403, 'No access', `${email ?? 'This Google account'} has no access to youtubeIQ. Ask the owner to add it, or sign in with another account.`, [clearState]);
     }
-    const token = randomToken();
-    const now = deps.now();
-    await store.run('INSERT INTO sessions (token_hash, email, created_at, expires_at) VALUES ($1, $2, $3, $4)',
-      [hashToken(token), email, now.toISOString(), new Date(now.getTime() + SESSION_DAYS * DAY_MS).toISOString()]);
-    redirect(res, '/', [clearState, cookie(SESSION_COOKIE, token, SESSION_DAYS * 86_400)]);
+    redirect(res, '/', [clearState, await newSession(email)]);
   }
 
-  return { enabled, user, handle, logout };
+  /** auth.claude.com sends the visitor back here; an allowed, verified email gets a session. */
+  async function claudeCallback(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
+    const clear = cookie(CLAUDE_COOKIE, '', 0);
+    let email: string | null | 'mismatch';
+    try {
+      email = await claude.finish(url, readCookies(req).get(CLAUDE_COOKIE));
+    } catch (err) {
+      if (!(err instanceof ClaudeSignInError)) throw err;
+      return sendPage(res, 502, 'Sign-in failed', err.message, [clear], BACK_TO_LOGIN);
+    }
+    if (email === 'mismatch') {
+      return sendPage(res, 400, 'Sign-in expired', 'That sign-in link is old or was opened in another browser. Start again.', [clear], BACK_TO_LOGIN);
+    }
+    if (!email || !allowed.has(email)) {
+      return sendPage(res, 403, 'No access', `${email ?? 'This Claude account'} has no access to youtubeIQ. Ask the owner to add it, or sign in with another account.`, [clear], BACK_TO_LOGIN);
+    }
+    redirect(res, '/', [clear, await newSession(email)]);
+  }
+
+  return { enabled, user, handle, logout, signInPage };
 }
 export type Auth = ReturnType<typeof createAuth>;
