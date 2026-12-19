@@ -42,6 +42,12 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 - Laptop test connection lives in the preview database (laptop app run with `DATABASE_URL` = preview, `TOKEN_KEY` from `server.env`; the laptop's own PGlite database is stale, missing tables). Live connection made 2026-12-19 04:43 UTC **from the laptop into the live database** (vidIQ registers only `localhost` return addresses: README > Connect vidIQ). Branch `vidiq-data-01-laptop-connect`: live Connect button shows a "connect from the laptop" page.
 - Findings in `docs/vidiq-access.md` (results section): 137 tools (`docs/vidiq-mcp-tools.md`), MCP token works on `api.vidiq.com/auth/user` but Cloudflare blocks server calls to `/xwords/hottersearch`, keyword `claude code` numbers match the vidIQ page (71, 38,763,400, High) but related rows differ (ticket 03 must find the right mode). Credits now 59.
 
+## V2 Credits, cache and daily limit (built 2026-12-19, branch `vidiq-data-02-credits`, not merged)
+
+- Preview: https://youtube-lgnp1wep6-na-6103.vercel.app (migration 007 applied to the preview database). Ticket notes list what was built.
+- To merge: user OK, then `npm run migrate` on the live database (`DATABASE_URL_PRODUCTION`; the script prints "Applied 007..." then may hang on closing: stop it), then merge to `main`.
+- Preview Supabase was unhealthy during the session (first statement on each new connection cancelled by "statement timeout"; the laptop app then stalls). Not from V2; check it before blaming code.
+
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Build V2: `tickets/vidiq-data/issues/02-credits-cache-and-limit.md` (TDD + code-review skills)
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Merge V2 if the user OKs it (see V2 section), then build V3: `tickets/vidiq-data/issues/03-keywords-from-vidiq.md` (TDD + code-review skills)
