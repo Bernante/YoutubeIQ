@@ -50,6 +50,15 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 - Preview Supabase was unhealthy (first statement on a new connection cancelled by "statement timeout"; the laptop app then stalls). For look-only checks, the scratchpad server served `dist/` with real numbers.
 - Debug Chrome: `chrome.exe --remote-debugging-port=9333 --user-data-dir=%USERPROFILE%\.rea-vidiq-profile`, signed in to vidIQ.
 
+## 2026-12-19 (afternoon)
+
+- User OK'd: sidebar parity merged to `main` and live (2bf6af9). DECISIONS #29: vidIQ numbers paid with credits (not own, not mixed); daily free-credit claim on.
+- Ticket 13 (daily claim) built: daily job step "vidIQ daily credits" (skips a broken connection).
+- V3 keywords (ticket 03) on branch `vidiq-data-03-keywords` (pushed, preview), code-reviewed and fixed; **waits for the user's OK to merge**. `/api/keywords` returns vidIQ's numbers when connected; `/api/keywords/list?q=&tab=related|matching|questions` (Free: 3 rows + "Don't miss out on N more ..."); the page shows the vidIQ tiles, "<750", the upsell line and the "vidIQ not connected" line. The Related/Matching/Questions buttons are keyword-extras 01.
+- Gap: vidIQ's Related list comes from `xwords/hottersearch` (Cloudflare blocks servers), so Related shows the MCP research reply's related rows (PARITY: Close).
+- **Live database has NO vidIQ connection** (checked 2026-12-19; only the preview database has one). The live app falls back to own numbers until an owner reconnects from the laptop (README > Connect vidIQ). Capture script used: scratchpad `vq.ts` (preview database).
+- vidIQ credits now 49 (15 spent on fixtures).
+
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Ask the user to OK merging `vidiq-data-02-sidebar-parity`, and the open free-vs-credits question; then V3 `tickets/vidiq-data/issues/03-keywords-from-vidiq.md` (TDD + code-review skills).
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Ask the user to OK merging `vidiq-data-03-keywords` and to reconnect vidIQ for the live app (from the laptop); then the next V ticket in tickets/ORDER.md (TDD + code-review skills).

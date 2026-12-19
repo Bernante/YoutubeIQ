@@ -14,7 +14,8 @@ type RunResult = ForYouList & { status: 'ok' | 'error' | 'skipped'; detail: stri
 const MAX_TOPICS = 5;
 const RUN_COST = "Uses up to 10 of today's 50 searches (about 1,000 YouTube units). Keywords searched in the last 24 hours are free.";
 
-export const demandText = (s: KeywordScore) => (s.rare ? 'Rarely searched' : n(s.demand));
+/** vidIQ writes "<750" for searches below its threshold (seen live 2026-12-19); own numbers: "Rarely searched". */
+export const demandText = (s: KeywordScore) => (s.source === 'vidiq' ? (s.demand < 750 ? '<750' : n(s.demand)) : s.rare ? 'Rarely searched' : n(s.demand));
 
 /** The For you list's topics, what it cost today, and "Run now" while it is empty or its topics have changed. */
 export function ForYouStatus({ list, role, onChange }: { list: ForYouList; role: Me['role'] | null; onChange: (list: ForYouList) => void }) {
@@ -132,7 +133,7 @@ export function KeywordFilterRow({ filters, onChange, rows, filename, growth, cs
   function exportCsv() {
     const text = toCsv(csv ?? [
       ['Keyword', 'Topic', 'Demand (from views)', 'Competition', 'Overall', 'Number of words'],
-      ...rows.map((r) => [r.keyword, r.topic ?? '', r.score ? String(r.score.rare ? 0 : r.score.demand) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
+      ...rows.map((r) => [r.keyword, r.topic ?? '', r.score ? (r.score.source === 'vidiq' ? demandText(r.score).replace(/,/g, '') : String(r.score.rare ? 0 : r.score.demand)) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
     ]);
     const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
     Object.assign(document.createElement('a'), { href: url, download: filename }).click();
