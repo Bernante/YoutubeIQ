@@ -116,6 +116,7 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Refer a friend | Skip |  |
 | Learn (Masterclasses) | Copied via vidIQ (was Can't: their own course videos) | vidiq-data 11 |
 | MCP welcome / Claude or ChatGPT sign-in | Same | ai-tools 15 |
+| Sign-in page: Google, email + password, forgot password, Claude | Same | vidiq-data 16 (ChatGPT button: partners only at OpenAI) |
 | Boost page | Skip |  |
 | Dashboard (legacy) | Skip |  |
 | Onboarding flow (legacy) | Skip |  |

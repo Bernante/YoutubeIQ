@@ -6,8 +6,8 @@
     "node": ">=24.2"
   },
   "scripts": {
-    "start": "vite build && node server/main.ts",
-    "build": "vite build",
+    "start": "npm run build && node server/main.ts",
+    "build": "node scripts/get-satoshi.mjs && vite build",
     "dev:web": "vite",
     "typecheck": "tsc --noEmit",
     "test": "node --test --disable-warning=ExperimentalWarning \"test/**/*.test.ts\"",

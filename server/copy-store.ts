@@ -11,9 +11,9 @@ const TABLES = [
 ];
 /**
  * Not copied: the Google sign-in for Top Search Terms (encrypted with a laptop key: connect again online), sign-in
- * sessions (the laptop has no sign-in), job locks (a copied lock would hold up the next run) and the migration list.
+ * sessions and email sign-in accounts (the laptop has no sign-in), job locks (a copied lock would hold up the next run) and the migration list.
  */
-const SKIPPED = ['analytics_connection', 'vidiq_connection', 'sessions', 'job_locks', 'schema_migrations'];
+const SKIPPED = ['analytics_connection', 'vidiq_connection', 'sessions', 'password_accounts', 'email_links', 'job_locks', 'schema_migrations'];
 /** Auto-numbered columns: after copying ids in, the next new row must be numbered past them. */
 const IDENTITY: Record<string, string> = { job_runs: 'id', saved_keywords: 'added' };
 const MAX_VALUES = 10_000; // Postgres takes at most 65,535 values per statement
