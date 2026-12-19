@@ -69,4 +69,4 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: the next V ticket in tickets/ORDER.md (TDD + code-review skills).
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: tickets/vidiq-data/issues/16-sign-in-page-rest.md (user asked for the sign-in page 100% like vidIQ), then the next V ticket in tickets/ORDER.md (TDD + code-review skills).
