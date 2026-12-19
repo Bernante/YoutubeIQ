@@ -10,10 +10,11 @@ import { RankChecker, TagExtractor } from './VideoTools.tsx';
 
 /** One keyword's scores (server/keywords.ts, docs/keywords-rea.md). */
 export type KeywordScore = {
-  keyword: string; words: number; results: number; topViews: number;
+  keyword: string; words: number; source?: 'vidiq'; results: number | null; topViews: number | null;
   demand: number; volume: number; competition: number; overall: number; rare: boolean; updatedAt: string;
 };
-type SearchResult = { keyword: KeywordScore; ideas: Idea[]; searchesLeft: number };
+/** `more`: vidIQ's Free-plan line under its list; `notice`: vidIQ not connected, or past the daily credit limit. */
+type SearchResult = { keyword: KeywordScore; ideas: Idea[]; searchesLeft: number; more?: string | null; notice?: string };
 type Limit = { used: number; limit: number; left: number; resetsAt: string };
 
 /** vidIQ's brackets: Very low 0-19, Low 20-39, Medium 40-59, High 60-79, Very high 80-100. */
@@ -68,6 +69,7 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
   const rows: Idea[] = ideas || sub === 'saved' ? filterKeywords(list ?? [], filters) : result ? [{ keyword: result.keyword.keyword, words: result.keyword.words, score: result.keyword }, ...result.ideas] : [];
   const loading = ideas || sub === 'saved' ? !list : !result && !error;
   const columns = ideas ? 8 : 7;
+  const vidiq = sub === 'for-you' && result?.keyword.source === 'vidiq';
 
   return (
     <>
@@ -86,6 +88,7 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
       {ideas && forYou && <ForYouStatus list={forYou} role={role} onChange={(next) => { setForYou(next); loadLimit(); }} />}
       {((ideas && forYou?.ideas.length) || (sub === 'saved' && saved?.length)) ? <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows} filename={ideas ? 'keywords-for-you.csv' : 'saved-keywords.csv'} /> : null}
 
+      {sub === 'for-you' && result?.notice && <p className="notice">{result.notice}</p>}
       {sub === 'for-you' && result && <Summary score={result.keyword} />}
       {error && sub !== 'rank' && sub !== 'tags' && <p className="notice notice--error">{error}</p>}
 
@@ -105,7 +108,7 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
               <th className="col-check" />
               <th>Keyword</th>
               {ideas && <th>Topic</th>}
-              <th title="Views per month of the top 10 results: our stand-in for search volume, which YouTube gives nobody.">Demand (from views)</th>
+              {vidiq ? <th>Search volume</th> : <th title="Views per month of the top 10 results: our stand-in for search volume, which YouTube gives nobody.">Demand (from views)</th>}
               <th>Competition</th>
               <th>Overall</th>
               <th>Number of words</th>
@@ -141,8 +144,9 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
           </tbody>
         </table>
       ) : null}
+      {sub === 'for-you' && result?.more && <p className="kw-more">{result.more} <a className="btn" href="https://app.vidiq.com/plans" target="_blank" rel="noreferrer">Unlock With Boost</a></p>}
 
-      {sub === 'for-you' && result && (
+      {sub === 'for-you' && result && !vidiq && (
         <p className="hint kw-note">
           Scores updated {ago(result.keyword.updatedAt)} (kept 24 hours, so searching again costs nothing).
           Overall = 0.6 × volume + 0.4 × (100 − competition), vidIQ's own formula.
@@ -158,12 +162,19 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
 
 /** Score tiles for the searched keyword, as on vidIQ's keyword page. */
 function Summary({ score }: { score: KeywordScore }) {
+  if (score.source === 'vidiq') return (
+    <div className="kw-summary">
+      <div className="stat-tile"><span>Overall score</span><span className="meta">{level(score.overall)}</span><strong>{Math.round(score.overall)} <small>/ 100</small></strong></div>
+      <div className="stat-tile"><span>Monthly searches</span><strong>{demandText(score)}</strong></div>
+      <div className="stat-tile"><span>Competition</span><span className="meta">{level(score.competition)}</span><strong>{Math.round(score.competition)}</strong></div>
+    </div>
+  );
   return (
     <div className="kw-summary">
       <div className="stat-tile"><span>Overall score</span><strong>{Math.round(score.overall)} <small>/ 100</small></strong><span className="meta">{level(score.overall)}</span></div>
       <div className="stat-tile"><span>Demand (from views)</span><strong>{demandText(score)}</strong><span className="meta">{score.rare ? 'few autocomplete ideas' : 'views / month'} · volume {Math.round(score.volume)}</span></div>
       <div className="stat-tile"><span>Competition</span><strong>{score.competition}</strong><span className="meta">{level(score.competition)}</span></div>
-      <div className="stat-tile"><span>Results</span><strong>{n(score.results)}</strong><span className="meta">top 10: {n(score.topViews)} views</span></div>
+      <div className="stat-tile"><span>Results</span><strong>{n(score.results ?? 0)}</strong><span className="meta">top 10: {n(score.topViews ?? 0)} views</span></div>
     </div>
   );
 }

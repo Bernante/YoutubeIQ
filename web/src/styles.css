@@ -454,3 +454,4 @@ th[aria-sort] .th-sort { color: var(--ink); }
 th[aria-sort="descending"] .th-sort::after { content: ' ↓'; }
 th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .sparkline polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
+.kw-more { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 16px 0; font-weight: 600; }

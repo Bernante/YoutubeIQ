@@ -39,6 +39,7 @@ test('searching a topic scores it from its top results and lists YouTube autocom
     keyword: 'claude code', words: 2, results: 2000, topViews: 1_240_000,
     demand: 544_375, volume: 85.6, competition: 51.8, overall: 70.6, rare: false, updatedAt: NOW,
   });
+  assert.equal(body.notice, "vidIQ not connected: numbers are youtubeIQ's own");
   // Ideas are not scored until clicked (each score is one search), like vidIQ's "-".
   assert.deepEqual(body.ideas.slice(0, 2), [
     { keyword: 'claude code tutorial', words: 3, score: null },

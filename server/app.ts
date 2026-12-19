@@ -158,12 +158,13 @@ export function createApp(deps: AppDeps) {
   const mostViewed = createMostViewed({ store, youtube, tracker, now: deps.now });
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
   const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
-  const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
+
+  const vidiq = createVidiq({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
+  const keywords = createKeywords({ store, youtube, searches, vidiq, fetch: deps.fetch, now: deps.now });
   const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
-  const vidiq = createVidiq({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const jobs = createJobs({
     store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, vidiq, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
@@ -229,6 +230,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/keywords/rising') {
       return sendJson(res, 200, await rising.page(parseRisingQuery(url.searchParams)));
     }
+    if (req.method === 'GET' && path === '/api/keywords/list') return sendJson(res, 200, await keywords.list(url.searchParams.get('q') ?? '', url.searchParams.get('tab') ?? ''));
     if (req.method === 'GET' && path === '/api/keywords/limit') return sendJson(res, 200, await searches.limit());
     if (req.method === 'GET' && path === '/api/keywords') {
       const q = url.searchParams.get('q') ?? '';

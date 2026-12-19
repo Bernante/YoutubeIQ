@@ -282,6 +282,16 @@ export function createVidiq(deps: {
     return out;
   }
 
+  /** A fresh cached reply for this call, or null: never calls vidIQ, so never costs credits. */
+  async function peek(name: string, args: Record<string, unknown> = {}): Promise<ToolResult | null> {
+    const hash = createHash('sha256').update(stableJson(args)).digest('hex');
+    const cached = await store.get<{ reply: string; fetched_at: string }>('SELECT reply, fetched_at FROM vidiq_cache WHERE tool = $1 AND args_hash = $2', [name, hash]);
+    return cached && deps.now().getTime() - Date.parse(cached.fetched_at) < (MAX_AGE[name] ?? DAY_MS) ? JSON.parse(cached.reply) : null;
+  }
+
+  /** Whether a working vidIQ connection is saved (no call to vidIQ). */
+  const connected = async () => { const row = await readRow(); return !!row && !row.last_error; };
+
   /** Every tool vidIQ offers this account (all pages). */
   async function listTools(): Promise<unknown[]> {
     const tools: unknown[] = [];
@@ -376,7 +386,7 @@ export function createVidiq(deps: {
     await store.run('DELETE FROM vidiq_cache');
   }
 
-  return { connect, callback, callTool, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, claimDaily };
+  return { connect, callback, callTool, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, claimDaily, peek, connected };
 }
 export type Vidiq = ReturnType<typeof createVidiq>;
 
