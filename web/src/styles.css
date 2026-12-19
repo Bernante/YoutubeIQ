@@ -41,12 +41,38 @@ button { font: inherit; }
 .nav-group { display: flex; align-items: center; justify-content: space-between; width: 222px; height: 32px; margin-top: 12px; padding: 0 9px; border: 0; background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
 .nav-group svg { transition: transform 0.15s; transform: rotate(-90deg); }
 .nav-group.open svg { transform: none; }
-.account { margin-top: auto; display: flex; align-items: center; gap: 8px; height: 33px; padding: 0 9px; }
-.account-avatar { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-2); color: var(--ground); font: 700 11px var(--display); }
-.account strong { display: block; font-size: 14px; line-height: 16px; }
-.credit-balance { padding: 4px 9px 0; }
-.signed-in { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 9px 0; font-size: 12px; min-width: 0; }
-.signed-in span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Account row, credit ring, credit popover and account menu: vidIQ's sidebar foot, measured live 2026-12-19 at 1426x788. */
+.account-row { position: relative; margin-top: auto; display: flex; align-items: center; gap: 8px; height: 33px; padding: 0 9px; }
+.account { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 33px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.account-text { min-width: 0; display: flex; flex-direction: column; }
+.account-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 460; font-size: 14px; line-height: 21px; }
+.account-plan { margin-top: -2px; color: var(--muted); font-weight: 460; font-size: 11px; line-height: 14px; } /* vidIQ: plan line starts 19 px below the email */
+.account-avatar { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accent-2); color: var(--ground); font: 700 11px var(--display); }
+.credit-ring { position: relative; flex: none; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.credit-ring-svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.credit-ring-track { color: #3d414d; }
+.credit-ring-svg circle { transition: all 0.3s; }
+.credit-add-on { color: color-mix(in srgb, var(--accent) 55%, white); background: color-mix(in srgb, var(--accent) 55%, white); }
+.credit-monthly { color: var(--accent); background: var(--accent); }
+.credit-ring-icon { position: relative; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.credit-pop { position: absolute; z-index: 20; bottom: calc(100% + 6px); right: -96px; width: 240px; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; background: var(--surface-2); border: 0.8px solid var(--line); }
+.credit-pop p, .account-menu p { margin: 0; }
+.credit-pop-body { display: flex; flex-direction: column; gap: 4px; padding: 12px 4px; }
+.credit-pop-head { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 21px; }
+.credit-pop-head strong { font-weight: 660; }
+.credit-pop-count { display: flex; align-items: center; gap: 4px; }
+.credit-pop-count strong { font-size: 16px; line-height: 24px; }
+.credit-pop-reset { color: var(--muted); font-weight: 460; font-size: 12px; line-height: 18px; }
+.credit-pop-reset var { font-style: normal; }
+.credit-bar-wrap { display: flex; flex-direction: column; gap: 8px; }
+.credit-bar { display: flex; gap: 2px; height: 8px; border-radius: 48px; overflow: hidden; background: var(--surface-3); }
+.credit-bar-ends { display: flex; justify-content: space-between; color: var(--muted); font-weight: 460; font-size: 11px; line-height: 16.5px; }
+.credit-upgrade { display: flex; align-items: center; justify-content: center; height: 36px; padding: 8px 12px; border-radius: 999px; background: var(--surface-3); color: var(--ink); font-weight: 660; font-size: 14px; text-decoration: none; }
+.account-menu { position: absolute; z-index: 20; bottom: calc(100% + 8px); left: -6px; width: 279px; display: flex; flex-direction: column; padding: 8px; border-radius: 16px; background: var(--surface-2); border: 0.8px solid var(--line); }
+.account-menu [role="menuitem"] { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: 14px/21px Inter, sans-serif; text-decoration: none; text-align: left; cursor: pointer; }
+.account-menu [role="menuitem"]:hover { background: var(--surface-3); }
+.account-menu-head { margin-top: 8px; padding: 8px 14px 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
 .faint { color: var(--faint); font-size: 12px; line-height: 15px; }
 .block { display: block; }
 
@@ -368,10 +394,10 @@ button { font: inherit; }
 }
 @media (max-width: 900px) {
   .rail, .sidebar .pill-btn,
-  .sidebar :is(.nav-item, .nav-group, .account, .signed-in) span, .sidebar .credit-balance { display: none; }
+  .sidebar :is(.nav-item, .nav-group) span, .sidebar .account-text, .sidebar .credit-ring { display: none; }
   .sidebar { width: 54px; padding: 8px 4px; }
   .sidebar :is(.nav-item, .nav-group, .account) { width: 100%; justify-content: center; }
-  .sidebar .account-avatar { display: grid; }
+  .sidebar .account-row { padding: 0; }
 }
 @media (max-width: 1180px) {
   /* No room beside the title and the quota: the search box gets its own line. */

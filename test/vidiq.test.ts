@@ -339,8 +339,12 @@ test('the sidebar credit balance reads vidIQ\'s numbers, at most once a minute, 
     const before = toolCalls(vidiq);
     const credits = await h.get('/api/vidiq/credits');
     assert.equal(credits.status, 200);
-    // vidIQ's own sidebar showed "Credit balance: 64 of 270 credits remaining" for this account (live, 2026-12-19).
-    assert.deepEqual(credits.body, { connected: true, plan: 'Free', credits: 64, of: 270, used: 0, limit: 20 });
+    // vidIQ's own sidebar showed "Credit balance: 64 of 270 credits remaining" for this account (live, 2026-12-19); its
+    // popover splits it into monthly credits (ring/bar segment 2), add-on credits (segment 1) and "150 Free credits reset on".
+    assert.deepEqual(credits.body, {
+      connected: true, plan: 'Free', credits: 64, of: 270, monthly: 0, addOn: 64, monthlyMax: 150,
+      monthlyResetsAt: '2027-01-06T16:11:44.581915Z', used: 0, limit: 20,
+    });
     h.clock.advance(30_000);
     await h.get('/api/vidiq/credits');
     assert.equal(toolCalls(vidiq) - before, 1, 'asked again within a minute: from the cache');
