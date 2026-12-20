@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (vidIQ connection and credits), 09 (web API: coaching, Learn and Plans have no MCP tool).
 
-**Status:** built on branch `vidiq-data-11-last-eight` (2026-12-20); two items wait, see "Left open"
+**Status:** merged to `main` 2026-12-20; two items wait, see "Left open"
 
 **Rule:** show what vidIQ shows for the connected account's plan. On Free, vidIQ sends 4 of these routes to its Plans page; youtubeIQ does the same, and builds the paid version of each page for when the account's plan opens it (verify that version live then, on a paid account).
 
