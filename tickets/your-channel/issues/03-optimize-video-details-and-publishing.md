@@ -11,6 +11,7 @@
 - [ ] Publish shows old and new text next to each other and asks to confirm; the 50 units are shown before.
 - [ ] The old version is kept in History with date and time, and can be restored.
 - [ ] If the video changed on YouTube since it was opened, publishing stops and shows both versions.
+- [ ] Publishing through vidIQ (`vidiq_update_video`, `vidiq_update_video_thumbnail`, 5 credits each) only after the owner's click; `verification_required` opens vidIQ's YouTube check (`vidiq_authorize_with_youtube`). Moved here from vidiq-data 08.
 - [ ] Owner only; members see the drawer read-only.
 - [ ] Tests at the seam cover the points above; the rows in `docs/PARITY.md` are updated.
 
