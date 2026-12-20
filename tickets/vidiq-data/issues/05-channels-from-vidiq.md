@@ -4,7 +4,7 @@
 
 **Blocked by:** 02.
 
-**Status:** ready-for-human (review on branch `vidiq-data-05-channels`)
+**Status:** done (merged 2026-12-20)
 
 - [x] Breakout channels tab and channel filters (size, growth, format, country, language) from vidIQ; replaces the data part of keyword-extras 04.
 - [x] Competitors page: 60-day and 12-month history from vidIQ's `vidiq_channel_stats` (removes "blocked by the 30-day rule" from PARITY.md for this page).
