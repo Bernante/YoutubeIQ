@@ -1,4 +1,4 @@
-import { searchTermsQuery, type Analytics, type Report, type ReportQuery } from './analytics.ts';
+import { type Analytics, type Report, type ReportQuery } from './analytics.ts';
 import { PERIODS } from './analytics-periods.ts';
 import { InputError, type Channels } from './channels.ts';
 import { NOT_CONNECTED } from './keywords.ts';
@@ -6,7 +6,6 @@ import { pacificDay } from './pacific.ts';
 import { parseVideoInput } from './tags.ts';
 import type { Tracker } from './tracker.ts';
 import { VidiqError, type Vidiq } from './vidiq.ts';
-import { YouTubeError } from './youtube.ts';
 
 const DAY = 86_400_000;
 /** YouTube counts the last days late: reports end at the last day it has counted, at most this many days ago. */
@@ -14,7 +13,6 @@ const LATE_DAYS = 3;
 /** Since this day YouTube counts a view from the first frame, so `views` runs higher; `engagedViews` did not change (vidIQ's tool text). */
 const VIEWS_CHANGED = '2026-08-27';
 const PAGE = 50, COMMENT_PAGE = 100; // the most vidIQ's tools give for one payment
-const FREE_TERMS = 3; // vidIQ's Free plan shows 3 Top search terms (docs/vidiq-access.md)
 const ONLY_VIDIQ = 'Connect vidIQ in Settings to see this.';
 
 /** A day's numbers that can be added up: our name, and YouTube's. */
@@ -150,21 +148,26 @@ export function createMyChannel(deps: { vidiq: Vidiq; analytics: Analytics; chan
     };
   }
 
-  /**
-   * Top Search Terms: from our Google connection while it works (free, the same YouTube numbers), else from vidIQ
-   * (5 credits, kept a day). Google ends our connection every 7 days, vidIQ's stays.
-   */
+  /** vidIQ's own Top Search Terms: all its rows on every plan, most watch time first (0 credits; vidIQ's page, seen 2026-12-20). */
+  async function vidiqSearchTerms(days: number) {
+    const now = deps.now();
+    const dates = `start=${pacificDay(new Date(now.getTime() - days * DAY))}&end=${pacificDay(now)}`;
+    const reply = await vidiq.webRead<{ data?: [string, number, number][] }>(`/youtube/channels/top-search-terms?yt_channel_id=${await channelId(null)}&${dates}`);
+    if (!Array.isArray(reply?.data)) throw new VidiqError('vidIQ sent search terms youtubeIQ cannot read.');
+    return { connected: true as const, source: 'vidiq' as const, days, terms: reply.data.map(([term, views, minutes]) => ({ term, views, minutes })) };
+  }
+
+  /** Top Search Terms from vidIQ; from our Google connection (the same YouTube numbers) without vidIQ or when it fails. */
   async function topSearchTerms(days: number) {
-    const useVidiq = await vidiq.connected();
-    const own = await deps.analytics.topSearchTerms(days).catch((err) => {
-      if (!useVidiq || !(err instanceof YouTubeError)) throw err;
-      return null; // Google is failing: vidIQ has the same numbers
-    });
-    if (own && (own.connected || !useVidiq)) return own;
-    const { rows, source, ...rest } = await report(searchTermsQuery(days, deps.now()), null);
-    const all = (rows ?? []).map((r) => ({ term: String(r.insightTrafficSourceDetail), views: Number(r.views), minutes: Number(r.estimatedMinutesWatched) }));
-    const { rows: terms, locked } = await vidiq.cutForPlan(all.sort((a, b) => b.views - a.views), FREE_TERMS);
-    return { connected: true as const, source, days, terms, more: locked ? `Don't miss out on ${locked} more search terms` : null, ...noticeOf(rest) };
+    if (!(await vidiq.connected())) return deps.analytics.topSearchTerms(days);
+    try {
+      return await vidiqSearchTerms(days);
+    } catch (err) {
+      if (!(err instanceof VidiqError || err instanceof InputError)) throw err;
+      const own = await deps.analytics.topSearchTerms(days).catch(() => null);
+      if (own?.connected) return own;
+      throw err;
+    }
   }
 
   /** Every video of my channel, private, unlisted and scheduled ones too, newest first (5 credits per 50). */

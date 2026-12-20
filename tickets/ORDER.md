@@ -33,6 +33,7 @@ Before the feature tickets below: these swap youtubeIQ's own numbers for vidIQ's
 | V10 | vidIQ web API for pages with no MCP tool (triage after V1) | `/mattpocock-skills:implement tickets/vidiq-data/issues/09-web-api-for-pages-without-a-tool.md` |
 | V11 | The last 8 vidIQ features (were "Can't") | `/mattpocock-skills:implement tickets/vidiq-data/issues/11-last-eight-features.md` |
 | V12 | Copy the "Skip" rows too | `/mattpocock-skills:implement tickets/vidiq-data/issues/12-copy-the-skip-rows.md` |
+| V13 | Rising from vidIQ | `/mattpocock-skills:implement tickets/vidiq-data/issues/17-rising-from-vidiq.md` |
 
 ## Then: the vidIQ features
 

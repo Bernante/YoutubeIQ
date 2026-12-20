@@ -25,11 +25,14 @@ export type FakeState = {
   tools: Record<string, unknown>;
   calls: { name: string; args: Record<string, unknown> }[];
   seen: { method: string; auth: string | null; session: string | null }[];
+  /** api.vidiq.com (the web app's own API) by path: a JSON reply, or a function of the request. A path not here answers 404. */
+  web: Record<string, unknown>;
+  webCalls: { url: string; body: unknown; auth: string | null }[];
 };
 
 /** vidIQ's MCP server: dynamic registration, PKCE authorize/token, rotating refresh tokens, Streamable HTTP JSON-RPC. */
 export function fakeVidiq(over: Partial<FakeState> = {}) {
-  const s: FakeState = { registered: 0, live: new Set(), issued: 0, access: new Set(), seen: [], calls: [], ...over, tools: { vidiq_user_channels: USER_CHANNELS, vidiq_list_competitors: NO_COMPETITORS, vidiq_update_competitors: NO_COMPETITORS, ...over.tools } };
+  const s: FakeState = { registered: 0, live: new Set(), issued: 0, access: new Set(), seen: [], calls: [], web: {}, webCalls: [], ...over, tools: { vidiq_user_channels: USER_CHANNELS, vidiq_list_competitors: NO_COMPETITORS, vidiq_update_competitors: NO_COMPETITORS, ...over.tools } };
   const challenges = new Map<string, string>();
   const tokens = () => {
     s.issued++;
@@ -56,6 +59,13 @@ export function fakeVidiq(over: Partial<FakeState> = {}) {
       const used = form.get('refresh_token')!;
       if (s.refuseRefresh || !s.live.delete(used)) return Response.json({ error: 'invalid_grant' }, { status: 400 });
       return tokens();
+    }
+    if (url.origin === 'https://api.vidiq.com') {
+      const auth = new Headers(init?.headers).get('x-vidiq-auth');
+      s.webCalls.push({ url: url.pathname + url.search, body: init?.body ? JSON.parse(String(init.body)) : null, auth });
+      if (!auth || !s.access.has(auth)) return Response.json({ code: 'unauthorized' }, { status: 401 });
+      const reply = s.web[url.pathname];
+      return typeof reply === 'function' ? reply(url) : reply;
     }
     if (url.href === MCP) {
       const auth = new Headers(init?.headers).get('authorization');

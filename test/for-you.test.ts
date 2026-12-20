@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { startTestApp, tempDir, TEST_ENV, type Responder } from './harness.ts';
 import { fakeChannel, fakeKeywords, fakeVideo, type FakeKeywords } from './fake-youtube.ts';
+import { connect, ENV as VIDIQ_ENV, fakeVidiq, vidiqFixture } from './fake-vidiq.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -270,4 +271,29 @@ test('a Run now that was cut off blocks the next one for 10 minutes, not an hour
   h.clock.advance(6 * 60_000);
   assert.equal((await h.app.jobs.run('for-you')).status, 'ok');
   assert.equal((await forYou()).ideas.length, 10);
+});
+
+/** The same world with vidIQ connected; `detected` is vidIQ's reply with my channel's topics (shape seen 2026-12-20). */
+async function withVidiq(detected: unknown) {
+  const groq = fakeGroq({ topics: ['From Groq'] });
+  const yt = fakeKeywords(world({ suggestions: { 'ai agents': ten('ai agents'), n8n: ten('n8n tutorial'), 'from groq': ten('from groq') } }));
+  const vidiq = fakeVidiq({ tools: { vidiq_balance: vidiqFixture('vidiq_balance') }, web: { '/pyapi/onboarding/topics': detected } });
+  const h = await startTestApp({ now: NOW, env: { ...VIDIQ_ENV, GROQ_API_KEY: 'test-groq-key' }, fixtures: async (url, init) => (await vidiq.responder(url, init)) ?? groq.respond(url, init) ?? yt(url, init) });
+  await connect(h, vidiq);
+  await h.app.jobs.run('for-you');
+  return { h, groq, vidiq, topics: (await h.get('/api/keywords/for-you')).body.topics };
+}
+
+test("with vidIQ connected, the topics are the ones vidIQ detected, without their emoji, and Groq isn't asked", async (t) => {
+  const { h, groq, vidiq, topics } = await withVidiq({ detected_topics: ['🤖 AI agents', '🧩 n8n'], predefined_topics: {} });
+  t.after(h.close);
+  assert.deepEqual(topics, ['AI agents', 'n8n']);
+  assert.equal(groq.calls.length, 0);
+  assert.equal(vidiq.state.webCalls[0].url, '/pyapi/onboarding/topics?channel_id=UCpbgloPu2UqmfGUVGLj4VXQ');
+});
+
+test('when vidIQ gives no topics, Groq still finds them', async (t) => {
+  const { h, topics } = await withVidiq(() => new Response('blocked', { status: 403 }));
+  t.after(h.close);
+  assert.deepEqual(topics, ['From Groq']);
 });

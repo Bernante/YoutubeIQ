@@ -10,8 +10,8 @@ const NOW = '2026-12-20T20:00:00Z'; // noon Pacific
 const ONLY_VIDIQ = 'Connect vidIQ in Settings to see this.';
 const LIMIT = 'Daily vidIQ credit limit reached.';
 
-async function app(tools: FakeState['tools'] = {}, opts: { now?: string; connected?: boolean; env?: Record<string, string>; google?: (url: URL) => unknown } = {}) {
-  const vidiq = fakeVidiq({ tools });
+async function app(tools: FakeState['tools'] = {}, opts: { now?: string; connected?: boolean; env?: Record<string, string>; google?: (url: URL) => unknown; web?: FakeState['web'] } = {}) {
+  const vidiq = fakeVidiq({ tools, web: opts.web ?? {} });
   const channel = fakeChannel(1, '@agentdesk');
   const youtube = fakeYouTube([channel], [fakeVideo(channel, '2026-12-10T00:00:00Z', { id: 'mineeeeeeee', views: 50 })]);
   const h = await startTestApp({
@@ -20,7 +20,7 @@ async function app(tools: FakeState['tools'] = {}, opts: { now?: string; connect
   });
   if (opts.connected !== false) await connect(h, vidiq);
   const calls = (name: string) => vidiq.state.calls.filter((c) => c.name === name).map((c) => c.args);
-  return { h, calls };
+  return { h, calls, vidiq: vidiq.state };
 }
 
 const DAY = 86_400_000;
@@ -126,24 +126,28 @@ test('only a channel connected in vidIQ is answered for, and nothing is paid for
   assert.equal((await none.h.get('/api/my-channel/analytics')).status, 400);
 });
 
-test('Top Search Terms come from vidIQ when Google is not connected, paid once a day, and from Google for free when it is', async (t) => {
-  const { h, calls } = await app({ vidiq_channel_analytics: { structuredContent: {
-    channelId: MINE, startDate: '', endDate: '', columnHeaders: headers('insightTrafficSourceDetail', ['views', 'estimatedMinutesWatched']), rows: [['claude code', 12, 30.5], ['b', 4, 1], ['c', 3, 1], ['d', 2, 1], ['e', 1, 1]],
-  } }, vidiq_balance: vidiqFixture('vidiq_balance') }, { env: GOOGLE, google: google({ columnHeaders: [], rows: [['from google', 5, 1]] }) });
+// The reply's shape is real (GET api.vidiq.com/youtube/channels/top-search-terms, 2026-12-20); the terms are made up.
+const TERMS = '/youtube/channels/top-search-terms';
+const terms = (data: [string, number, number][]) => ({ columns: ['search', 'views', 'watch time'], data, cached: true });
+
+test("Top Search Terms are vidIQ's own list: every row, in vidIQ's order, for no credits, kept an hour", async (t) => {
+  const { h, calls, vidiq } = await app({}, { web: { [TERMS]: terms([['claude code', 12, 30], ['agents', 4, 9], ['n8n', 7, 8], ['hooks', 2, 1]]) } });
   t.after(h.close);
-  const first = (await h.get('/api/keywords/top-search-terms?days=7')).body;
-  assert.deepEqual(first, { connected: true, source: 'vidiq', days: 7, more: "Don't miss out on 2 more search terms", terms: [ // vidIQ's Free plan: 3 rows
-    { term: 'claude code', views: 12, minutes: 30.5 }, { term: 'b', views: 4, minutes: 1 }, { term: 'c', views: 3, minutes: 1 },
+  const { status, body } = await h.get('/api/keywords/top-search-terms?days=7');
+  assert.equal(status, 200);
+  assert.deepEqual(body, { connected: true, source: 'vidiq', days: 7, terms: [
+    { term: 'claude code', views: 12, minutes: 30 }, { term: 'agents', views: 4, minutes: 9 }, { term: 'n8n', views: 7, minutes: 8 }, { term: 'hooks', views: 2, minutes: 1 },
   ] });
-  h.clock.advance(5 * 3_600_000);
+  // The same dates as vidIQ's page on 2026-12-20: 2026-12-13 to 2026-12-20.
+  assert.deepEqual(vidiq.webCalls.map((c) => c.url), [`${TERMS}?yt_channel_id=${MINE}&start=2026-12-13&end=2026-12-20`]);
+
+  h.clock.advance(50 * 60_000);
   await h.get('/api/keywords/top-search-terms?days=7');
-  assert.deepEqual(calls('vidiq_channel_analytics'), [{
-    channelId: MINE, startDate: '2026-12-14', endDate: '2026-12-20', metrics: ['views', 'estimatedMinutesWatched'], dimensions: ['insightTrafficSourceDetail'],
-    filters: 'insightTrafficSourceType==YT_SEARCH', sort: '-views', maxResults: 25,
-  }]);
-  await connectGoogle(h);
-  assert.equal((await h.get('/api/keywords/top-search-terms?days=7')).body.terms[0].term, 'from google');
-  assert.equal(calls('vidiq_channel_analytics').length, 1);
+  assert.equal(vidiq.webCalls.length, 1);
+  h.clock.advance(20 * 60_000);
+  await h.get('/api/keywords/top-search-terms?days=7');
+  assert.equal(vidiq.webCalls.length, 2);
+  assert.deepEqual(calls('vidiq_channel_analytics'), []);
 });
 
 const upload = (videoId: string, over: object = {}) => ({
@@ -310,17 +314,21 @@ test('a channel with no views yet gets empty days and no percentages, not an err
   assert.deepEqual([status, body.end, body.current.views, body.current.averageViewDuration, body.change.views, body.days], [200, '2026-12-17', 0, null, null, []]);
 });
 
-test('when Google fails, Top Search Terms still come from vidIQ; without vidIQ the Google error shows', async (t) => {
-  const refused = () => Response.json({ error: { code: 403 } }, { status: 403 });
-  const tools = { vidiq_balance: vidiqFixture('vidiq_balance'), vidiq_channel_analytics: { structuredContent: {
-    channelId: MINE, startDate: '', endDate: '', columnHeaders: headers('insightTrafficSourceDetail', ['views', 'estimatedMinutesWatched']), rows: [['claude code', 12, 30.5]],
-  } } };
-  const run = async (connected: boolean) => {
-    const { h } = await app(tools, { connected, env: GOOGLE, google: (url) => (url.origin + url.pathname === REPORTS ? refused() : google({})(url)) });
-    t.after(h.close);
-    await connectGoogle(h);
-    return h.get('/api/keywords/top-search-terms?days=7');
-  };
-  assert.equal((await run(true)).body.source, 'vidiq');
-  assert.equal((await run(false)).status, 502);
+test('when vidIQ lets no server read Top Search Terms, they come from Google; without Google the reason shows', async (t) => {
+  const blocked = () => new Response('<title>Attention Required! | Cloudflare</title>', { status: 403, headers: { 'content-type': 'text/html' } });
+  const { h } = await app({}, { web: { [TERMS]: blocked }, env: GOOGLE, google: google({ columnHeaders: [], rows: [['from google', 5, 1]] }) });
+  t.after(h.close);
+  const refused = await h.get('/api/keywords/top-search-terms?days=7');
+  assert.deepEqual([refused.status, refused.body.error], [502, 'vidIQ answered 403. Try again later.']);
+  await connectGoogle(h);
+  assert.equal((await h.get('/api/keywords/top-search-terms?days=7')).body.terms[0].term, 'from google');
+});
+
+test('a web page read with an ended sign-in gets a fresh one and asks once more', async (t) => {
+  const { h, vidiq } = await app({}, { web: { [TERMS]: terms([['claude code', 12, 30]]) } });
+  t.after(h.close);
+  await h.get('/api/vidiq'); // the channel list is read before the sign-in ends
+  vidiq.access.clear();
+  assert.equal((await h.get('/api/keywords/top-search-terms?days=7')).body.terms.length, 1);
+  assert.deepEqual(vidiq.webCalls.map((c) => c.auth), ['access-1', 'access-2']);
 });

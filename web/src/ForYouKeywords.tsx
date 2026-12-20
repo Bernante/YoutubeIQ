@@ -49,14 +49,14 @@ export function ForYouStatus({ list, role, onChange }: { list: ForYouList; role:
           <Search size={32} aria-hidden />
           <strong>{list.waiting ? "Waiting for Groq's free limit" : "Ideas appear after tonight's run"}</strong>
           {list.waiting && <p>It tries again every hour.</p>}
-          <p>{list.custom ? `Keyword ideas for your topics: ${list.topics.join(', ')}.` : 'It reads your last 30 video titles, finds 5 topics, and scores 2 keyword ideas for each.'}</p>
+          <p>{list.custom ? `Keyword ideas for your topics: ${list.topics.join(', ')}.` : 'It finds 5 topics of your channel and scores 2 keyword ideas for each.'}</p>
           {runNow}
         </div>
       ) : (
         <>
           {list.outdated && <div className="notice kw-status kw-outdated"><span>Your topics changed. Their ideas appear after tonight's run.</span>{runNow}</div>}
           <p className="hint">
-            {list.custom ? 'Your topics' : 'Topics from your last 30 videos'}: {list.topics.join(', ')} • Updated {new Date(list.updatedAt!).toLocaleString()} • For you used {list.searchesUsed} of today's 50 searches
+            {list.custom ? 'Your topics' : 'Topics detected from your channel'}: {list.topics.join(', ')} • Updated {new Date(list.updatedAt!).toLocaleString()} • For you used {list.searchesUsed} of today's 50 searches
           </p>
         </>
       )}
@@ -88,7 +88,7 @@ export function ManageTopics({ list, onSaved, onClose }: { list: ForYouList; onS
         <h2 id="topics-title">Manage topics</h2>
         <button className="round-btn round-btn--32" onClick={() => ref.current?.close()} aria-label="Close"><X size={18} aria-hidden /></button>
       </header>
-      <p className="hint">Keyword ideas come from these topics. {list.custom ? 'These are your own.' : 'These were detected from your last 30 videos.'} Saving is free.</p>
+      <p className="hint">Keyword ideas come from these topics. {list.custom ? 'These are your own.' : 'These were detected from your channel.'} Saving is free.</p>
       <form className="topics-form" onSubmit={submit}>
         {topics.map((topic, i) => (
           <label key={i} className="field">Topic {i + 1}

@@ -14,6 +14,8 @@ const MCP = 'https://mcp.vidiq.com/mcp';
 const AUTHORIZE = MCP + '/authorize';
 const TOKEN = MCP + '/token';
 const REGISTER = MCP + '/register';
+const WEB_API = 'https://api.vidiq.com';
+const WEB = 'web'; // vidiq_cache rows of webRead
 const PROTOCOL_VERSION = '2025-06-18';
 const STATE_COOKIE = 'yiq_vidiq';
 const REFRESH_EARLY_MS = 120_000; // refresh 2 minutes before the access token ends, as vidIQ's own web app does
@@ -32,6 +34,7 @@ const MAX_AGE: Record<string, number> = {
   vidiq_channel_stats: 31 * DAY_MS, // two years of history; our own daily counts continue it (ticket 05)
   vidiq_user_videos: 3_600_000, vidiq_video_comments: 3_600_000,
   vidiq_score_thumbnail: 3_600_000, // scores the picture the video has now, and that can be replaced
+  [WEB]: 3_600_000,
   vidiq_balance: 60_000, vidiq_list_competitors: 60_000, vidiq_user_channels: 60_000, vidiq_get_profile: 60_000,
 };
 const maxAge = (name: string, args: Record<string, unknown> = {}) =>
@@ -40,7 +43,7 @@ export const COSTS: Record<string, number | null> = TOOLS.credits;
 /** Only replies of tools vidIQ marks read-only are reused: a tool that changes something or polls a job always runs. */
 const CACHED = new Set([...TOOLS.readOnly,
   // Not marked read-only because a call may start a report at vidIQ, but their answers are only numbers: never pay twice a day for one.
-  'vidiq_subscriber_insights', 'vidiq_comment_insights']);
+  'vidiq_subscriber_insights', 'vidiq_comment_insights', WEB]);
 type Balance = { totalCredits: number; renewableCredits: number; maxRenewableCredits: number; addOnCredits: number; maxAddOnCredits: number; renewableResetsAt?: string };
 type BalanceReply = ToolResult & { _meta?: { widgetData?: { planName?: string } } };
 
@@ -255,6 +258,11 @@ export function createVidiq(deps: {
       WHERE vidiq_spend.credits + excluded.credits <= $3`, [day, credits, limit]) > 0;
   }
 
+  const saveReply = (name: string, hash: string, reply: unknown, credits: number) => store.run(`
+    INSERT INTO vidiq_cache (tool, args_hash, reply, fetched_at, credits) VALUES ($1, $2, $3, $4, $5)
+    ON CONFLICT (tool, args_hash) DO UPDATE SET reply = excluded.reply, fetched_at = excluded.fetched_at, credits = excluded.credits`,
+  [name, hash, JSON.stringify(reply), deps.now().toISOString(), credits]);
+
   const giveBack = (day: string, credits: number) => store.run('UPDATE vidiq_spend SET credits = credits - $2 WHERE day = $1', [day, credits]);
 
   /** The cached reply for this call (any age), its hash, and whether it is still fresh. */
@@ -306,10 +314,29 @@ export function createVidiq(deps: {
       if (cost) await giveBack(day, cost);
       return out;
     }
-    if (CACHED.has(name)) await store.run(`INSERT INTO vidiq_cache (tool, args_hash, reply, fetched_at, credits) VALUES ($1, $2, $3, $4, $5)
-      ON CONFLICT (tool, args_hash) DO UPDATE SET reply = excluded.reply, fetched_at = excluded.fetched_at, credits = excluded.credits`,
-    [name, hash, JSON.stringify(out), deps.now().toISOString(), cost ?? 0]);
+    if (CACHED.has(name)) await saveReply(name, hash, out, cost ?? 0);
     return out;
+  }
+
+  /**
+   * Reads what a page of vidIQ's web app reads from api.vidiq.com (0 credits, kept 1 hour), for pages no MCP tool covers
+   * (ticket 09; a `body` makes it the POST some of those reads are). Only for addresses that never spend credits or change
+   * anything. vidIQ's firewall lets no server read /xwords/*: youtubeIQ says who it is and doesn't try to get around that.
+   */
+  async function webRead<T>(path: string, body?: object): Promise<T> {
+    const { hash, cached, fresh } = await cacheRow(WEB, { path, body });
+    if (fresh) return JSON.parse(cached!.reply);
+    const ask = (token: string) => deps.fetch(WEB_API + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'x-vidiq-auth': token, accept: 'application/json', 'user-agent': 'youtubeIQ/1', ...(body ? { 'content-type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    let res = await ask(await accessToken());
+    if (res.status === 401) res = await ask(await accessToken(true));
+    if (!res.ok) throw new VidiqError(`vidIQ answered ${res.status}. Try again later.`);
+    const reply = await res.json().catch(() => { throw new VidiqError('vidIQ sent an answer youtubeIQ cannot read. Try again later.'); });
+    await saveReply(WEB, hash, reply, 0);
+    return reply;
   }
 
   /**
@@ -499,7 +526,7 @@ export function createVidiq(deps: {
     await store.run('DELETE FROM vidiq_cache');
   }
 
-  return { connect, callback, callTool, callJob, startJob, pollJob, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, isFree, claimDaily, peek, cachedReplies, connected, connectChannel };
+  return { connect, callback, callTool, webRead, callJob, startJob, pollJob, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, isFree, claimDaily, peek, cachedReplies, connected, connectChannel };
 }
 export type Vidiq = ReturnType<typeof createVidiq>;
 

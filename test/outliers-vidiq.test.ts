@@ -86,7 +86,20 @@ test('without a phrase, the tabs show vidIQ\'s outliers for the topics of my cha
   t.after(h.close);
   await h.send('POST', '/api/settings/topics', { topics: ['AI Agents', 'Claude Code'] });
   assert.equal((await h.get('/api/outliers/search?kind=video')).body.videos.length, 12);
-  assert.equal(calls()[0].args.keyword, 'ai agents, claude code');
+  assert.equal(calls()[0].args.keyword, 'AI Agents, Claude Code');
+});
+
+test("without a phrase or picks of my own, the lists use vidIQ's own words for my channel", async (t) => {
+  const { h, vidiq, calls } = await connectedApp();
+  t.after(h.close);
+  vidiq.state.web['/pyapi/auto_competitors'] = { competitors: [], niche: 'AI Automation Tutorials', sub_niche: 'Artificial Intelligence Tools, Open Source Software' };
+  await h.get('/api/outliers/search?kind=video');
+  assert.equal(calls()[0].args.keyword, 'Artificial Intelligence Tools, Open Source Software');
+  assert.deepEqual(vidiq.state.webCalls.map((c) => [c.url, c.body]), [['/pyapi/auto_competitors?limit=20', { channel_id: 'UCpbgloPu2UqmfGUVGLj4VXQ' }]]);
+
+  await h.send('POST', '/api/settings/topics', { topics: ['Claude Code'] });
+  await h.get('/api/outliers/search?kind=video');
+  assert.equal(calls()[1].args.keyword, 'Claude Code');
 });
 
 test('the Thumbnails tab asks vidIQ for pictures that match the phrase', async (t) => {

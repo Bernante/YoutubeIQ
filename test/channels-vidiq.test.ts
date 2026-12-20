@@ -141,7 +141,7 @@ test('Breakout and my channel\'s topics: one search by topic', async (t) => {
   const { body } = await h.get('/api/channels/discover?breakout=1');
   assert.equal(body.channels.length, 12);
   assert.deepEqual(calls('vidiq_channel_search'), [{
-    query: 'ai agents, claude code', country: ['US', 'GB', 'CA', 'AU'], languages: ['en'], breakoutChannel: true, nicheConfidenceMin: 0, limit: 12,
+    query: 'AI Agents, Claude Code', country: ['US', 'GB', 'CA', 'AU'], languages: ['en'], breakoutChannel: true, nicheConfidenceMin: 0, limit: 12,
   }]);
 });
 

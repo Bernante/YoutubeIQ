@@ -7,6 +7,7 @@ import { QuotaExceededError } from './quota.ts';
 import { SearchLimitError } from './searches.ts';
 import { readSetting, writeSetting } from './settings.ts';
 import type { Store } from './store.ts';
+import type { VidiqTopics } from './vidiq-topics.ts';
 import type { YouTube } from './youtube.ts';
 
 const MAX_TOPICS = 5; // as many as vidIQ detects
@@ -42,11 +43,13 @@ function cleanTopics(list: string[]): string[] {
   return [...byName.values()];
 }
 
+const usable = (list: string[]) => cleanTopics(list).filter((x) => x.length <= MAX_TOPIC_LENGTH).slice(0, MAX_TOPICS);
+
 /**
  * Keywords > For you, vidIQ's flow (docs/keywords-rea.md): topics of my channel, or my own picks, give keyword ideas
- * with scores. Groq finds the topics, YouTube's autocomplete the ideas, and the Keywords page's scoring rates them.
+ * with scores. vidIQ (or Groq without it) finds the topics, YouTube's autocomplete the ideas, and the Keywords page's scoring rates them.
  */
-export function createForYou(deps: { store: Store; youtube: YouTube; keywords: Keywords; groq: Groq; now: () => Date; myHandle: string }) {
+export function createForYou(deps: { store: Store; youtube: YouTube; keywords: Keywords; groq: Groq; vidiqTopics: VidiqTopics; now: () => Date; myHandle: string }) {
   const { store, youtube, keywords } = deps;
   const iso = () => deps.now().toISOString();
   const read = async (key: string) => (await readSetting<string[]>(store, key)) ?? [];
@@ -67,10 +70,13 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
   }
 
   async function detect(): Promise<string[]> {
+    const theirs = usable(await deps.vidiqTopics.detected() ?? []);
+    if (theirs.length) return theirs;
+    if (!deps.groq.enabled) return [];
     const user = (await myTitles()).map((title) => '- ' + title).join('\n');
     const answer = await deps.groq.ask({ system: SYSTEM, user, name: 'channel_topics', schema: SCHEMA }) as { topics?: unknown } | null;
     const list = Array.isArray(answer?.topics) ? answer.topics.filter((x): x is string => typeof x === 'string') : [];
-    const found = cleanTopics(list).filter((x) => x.length <= MAX_TOPIC_LENGTH).slice(0, MAX_TOPICS);
+    const found = usable(list);
     if (!found.length) throw new GroqError('Groq gave no topics.');
     return found;
   }
@@ -145,12 +151,11 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
   async function run(): Promise<Outcome> {
     const out: Outcome = { errors: [], notes: [] };
     let { topics: list, custom } = await topics();
-    if (!custom && !deps.groq.enabled) {
-      out.notes.push('GROQ_API_KEY is not set, so topics can\'t be detected. Add the key, or pick topics with Manage.');
-    } else if (!custom) {
+    if (!custom) {
       try {
-        list = await detect();
-        await writeSetting(store, DETECTED, list);
+        const found = await detect();
+        if (found.length) await writeSetting(store, DETECTED, list = found);
+        else out.notes.push('GROQ_API_KEY is not set, so topics can\'t be detected. Connect vidIQ, add the key, or pick topics with Manage.');
       } catch (err) {
         if (err instanceof GroqLimitError) {
           await writeSetting(store, RETRY, true);
@@ -201,7 +206,13 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
     };
   }
 
-  return { run, retry, setTopics, page, topics: async () => (await topics()).topics };
+  /** What lists without a phrase search for: my own picks, else vidIQ's words for my channel, else the detected topics. */
+  async function searchTopics(): Promise<string[]> {
+    const { topics: list, custom } = await topics();
+    return custom ? list : await deps.vidiqTopics.niche() ?? list;
+  }
+
+  return { run, retry, setTopics, page, searchTopics };
 }
 
 export type ForYou = ReturnType<typeof createForYou>;

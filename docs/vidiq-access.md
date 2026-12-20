@@ -46,7 +46,7 @@ What the vidIQ web app does itself (code, `Y1n4Fhy8.js`):
 
 Problems for a server: the session must be copied out of a signed-in browser, the browser and the server then fight over one rotating refresh token, the session has a lifetime cap, and it looks like a browser pretending. So this door is used only for pages with no MCP tool, and only if ticket 01 finds the MCP token is refused on `api.vidiq.com` (it is tried first).
 
-**Plan gates:** youtubeIQ shows what vidIQ shows for the account's plan. Some web replies carry more rows than a Free page shows (Top search terms 25 for 3 shown, outliers 50 for 12): youtubeIQ shows the same 3 / 12, never the hidden rows.
+**Plan gates:** youtubeIQ shows what vidIQ shows for the account's plan. Some web replies carry more rows than a Free page shows (outliers 50 for 12): youtubeIQ shows the same 12, never the hidden rows. Top Search Terms shows all 25 on its own tab (3 only on the For You card), seen live 2026-12-20. Which web addresses answer a server: vidiq-data ticket 09.
 
 ## What the real connection showed (vidiq-data ticket 01, 2026-12-19)
 

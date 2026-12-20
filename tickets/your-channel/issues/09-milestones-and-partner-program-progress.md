@@ -13,6 +13,12 @@
 - [ ] No contest, leaderboard or prizes: those are vidIQ's.
 - [ ] Tests at the seam cover the points above; the rows in `docs/PARITY.md` are updated.
 
+## vidIQ's own data (vidiq-data 09, 2026-12-20)
+
+vidIQ's web API answers youtubeIQ's server for this page: read it with `webRead` (`server/vidiq.ts`, 0 credits, kept 1 hour) and show vidIQ's content. Where a point above makes the content itself (own ideas, own formulas, "no contest"), vidIQ's version wins (DECISIONS #27); our own version is only for when vidIQ is not connected. Check the page live first.
+
+- Read: `/v2/achievements/milestones?metrics=subscribers,views`, `/creators/race-to-4k/leaderboard?limit=25` (`&filter=movers`), `/creators/race-to-4k/finishers?limit=25`. `/creators/race-to-4k/me` answers 401 "No access". Other people's names and channels: read live, never in the repo.
+
 ## vidIQ features to match
 
 Read these entries first, in `VIDIQ_FEATURES_FULL.md` (web report) and `VIDIQ_EXTENSION_FULL.md` (IDs) of the REA folder named in the spec:

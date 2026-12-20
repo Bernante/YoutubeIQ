@@ -30,7 +30,7 @@ export type ReportQuery = { startDate: string; endDate: string; metrics: string[
 export type Report = { columnHeaders?: { name: string }[]; rows?: (string | number | null)[][] };
 
 /** YouTube searches that led to my videos, most views first: the last `days` Pacific days, today included. */
-export function searchTermsQuery(days: number, now: Date): ReportQuery {
+function searchTermsQuery(days: number, now: Date): ReportQuery {
   return {
     startDate: pacificDay(new Date(now.getTime() - (days - 1) * DAY)), endDate: pacificDay(now),
     metrics: ['views', 'estimatedMinutesWatched'], dimensions: ['insightTrafficSourceDetail'],
