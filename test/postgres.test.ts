@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import net from 'node:net';
+import { openStore } from '../server/store.ts';
 import { projectRoot } from '../server/boot.ts';
 import { startPostgresServer, startTestApp, tempDir, TEST_ENV } from './harness.ts';
 
@@ -83,4 +85,52 @@ test('a scheduled job that cannot reach DATABASE_URL says so in one line, withou
   assert.equal(run.code, 1);
   assert.match(run.out, /hourly: failed\. Could not connect to the database in DATABASE_URL/);
   assert.doesNotMatch(run.out, /\n\s+at /);
+});
+
+/** A pipe to the database that counts how many questions are on the way at once (Postgres wire format: type, length, body). */
+async function countingProxy(to: URL) {
+  let open = 0, most = 0;
+  const reader = (first: boolean, on: (type: string) => void) => {
+    let rest = Buffer.alloc(0);
+    return (data: Buffer) => {
+      rest = Buffer.concat([rest, data]);
+      for (;;) {
+        const head = first ? 0 : 1; // the client's first message has no type letter
+        if (rest.length < head + 4) return;
+        const size = head + rest.readInt32BE(head);
+        if (rest.length < size) return;
+        if (!first) on(String.fromCharCode(rest[0]));
+        first = false;
+        rest = rest.subarray(size);
+      }
+    };
+  };
+  const server = net.createServer((client) => {
+    const db = net.connect(Number(to.port), to.hostname);
+    const asked = reader(true, (type) => { if (type === 'Q' || type === 'S') most = Math.max(most, ++open); });
+    const answered = reader(false, (type) => { if (type === 'Z') open = Math.max(0, open - 1); }); // ready for the next question
+    client.on('data', (d) => { asked(d); db.write(d); }).on('close', () => db.destroy()).on('error', () => {});
+    db.on('data', (d) => { answered(d); client.write(d); }).on('close', () => client.destroy()).on('error', () => {});
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = new URL(to);
+  url.hostname = '127.0.0.1';
+  url.port = String((server.address() as net.AddressInfo).port);
+  return { url: url.href, most: () => most, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+test('questions asked at the same moment reach the database one by one: Supabase\'s pooler never answers the rest of a batch', async (t) => {
+  const pg = await startPostgresServer();
+  const proxy = await countingProxy(new URL(pg.url));
+  const store = openStore(undefined, proxy.url);
+  t.after(async () => { await store.close(); await proxy.close(); await pg.close(); });
+
+  const rows = await Promise.all([1, 2, 3, 4].map(() => store.get<{ n: number }>('SELECT 1 AS n')));
+  assert.deepEqual(rows.map((r) => r?.n), [1, 1, 1, 1]);
+  const ask = (q: Pick<typeof store, 'get'>, n: number) => q.get<{ n: number }>('SELECT $1::int AS n', [n]).then((r) => r?.n);
+  const mixed = await Promise.all([ask(store, 1), store.transaction((tx) => Promise.all([ask(tx, 2), ask(tx, 3)])), ask(store, 4)]);
+  assert.deepEqual(mixed, [1, [2, 3], 4]);
+  await assert.rejects(store.get('SELECT no_such_column'));
+  assert.equal(await ask(store, 5), 5); // a failed question doesn't hold up the next
+  assert.equal(proxy.most(), 1);
 });

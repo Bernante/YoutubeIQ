@@ -27,7 +27,7 @@ export type FakeState = {
   seen: { method: string; auth: string | null; session: string | null }[];
   /** api.vidiq.com (the web app's own API) by path: a JSON reply, or a function of the request. A path not here answers 404. */
   web: Record<string, unknown>;
-  webCalls: { url: string; body: unknown; auth: string | null }[];
+  webCalls: { method: string; url: string; body: unknown; auth: string | null }[];
 };
 
 /** vidIQ's MCP server: dynamic registration, PKCE authorize/token, rotating refresh tokens, Streamable HTTP JSON-RPC. */
@@ -62,7 +62,7 @@ export function fakeVidiq(over: Partial<FakeState> = {}) {
     }
     if (url.origin === 'https://api.vidiq.com') {
       const auth = new Headers(init?.headers).get('x-vidiq-auth');
-      s.webCalls.push({ url: url.pathname + url.search, body: init?.body ? JSON.parse(String(init.body)) : null, auth });
+      s.webCalls.push({ method: init?.method ?? 'GET', url: url.pathname + url.search, body: init?.body ? JSON.parse(String(init.body)) : null, auth });
       if (!auth || !s.access.has(auth)) return Response.json({ code: 'unauthorized' }, { status: 401 });
       const reply = s.web[url.pathname];
       return typeof reply === 'function' ? reply(url) : reply;

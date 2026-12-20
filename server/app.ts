@@ -26,6 +26,7 @@ import { createVidiqChannels } from './vidiq-channels.ts';
 import { createVidiqHistory } from './vidiq-history.ts';
 import { createMyChannel } from './vidiq-my-channel.ts';
 import { createVidiqAi } from './vidiq-ai.ts';
+import { createVidiqPages } from './vidiq-pages.ts';
 import { createVidiqTopics } from './vidiq-topics.ts';
 import { createVidiqVideos } from './vidiq-videos.ts';
 import { createYouTube, YouTubeError } from './youtube.ts';
@@ -178,6 +179,7 @@ export function createApp(deps: AppDeps) {
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const ai = createVidiqAi({ vidiq, myChannelId: myChannel.channelId });
+  const pages = createVidiqPages({ vidiq, now: deps.now });
   const jobs = createJobs({
     store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, vidiq, vidiqChannels, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
@@ -251,6 +253,16 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/ai/costs') return sendJson(res, 200, { costs: ai.costs });
     const aiJob = req.method === 'GET' && path.match(/^\/api\/ai\/jobs\/([\w.:-]+)$/);
     if (aiJob) return sendJson(res, 200, await vidiq.pollJob(aiJob[1]));
+    if (req.method === 'GET' && path === '/api/learn') return sendJson(res, 200, await pages.courses());
+    if (req.method === 'GET' && path === '/api/coaches') return sendJson(res, 200, await pages.coaches());
+    if (req.method === 'GET' && path === '/api/plans') return sendJson(res, 200, await pages.plans());
+    const learn = path.match(/^\/api\/learn\/([\da-f-]{36})(?:\/lessons\/([\da-f-]{36}))?$/);
+    if (learn && req.method === 'GET') return sendJson(res, 200, await (learn[2] ? pages.lesson(learn[1], learn[2]) : pages.course(learn[1])));
+    if (learn?.[2] && req.method === 'POST') {
+      await pages.saveProgress(learn[1], learn[2], (await readJson(req)).progress);
+      res.writeHead(204).end();
+      return;
+    }
     const videoMatch = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]+)$/);
     if (videoMatch) {
       const video = await tracker.getVideo(videoMatch[1]);

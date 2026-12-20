@@ -33,3 +33,16 @@ test('a Research link can carry the search term', () => {
   assert.deepEqual(parseRoute('#/research/keywords?q=claude%20code'), { route: { page: 'research', tab: 'keywords', q: 'claude code' } });
   assert.deepEqual(parseRoute('#/research/keywords?q='), { route: { page: 'research', tab: 'keywords' } });
 });
+
+test("vidIQ's Learn, Subscribers, Plans and coach pages have their own links", () => {
+  for (const page of ['subscribers', 'plans', 'learn', 'coach-matching']) assert.deepEqual(parseRoute('#/' + page + (page === 'coach-matching' ? '/directory' : '')), { route: { page } }, page);
+  assert.deepEqual(parseRoute('#/plans?step=plans'), { route: { page: 'plans', step: 'plans' } });
+  assert.deepEqual(parseRoute('#/learn/c1'), { route: { page: 'learn', course: 'c1' } });
+  assert.deepEqual(parseRoute('#/learn/c1/l1'), { route: { page: 'learn', course: 'c1', lesson: 'l1' } });
+  assert.deepEqual(parseRoute('#/coach-matching/results/x1'), { route: { page: 'coach-matching', coach: 'x1' } });
+});
+
+test('pages vidIQ closes on the Free plan lead to Plans, and Instagram onboarding to Feed, as on vidIQ', () => {
+  for (const path of ['coaching', '1on1-coaching', 'coach-matching', 'coach-matching/landing']) assert.deepEqual(parseRoute('#/' + path), { route: { page: 'plans' }, redirect: '#/plans' }, path);
+  for (const path of ['onboarding/instagram-connect', 'onboarding/instagram-analyzing']) assert.deepEqual(parseRoute('#/' + path), { route: { page: 'feed' }, redirect: '#/feed' }, path);
+});

@@ -125,6 +125,15 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 - Tests: more than 4 test processes at once (or `tsc` next to them) runs this laptop out of memory and gives false failures. Use 4 shards with `--test-concurrency=1` (about 2.5 minutes).
 - vidIQ credits: 48, none spent.
 
+## 2026-12-20 (last): ticket 11 = V11, the last vidIQ pages
+
+- Built + reviewed on branch `vidiq-data-11-last-eight` (no migration), pushed. **Waits for the user's OK to merge.** New pages: Learn (with lesson player), Subscribers, Upgrade (Plans), coach directory. Details, live findings and gaps: the ticket.
+- Server: `server/vidiq-pages.ts`; `webLive` / `webCall` in `server/vidiq.ts` read vidIQ's web API without storing the reply.
+- **Database stall found and fixed:** queries sent back to back over Supabase's pooler never got an answer. `server/store.ts` now sends them one by one. Don't use the library's `max_pipeline: 0` for this: it crashes every transaction.
+- The rising-keywords test that sometimes fails ("30-day cleanup"): the error is `fetch failed ... ECONNRESET` in the test's own web request on a busy laptop, not a wrong result.
+- Waiting: paid versions of the pages (needs a paid vidIQ plan), Instagram Daily Reels (needs Instagram connected at vidIQ), YouTube Education card (moved to extension-studio 07).
+- vidIQ credits: 48, none spent.
+
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V11 in tickets/ORDER.md, TDD + code-review skills.
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V12 in tickets/ORDER.md, TDD + code-review skills.
