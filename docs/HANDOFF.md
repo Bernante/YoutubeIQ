@@ -82,10 +82,10 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 
 ## 2026-12-19 (late): ticket 04 = V5, outliers and trending from vidIQ
 
-- Built + reviewed on branch `vidiq-data-04-outliers` (no migration), pushed. **Waits for the user's OK to merge.** Details, live findings and gaps: the ticket's "Built" section and PARITY.
+- Built + reviewed on branch `vidiq-data-04-outliers` (no migration), pushed. **User OK'd; merged to `main` 2026-12-20.** Details, live findings and gaps: the ticket's "Built" section and PARITY.
 - Server: `server/vidiq-videos.ts`. `/api/outliers/search` (Videos, Shorts, Thumbnails), `/api/outliers/similar`, `/api/trending` (Most Viewed > Trending). `/api/outliers` (tracked) stays free.
 - vidIQ credits 29 left (20 spent on fixtures). On the live app a new phrase or tab costs 5; the youtubeIQ daily limit is 20.
 
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: merge branch vidiq-data-04-outliers if the user said OK, then V6 in tickets/ORDER.md, TDD + code-review skills.
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V6 in tickets/ORDER.md, TDD + code-review skills.
