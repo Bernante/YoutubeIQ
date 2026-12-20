@@ -25,12 +25,14 @@ const LIMIT_SETTING = 'vidiq_daily_limit';
 const WARNED_SETTING = 'vidiq_credit_warning_day';
 export const DEFAULT_DAILY_LIMIT = 20;
 const DAY_MS = 86_400_000;
-/** How long a reply is reused (ticket 02): live numbers 1 hour, account, balance and competitor list 1 minute, channel history 31 days, research 24 hours. */
+/** How long a reply is reused (ticket 02): live numbers 1 hour (daily and monthly video stats 24), account, balance and competitor list 1 minute, channel history 31 days, research 24 hours. */
 const MAX_AGE: Record<string, number> = {
-  vidiq_video_stats: 3_600_000, vidiq_channel_analytics: 3_600_000,
+  vidiq_video_stats: 3_600_000, vidiq_get_videos_by_ids: 3_600_000, vidiq_channel_analytics: 3_600_000,
   vidiq_channel_stats: 31 * DAY_MS, // two years of history; our own daily counts continue it (ticket 05)
   vidiq_balance: 60_000, vidiq_list_competitors: 60_000, vidiq_user_channels: 60_000, vidiq_get_profile: 60_000,
 };
+const maxAge = (name: string, args: Record<string, unknown> = {}) =>
+  (name === 'vidiq_video_stats' && (args.granularity === 'daily' || args.granularity === 'monthly') ? DAY_MS : MAX_AGE[name] ?? DAY_MS);
 const COSTS: Record<string, number | null> = TOOLS.credits;
 /** Only replies of tools vidIQ marks read-only are reused: a tool that changes something or polls a job always runs. */
 const CACHED = new Set(TOOLS.readOnly);
@@ -254,7 +256,7 @@ export function createVidiq(deps: {
     const cached = CACHED.has(name)
       ? await store.get<{ reply: string; fetched_at: string }>('SELECT reply, fetched_at FROM vidiq_cache WHERE tool = $1 AND args_hash = $2', [name, hash])
       : undefined;
-    return { hash, cached, fresh: !!cached && deps.now().getTime() - Date.parse(cached.fetched_at) < (MAX_AGE[name] ?? DAY_MS) };
+    return { hash, cached, fresh: !!cached && deps.now().getTime() - Date.parse(cached.fetched_at) < maxAge(name, args) };
   }
 
   const running = new Map<string, Promise<ToolResult & { notice?: string }>>();
@@ -307,7 +309,7 @@ export function createVidiq(deps: {
 
   /** Every fresh cached reply of one tool, oldest first: never calls vidIQ. */
   async function cachedReplies(name: string): Promise<ToolResult[]> {
-    const since = new Date(deps.now().getTime() - (MAX_AGE[name] ?? DAY_MS)).toISOString();
+    const since = new Date(deps.now().getTime() - maxAge(name)).toISOString();
     const rows = await store.all<{ reply: string }>('SELECT reply FROM vidiq_cache WHERE tool = $1 AND fetched_at > $2 ORDER BY fetched_at', [name, since]);
     return rows.map((r) => JSON.parse(r.reply));
   }
