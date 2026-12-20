@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 10.
 
-**Status:** built (2026-12-20), waits for the user's OK to merge
+**Status:** done (merged 2026-12-20)
 
 - [x] The channel is the one connected in vidIQ (ticket 10's switcher); `vidiq_user_channels` gives the list.
 - [x] Our own Google Analytics connection stays as the fallback when vidIQ is not connected.
