@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (its probe decides the token).
 
-**Status:** done on branch `vidiq-data-09-web-api` (waits for the user's OK to merge)
+**Status:** done, merged to `main` 2026-12-20
 
 - [x] `webRead(path, body?)` in `server/vidiq.ts` sends the MCP token as `x-vidiq-auth` (01's probe: it works on `api.vidiq.com`). `X-Vidiq-Client` is left out: it would say youtubeIQ is vidIQ's own web app, and vidIQ answers without it. `X-TimeZone` is left out too: the answers carry no times that depend on it.
 - [x] No web session or separate browser profile is needed.

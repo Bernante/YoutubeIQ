@@ -118,7 +118,7 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 
 ## 2026-12-20 (late night): ticket 09 = V10, vidIQ's web API
 
-- Built + reviewed on branch `vidiq-data-09-web-api` (no migration), pushed. **Waits for the user's OK to merge.** Details, the table of which addresses answer a server, and gaps: the ticket.
+- Built + reviewed on branch `vidiq-data-09-web-api` (no migration), pushed. **User OK'd; merged to `main` 2026-12-20.** Details, the table of which addresses answer a server, and gaps: the ticket.
 - `webRead` in `server/vidiq.ts` reads `api.vidiq.com` with the MCP token (0 credits, kept 1 hour). Everything tried answers except `/xwords/*` (Cloudflare) and two "No access" addresses.
 - Moved to vidIQ's own data: Top Search Terms (25 rows, vidIQ's order, free), the topics behind For you, and the words the Outliers and Channels tabs search for without a phrase (`server/vidiq-topics.ts`).
 - The feature tickets for Script Writer, Daily Ideas, Create, Feed, Race to 4K and Wrapped now list their working addresses. New ticket 17 = V13, Rising from vidIQ.
