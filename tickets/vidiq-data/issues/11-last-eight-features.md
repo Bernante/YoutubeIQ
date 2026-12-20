@@ -32,12 +32,16 @@ Seen live 2026-12-20 (balance 48 before and after), different from the list abov
 - **Learn** has a search box (title and teacher; the tabs then show counts). The first 3 courses show, then "Show More". A course opens on its first lesson; a locked lesson has a "Boost" mark and opens the checkout. Videos are signed Mux streams that play from any site.
 - vidIQ's `/quota/balance/global` answers a server with 404, so the Plans page uses the balance tool (same numbers).
 
-Also fixed: the app stalled on Supabase when several database questions went out at once (the pooler never answered the later ones; reproduced 8 of 8 times). This is the likely cause of the `/api/vidiq` stall noted in the handoff on 2026-12-19.
+Also fixed: the app stalled on Supabase when several database questions went out at once (the pooler never answered the later ones; reproduced 8 of 8 times): `server/store.ts` now asks one at a time. This is the likely cause of the `/api/vidiq` stall noted in the handoff on 2026-12-19.
 
 Differences from vidIQ:
 
 - Every "upgrade" click leads to our Plans page, and buying opens vidIQ's own page: youtubeIQ takes no payments.
 - "Covers your whole month at your pace" shows when the plan has more credits than this month's pace. vidIQ's other pace lines were not seen on a page, so nothing shows in that case.
+- The Plans page follows the version seen on 2026-12-20, so the older texts listed above ("Get more from vidIQ", "Best Value", Enterprise) are not on it. Prices, use and free credits are live; the plans' credit sizes, "that's about" lines and questions are fixed texts as seen that day.
+- Use by kind counts the last 100 tool calls, as vidIQ's page asks for; older ones land in "Other".
+- The directory's "Back" leads to Plans (vidIQ's target was not checked).
+- Lesson progress is kept at vidIQ's one shared account, so the whole team shares it.
 - Lesson progress is saved at vidIQ every 5 percent (its own player's rhythm was not checked). Saving was tested only against a fake vidIQ.
 - "Continue Watching" / "Recently Added" headings were not seen live (nothing watched yet), so they are not built.
 - The skill icons for Partnership, Audience engagement, Performance analytics and Content strategy are our guess.
@@ -45,6 +49,6 @@ Differences from vidIQ:
 
 ## Left open
 
-- Paid versions of Subscribers and 1-on-1 coaching: not visible on a Free account. The links lead to Plans on every plan until then.
+- Paid versions of Subscribers, coaching plans, the matching quiz and 1-on-1 coaching: not visible on a Free account. The links lead to Plans on every plan until then.
 - Instagram Daily Reels: needs Instagram connected at vidIQ.
 - YouTube Education card: youtubeIQ has no Chrome extension yet; moved to extension-studio 07 (Studio dashboard).

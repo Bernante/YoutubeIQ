@@ -37,8 +37,8 @@ const MORE: NavItem[] = [
 const SETTINGS: NavItem = { page: 'settings', label: 'Settings', icon: SettingsIcon };
 const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Settings', icon: Settings2 };
 
-/** Opened from links, not from the sidebar; vidIQ's directory has no title either. */
-const COACHES: NavItem = { page: 'coach-matching', label: '', icon: Users };
+/** Opened from links, not from the sidebar; its title is for screen readers only, as vidIQ shows none. */
+const COACHES: NavItem = { page: 'coach-matching', label: 'Coaches', icon: Users };
 
 /** Who is signed in and their role; null until the server answers. */
 function useMe(): Me | null {
@@ -305,7 +305,7 @@ export function App() {
       </nav>
       <div className="main">
         <header className="topbar">
-          {route.page === 'learn' && route.course ? <BackToLearn /> : <h1>{route.page === 'plans' ? 'Plans' : item.label}</h1>}
+          {route.page === 'learn' && route.course ? <BackToLearn /> : <h1 className={item === COACHES ? 'sr-only' : undefined}>{route.page === 'plans' ? 'Plans' : item.label}</h1>}
           {route.page === 'research' && <SearchBox tab={route.tab} q={route.q} />}
           <div id="topbar-tools" />
           <QuotaCounter />

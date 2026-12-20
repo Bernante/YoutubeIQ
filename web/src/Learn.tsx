@@ -6,7 +6,7 @@ import { PageError, useApi } from './vidiq-page.tsx';
 
 type Course = {
   id: string; name: string; authors: string[]; categories: string[]; durationSec: number; lessons: number; firstLesson: string | null;
-  thumbnail: string | null; locked: boolean; watching: boolean;
+  thumbnail: string | null; locked: boolean;
 };
 type Lesson = { id: string; name: string; description: string; durationSec: number; progress: number; locked: boolean };
 type CourseDetail = { id: string; name: string; authors: { name: string; image: string | null }[]; lessons: Lesson[] };
@@ -131,7 +131,8 @@ function Player({ course, lesson, from, autoPlay, onProgress }: { course: string
   const saved = useRef(from);
   const save = (video: HTMLVideoElement) => {
     const percent = Math.round((video.currentTime / video.duration) * 100);
-    if (!(percent >= saved.current + 5 || (percent === 100 && saved.current < 100))) return; // also false while the length is unknown (NaN)
+    const step = percent >= saved.current + 5 || (percent > DONE && saved.current <= DONE) || (percent === 100 && saved.current < 100);
+    if (!step) return; // also false while the length is unknown (NaN)
     saved.current = percent;
     onProgress(percent);
     api('POST', path, { progress: percent }).catch(() => {}); // watching goes on; the next 5 percent tries again

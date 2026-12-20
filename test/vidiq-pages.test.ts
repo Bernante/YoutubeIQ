@@ -17,16 +17,20 @@ const listed = (id: string, name: string, paid: boolean[]) => ({
 const section = (id: string, name: string, isPaid: boolean, duration: number) => ({
   id, name, isPaid, description: 'About it', video: { thumbnail: null, video: { asset: { data: { duration, playback_ids: [{ id: 'play-' + name, policy: 'signed' }], static_renditions: { files: [{ name: 'low.mp4', height: 360 }, { name: 'high.mp4', height: 1080 }] } } } } },
 });
-const ACTIVE = { plan: { id: 'free', name: 'free', type: 'free' }, subscription: null };
 const LEARN = {
-  '/subscriptions/active': ACTIVE,
   '/learn/masterclasses': [listed(COURSE, 'Open course', [false, true]), listed(PAID, 'Paid course', [true, true])],
   ['/learn/masterclasses/' + COURSE]: { data: { ...listed(COURSE, 'Open course', [false, true]).data, sections: [section(L1, 'one', false, 67.7), section(L2, 'two', true, 130)] }, progress_per_section: { [L1]: 95 } },
   [`/learn/masterclasses/${COURSE}/sections/${L1}/signatures`]: { video: 'video-token', thumbnail: 'thumb-token', storyboard: 's' },
 };
 
-async function setup(web: FakeState['web'], opts: { connected?: boolean; tools?: FakeState['tools'] } = {}) {
-  const vidiq = fakeVidiq({ web, tools: opts.tools });
+/** vidIQ's balance tool names the plan; 130 of the month's 150 credits are used. */
+const balance = (planName: string) => ({ vidiq_balance: {
+  _meta: { widgetData: { planName } },
+  structuredContent: { totalCredits: 60, renewableCredits: 20, maxRenewableCredits: 150, addOnCredits: 40, maxAddOnCredits: 120, renewableResetsAt: '2027-01-03T12:00:00Z' },
+} });
+
+async function setup(web: FakeState['web'], opts: { connected?: boolean; plan?: string } = {}) {
+  const vidiq = fakeVidiq({ web, tools: balance(opts.plan ?? 'Free') });
   const h = await startTestApp({ env: ENV, fixtures: vidiq.responder as Responder });
   if (opts.connected !== false) assert.equal((await connect(h, vidiq)).status, 302);
   return { h, vidiq };
@@ -39,13 +43,13 @@ test('Learn lists the courses in vidIQ\'s order, with the ones the plan does not
   assert.equal(status, 200);
   assert.deepEqual(body.courses[0], {
     id: COURSE, name: 'Open course', authors: ['Ann Example'], categories: ['Growth & Strategy'], durationSec: 5976.2, lessons: 2, firstLesson: L1,
-    thumbnail: 'https://cdn.sanity.io/images/edzka1di/production/thumb-1280x720.jpg?w=375&q=90', locked: false, watching: true,
+    thumbnail: 'https://cdn.sanity.io/images/edzka1di/production/thumb-1280x720.jpg?w=375&q=90', locked: false,
   });
   assert.deepEqual(body.courses.map((c: any) => [c.name, c.locked]), [['Open course', false], ['Paid course', true]]);
 });
 
 test('a paid plan unlocks every course', async (t) => {
-  const { h } = await setup({ ...LEARN, '/subscriptions/active': { plan: { type: 'boost' } } });
+  const { h } = await setup(LEARN, { plan: 'Boost' });
   t.after(h.close);
   assert.deepEqual((await h.get('/api/learn')).body.courses.map((c: any) => c.locked), [false, false]);
 });
@@ -113,9 +117,7 @@ test('the coach directory never passes on a coach\'s email or booking link, and 
 });
 
 const price = (id: string, human_amount: number) => ({ id, plan_price: { base: { amount: human_amount * 100, currency: 'USD', human_amount } } });
-const BALANCE = { structuredContent: { totalCredits: 60, renewableCredits: 20, maxRenewableCredits: 150, addOnCredits: 40, maxAddOnCredits: 120, renewableResetsAt: '2027-01-03T12:00:00Z' } };
 const MONEY = {
-  '/subscriptions/active': ACTIVE,
   '/subscriptions/plans/available/authed-smart': { plans: [
     price('boost-lite-1', 49), price('boost-lite-v4-1', 19), price('boost-v4-2', 199), price('boost-2-v4-1', 29), price('boost-2-v4-2', 276), price('boost-v4-3-1', 39),
     price('max-1-new', 49), price('max-2-new', 468),
@@ -130,7 +132,7 @@ const MONEY = {
 };
 
 test('Plans shows this month\'s use by kind, and vidIQ\'s live prices for each credit size', async (t) => {
-  const { h } = await setup(MONEY, { tools: { vidiq_balance: BALANCE } }); // the test clock stands at 2026-12-18 12:00, 15 days into the period
+  const { h } = await setup(MONEY); // the test clock stands at 2026-12-18 12:00, 15 days into the period
   t.after(h.close);
   const { body } = await h.get('/api/plans');
   assert.deepEqual(body.usage, { used: 130, of: 150, perMonth: 260, kinds: [{ name: 'Keyword research', credits: 15 }, { name: 'Outlier videos', credits: 10 }, { name: 'Other', credits: 105 }] });

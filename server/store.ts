@@ -154,9 +154,6 @@ export function openPostgresStore(url: string): Store {
   const sql = postgres(url, {
     prepare: false,
     max: 1,
-    // Supabase's pooler (transaction mode) never answers the later ones of queries sent back to back (reproduced 2026-12-20):
-    // wait for each answer before sending the next. Missing in the library's types.
-    ...({ max_pipeline: 0 } as object),
     idle_timeout: 20, // seconds: a long-running laptop server gives the pooler its connection back between requests
     connect_timeout: 10,
     onnotice: () => {},
@@ -172,13 +169,14 @@ export function openPostgresStore(url: string): Store {
       throw new Error(`Could not connect to the database in DATABASE_URL (${(err as Error).message}). Check the address and password in DATABASE_URL.`, { cause: err });
     }
   };
-  const queriesOn = (s: postgres.Sql | postgres.TransactionSql): Queries => ({
-    run: async (text, params = []) => (await s.unsafe(text, params)).count,
-    get: async <T>(text: string, params: Params = []) => (await s.unsafe(text, params))[0] as T | undefined,
-    all: async <T>(text: string, params: Params = []) => [...await s.unsafe(text, params)] as T[],
-    exec: async (text) => { await s.unsafe(text).simple(); },
+  const queriesOn = (s: postgres.Sql | postgres.TransactionSql, inTurn = turns()): Queries => ({
+    run: (text, params = []) => inTurn(async () => (await s.unsafe(text, params)).count),
+    get: <T>(text: string, params: Params = []) => inTurn(async () => (await s.unsafe(text, params))[0] as T | undefined),
+    all: <T>(text: string, params: Params = []) => inTurn(async () => [...await s.unsafe(text, params)] as T[]),
+    exec: (text) => inTurn(async () => { await s.unsafe(text).simple(); }),
   });
-  const queries = queriesOn(sql);
+  const inTurn = turns(); // shared with transactions: they use the same connection
+  const queries = queriesOn(sql, inTurn);
   const inTransaction = new AsyncLocalStorage<true>();
   const outside = <T>(call: () => Promise<T>): Promise<T> => inTransaction.getStore()
     ? Promise.reject(new Error('Inside a transaction, use tx, not the store.'))
@@ -191,15 +189,28 @@ export function openPostgresStore(url: string): Store {
     transaction: <T>(work: (tx: Queries) => Promise<T>) => outside(async () => {
       let open = true;
       try {
-        return await sql.begin(async (s) => {
+        return await inTurn(() => sql.begin(async (s) => {
           const tx = transactionQueries(queriesOn(s), () => open);
           return inTransaction.run(true, () => work(tx));
-        }) as T;
+        })) as T;
       } finally {
         open = false;
       }
     }),
     close: () => sql.end({ timeout: 5 }),
+  };
+}
+
+/**
+ * Runs calls one after the other. Supabase's pooler (transaction mode) never answers the later ones of queries sent back
+ * to back (reproduced 2026-12-20), and the library's own switch for it (max_pipeline: 0) breaks transactions.
+ */
+function turns() {
+  let last: Promise<unknown> = Promise.resolve();
+  return <T>(call: () => Promise<T>): Promise<T> => {
+    const mine = last.then(call);
+    last = mine.catch(() => {}); // a failed call must not stop the next
+    return mine;
   };
 }
 

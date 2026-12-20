@@ -127,5 +127,10 @@ test('questions asked at the same moment reach the database one by one: Supabase
 
   const rows = await Promise.all([1, 2, 3, 4].map(() => store.get<{ n: number }>('SELECT 1 AS n')));
   assert.deepEqual(rows.map((r) => r?.n), [1, 1, 1, 1]);
+  const ask = (q: Pick<typeof store, 'get'>, n: number) => q.get<{ n: number }>('SELECT $1::int AS n', [n]).then((r) => r?.n);
+  const mixed = await Promise.all([ask(store, 1), store.transaction((tx) => Promise.all([ask(tx, 2), ask(tx, 3)])), ask(store, 4)]);
+  assert.deepEqual(mixed, [1, [2, 3], 4]);
+  await assert.rejects(store.get('SELECT no_such_column'));
+  assert.equal(await ask(store, 5), 5); // a failed question doesn't hold up the next
   assert.equal(proxy.most(), 1);
 });

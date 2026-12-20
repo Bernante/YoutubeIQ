@@ -46,18 +46,16 @@ function list<T>(value: T[] | undefined): T[] {
  * 0 credits and never stored: the coaches are real people, lesson links end after a while, and the repo holds none of it.
  */
 export function createVidiqPages({ vidiq, now }: { vidiq: Vidiq; now: () => Date }) {
-  const isFree = async () => (await vidiq.webLive<{ plan?: { type?: string } }>('/subscriptions/active')).plan?.type === 'free';
-
   async function courses() {
-    const [all, free] = await Promise.all([vidiq.webLive<Listed[]>('/learn/masterclasses'), isFree()]);
-    return { courses: list(all).map(({ data: c, progress_per_section: progress }) => ({
+    const [all, free] = await Promise.all([vidiq.webLive<Listed[]>('/learn/masterclasses'), vidiq.isFree()]);
+    return { courses: list(all).map(({ data: c }) => ({
       id: c.id, name: c.name, authors: (c.authors ?? []).map((a) => a.name), categories: (c.categories ?? []).map((x) => x.name),
       durationSec: c.duration, lessons: c.sections.length, firstLesson: c.sections[0] ?? null, thumbnail: imageUrl(c.thumbnail, 375),
-      locked: free && c.sectionDetails.every((s) => s.isPaid), watching: Object.keys(progress ?? {}).length > 0,
+      locked: free && c.sectionDetails.every((s) => s.isPaid),
     })) };
   }
 
-  const readCourse = (id: string) => Promise.all([vidiq.webLive<Course>('/learn/masterclasses/' + id), isFree()]);
+  const readCourse = (id: string) => Promise.all([vidiq.webLive<Course>('/learn/masterclasses/' + id), vidiq.isFree()]);
 
   async function course(id: string) {
     const [{ data, progress_per_section: progress }, free] = await readCourse(id);
@@ -107,7 +105,7 @@ export function createVidiqPages({ vidiq, now }: { vidiq: Vidiq; now: () => Date
   async function plans() {
     // The web app's own balance address (/quota/balance/global) refuses servers (404, 2026-12-20): the balance tool has the same numbers.
     const [free, prices, credits, events] = await Promise.all([
-      isFree(), vidiq.webLive<{ plans?: Price[] }>('/subscriptions/plans/available/authed-smart?plan_bundle_id=mega-bundle&disableExperiment=true'),
+      vidiq.isFree(), vidiq.webLive<{ plans?: Price[] }>('/subscriptions/plans/available/authed-smart?plan_bundle_id=mega-bundle&disableExperiment=true'),
       vidiq.credits(), vidiq.webLive<{ data?: Spent[] }>('/quota/events?client=mcp&limit=100'),
     ]);
     if (!credits.connected) throw new InputError('Connect vidIQ in Settings first.');
