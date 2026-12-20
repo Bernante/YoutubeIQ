@@ -21,3 +21,7 @@ Read these entries first, in `VIDIQ_FEATURES_FULL.md` (web report) and `VIDIQ_EX
 - YT-64 Remix button + watch dropdown
 - YT-67 Analyze dropdown (watch owner row)
 - ST-67 Video actions menu in Content list (Advanced Embed)
+
+Added by vidiq-data 12 (was "Skip"):
+
+- [ ] Remix quota modal: the window shown when the Remix credits are used up.

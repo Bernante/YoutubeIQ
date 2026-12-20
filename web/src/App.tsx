@@ -3,6 +3,8 @@ import {
   Bot, ChevronDown, GraduationCap, Rocket, UserRoundCheck, CircleHelp, Flame, Languages, Moon, PanelLeft, Settings2, Star, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, type Me } from './api.ts';
+import { AccountSettings } from './AccountSettings.tsx';
+import { Affiliates } from './Affiliates.tsx';
 import { AFFILIATE_ICON, MCP_ICON } from './vidiq-icons.ts';
 import { Coaches } from './Coaches.tsx';
 import { Competitors } from './Competitors.tsx';
@@ -12,7 +14,6 @@ import { Plans } from './Plans.tsx';
 import { Subscribers } from './Subscribers.tsx';
 import { OUTLIER_COST } from './Outliers.tsx';
 import { Research } from './Research.tsx';
-import { Settings } from './Settings.tsx';
 import { AddChannelDialog, ChannelSettings, channelLimit } from './ChannelSettings.tsx';
 import { parseRoute, type Route, type Tab } from './route.ts';
 import { ComingSoon } from './video.tsx';
@@ -34,11 +35,14 @@ const MORE: NavItem[] = [
   { page: 'subscribers', label: 'Subscribers', icon: UserRoundCheck },
 ];
 /** Opened from the account block at the bottom of the sidebar, as in vidIQ. */
-const SETTINGS: NavItem = { page: 'settings', label: 'Settings', icon: SettingsIcon };
+const SETTINGS: NavItem = { page: 'settings', label: 'Account Settings', icon: SettingsIcon };
 const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Settings', icon: Settings2 };
 
 /** Opened from links, not from the sidebar; its title is for screen readers only, as vidIQ shows none. */
 const COACHES: NavItem = { page: 'coach-matching', label: 'Coaches', icon: Users };
+const AFFILIATES: NavItem = { page: 'affiliates', label: 'Affiliate Center', icon: Users };
+/** vidIQ shows no title on these; screen readers still get one. */
+const UNTITLED = [COACHES, SETTINGS, AFFILIATES];
 
 /** Who is signed in and their role; null until the server answers. */
 function useMe(): Me | null {
@@ -125,7 +129,6 @@ function useCredits() {
 }
 
 type VidiqAccount = { connected: boolean; email?: string | null; channels?: { id: string; title: string; handle: string; thumbnail: string | null }[] };
-const VIDIQ = 'https://app.vidiq.com';
 
 /** The connected vidIQ account (email and its YouTube channels), as vidIQ's own account row shows it. */
 function useVidiqAccount() {
@@ -225,13 +228,12 @@ function AccountRow({ me }: { me: Me | null }) {
       {adding && <AddChannelDialog atLimit={(vidiq?.channels?.length ?? 0) >= channelLimit(credits?.plan)} onClose={() => setAdding(false)} />}
       {open === 'menu' && (
         // vidIQ's account menu (app.vidiq.com, measured 2026-12-19): same items, order, icons and sizes.
-        // MCP and Affiliate Center are vidIQ's own pages, so they open there.
         <div className="account-menu" role="menu">
           <a role="menuitem" href="#/plans" onClick={close}><Star size={14} aria-hidden /><p>Plans</p></a>
           <a role="menuitem" href="#/settings" onClick={close}><SettingsIcon size={14} aria-hidden /><p>Account Settings</p></a>
           <a role="menuitem" href="#/channel-settings" onClick={close}><Settings2 size={14} aria-hidden /><p>Channel Settings</p></a>
-          <a role="menuitem" href={VIDIQ + '/account/settings/mcp'} target="_blank" rel="noreferrer" onClick={close}><span className="menu-svg" dangerouslySetInnerHTML={{ __html: MCP_ICON }} /><p>MCP</p></a>
-          <a role="menuitem" href={VIDIQ + '/affiliates'} target="_blank" rel="noreferrer" onClick={close}><span className="menu-svg" dangerouslySetInnerHTML={{ __html: AFFILIATE_ICON }} /><p>Affiliate Center</p></a>
+          <a role="menuitem" href="#/settings/mcp" onClick={close}><span className="menu-svg" dangerouslySetInnerHTML={{ __html: MCP_ICON }} /><p>MCP</p></a>
+          <a role="menuitem" href="#/affiliates" onClick={close}><span className="menu-svg" dangerouslySetInnerHTML={{ __html: AFFILIATE_ICON }} /><p>Affiliate Center</p></a>
           <a role="menuitem" href="https://support.vidiq.com" target="_blank" rel="noreferrer" onClick={close}><CircleHelp size={14} aria-hidden /><p>Help</p></a>
           <button role="menuitem" aria-expanded={languages} onClick={() => setLanguages(!languages)}><Languages size={16} aria-hidden /><p>English</p><ChevronDown className={'menu-chevron' + (languages ? ' up' : '')} size={14} aria-hidden /></button>
           {languages && <button role="menuitemradio" aria-checked className="menu-sub" onClick={close}><p>English</p></button>}
@@ -284,7 +286,7 @@ export function App() {
   const route = useRoute();
   const me = useMe();
   const [moreOpen, setMoreOpen] = useState(true);
-  const item = [...NAV, ...MORE, SETTINGS, CHANNEL_SETTINGS, COACHES].find((i) => i.page === route.page)!;
+  const item = [...NAV, ...MORE, CHANNEL_SETTINGS, ...UNTITLED].find((i) => i.page === route.page)!;
 
   return (
     <div className="shell">
@@ -305,7 +307,7 @@ export function App() {
       </nav>
       <div className="main">
         <header className="topbar">
-          {route.page === 'learn' && route.course ? <BackToLearn /> : <h1 className={item === COACHES ? 'sr-only' : undefined}>{route.page === 'plans' ? 'Plans' : item.label}</h1>}
+          {route.page === 'learn' && route.course ? <BackToLearn /> : <h1 className={UNTITLED.includes(item) ? 'sr-only' : undefined}>{route.page === 'plans' ? 'Plans' : item.label}</h1>}
           {route.page === 'research' && <SearchBox tab={route.tab} q={route.q} />}
           <div id="topbar-tools" />
           <QuotaCounter />
@@ -314,7 +316,8 @@ export function App() {
           {route.page === 'research' ? <Research tab={route.tab} q={route.q} similar={route.similar} role={me?.role ?? null} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
-            : route.page === 'settings' ? <Settings role={me?.role ?? null} />
+            : route.page === 'settings' ? <AccountSettings key={route.tab} tab={route.tab} role={me?.role ?? null} />
+            : route.page === 'affiliates' ? <Affiliates />
             : route.page === 'channel-settings' ? <ChannelSettings role={me?.role ?? null} />
             : route.page === 'learn' ? <Learn course={route.course} lesson={route.lesson} />
             : route.page === 'subscribers' ? <Subscribers />

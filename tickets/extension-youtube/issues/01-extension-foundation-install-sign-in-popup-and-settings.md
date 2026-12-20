@@ -36,3 +36,6 @@ Read these entries first, in `VIDIQ_FEATURES_FULL.md` (web report) and `VIDIQ_EX
 - PO-27 Options: Comment Tools (Comment Actions, Reply Actions)
 - PO-28 Options: Comment Insights (video / community)
 - OS-50 Web app data bridge (hidden bridge.html iframe)
+- PO-13 Options page: legacy vs redesign (copy the version seen live 2026-12-20: one long page, "Extension Settings")
+- PO-36 Settings change tracking + live sync (the live sync; not the tracking)
+- OS-45, OS-46, OS-47, BG-22, BG-23: sign-in shared between the web app and the extension, and signing out of both. Ours is the pairing key above; removing it signs the extension out.

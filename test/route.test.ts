@@ -46,3 +46,15 @@ test('pages vidIQ closes on the Free plan lead to Plans, and Instagram onboardin
   for (const path of ['coaching', '1on1-coaching', 'coach-matching', 'coach-matching/landing']) assert.deepEqual(parseRoute('#/' + path), { route: { page: 'plans' }, redirect: '#/plans' }, path);
   for (const path of ['onboarding/instagram-connect', 'onboarding/instagram-analyzing']) assert.deepEqual(parseRoute('#/' + path), { route: { page: 'feed' }, redirect: '#/feed' }, path);
 });
+
+test("Account Settings has vidIQ's five tabs; the bare link is My Account", () => {
+  assert.deepEqual(parseRoute('#/settings'), { route: { page: 'settings' } });
+  for (const tab of ['my-account', 'plans', 'apps-extras', 'email-preferences', 'mcp']) assert.deepEqual(parseRoute('#/settings/' + tab), { route: { page: 'settings', tab } }, tab);
+  // vidIQ sends accounts without a team or admin rights to My Account (admin seen live 2026-12-20).
+  for (const gone of ['admin', 'team', 'nope', 'toString']) assert.deepEqual(parseRoute('#/settings/' + gone), { route: { page: 'settings' }, redirect: '#/settings' }, gone);
+});
+
+test('vidIQ pages that only lead to the Feed do so here too', () => {
+  for (const path of ['boost', 'refer-a-friend', 'dashboard', 'mcn', 'onboarding', 'welcome']) assert.deepEqual(parseRoute('#/' + path), { route: { page: 'feed' }, redirect: '#/feed' }, path);
+  assert.deepEqual(parseRoute('#/affiliates'), { route: { page: 'affiliates' } });
+});

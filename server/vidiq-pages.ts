@@ -36,7 +36,7 @@ function imageUrl(image: Image | undefined, width: number): string | null {
 }
 
 /** A list vidIQ promised; anything else means its reply changed. */
-function list<T>(value: T[] | undefined): T[] {
+export function list<T>(value: T[] | undefined): T[] {
   if (!Array.isArray(value)) throw new VidiqError('vidIQ sent an answer youtubeIQ cannot read. Try again later.');
   return value;
 }

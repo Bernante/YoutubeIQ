@@ -28,3 +28,8 @@ Read these entries first, in `VIDIQ_FEATURES_FULL.md` (web report) and `VIDIQ_EX
 - Suggested Competitors card (web report)
 - Other feed card types (web report)
 - YT-08 Notifications feed (Your feed / For You)
+
+Added by vidiq-data 12 (was "Skip"):
+
+- [ ] The switch for automatic thumbnails on Feed cards (without its tracking).
+- [ ] The upgrade window vidIQ opens by itself on the Feed, as often as vidIQ does (report: 2 s after load, at most every 2 days). Look for it live first; none came up on 2026-12-20.

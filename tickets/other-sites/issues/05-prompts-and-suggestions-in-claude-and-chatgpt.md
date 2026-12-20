@@ -25,3 +25,5 @@ Read these entries first, in `VIDIQ_FEATURES_FULL.md` (web report) and `VIDIQ_EX
 - OS-40 ChatGPT vidIQ toolkit + auto-connect
 - OS-41 ChatGPT personalized home suggestions
 - OS-43 ChatGPT / Claude AI-assistant setup window + welcome + handoff
+
+Added by vidiq-data 12: OS-42 ChatGPT app connection check is an inner step of the prompts; build it only if they need it.

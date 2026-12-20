@@ -21,3 +21,5 @@ Read these entries first, in `VIDIQ_FEATURES_FULL.md` (web report) and `VIDIQ_EX
 - OS-23 Instagram Story editor (desktop story publishing)
 - OS-26 YouTube-to-Instagram story handoff (receive)
 - OS-34 YouTube clip to X post handoff (receive)
+
+Added by vidiq-data 12: OS-33 X video variant reader is an inner step of sharing to X; build it only if sharing needs it.
