@@ -361,6 +361,7 @@ export function createVidiq(deps: {
     const message = job?.message ?? null;
     if (job?.status === 'inprogress') return { status: 'pending', message, result: null };
     if (job?.status === 'completed' && job.result) return { status: 'ready', message, result: job.result };
+    // shortcut: a failed job counts until somebody asks for it; let the daily job ask for open ones if pages get closed early.
     // Only the request that takes the price off the job gives it back, so two at once can't do it twice.
     if (job?.refunded && await store.run('UPDATE vidiq_cache SET credits = 0 WHERE tool = $1 AND args_hash = $2 AND credits > 0', [JOB, id])) {
       await giveBack(pacificDay(new Date(row.fetched_at)), row.credits);

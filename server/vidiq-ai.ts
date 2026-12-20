@@ -12,7 +12,7 @@ type Body = Record<string, unknown>;
 type Note = { feature: string; message: string; tip?: string };
 type Feedback = { summary: string | null; strengths: Note[]; improvements: Note[] };
 
-/** A text field of the request, trimmed; undefined when it is missing or empty. */
+/** A text field of the request, trimmed; undefined when it is missing or empty. The limits are those of vidIQ's tools (tools_list.json). */
 function text(body: Body, key: string, max = 5000): string | undefined {
   const value = body[key] ?? '';
   if (typeof value !== 'string') throw new InputError(`${key} must be text`);
@@ -43,6 +43,12 @@ function whole(body: Body, key: string, min: number, max: number): number | unde
   if (value === undefined) return undefined;
   if (!Number.isInteger(value) || (value as number) < min || (value as number) > max) throw new InputError(`${key} must be a whole number from ${min} to ${max}`);
   return value as number;
+}
+/** A language code like en or pt-BR; vidIQ's title tool takes only small letters. */
+function language(body: Body): string | undefined {
+  const value = text(body, 'language')?.toLowerCase();
+  if (value && !/^[a-z]{2,3}(-[a-z]{2,4})?$/.test(value)) throw new InputError('language must be a code like en or pt-BR');
+  return value;
 }
 const videoOf = (body: Body) => { const video = text(body, 'video'); return video ? parseVideoInput(video) : undefined; };
 /** A picture's public address: vidIQ fetches it, youtubeIQ never does. */
@@ -96,8 +102,8 @@ export function createVidiqAi(deps: { vidiq: Vidiq; myChannelId: (wanted: string
   /** New titles with their scores, best first, from a working title or idea, a description, or a video. */
   async function titles(body: Body) {
     const args = given({
-      title: text(body, 'title'), description: text(body, 'description'), videoId: videoOf(body), type: body.type === undefined ? undefined : oneOf(body, 'type', FORMATS, 'long'),
-      numTitles: whole(body, 'count', 1, 10) ?? 5, language: text(body, 'language', 20), previousTitles: texts(body, 'previousTitles', 1, 20),
+      title: text(body, 'title', 500), description: text(body, 'description'), videoId: videoOf(body), type: body.type === undefined ? undefined : oneOf(body, 'type', FORMATS, 'long'),
+      numTitles: whole(body, 'count', 1, 10) ?? 5, language: language(body), previousTitles: texts(body, 'previousTitles', 1, 20),
     });
     if (!args.title && !args.description && !args.videoId) throw new InputError('Type an idea, a title or a video');
     if (!(await vidiq.connected())) return { ...ONLY_VIDIQ, titles: [] };
@@ -107,7 +113,7 @@ export function createVidiqAi(deps: { vidiq: Vidiq; myChannelId: (wanted: string
 
   /** Draft answers to one viewer comment, one per tone. Nothing is posted. */
   async function commentReplies(body: Body) {
-    const args = given({ title: needed(body, 'title', 200), comment: needed(body, 'comment', 10_000), tones: texts(body, 'tones', 3, 10) });
+    const args = given({ title: needed(body, 'title', 200), comment: needed(body, 'comment'), tones: texts(body, 'tones', 3, 10, 50) });
     if (!(await vidiq.connected())) return { ...ONLY_VIDIQ, replies: [] };
     const { got, from } = await ask('vidiq_generate_comment_replies', args, (r) => (Array.isArray(r.replies) ? r.replies as { tone: string; reply: string }[] : undefined));
     return { ...from, replies: got };
@@ -121,12 +127,12 @@ export function createVidiqAi(deps: { vidiq: Vidiq; myChannelId: (wanted: string
 
   /** Chapters for a video with captions: three titles for each. */
   const chapters = async (body: Body) => start('vidiq_generate_video_chapters', given({
-    videoId: parseVideoInput(needed(body, 'video')), chapterCount: whole(body, 'count', 4, 12), language: text(body, 'language', 20),
+    videoId: parseVideoInput(needed(body, 'video')), chapterCount: whole(body, 'count', 4, 12), language: language(body),
   }));
 
   /** A new thumbnail from a description, a title or a video. */
   async function thumbnails(body: Body) {
-    const about = given({ videoId: videoOf(body), title: text(body, 'title', 200), description: text(body, 'description'), userQuery: text(body, 'prompt') });
+    const about = given({ videoId: videoOf(body), title: text(body, 'title', 500), description: text(body, 'description'), userQuery: text(body, 'prompt', 2000) });
     if (!Object.keys(about).length) throw new InputError('Describe the thumbnail, or give a title or a video');
     return start('vidiq_generate_thumbnail', given({
       purpose: 'thumbnail', ...about, orientation: oneOf(body, 'orientation', ORIENTATIONS, 'landscape'),
@@ -136,12 +142,9 @@ export function createVidiqAi(deps: { vidiq: Vidiq; myChannelId: (wanted: string
 
   /** The thumbnail at `image`, changed as the instructions say. */
   const thumbnailEdit = async (body: Body) => start('vidiq_refine_thumbnail', given({
-    sourceThumbnail: https(needed(body, 'image'), 'image'), instructions: needed(body, 'instructions'), videoId: videoOf(body),
-    title: text(body, 'title', 200), orientation: oneOf(body, 'orientation', ORIENTATIONS, 'landscape'),
+    sourceThumbnail: https(needed(body, 'image'), 'image'), instructions: needed(body, 'instructions', 2000), videoId: videoOf(body),
+    title: text(body, 'title', 500), orientation: oneOf(body, 'orientation', ORIENTATIONS, 'landscape'),
   }));
-
-  /** How a job stands, in vidIQ's own words (free). */
-  const job = (id: string) => vidiq.pollJob(id);
 
   /** Each AI button: its vidIQ tool (whose price it shows) and what it does. */
   const tools: Record<string, { tool: string; run: (body: Body) => Promise<object> }> = {
@@ -155,5 +158,5 @@ export function createVidiqAi(deps: { vidiq: Vidiq; myChannelId: (wanted: string
   };
   /** The credits each button costs, shown on it before the click. */
   const costs = Object.fromEntries(Object.entries(tools).map(([name, { tool }]) => [name, COSTS[tool]]));
-  return { tools, costs, job };
+  return { tools, costs };
 }

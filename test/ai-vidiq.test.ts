@@ -152,3 +152,18 @@ test('without vidIQ nothing is made and the reply says what to connect', async (
   assert.deepEqual((await post('chapters', { video: VIDEO })).body, { ...own, job: null });
   assert.equal((await post('constructor')).status, 404);
 });
+
+test("what vidIQ's tools would refuse is refused before anything is paid, and language codes are sent the way they take them", async (t) => {
+  const { h, post, calls, used } = await app({ vidiq_generate_titles: { structuredContent: { titles: [] } } });
+  t.after(h.close);
+  const long = (n: number) => 'x'.repeat(n);
+  const wrong: [string, object][] = [
+    ['title-score', { title: long(201) }], ['titles', { title: long(501) }], ['titles', { title: 'x', language: 'English' }],
+    ['comment-replies', { title: 'T', comment: long(5001) }], ['comment-replies', { title: 'T', comment: 'x', tones: ['a', 'b', long(51)] }],
+    ['thumbnails', { prompt: long(2001) }], ['thumbnail-edit', { image: 'https://example.com/a.png', instructions: long(2001) }],
+  ];
+  for (const [path, body] of wrong) assert.equal((await post(path, body)).status, 400, path + ' ' + Object.keys(body));
+  assert.equal(await used(), 0);
+  assert.equal((await post('titles', { title: long(500), language: 'pt-BR' })).status, 200);
+  assert.equal(calls('vidiq_generate_titles')[0].language, 'pt-br');
+});
