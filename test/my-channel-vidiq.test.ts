@@ -309,3 +309,18 @@ test('a channel with no views yet gets empty days and no percentages, not an err
   const { status, body } = await h.get('/api/my-channel/analytics?days=7');
   assert.deepEqual([status, body.end, body.current.views, body.current.averageViewDuration, body.change.views, body.days], [200, '2026-12-17', 0, null, null, []]);
 });
+
+test('when Google fails, Top Search Terms still come from vidIQ; without vidIQ the Google error shows', async (t) => {
+  const refused = () => Response.json({ error: { code: 403 } }, { status: 403 });
+  const tools = { vidiq_balance: vidiqFixture('vidiq_balance'), vidiq_channel_analytics: { structuredContent: {
+    channelId: MINE, startDate: '', endDate: '', columnHeaders: headers('insightTrafficSourceDetail', ['views', 'estimatedMinutesWatched']), rows: [['claude code', 12, 30.5]],
+  } } };
+  const run = async (connected: boolean) => {
+    const { h } = await app(tools, { connected, env: GOOGLE, google: (url) => (url.origin + url.pathname === REPORTS ? refused() : google({})(url)) });
+    t.after(h.close);
+    await connectGoogle(h);
+    return h.get('/api/keywords/top-search-terms?days=7');
+  };
+  assert.equal((await run(true)).body.source, 'vidiq');
+  assert.equal((await run(false)).status, 502);
+});

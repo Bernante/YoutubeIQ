@@ -30,9 +30,13 @@ Server routes for the pages of your-channel 02, 06, 07, 08, 13 and ai-tools 03; 
 - Without vidIQ: analytics, traffic and search terms come from our Google connection, my videos from the tracked public ones; the rest says "Connect vidIQ in Settings to see this."
 - Periods end at the last day YouTube has counted (about 2 days late), so a half-counted end does not look like a drop. This end day is youtubeIQ's choice; vidIQ's own page was not compared.
 - When the two periods lie on both sides of 2026-08-27, the views change is worked out from `engagedViews` (`viewsChangeFrom`), and the averages per view show no change.
-- Top Search Terms: Google first (free, the same YouTube numbers), vidIQ when Google is not connected or its 7 days ended. vidIQ's Free plan shows 3 rows.
+- Top Search Terms: Google first (free, the same YouTube numbers), vidIQ when Google is not connected or its 7 days ended, or Google answers with an error. vidIQ's Free plan shows 3 rows.
 
 Open:
 
 - **No real reply of these tools was saved** (no credits spent): the fixtures are made from the shapes the tools publish (`tools_list.json`). Check each route once with the live connection (40 credits).
+- Free plan: only Top Search Terms is cut to vidIQ's Free rows. What vidIQ's Free pages hide of the other numbers is checked live in each page's ticket.
+- Through our own Google connection Top Search Terms still shows all 25 rows, as before this ticket; vidIQ's Free page shows 3.
+- Across 2026-08-27 a page must label the views change: the totals are `views`, the percentage is from `engagedViews`.
+- No tool of this ticket gives end screen and card clicks (your-channel 06) or 15-minute view counts (your-channel 07).
 - The layouts are not part of this ticket; each page's ticket checks vidIQ live.

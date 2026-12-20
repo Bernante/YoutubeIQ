@@ -6,6 +6,7 @@ import { pacificDay } from './pacific.ts';
 import { parseVideoInput } from './tags.ts';
 import type { Tracker } from './tracker.ts';
 import { VidiqError, type Vidiq } from './vidiq.ts';
+import { YouTubeError } from './youtube.ts';
 
 const DAY = 86_400_000;
 /** YouTube counts the last days late: reports end at the last day it has counted, at most this many days ago. */
@@ -154,8 +155,12 @@ export function createMyChannel(deps: { vidiq: Vidiq; analytics: Analytics; chan
    * (5 credits, kept a day). Google ends our connection every 7 days, vidIQ's stays.
    */
   async function topSearchTerms(days: number) {
-    const own = await deps.analytics.topSearchTerms(days);
-    if (own.connected || !(await vidiq.connected())) return own;
+    const useVidiq = await vidiq.connected();
+    const own = await deps.analytics.topSearchTerms(days).catch((err) => {
+      if (!useVidiq || !(err instanceof YouTubeError)) throw err;
+      return null; // Google is failing: vidIQ has the same numbers
+    });
+    if (own && (own.connected || !useVidiq)) return own;
     const { rows, source, ...rest } = await report(searchTermsQuery(days, deps.now()), null);
     const all = (rows ?? []).map((r) => ({ term: String(r.insightTrafficSourceDetail), views: Number(r.views), minutes: Number(r.estimatedMinutesWatched) }));
     const { rows: terms, locked } = await vidiq.cutForPlan(all.sort((a, b) => b.views - a.views), FREE_TERMS);
