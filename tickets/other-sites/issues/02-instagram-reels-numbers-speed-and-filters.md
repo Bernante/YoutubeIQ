@@ -26,3 +26,5 @@ Read these entries first, in `VIDIQ_FEATURES_FULL.md` (web report) and `VIDIQ_EX
 - OS-17 Instagram filter presets (built-in + custom)
 - OS-18 Instagram reel card stat chooser
 - OS-19 Instagram reel focus player + new reels pill
+
+Added by vidiq-data 12: OS-30 Instagram audio fetch is an inner step of the Reels download; build it only if the download needs it.

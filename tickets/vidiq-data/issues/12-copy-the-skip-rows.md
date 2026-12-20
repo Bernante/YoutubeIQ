@@ -28,6 +28,7 @@ Differences from vidIQ:
 - "This device" reads "youtubeIQ": the list is read by our server, so the current sign-in is ours.
 - Device names other than "Chrome on Windows", "Connected app" and "Unknown device" were not seen live and are our guess.
 - Assistant logos and the affiliate picture are left out or replaced by plain icons.
+- Recent Activity and Usage are open to members too, like the credit use on Plans.
 - The activity list calls every row "Success": no other state was seen.
 
 ## Left open

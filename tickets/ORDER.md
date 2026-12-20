@@ -34,7 +34,6 @@ Before the feature tickets below: these swap youtubeIQ's own numbers for vidIQ's
 | V11 | The last 8 vidIQ features (were "Can't") | `/mattpocock-skills:implement tickets/vidiq-data/issues/11-last-eight-features.md` |
 | V12 | Copy the "Skip" rows too | `/mattpocock-skills:implement tickets/vidiq-data/issues/12-copy-the-skip-rows.md` |
 | V13 | Rising from vidIQ | `/mattpocock-skills:implement tickets/vidiq-data/issues/17-rising-from-vidiq.md` |
-| V14 | youtubeIQ in vidIQ's languages (best after the feature tickets) | `/mattpocock-skills:implement tickets/vidiq-data/issues/18-languages.md` |
 
 ## Then: the vidIQ features
 
@@ -90,7 +89,6 @@ Before the feature tickets below: these swap youtubeIQ's own numbers for vidIQ's
 | 52 | Chrome extension on YouTube | Engaged views | `/mattpocock-skills:implement tickets/extension-youtube/issues/15-engaged-views.md` |
 | 52a | Chrome extension on YouTube | Account, credits and upgrade windows | `/mattpocock-skills:implement tickets/extension-youtube/issues/17-account-credits-and-upgrade-windows.md` |
 | 52b | Chrome extension on YouTube | First steps, hints and signed-out previews | `/mattpocock-skills:implement tickets/extension-youtube/issues/18-first-steps-hints-and-signed-out-previews.md` |
-| 52c | Chrome extension on YouTube | Languages in the extension (after V14) | `/mattpocock-skills:implement tickets/extension-youtube/issues/16-languages-in-the-extension.md` |
 | 53 | Chrome extension in YouTube Studio | Score bar and checklist on the edit page | `/mattpocock-skills:implement tickets/extension-studio/issues/01-score-bar-and-checklist-on-the-edit-page.md` |
 | 54 | Chrome extension in YouTube Studio | Tag tools | `/mattpocock-skills:implement tickets/extension-studio/issues/02-tag-tools.md` |
 | 55 | Chrome extension in YouTube Studio | Titles, descriptions and chapters in Studio | `/mattpocock-skills:implement tickets/extension-studio/issues/03-titles-descriptions-and-chapters-in-studio.md` |
@@ -108,6 +106,8 @@ Before the feature tickets below: these swap youtubeIQ's own numbers for vidIQ's
 | 66 | Thumbnails, clips and video tools | Clips editor | `/mattpocock-skills:implement tickets/thumbnails-video/issues/08-clips-editor.md` |
 | 67 | TikTok, Instagram, X, Claude and ChatGPT | TikTok numbers | `/mattpocock-skills:implement tickets/other-sites/issues/01-tiktok-numbers.md` |
 | 68 | TikTok, Instagram, X, Claude and ChatGPT | Prompts and suggestions in Claude and ChatGPT | `/mattpocock-skills:implement tickets/other-sites/issues/05-prompts-and-suggestions-in-claude-and-chatgpt.md` |
+| 68a | vidIQ's own data | youtubeIQ in vidIQ's languages | `/mattpocock-skills:implement tickets/vidiq-data/issues/18-languages.md` |
+| 68b | Chrome extension on YouTube | Languages in the extension | `/mattpocock-skills:implement tickets/extension-youtube/issues/16-languages-in-the-extension.md` |
 
 ## Last: these need a decision from you first (or wait for one that does)
 

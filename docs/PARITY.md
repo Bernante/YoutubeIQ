@@ -421,7 +421,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | BG-17 fetchDOMContent scrape bridge | Same | extension-youtube 01 |
 | BG-18 Post-install onboarding tab | Same | extension-youtube 18 (shows on a first install only) |
 | BG-19 Install conversion tracking | Not copied | reports to vidIQ, nothing a user sees |
-| BG-20 Uninstall survey URL | Not copied | a survey address for vidIQ's statistics |
+| BG-20 Uninstall survey URL | Not copied | after uninstalling, opens an address that counts it for vidIQ; never seen live |
 | BG-21 Device ID cookie and storage | Not copied | reports to vidIQ, nothing a user sees |
 | BG-22 JWT access/refresh token handling | Same | extension-youtube 01: youtubeIQ's own sign-in does this job |
 | BG-23 Session validation and forced logout | Same | extension-youtube 01: youtubeIQ's own sign-in does this job |
