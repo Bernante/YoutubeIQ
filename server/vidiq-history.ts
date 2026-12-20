@@ -127,7 +127,9 @@ export function createVidiqHistory(deps: {
     let points: Point[] = [], notice = reply.notice;
     if (found.length) {
       try {
-        ({ points } = await history(videoId, 'all'));
+        const all = await history(videoId, 'all');
+        points = all.points;
+        notice ??= all.notice;
       } catch (err) {
         if (!(err instanceof VidiqError)) throw err;
         notice = err.message; // the changes are paid for: show them without their effect

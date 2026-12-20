@@ -195,3 +195,13 @@ test('hourly numbers are kept 1 hour, daily and monthly ones 24 hours', async (t
   await both();
   assert.deepEqual(steps(), ['hourly', 'daily', 'hourly']);
 });
+
+test('when the VPH effect comes from old numbers because the daily limit is reached, the reply says so', async (t) => {
+  const { h } = await app({}, { now: '2025-12-23T20:00:00Z' }); // under 2 days old: hourly numbers, kept 1 hour
+  t.after(h.close);
+  await h.send('POST', '/api/settings/vidiq-limit', { limit: 10 });
+  assert.equal((await h.get(`/api/videos/${ID}/changes`)).body.notice, undefined);
+  h.clock.advance(61 * 60_000);
+  const { body } = await h.get(`/api/videos/${ID}/changes`);
+  assert.deepEqual([body.changes[0].vphChange, body.notice], [44, 'Daily vidIQ credit limit reached']);
+});
