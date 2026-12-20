@@ -26,6 +26,7 @@ import { createVidiqChannels } from './vidiq-channels.ts';
 import { createVidiqHistory } from './vidiq-history.ts';
 import { createMyChannel } from './vidiq-my-channel.ts';
 import { createVidiqAi } from './vidiq-ai.ts';
+import { createVidiqTopics } from './vidiq-topics.ts';
 import { createVidiqVideos } from './vidiq-videos.ts';
 import { createYouTube, YouTubeError } from './youtube.ts';
 
@@ -167,14 +168,15 @@ export function createApp(deps: AppDeps) {
 
   const vidiq = createVidiq({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const keywords = createKeywords({ store, youtube, searches, vidiq, fetch: deps.fetch, now: deps.now });
-  const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
-  const vidiqVideos = createVidiqVideos({ vidiq, tracker, topics: forYou.topics, now: deps.now });
-  const vidiqChannels = createVidiqChannels({ store, vidiq, channels, youtube, searches, topics: forYou.topics, now: deps.now });
+  const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
+  const myChannel = createMyChannel({ vidiq, analytics, channels, tracker, now: deps.now });
+  const vidiqTopics = createVidiqTopics({ vidiq, myChannelId: myChannel.channelId });
+  const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), vidiqTopics, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
+  const vidiqVideos = createVidiqVideos({ vidiq, tracker, topics: forYou.searchTopics, now: deps.now });
+  const vidiqChannels = createVidiqChannels({ store, vidiq, channels, youtube, searches, topics: forYou.searchTopics, now: deps.now });
   const vidiqHistory = createVidiqHistory({ vidiq, tracker, youtube, store, now: deps.now });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
-  const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
-  const myChannel = createMyChannel({ vidiq, analytics, channels, tracker, now: deps.now });
   const ai = createVidiqAi({ vidiq, myChannelId: myChannel.channelId });
   const jobs = createJobs({
     store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, vidiq, vidiqChannels, telegram, now: deps.now,

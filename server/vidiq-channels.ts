@@ -86,7 +86,7 @@ export function createVidiqChannels(deps: {
       return { channels: (await channels.list()).channels.map((c) => ({ ...c, tracked: true })), notice: NOT_CONNECTED };
     }
     const filters = parseFilters(q);
-    const query = phrase || (await deps.topics()).map(normalize).join(', ');
+    const query = phrase || (await deps.topics()).join(', ');
     if (!query) throw new InputError('Type a topic or channel name to search for.');
     const free = await vidiq.isFree();
     const args = {

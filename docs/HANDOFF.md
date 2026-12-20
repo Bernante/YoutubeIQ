@@ -116,6 +116,15 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 - vidIQ credits: 48. One was spent by mistake: opening vidIQ's `/optimize?video_id=...&tab=chapters` writes a description by itself. Don't open that drawer for checks.
 - The rising-keywords test "snapshots and top 10s follow the 30-day cleanup" failed once in a full run and passed in every run after; its error was not caught.
 
+## 2026-12-20 (late night): ticket 09 = V10, vidIQ's web API
+
+- Built + reviewed on branch `vidiq-data-09-web-api` (no migration), pushed. **Waits for the user's OK to merge.** Details, the table of which addresses answer a server, and gaps: the ticket.
+- `webRead` in `server/vidiq.ts` reads `api.vidiq.com` with the MCP token (0 credits, kept 1 hour). Everything tried answers except `/xwords/*` (Cloudflare) and two "No access" addresses.
+- Moved to vidIQ's own data: Top Search Terms (25 rows, vidIQ's order, free), the topics behind For you, and the words the Outliers and Channels tabs search for without a phrase (`server/vidiq-topics.ts`).
+- The feature tickets for Script Writer, Daily Ideas, Create, Feed, Race to 4K and Wrapped now list their working addresses. New ticket 17 = V13, Rising from vidIQ.
+- Tests: more than 4 test processes at once (or `tsc` next to them) runs this laptop out of memory and gives false failures. Use 4 shards with `--test-concurrency=1` (about 2.5 minutes).
+- vidIQ credits: 48, none spent.
+
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V10 in tickets/ORDER.md, TDD + code-review skills.
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V11 in tickets/ORDER.md, TDD + code-review skills.

@@ -97,7 +97,7 @@ export function createVidiqVideos(deps: {
       return list('vidiq_similar_thumbnails', { description: phrase, limit: 50, ...sizeInputs(f) }, 'video', (video, item) => inCountries(item) && matches(video, f));
     }
     const { contentType, window, limit } = KINDS[kind];
-    const keyword = phrase ?? (await deps.topics()).map(normalize).join(', ');
+    const keyword = phrase ?? (await deps.topics()).join(', ');
     const sort = free ? undefined : SORTS[q.get('sort') ?? ''];
     const args = {
       contentType, publishedWithin: byThumbnail ? 'allTime' : f.from === undefined ? window : windowFor(f.from), limit, language: 'en',
