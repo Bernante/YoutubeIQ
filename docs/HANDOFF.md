@@ -100,6 +100,13 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 - **To do:** one real reply of each of the 4 tools (20 credits, a whole day's youtubeIQ limit; the Pacific day starts 16:00 Philippine time). Best together with the ticket 05 check, on two different days. The daily limit was used up while building, so no credits were spent.
 - vidIQ credits: 49.
 
+## 2026-12-20 (evening): ticket 07 = V8, my channel from vidIQ
+
+- Built + reviewed on branch `vidiq-data-07-my-channel` (no migration), pushed. **Waits for the user's OK to merge.** Server routes; the only page changed is Top Search Terms (vidIQ's numbers when our Google connection is missing, ended or failing). Details and gaps: the ticket's "Built" section and PARITY.
+- Server: `server/vidiq-my-channel.ts`; `callJob` in `server/vidiq.ts` runs vidIQ's job tools (V9 can use it).
+- **To do:** one real reply of each route (8 calls, 40 credits = two days of youtubeIQ's limit), after the ticket 05 and 06 checks. No credits were spent.
+- `NODE_COMPILE_CACHE` set to a temp folder speeds tests up (full suite 191 s to 142 s, in two `--test-shard` halves).
+
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V8 in tickets/ORDER.md, TDD + code-review skills.
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V9 in tickets/ORDER.md (V8 waits for my OK to merge), TDD + code-review skills.
