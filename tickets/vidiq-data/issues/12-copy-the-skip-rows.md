@@ -4,7 +4,7 @@
 
 **Blocked by:** 02.
 
-**Status:** built 2026-12-20 on branch `vidiq-data-12-skip-rows`
+**Status:** merged to `main` 2026-12-20
 
 - [x] Open each Skip row's page or popup live (app.vidiq.com, the extension on YouTube and Studio) and write what is seen, with the date, into PARITY.md.  (Done for the rows this account shows; the others are listed under "Left open".)
 - [x] Copy everything a user sees (web app built here; extension and languages have tickets): Plans page (ticket 11), upgrade popups and locked states (shown exactly when vidIQ shows them for the account's plan, buttons open vidIQ's checkout), credit counters and credit history (from `vidiq_balance` / `GET /quota/events`), sign-in and onboarding screens (youtubeIQ's Google sign-in behind vidIQ's layout), language picker and translations (vidIQ's languages), affiliate page (links to vidIQ's own program).

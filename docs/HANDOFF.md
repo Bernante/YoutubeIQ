@@ -136,7 +136,7 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 
 ## 2026-12-20 (after V11): ticket 12 = V12, the "Skip" rows
 
-- Built + reviewed on branch `vidiq-data-12-skip-rows` (no migration), pushed. **Waits for the user's OK to merge.** Details, differences and gaps: the ticket.
+- Built + reviewed on branch `vidiq-data-12-skip-rows` (no migration), pushed. **User OK'd; merged to `main` 2026-12-20.** Details, differences and gaps: the ticket.
 - New: Account Settings with vidIQ's five tabs (`#/settings/...`), Affiliate Center (`#/affiliates`). Server: `server/vidiq-account.ts`. Our vidIQ connection card and daily limit are now under My Account.
 - PARITY.md has no "Skip" rows left: 34 extension rows are "Not copied" (reason in the row), the rest are built or have a ticket. New tickets: vidiq-data 18 (languages), extension-youtube 16-18, extension-studio 10, other-sites 06.
 - Not tried for real: saving Email Preferences (it changes the owner's vidIQ account).
