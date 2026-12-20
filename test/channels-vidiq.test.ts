@@ -24,7 +24,7 @@ async function connectedApp(tools: Record<string, unknown> = {}, { plan = 'Free'
   const balance = structuredClone(BALANCE);
   balance._meta.widgetData.planName = plan;
   const vidiq = fakeVidiq({ tools: {
-    vidiq_balance: balance, vidiq_channel_stats: history, vidiq_update_competitors: { structuredContent: { competitors: [] } },
+    vidiq_balance: balance, vidiq_channel_stats: history,
     vidiq_channel_search: (args: { channelTitle?: string }) => (args.channelTitle ? BY_NAME : BY_TOPIC), ...tools,
   } });
   const youtube = fakeYouTube(channels, videos);
@@ -148,14 +148,14 @@ test('Breakout and my channel\'s topics: one search by topic', async (t) => {
 test('on a paid plan every channel is open and the filters go to vidIQ', async (t) => {
   const { h, calls } = await connectedApp({}, { plan: 'Boost' });
   t.after(h.close);
-  const { body } = await h.get('/api/channels/discover?q=claude%20code&subscriberCountMin=1000&subsGrowth30dMin=5&type=long&faceless=true&language=es&publishedAfter=2026-01-01');
+  const { body } = await h.get('/api/channels/discover?q=claude%20code&subscriberCountMin=1000&subsGrowth30dMin=5&type=long&faceless=true&language=es&publishedAfter=2026-01-01&country=ES,MX');
   assert.deepEqual([body.channels.length, body.open, body.free], [18, 18, false]); // 6 by name + 12 by topic
   const { channelTitle, channelTitleMatch, ...args } = calls('vidiq_channel_search')[0];
   assert.deepEqual(args, {
-    query: 'claude code', country: ['US', 'GB', 'CA', 'AU'], languages: ['es'], subscriberCountMin: 1000, subsGrowth30dMin: 5, channelType: ['long'],
+    query: 'claude code', country: ['ES', 'MX'], languages: ['es'], subscriberCountMin: 1000, subsGrowth30dMin: 5, channelType: ['long'],
     faceless: true, publishedAfter: '2026-01-01', nicheConfidenceMin: 0, limit: 50,
   });
-  for (const bad of ['viewCountMin=lots', 'type=podcast', 'language=english', 'publishedAfter=2026']) {
+  for (const bad of ['viewCountMin=lots', 'type=podcast', 'language=english', 'publishedAfter=2026', 'country=Spain']) {
     assert.equal((await h.get('/api/channels/discover?q=x&' + bad)).status, 400, bad);
   }
 });
@@ -183,6 +183,13 @@ test('tracking and removing a competitor follows and unfollows it on vidIQ, neve
   ]);
 });
 
+test('with two channels on vidIQ, competitors go to the one that is mine here', async (t) => {
+  const { h, calls, track } = await connectedApp({ vidiq_user_channels: { structuredContent: { channels: [{ channelId: GENAI, title: 'Other', handle: '@other' }, { channelId: MINE, title: 'Agent Desk', handle: '@agentdesk' }] } } });
+  t.after(h.close);
+  await track(MINE, DUNCAN);
+  assert.deepEqual(calls('vidiq_update_competitors'), [{ youtubeChannelId: MINE, follow: [DUNCAN] }]);
+});
+
 test('at vidIQ\'s plan limit the channel is still tracked here, with vidIQ\'s own words', async (t) => {
   const { h } = await connectedApp({ vidiq_update_competitors: { isError: true, content: [{ type: 'text', text: 'You have reached your limit of 3 competitors.' }] } });
   t.after(h.close);
@@ -203,6 +210,27 @@ test('the daily job tracks competitors added on vidIQ\'s site, for no credits', 
   assert.deepEqual(ids((await h.get('/api/channels')).body.channels).sort(), [DUNCAN, GENAI].sort());
   assert.deepEqual(calls('vidiq_list_competitors'), [{ youtubeChannelId: MINE }]);
   assert.equal((await h.get('/api/vidiq/credits')).body.used, 0);
+});
+
+test('a channel removed here while vidIQ refuses the unfollow stays removed, and the daily job asks vidIQ again', async (t) => {
+  let down = true;
+  const followed = { structuredContent: { competitors: [{ channelId: DUNCAN }] } };
+  const { h, calls, track } = await connectedApp({ vidiq_list_competitors: followed, vidiq_daily_credits_claim: vidiqFixture('vidiq_daily_credits_claim'),
+    vidiq_update_competitors: (a: any) => (a.unfollow && down ? { isError: true, content: [{ type: 'text', text: 'Try again later.' }] } : followed) });
+  t.after(h.close);
+  const tracked = async () => ids((await h.get('/api/channels')).body.channels);
+  await track(DUNCAN);
+  await h.send('DELETE', '/api/channels/' + DUNCAN);
+  await h.app.jobs.run('daily');
+  assert.deepEqual(await tracked(), []);
+  down = false;
+  h.clock.advance(86_400_000);
+  await h.app.jobs.run('daily');
+  assert.equal(calls('vidiq_update_competitors').filter((a) => a.unfollow).length, 3);
+  // Followed again on vidIQ later: tracked here again.
+  h.clock.advance(86_400_000);
+  await h.app.jobs.run('daily');
+  assert.deepEqual(await tracked(), [DUNCAN]);
 });
 
 test('suggested competitors: vidIQ\'s channels similar to mine, without the tracked ones', async (t) => {
@@ -228,4 +256,16 @@ test('Top videos: the compared channels\' videos of the period, by views, speed 
   assert.deepEqual(await list('days=30'), [big.id, fresh.id]);
   assert.deepEqual(await list('days=2'), [fresh.id]);
   assert.deepEqual(await list('sort=newest'), [fresh.id, big.id, old.id]);
+});
+
+test('two requests at the same moment pay for one vidIQ call', async (t) => {
+  const slow = async (args: { channelId: string }) => { await new Promise((done) => setTimeout(done, 300)); return history(args); };
+  const { h, calls, track } = await connectedApp({ vidiq_channel_stats: slow });
+  t.after(h.close);
+  await track(DUNCAN);
+  const path = `/api/competitors?ids=${DUNCAN}&today=2026-12-20`;
+  const [a, b] = await Promise.all([h.get(path), h.get(path)]);
+  assert.deepEqual(a.body, b.body);
+  assert.equal(calls('vidiq_channel_stats').length, 1);
+  assert.equal((await h.get('/api/vidiq/credits')).body.used, 5);
 });

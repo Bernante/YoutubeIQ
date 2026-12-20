@@ -134,6 +134,8 @@ Thresholds read from the badges shown (2.2-3.5 blue, 5.1-5.3 purple, 13-86 red);
 
 ## 6. Competitors page (/competition)
 
+**Replaced 2026-12-20:** vidIQ redesigned this page. The new layout and sizes are in `web/src/CompareBoard.tsx`, `styles.css` ("Competitors page") and ticket vidiq-data 05. The notes below are the old page.
+
 - Top bar 70 px, title "Competitors".
 - **Two columns**: left **746 px** (x 336), right **320 px** (x 1098), 16 px gap, cards stacked with 16 px between.
 - Left column, cards (card colour, radius 16, padding 24, title 18 / 600):

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowDownRight, ArrowUpRight, ChevronDown, Plus, Trophy } from 'lucide-react';
-import type { Compared, Metric, Period } from '../../server/compare.ts';
+import { PERIODS as DAYS, type Compared, type Metric, type Period } from '../../server/compare.ts';
 import type { VidiqChannels } from '../../server/vidiq-channels.ts';
 import { growthText, ranked, visibleRows } from './leaderboard.ts';
 import { Chip } from './Outliers.tsx';
@@ -11,7 +11,7 @@ export type Comparison = Awaited<ReturnType<VidiqChannels['competitors']>>;
 type Row = Comparison['channels'][number];
 
 const DAY = 86_400_000;
-const PERIODS: Record<Period, { text: string; days: number }> = { '30days': { text: '30 days', days: 30 }, '60days': { text: '60 days', days: 60 }, year: { text: '12 months', days: 365 } };
+const PERIODS: Record<Period, string> = { '30days': '30 days', '60days': '60 days', year: '12 months' };
 const TOTALS: Record<Metric, { tab: string; title: string }> = {
   views: { tab: 'Views', title: 'Total views' }, subscribers: { tab: 'Subscribers', title: 'Total subscribers' }, videos: { tab: 'Videos', title: 'Total videos' },
 };
@@ -66,7 +66,7 @@ export function CompareBoard({ data, colors, today, anyTracked, onTrack }: {
           </Chip>
         </div>
         <div className="segmented segmented--square" role="group" aria-label="Channel stats time period">
-          {(Object.keys(PERIODS) as Period[]).map((p) => <button key={p} className={p === period ? 'on' : ''} aria-pressed={p === period} onClick={() => setPeriod(p)}>{PERIODS[p].text}</button>)}
+          {(Object.keys(PERIODS) as Period[]).map((p) => <button key={p} className={p === period ? 'on' : ''} aria-pressed={p === period} onClick={() => setPeriod(p)}>{PERIODS[p]}</button>)}
         </div>
       </div>
       {data?.notice && <p className="hint board-note" role="status">{data.notice}</p>}
@@ -81,15 +81,15 @@ export function CompareBoard({ data, colors, today, anyTracked, onTrack }: {
         <>
           <div className="board">
             <div>
-              <header className="rank-head"><h3>{average ? AVERAGES[metric] : TOTALS[metric].title}</h3><span>Last {PERIODS[period].text}</span></header>
+              <header className="rank-head"><h3>{average ? AVERAGES[metric] : TOTALS[metric].title}</h3><span>Last {PERIODS[period]}</span></header>
               {list(byAmount, () => true,
                 (r) => (amount(r) > 0 ? <span className="rank-bar" style={{ width: `${(amount(r) / most) * 100}%`, background: colors.get(r.id) }} /> : null),
                 (r) => <strong>{shortNumber(amount(r))}</strong>)}
             </div>
             <div>
-              <header className="rank-head"><h3>Growth</h3><span>vs previous {PERIODS[period].text}</span></header>
+              <header className="rank-head"><h3>Growth</h3><span>vs previous {PERIODS[period]}</span></header>
               {list(byGrowth, (r) => growth(r) !== null,
-                (r) => <Line gains={of(r).series} color={colors.get(r.id)} days={PERIODS[period].days} today={today} metric={metric} />,
+                (r) => <Line gains={of(r).series} color={colors.get(r.id)} days={DAYS[period]} today={today} metric={metric} />,
                 (r) => <Growth pct={growth(r)} />)}
             </div>
           </div>
@@ -110,7 +110,7 @@ function Headline({ metric, period, byAmount, growth }: { metric: Metric; period
     <div className="board-headline">
       <h2>You're #{at + 1} of {byAmount.length} for {metric}{mine !== null && <>, and <span className={mine > 0 ? 'up' : undefined}>#{faster + 1} for growth</span></>}.</h2>
       {mine !== null && (
-        <p>You're {mine >= 0 ? 'up' : 'down'} {growthText(mine)} on the previous {PERIODS[period].text}. {faster === 0 ? 'No channel grew faster.' : `${faster} ${faster === 1 ? 'channel' : 'channels'} grew faster.`}</p>
+        <p>You're {mine >= 0 ? 'up' : 'down'} {growthText(mine)} on the previous {PERIODS[period]}. {faster === 0 ? 'No channel grew faster.' : `${faster} ${faster === 1 ? 'channel' : 'channels'} grew faster.`}</p>
       )}
     </div>
   );

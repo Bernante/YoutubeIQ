@@ -248,10 +248,6 @@ export function createVidiq(deps: {
       WHERE vidiq_spend.credits + excluded.credits <= $3`, [day, credits, limit]) > 0;
   }
 
-  /**
-   * Calls one vidIQ MCP tool through the team's reply cache and daily credit limit: a recent reply is reused for free;
-   * past the limit the last cached reply comes back with `notice`, or the call is refused.
-   */
   /** The cached reply for this call (any age), its hash, and whether it is still fresh. */
   async function cacheRow(name: string, args: Record<string, unknown>) {
     const hash = createHash('sha256').update(stableJson(args)).digest('hex');
@@ -261,14 +257,28 @@ export function createVidiq(deps: {
     return { hash, cached, fresh: !!cached && deps.now().getTime() - Date.parse(cached.fetched_at) < (MAX_AGE[name] ?? DAY_MS) };
   }
 
-  async function callTool(name: string, args: Record<string, unknown> = {}): Promise<ToolResult & { notice?: string }> {
+  const running = new Map<string, Promise<ToolResult & { notice?: string }>>();
+
+  /**
+   * Calls one vidIQ MCP tool through the team's reply cache and daily credit limit: a recent reply is reused for free;
+   * past the limit the last cached reply comes back with `notice`, or the call is refused.
+   */
+  function callTool(name: string, args: Record<string, unknown> = {}): Promise<ToolResult & { notice?: string }> {
+    if (!CACHED.has(name)) return callOnce(name, args); // a tool that changes something runs every time
+    const key = name + stableJson(args);
+    const going = running.get(key) ?? callOnce(name, args).finally(() => running.delete(key));
+    running.set(key, going);
+    return going;
+  }
+
+  async function callOnce(name: string, args: Record<string, unknown>): Promise<ToolResult & { notice?: string }> {
     const { hash, cached, fresh } = await cacheRow(name, args);
     if (fresh) return JSON.parse(cached!.reply);
 
     const cost = COSTS[name];
     if (cost === null) throw new VidiqError(`youtubeIQ doesn't know what ${name} costs, so it won't call it.`);
     const { day, limit } = await spend();
-    // shortcut: two identical calls at the same moment both miss the cache and both pay; share one in-flight call if that shows up.
+    // shortcut: identical calls at the same moment share one payment per server process only; a lock in the database would cover several.
     if (cost && !(await charge(day, cost, limit))) {
       if (cached) return { ...JSON.parse(cached.reply), notice: LIMIT_MESSAGE };
       throw new VidiqError(LIMIT_MESSAGE + '.');

@@ -166,7 +166,7 @@ export function createApp(deps: AppDeps) {
   const keywords = createKeywords({ store, youtube, searches, vidiq, fetch: deps.fetch, now: deps.now });
   const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const vidiqVideos = createVidiqVideos({ vidiq, tracker, topics: forYou.topics, now: deps.now });
-  const vidiqChannels = createVidiqChannels({ vidiq, channels, youtube, searches, topics: forYou.topics, now: deps.now });
+  const vidiqChannels = createVidiqChannels({ store, vidiq, channels, youtube, searches, topics: forYou.topics, now: deps.now });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });

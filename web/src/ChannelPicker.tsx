@@ -19,8 +19,7 @@ export function ChannelPicker({ mine, others, selected, select, reload, isOwner 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const typed = input.trim().toLowerCase();
-  const found = bulk ? [] : others.filter((c) => c.title.toLowerCase().includes(typed) || c.handle.toLowerCase().includes(typed));
-  const shown = found.length ? found : others;
+  const shown = bulk ? others : others.filter((c) => c.title.toLowerCase().includes(typed) || c.handle.toLowerCase().includes(typed));
 
   async function submit(e: FormEvent) {
     e.preventDefault();

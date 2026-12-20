@@ -86,6 +86,13 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 - Server: `server/vidiq-videos.ts`. `/api/outliers/search` (Videos, Shorts, Thumbnails), `/api/outliers/similar`, `/api/trending` (Most Viewed > Trending). `/api/outliers` (tracked) stays free.
 - vidIQ credits 29 left (20 spent on fixtures). On the live app a new phrase or tab costs 5; the youtubeIQ daily limit is 20.
 
+## 2026-12-20: ticket 05 = V6, channels and competitors from vidIQ
+
+- Built + reviewed on branch `vidiq-data-05-channels` (no migration), pushed. **Waits for the user's OK to merge.** Details, live findings and gaps: the ticket's "Built" section and PARITY.
+- Server: `server/vidiq-channels.ts` (`/api/channels/discover`, `/api/channels/suggested`, `/api/competitors`, follow/unfollow, daily pull), `server/compare.ts` (the page's math).
+- **To do after merging:** open Competitors and Research > Channels on the live app and compare with vidIQ: no real reply of these paid tools has been seen yet (daily limit reached while building). First visit to Competitors costs 20 credits, the whole youtubeIQ daily limit.
+- vidIQ credits: 49.
+
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V6 in tickets/ORDER.md, TDD + code-review skills.
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: merge branch vidiq-data-05-channels if the user said OK, then V7 in tickets/ORDER.md, TDD + code-review skills.

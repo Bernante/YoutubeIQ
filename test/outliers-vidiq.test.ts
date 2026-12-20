@@ -20,7 +20,8 @@ async function connectedApp(plan = 'Free', youtube: Responder = () => undefined)
   vidiq.state.tools.vidiq_outliers = (args: { contentType?: string }) => args.contentType === 'short' ? SHORT : LONG;
   const h = await startTestApp({ env: ENV, now: NOW, fixtures: async (url, init) => (await vidiq.responder(url, init)) ?? youtube(url, init) });
   await connect(h, vidiq);
-  const calls = () => vidiq.state.calls.filter((c) => !['vidiq_balance', 'vidiq_user_channels'].includes(c.name));
+  /** The calls that cost credits. */
+  const calls = () => vidiq.state.calls.filter((c) => !['vidiq_balance', 'vidiq_user_channels', 'vidiq_update_competitors'].includes(c.name));
   return { h, vidiq, calls };
 }
 

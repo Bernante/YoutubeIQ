@@ -2,6 +2,8 @@ import { InputError, type Channels } from './channels.ts';
 import { compare, type DayTotals } from './compare.ts';
 import { NOT_CONNECTED, normalize } from './keywords.ts';
 import type { Searches } from './searches.ts';
+import { readSetting, writeSetting } from './settings.ts';
+import type { Store } from './store.ts';
 import { VidiqError, type Vidiq } from './vidiq.ts';
 import { COUNTRIES } from './vidiq-videos.ts';
 import type { YouTube } from './youtube.ts';
@@ -12,6 +14,8 @@ const CARDS = 12, OPEN = 6, PAID_CARDS = 50;
 const NAME_MATCHES = 6;
 const HISTORY_MONTHS = 25; // two whole years: 12 months and the 12 before
 const MAX_COMPARED = 50;
+/** Channels removed here that vidIQ has not unfollowed yet. */
+const UNFOLLOW_SETTING = 'vidiq_unfollow';
 /** The Channels tab's filters, named as vidIQ's tool names them. */
 const NUMBER_FILTERS = ['viewCountMin', 'viewCountMax', 'subscriberCountMin', 'subscriberCountMax', 'avgViewsMin', 'avgViewsMax',
   'viewsGrowth7dMin', 'viewsGrowth7dMax', 'viewsGrowth30dMin', 'viewsGrowth30dMax', 'subsGrowth7dMin', 'subsGrowth7dMax', 'subsGrowth30dMin', 'subsGrowth30dMax'];
@@ -44,17 +48,18 @@ function parseFilters(q: URLSearchParams) {
     return raw || undefined;
   };
   const type = word('type', /^(long|short|mixed)$/), faceless = word('faceless', /^(true|false)$/);
-  const publishedAfter = word('publishedAfter', /^\d{4}-\d\d-\d\d$/);
+  const publishedAfter = word('publishedAfter', /^\d{4}-\d\d-\d\d$/), country = word('country', /^[A-Z]{2}(,[A-Z]{2})*$/);
   return {
     ...out, languages: [word('language', /^[a-z]{2}$/) ?? 'en'], ...(type ? { channelType: [type] } : {}),
     ...(faceless ? { faceless: faceless === 'true' } : {}), ...(publishedAfter ? { publishedAfter } : {}),
+    ...(country ? { country: country.split(',') } : {}),
   };
 }
 
 /** vidIQ's channel search, channel history, similar channels and competitor list (vidiq-data ticket 05). */
 export function createVidiqChannels(deps: {
   vidiq: Pick<Vidiq, 'callTool' | 'connected' | 'isFree'>; channels: Channels; youtube: YouTube; searches: Searches;
-  topics: () => Promise<string[]>; now: () => Date;
+  topics: () => Promise<string[]>; store: Store; now: () => Date;
 }) {
   const { vidiq, channels } = deps;
 
@@ -105,9 +110,11 @@ export function createVidiqChannels(deps: {
     return { source: 'vidiq' as const, free, open: free ? Math.min(OPEN, found.length) : found.length, channels: await cards(found), ...(notice ? { notice } : {}) };
   }
 
-  /** My channel on vidIQ: the first one connected there. */
+  /** My channel on vidIQ: the one marked as mine here, else the first one connected there. */
   async function myChannel(): Promise<string | undefined> {
-    return listIn<{ channelId: string }>(await vidiq.callTool('vidiq_user_channels'), 'channels')[0]?.channelId;
+    const connected = listIn<{ channelId: string }>(await vidiq.callTool('vidiq_user_channels'), 'channels').map((c) => c.channelId);
+    const mine = (await channels.list()).channels.find((c) => c.isMine)?.id;
+    return mine && connected.includes(mine) ? mine : connected[0];
   }
 
   /** vidIQ's suggested competitors for my channel, without the ones already tracked. 5 credits, kept 24 hours. */
@@ -119,17 +126,23 @@ export function createVidiqChannels(deps: {
     return { channels: (await cards(listIn<Found>(reply, 'similarChannels'))).filter((c) => !c.tracked), ...(reply.notice ? { notice: reply.notice } : {}) };
   }
 
+  const toUnfollow = async () => await readSetting<string[]>(deps.store, UNFOLLOW_SETTING) ?? [];
+
   /**
    * Follows or unfollows channels on vidIQ too (0 credits). Returns vidIQ's own words when it refuses, such as at the
    * plan's limit; youtubeIQ's list keeps the change either way.
    */
   async function mirror(action: 'follow' | 'unfollow', ids: string[]): Promise<string | null> {
     if (!ids.length || !(await vidiq.connected())) return null;
+    const waiting = (await toUnfollow()).filter((id) => !ids.includes(id));
+    // Written before the call: a removed channel must not come back with the next daily pull, whatever vidIQ answers.
+    await writeSetting(deps.store, UNFOLLOW_SETTING, action === 'unfollow' ? [...waiting, ...ids] : waiting);
     try {
       const mine = await myChannel();
       if (!mine) return null;
       // One by one, so a list that passes the plan's limit still fills the places left.
       for (const id of ids) if (id !== mine) await vidiq.callTool('vidiq_update_competitors', { youtubeChannelId: mine, [action]: [id] });
+      if (action === 'unfollow') await writeSetting(deps.store, UNFOLLOW_SETTING, waiting);
       return null;
     } catch (err) {
       if (err instanceof VidiqError) return err.message.replace('vidIQ vidiq_update_competitors', 'vidIQ');
@@ -137,13 +150,15 @@ export function createVidiqChannels(deps: {
     }
   }
 
-  /** Daily: tracks here the competitors added on vidIQ's own site (0 credits; 1 YouTube unit per new one). */
+  /** Daily: tracks here the competitors added on vidIQ's own site (0 credits; 1 YouTube unit per new one), and unfollows again what vidIQ refused. */
   async function pullCompetitors(): Promise<string[]> {
     if (!(await vidiq.connected())) return [];
     const mine = await myChannel();
     if (!mine) return [];
+    const removed = await toUnfollow();
     const followed = listIn<{ channelId: string }>(await vidiq.callTool('vidiq_list_competitors', { youtubeChannelId: mine }), 'competitors');
-    const { failed } = await channels.addMany(followed.map((c) => c.channelId).join('\n'));
+    const { failed } = await channels.addMany(followed.map((c) => c.channelId).filter((id) => !removed.includes(id)).join('\n'));
+    await mirror('unfollow', removed);
     return failed.map((f) => 'vidIQ competitors: ' + f.error);
   }
 

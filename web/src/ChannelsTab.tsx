@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowUpDown, Check, LayoutGrid, Rocket } from 'lucide-react';
 import { api, quotaChanged } from './api.ts';
 import { TrackButton, trackChannel } from './ChannelCards.tsx';
+import { ranked } from './leaderboard.ts';
 import { Chip, LockedChips, NumberInput, PLANS, Upsell } from './Outliers.tsx';
 import { shortNumber } from './score.ts';
 import { Skeletons } from './video.tsx';
@@ -22,6 +23,7 @@ const MINIMUMS = [['Views', 'viewCountMin'], ['Subscribers', 'subscriberCountMin
 const CHOICES: [label: string, name: string, options: Record<string, string>][] = [
   ['Type', 'type', { '': 'Any', long: 'Long form', short: 'Shorts', mixed: 'Mixed' }],
   ['Faceless', 'faceless', { '': 'Any', true: 'Faceless', false: 'Not faceless' }],
+  ['Country', 'country', { '': 'US, UK, Canada, Australia', US: 'United States', GB: 'United Kingdom', CA: 'Canada', AU: 'Australia', IN: 'India', PH: 'Philippines', DE: 'Germany', FR: 'France', ES: 'Spain', MX: 'Mexico', BR: 'Brazil', JP: 'Japan' }],
   ['Language', 'language', { '': 'English', es: 'Spanish', pt: 'Portuguese', de: 'German', fr: 'French', it: 'Italian', hi: 'Hindi', ja: 'Japanese', ko: 'Korean' }],
 ];
 const low = (x: number | null | undefined) => x ?? -Infinity;
@@ -71,7 +73,7 @@ export function ChannelsTab({ q, canTrack }: { q?: string; canTrack: boolean }) 
   /** On Free only Best match is open: another sort opens vidIQ's plans, as there. */
   const pickSort = (s: string) => { if (locked && s !== 'match') window.open(PLANS, '_blank', 'noopener'); else setSort(s); };
   const key = SORTS[sort][1];
-  const channels = data && (key ? [...data.channels].sort((a, b) => key(b) - key(a)) : data.channels);
+  const channels = data && (key ? ranked(data.channels, key) : data.channels);
   const open = locked ? data!.open! : Infinity;
   const card = (c: Found) => <ChannelCard key={c.id} channel={c} track={canTrack ? () => track(c) : undefined} />;
 
