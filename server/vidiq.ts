@@ -25,17 +25,20 @@ const LIMIT_SETTING = 'vidiq_daily_limit';
 const WARNED_SETTING = 'vidiq_credit_warning_day';
 export const DEFAULT_DAILY_LIMIT = 20;
 const DAY_MS = 86_400_000;
-/** How long a reply is reused (ticket 02): live numbers 1 hour (daily and monthly video stats 24), account, balance and competitor list 1 minute, channel history 31 days, research 24 hours. */
+/** How long a reply is reused (ticket 02): live numbers, my videos and comments 1 hour (daily and monthly video stats 24), account, balance and competitor list 1 minute, channel history 31 days, research and channel analytics (whole days) 24 hours. */
 const MAX_AGE: Record<string, number> = {
-  vidiq_video_stats: 3_600_000, vidiq_get_videos_by_ids: 3_600_000, vidiq_channel_analytics: 3_600_000,
+  vidiq_video_stats: 3_600_000, vidiq_get_videos_by_ids: 3_600_000,
   vidiq_channel_stats: 31 * DAY_MS, // two years of history; our own daily counts continue it (ticket 05)
+  vidiq_user_videos: 3_600_000, vidiq_video_comments: 3_600_000,
   vidiq_balance: 60_000, vidiq_list_competitors: 60_000, vidiq_user_channels: 60_000, vidiq_get_profile: 60_000,
 };
 const maxAge = (name: string, args: Record<string, unknown> = {}) =>
   (name === 'vidiq_video_stats' && (args.granularity === 'daily' || args.granularity === 'monthly') ? DAY_MS : MAX_AGE[name] ?? DAY_MS);
 const COSTS: Record<string, number | null> = TOOLS.credits;
 /** Only replies of tools vidIQ marks read-only are reused: a tool that changes something or polls a job always runs. */
-const CACHED = new Set(TOOLS.readOnly);
+const CACHED = new Set([...TOOLS.readOnly,
+  // Not marked read-only because a call may start a report at vidIQ, but their answers are only numbers: never pay twice a day for one.
+  'vidiq_subscriber_insights', 'vidiq_comment_insights']);
 type Balance = { totalCredits: number; renewableCredits: number; maxRenewableCredits: number; addOnCredits: number; maxAddOnCredits: number; renewableResetsAt?: string };
 type BalanceReply = ToolResult & { _meta?: { widgetData?: { planName?: string } } };
 
@@ -250,6 +253,8 @@ export function createVidiq(deps: {
       WHERE vidiq_spend.credits + excluded.credits <= $3`, [day, credits, limit]) > 0;
   }
 
+  const giveBack = (day: string, credits: number) => store.run('UPDATE vidiq_spend SET credits = credits - $2 WHERE day = $1', [day, credits]);
+
   /** The cached reply for this call (any age), its hash, and whether it is still fresh. */
   async function cacheRow(name: string, args: Record<string, unknown>) {
     const hash = createHash('sha256').update(stableJson(args)).digest('hex');
@@ -292,13 +297,42 @@ export function createVidiq(deps: {
     } catch (err) {
       // vidIQ refunds failed calls (its tools say so), so the day's count gives them back too.
       // shortcut: a timeout after vidIQ already charged is also given back; the count may then run a call behind.
-      if (cost) await store.run('UPDATE vidiq_spend SET credits = credits - $2 WHERE day = $1', [day, cost]);
+      if (cost) await giveBack(day, cost);
       throw err;
+    }
+    if ((out.structuredContent as { reportStatus?: string } | undefined)?.reportStatus) { // the report isn't ready: not charged, so ask again next time
+      if (cost) await giveBack(day, cost);
+      return out;
     }
     if (CACHED.has(name)) await store.run(`INSERT INTO vidiq_cache (tool, args_hash, reply, fetched_at, credits) VALUES ($1, $2, $3, $4, $5)
       ON CONFLICT (tool, args_hash) DO UPDATE SET reply = excluded.reply, fetched_at = excluded.fetched_at, credits = excluded.credits`,
     [name, hash, JSON.stringify(out), deps.now().toISOString(), cost ?? 0]);
     return out;
+  }
+
+  /**
+   * A tool that works as a vidIQ job: the first call starts and pays for it, the next ones ask for its result (free), which
+   * then takes the job's place in the cache. `result` is null while vidIQ is still working. A failed job is forgotten.
+   */
+  async function callJob(name: string, args: Record<string, unknown>): Promise<{ result: unknown; notice?: string }> {
+    const reply = await callTool(name, args);
+    const saved = reply.structuredContent as { mcpJobId?: string; jobResult?: unknown } | undefined;
+    const notice = reply.notice ? { notice: reply.notice } : {};
+    if (saved?.jobResult) return { result: saved.jobResult, ...notice };
+    if (!saved?.mcpJobId) throw new VidiqError(`vidIQ started no job for ${name}.`);
+    const job = (await callTool('vidiq_job_poll', { mcpJobId: saved.mcpJobId })).structuredContent as
+      { status?: string; result?: unknown; refunded?: boolean; message?: string | null } | undefined;
+    if (job?.status === 'inprogress') return { result: null, ...notice };
+
+    const { hash, cached } = await cacheRow(name, args);
+    const done = job?.status === 'completed' && !!job.result;
+    // Only the request that replaces the job counts its refund, so two at once can't give the credits back twice.
+    const mine = cached && await (done
+      ? store.run('UPDATE vidiq_cache SET reply = $3 WHERE tool = $1 AND args_hash = $2 AND reply = $4', [name, hash, JSON.stringify({ structuredContent: { jobResult: job.result } }), cached.reply])
+      : store.run('DELETE FROM vidiq_cache WHERE tool = $1 AND args_hash = $2 AND reply = $3', [name, hash, cached.reply]));
+    if (mine && job?.refunded) await giveBack(pacificDay(new Date(cached.fetched_at)), COSTS[name] ?? 0);
+    if (!done) throw new VidiqError(`vidIQ: ${job?.message ?? 'the job did not finish. Try again.'}`);
+    return { result: job.result, ...notice };
   }
 
   /** A fresh cached reply for this call, or null: never calls vidIQ, so never costs credits. */
@@ -431,7 +465,7 @@ export function createVidiq(deps: {
     await store.run('DELETE FROM vidiq_cache');
   }
 
-  return { connect, callback, callTool, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, isFree, claimDaily, peek, cachedReplies, connected, connectChannel };
+  return { connect, callback, callTool, callJob, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, isFree, claimDaily, peek, cachedReplies, connected, connectChannel };
 }
 export type Vidiq = ReturnType<typeof createVidiq>;
 

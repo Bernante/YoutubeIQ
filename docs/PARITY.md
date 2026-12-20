@@ -43,7 +43,7 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Research hub: routes, tabs and redirects | Same | built |
 | For You dashboard | Own data | keywords, outliers and top search terms built (ticket 12); Rising card (data from ticket 14) and Breakout channels left |
 | Keywords tab: For you list, topics, Gems, filters | Own data (no search-growth filter: that number is vidIQ's own) | built (ticket 12) |
-| Top Search Terms (my channel) | Same | built |
+| Top Search Terms (my channel) | Same | built; vidiq-data 07: from vidIQ (Free: 3 rows) when our Google connection is missing or ended, else from Google for free (the same YouTube numbers, all 25 rows) |
 | Rising keywords (volume and VPH) | Own data | built (ticket 14): vidIQ's layout, pickers, filters, columns and x100 display; keywords from trending-chart tags (All) or the ones we follow (Niche), growth from daily view counts, not search volume; Monthly can't be picked (30-day rule) |
 | Saved keywords | Same (vidIQ data) | built; with vidIQ connected, shows vidIQ's numbers of keywords searched (cached, never a paid call) (vidiq-data 03) |
 | Keyword search overview | Same (vidIQ data) | vidiq-data 03: overall, monthly searches ("<750" below vidIQ's threshold), competition from `vidiq_keyword_research`; top markets and views per hour not shown yet (keyword-extras 03) |
@@ -59,7 +59,7 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Setup keywords / setup competitors | Same | your-channel 11 |
 | Subscribers page | Copied via vidIQ (was Can't: who else your viewers watch is not in any public API) | vidiq-data 11 |
 | Compare views | Same | your-channel 11 |
-| Optimize video list | Same | your-channel 02 |
+| Optimize video list | Same (vidIQ data) | data: vidiq-data 07 (`/api/my-channel/videos`, private and scheduled too); page: your-channel 02 |
 | Unlock video (credits) | Skip |  |
 | Video detail drawer | Same | your-channel 03 |
 | Title score and title suggestions | Own data | ai-tools 02 |
@@ -128,13 +128,13 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Shorts pre-publish forecast | Own data | ai-tools 13 |
 | Video packages (title + thumbnail sets) | Own data | thumbnails-video 05 |
 | Channel insights via the extension (YouTube Studio data) | Own data | extension-studio 05 |
-| Transcript pipeline for chapters | Own data | ai-tools 03 |
+| Transcript pipeline for chapters | Own data | transcript: vidiq-data 07 (`/api/videos/:id/transcript`); chapters: ai-tools 03 |
 | Likeness photo, subject images, face enhancer | Own data | thumbnails-video 04 |
 | Background AI audit trigger | Own data | ai-tools 13 |
 | Video metadata snapshots | Same | your-channel 03 |
 | Video file analysis helper (frames + Groq transcription) | Own data | ai-tools 13 |
 | Feed auto-thumbnails setting and telemetry | Skip |  |
-| Audience activity histogram (best time to post) | Own data (YouTube shows this only inside Studio: read it with our extension) | your-channel 08 |
+| Audience activity histogram (best time to post) | Same (vidIQ data) | data: vidiq-data 07 (`/api/my-channel/audience`); page: your-channel 08 |
 | YouTube Data API proxy and trending videos per keyword | Same | built (quota-counted YouTube client, ticket 01) |
 | Video type reclassification and direct thumbnail upload | Own data | your-channel 02 |
 | Daily ideas language and custom ideas config | Own data | ai-tools 06 |
@@ -201,7 +201,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-13 Keyword Inspector | Own data | page built, rest keyword-extras 01 |
 | YT-14 Competitors tool | Same | page built, rest your-channel 11 |
 | YT-15 Most Viewed (trending videos) tool | Same (vidIQ data) | vidiq-data 04: Trending videos / Trending Shorts from vidIQ (50 rows per call; search and filters locked on Free, as on vidIQ), next to YouTube's US charts |
-| YT-16 Channel Audit | Own data | your-channel 06 |
+| YT-16 Channel Audit | Own data | numbers: vidiq-data 07 (`/api/my-channel/analytics`, `/traffic`, `/curve`); score and page: your-channel 06 |
 | YT-17 AI Coach chat panel | Own data | ai-tools 08 |
 | YT-18 AI Coach limit / upgrade / connect-channel banners | Skip |  |
 | YT-19 AI Coach agent actions and artifacts (thumbnail, clip, script, composed video) | Own data | ai-tools 08 |
@@ -240,8 +240,8 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-64 Remix button + watch dropdown | Own data | extension-youtube 12 |
 | YT-66 Advanced Embed generator | Same | extension-youtube 09 |
 | YT-67 Analyze dropdown (watch owner row) | Same | extension-youtube 12 |
-| YT-68 Comment insights (watch page) | Own data | ai-tools 12 |
-| YT-69 Comments filter tool (watch page) | Same | your-channel 13 |
+| YT-68 Comment insights (watch page) | Own data | niche-wide insights: vidiq-data 07 (`/api/comment-insights`); one video's: ai-tools 12 |
+| YT-69 Comments filter tool (watch page) | Same (vidIQ data) | data: vidiq-data 07 (`/api/my-channel/comments`); page: your-channel 13 |
 | YT-70 Commenter subscriber count badge (watch) | Same | your-channel 13 |
 | YT-71 Comment reply tools (templates + AI Generate Reply) | Own data | extension-youtube 11 |
 | YT-72 Comment action toolbar (save comment) | Same | extension-youtube 11 |
@@ -298,7 +298,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-26 Copy tags / tag CSV export (Studio) | Same | extension-studio 02 |
 | ST-28 Studio preferences menu (left nav) | Same | extension-studio 01 |
 | ST-29 Auto-expand 'Show more' on edit page | Same | extension-studio 01 |
-| ST-30 Best time to post heatmap | Own data | extension-studio 05 |
+| ST-30 Best time to post heatmap | Same (vidIQ data) | data: vidiq-data 07 (`/api/my-channel/audience`); heat map: extension-studio 05 |
 | ST-35 Forecast check-in (published video) | Own data | extension-studio 09 |
 | ST-37 Logged-out suggestion teasers (title/description) | Skip |  |
 | ST-38 Thumbnail studio (AI thumbnail generator) | Own data | thumbnails-video 03 |

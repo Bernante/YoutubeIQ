@@ -5,7 +5,7 @@ import { api, type Me } from './api.ts';
 import { ago, n } from './video.tsx';
 
 type Term = { term: string; views: number; minutes: number };
-type Result = { connected: false; reconnect?: true } | { connected: true; days: number; terms: Term[]; updatedAt: string };
+type Result = { connected: false; reconnect?: true } | { connected: true; days: number; terms: Term[]; updatedAt?: string; source?: 'vidiq'; more?: string | null; notice?: string };
 
 const COST = "Costs 100 YouTube units: uses 1 of today's 50 keyword searches (free if searched in the last 24 hours).";
 const link = (keyword: string) => '#/research/keywords?q=' + encodeURIComponent(keyword);
@@ -75,7 +75,8 @@ export function TopSearchTerms({ savedSet, toggleSave }: { savedSet: Set<string>
           </tbody>
         </table>
       )}
-      {data?.connected && <p className="hint kw-note">From YouTube Analytics: searches on YouTube that led to views of your videos. Updated {ago(data.updatedAt)}, kept 6 hours. Clicking a keyword gets its scores: 100 YouTube units, 1 of today's 50 keyword searches.</p>}
+      {data?.connected && data.more && <p className="kw-more">{data.more} <a className="btn" href="https://app.vidiq.com/plans" target="_blank" rel="noreferrer">Unlock With Boost</a></p>}
+      {data?.connected && <p className="hint kw-note">From YouTube Analytics: searches on YouTube that led to views of your videos. {data.updatedAt ? `Updated ${ago(data.updatedAt)}, kept 6 hours.` : 'Read through vidIQ (5 credits), kept a day.'}{data.notice && ` ${data.notice}.`} Clicking a keyword gets its scores: 100 YouTube units, 1 of today's 50 keyword searches.</p>}
     </>
   );
 }

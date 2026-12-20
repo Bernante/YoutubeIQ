@@ -25,6 +25,19 @@ export type TopSearchTerms =
   | { connected: false; reconnect?: true }
   | { connected: true; days: number; terms: SearchTerm[]; updatedAt: string };
 
+/** A YouTube Analytics report, in the words Google's API and vidIQ's `vidiq_channel_analytics` share. */
+export type ReportQuery = { startDate: string; endDate: string; metrics: string[]; dimensions: string[]; filters?: string; sort: string; maxResults: number };
+export type Report = { columnHeaders?: { name: string }[]; rows?: (string | number | null)[][] };
+
+/** YouTube searches that led to my videos, most views first: the last `days` Pacific days, today included. */
+export function searchTermsQuery(days: number, now: Date): ReportQuery {
+  return {
+    startDate: pacificDay(new Date(now.getTime() - (days - 1) * DAY)), endDate: pacificDay(now),
+    metrics: ['views', 'estimatedMinutesWatched'], dimensions: ['insightTrafficSourceDetail'],
+    filters: 'insightTrafficSourceType==YT_SEARCH', sort: '-views', maxResults: 25,
+  };
+}
+
 /** Google refused the stored refresh token (revoked or expired): I must connect again. */
 class RevokedError extends Error {}
 /**
@@ -74,7 +87,7 @@ export function createAnalytics(deps: {
     return text;
   }
 
-  async function markRevoked(): Promise<TopSearchTerms> {
+  async function markRevoked(): Promise<{ connected: false; reconnect: true }> {
     await store.run("UPDATE analytics_connection SET status = 'revoked' WHERE id = 1");
     cachedAccess = null;
     return { connected: false, reconnect: true };
@@ -160,36 +173,23 @@ export function createAnalytics(deps: {
     return body.access_token;
   }
 
-  function reportUrl(days: number, now: Date): URL {
-    const url = new URL(REPORTS);
-    url.search = new URLSearchParams({
-      ids: 'channel==MINE',
-      startDate: pacificDay(new Date(now.getTime() - (days - 1) * DAY)), // both dates included: 7 days = 7 calendar days
-      endDate: pacificDay(now),
-      metrics: 'views,estimatedMinutesWatched',
-      dimensions: 'insightTrafficSourceDetail',
-      filters: 'insightTrafficSourceType==YT_SEARCH',
-      sort: '-views',
-      maxResults: '25',
-    }).toString();
-    return url;
-  }
-
-  async function topSearchTerms(days: number): Promise<TopSearchTerms> {
+  /** One YouTube Analytics report of my channel; not connected (or no longer accepted) says so instead of failing. */
+  async function report(query: ReportQuery): Promise<{ connected: false; reconnect?: true } | { connected: true; report: Report }> {
     const row = await readRow();
     if (!row) return { connected: false };
     if (row.status === 'revoked') return { connected: false, reconnect: true };
-    const cached = await store.get<{ payload: string; fetched_at: string }>('SELECT payload, fetched_at FROM keyword_cache WHERE cache_key = $1', [cacheKey(days)]);
-    if (cached && deps.now().getTime() - Date.parse(cached.fetched_at) < CACHE_MS) return JSON.parse(cached.payload);
-
-    const now = deps.now();
+    const { metrics, dimensions, ...rest } = query;
+    const url = new URL(REPORTS);
+    url.search = new URLSearchParams({
+      ids: 'channel==MINE', metrics: metrics.join(','), dimensions: dimensions.join(','), ...rest, maxResults: String(query.maxResults),
+    }).toString();
     let res: Response;
     try {
       const refreshToken = decrypt(row.refresh_token);
-      res = await deps.fetch(reportUrl(days, now), { headers: { authorization: `Bearer ${await accessToken(refreshToken, row.client)}` } });
+      res = await deps.fetch(url, { headers: { authorization: `Bearer ${await accessToken(refreshToken, row.client)}` } });
       if (res.status === 401) { // the access token died early: one fresh one, then give up
         cachedAccess = null;
-        res = await deps.fetch(reportUrl(days, now), { headers: { authorization: `Bearer ${await accessToken(refreshToken, row.client)}` } });
+        res = await deps.fetch(url, { headers: { authorization: `Bearer ${await accessToken(refreshToken, row.client)}` } });
         if (res.status === 401) throw new RevokedError();
       }
     } catch (err) {
@@ -201,8 +201,20 @@ export function createAnalytics(deps: {
       throw new YouTubeError('YouTube Analytics refused (403): turn on the YouTube Analytics API in Google Cloud (APIs & Services > Library), then try again.');
     }
     if (!res.ok) throw new YouTubeError(`YouTube Analytics answered ${res.status}. Try again later.`);
-    const body = await res.json() as { rows?: [string, number, number][] };
-    const terms = (body.rows ?? []).map(([term, views, minutes]) => ({ term, views, minutes })).sort((a, b) => b.views - a.views);
+    return { connected: true, report: await res.json() as Report };
+  }
+
+  async function topSearchTerms(days: number): Promise<TopSearchTerms> {
+    const row = await readRow();
+    if (!row) return { connected: false };
+    if (row.status === 'revoked') return { connected: false, reconnect: true };
+    const cached = await store.get<{ payload: string; fetched_at: string }>('SELECT payload, fetched_at FROM keyword_cache WHERE cache_key = $1', [cacheKey(days)]);
+    if (cached && deps.now().getTime() - Date.parse(cached.fetched_at) < CACHE_MS) return JSON.parse(cached.payload);
+
+    const now = deps.now();
+    const answer = await report(searchTermsQuery(days, now));
+    if (!answer.connected) return answer;
+    const terms = (answer.report.rows ?? []).map(([term, views, minutes]) => ({ term: String(term), views: Number(views), minutes: Number(minutes) })).sort((a, b) => b.views - a.views);
     const result: TopSearchTerms = { connected: true, days, terms, updatedAt: now.toISOString() };
     await store.run(`INSERT INTO keyword_cache (cache_key, payload, fetched_at) VALUES ($1, $2, $3)
       ON CONFLICT (cache_key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at`,
@@ -232,6 +244,6 @@ export function createAnalytics(deps: {
     await store.run('UPDATE analytics_connection SET reminded_at = $1 WHERE id = 1', [deps.now().toISOString()]);
   }
 
-  return { connect, callback, topSearchTerms, disconnect, remindReconnect };
+  return { connect, callback, report, topSearchTerms, disconnect, remindReconnect };
 }
 export type Analytics = ReturnType<typeof createAnalytics>;
