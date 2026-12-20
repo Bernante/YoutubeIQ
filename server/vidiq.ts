@@ -25,16 +25,18 @@ const LIMIT_SETTING = 'vidiq_daily_limit';
 const WARNED_SETTING = 'vidiq_credit_warning_day';
 export const DEFAULT_DAILY_LIMIT = 20;
 const DAY_MS = 86_400_000;
+const JOB = 'job'; // vidiq_cache rows of started jobs: args_hash is vidIQ's job id
 /** How long a reply is reused (ticket 02): live numbers, my videos and comments 1 hour (daily and monthly video stats 24), account, balance and competitor list 1 minute, channel history 31 days, research and channel analytics (whole days) 24 hours. */
 const MAX_AGE: Record<string, number> = {
   vidiq_video_stats: 3_600_000, vidiq_get_videos_by_ids: 3_600_000,
   vidiq_channel_stats: 31 * DAY_MS, // two years of history; our own daily counts continue it (ticket 05)
   vidiq_user_videos: 3_600_000, vidiq_video_comments: 3_600_000,
+  vidiq_score_thumbnail: 3_600_000, // scores the picture the video has now, and that can be replaced
   vidiq_balance: 60_000, vidiq_list_competitors: 60_000, vidiq_user_channels: 60_000, vidiq_get_profile: 60_000,
 };
 const maxAge = (name: string, args: Record<string, unknown> = {}) =>
   (name === 'vidiq_video_stats' && (args.granularity === 'daily' || args.granularity === 'monthly') ? DAY_MS : MAX_AGE[name] ?? DAY_MS);
-const COSTS: Record<string, number | null> = TOOLS.credits;
+export const COSTS: Record<string, number | null> = TOOLS.credits;
 /** Only replies of tools vidIQ marks read-only are reused: a tool that changes something or polls a job always runs. */
 const CACHED = new Set([...TOOLS.readOnly,
   // Not marked read-only because a call may start a report at vidIQ, but their answers are only numbers: never pay twice a day for one.
@@ -335,6 +337,38 @@ export function createVidiq(deps: {
     return { result: job.result, ...notice };
   }
 
+  /**
+   * Starts a job that makes something new on every click (ticket 08), and remembers its id and price in the cache table,
+   * so `pollJob` can give the credits back when it fails.
+   */
+  async function startJob(name: string, args: Record<string, unknown>): Promise<string> {
+    const cost = COSTS[name] ?? 0, { limit } = await spend();
+    if (cost > limit) throw new InputError(`This costs ${cost} vidIQ credits, more than the daily limit of ${limit}. Raise the limit in Settings.`);
+    const at = deps.now().toISOString(); // the day it is paid on
+    const id = ((await callTool(name, args)).structuredContent as { mcpJobId?: string } | undefined)?.mcpJobId;
+    if (!id) throw new VidiqError(`vidIQ started no job for ${name}.`);
+    await store.run(`INSERT INTO vidiq_cache (tool, args_hash, reply, fetched_at, credits) VALUES ($1, $2, '{}', $3, $4)
+      ON CONFLICT (tool, args_hash) DO NOTHING`, [JOB, id, at, cost]);
+    return id;
+  }
+
+  /** How a job of `startJob` stands (free). vidIQ keeps the result and gives fresh picture links on every ask. */
+  async function pollJob(id: string): Promise<{ status: 'pending' | 'ready' | 'failed'; message: string | null; result: unknown }> {
+    const row = await store.get<{ fetched_at: string; credits: number }>('SELECT fetched_at, credits FROM vidiq_cache WHERE tool = $1 AND args_hash = $2', [JOB, id]);
+    if (!row) throw new InputError("youtubeIQ didn't start this job.");
+    const job = (await callTool('vidiq_job_poll', { mcpJobId: id })).structuredContent as
+      { status?: string; result?: unknown; refunded?: boolean; message?: string | null } | undefined;
+    const message = job?.message ?? null;
+    if (job?.status === 'inprogress') return { status: 'pending', message, result: null };
+    if (job?.status === 'completed' && job.result) return { status: 'ready', message, result: job.result };
+    // shortcut: a failed job counts until somebody asks for it; let the daily job ask for open ones if pages get closed early.
+    // Only the request that takes the price off the job gives it back, so two at once can't do it twice.
+    if (job?.refunded && await store.run('UPDATE vidiq_cache SET credits = 0 WHERE tool = $1 AND args_hash = $2 AND credits > 0', [JOB, id])) {
+      await giveBack(pacificDay(new Date(row.fetched_at)), row.credits);
+    }
+    return { status: 'failed', message: message ?? 'The job did not finish. Try again.', result: null };
+  }
+
   /** A fresh cached reply for this call, or null: never calls vidIQ, so never costs credits. */
   async function peek(name: string, args: Record<string, unknown> = {}): Promise<ToolResult | null> {
     const { cached, fresh } = await cacheRow(name, args);
@@ -465,7 +499,7 @@ export function createVidiq(deps: {
     await store.run('DELETE FROM vidiq_cache');
   }
 
-  return { connect, callback, callTool, callJob, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, isFree, claimDaily, peek, cachedReplies, connected, connectChannel };
+  return { connect, callback, callTool, callJob, startJob, pollJob, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, isFree, claimDaily, peek, cachedReplies, connected, connectChannel };
 }
 export type Vidiq = ReturnType<typeof createVidiq>;
 

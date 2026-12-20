@@ -1,6 +1,6 @@
 # 09: vidIQ web API for pages with no MCP tool
 
-**What to build:** for the vidIQ pages that `docs/vidiq-mcp-tools.md` shows no tool for (expected: Keywords For you, Rising, Top search terms, Daily ideas, Home feed cards, Race to 4K, Wrapped), youtubeIQ calls the same `api.vidiq.com` endpoints the vidIQ web app calls (endpoints per page in the REA report and `docs/keywords-rea.md`).
+**What to build:** for the vidIQ pages that `docs/vidiq-mcp-tools.md` shows no tool for (expected: Keywords For you, Rising, Top search terms, Daily ideas, Home feed cards, Race to 4K, Wrapped, and the Script Writer: ticket 08 found no script tool), youtubeIQ calls the same `api.vidiq.com` endpoints the vidIQ web app calls (endpoints per page in the REA report and `docs/keywords-rea.md`).
 
 **Blocked by:** 01 (its probe decides the token).
 

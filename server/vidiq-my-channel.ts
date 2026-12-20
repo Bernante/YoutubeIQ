@@ -241,5 +241,5 @@ export function createMyChannel(deps: { vidiq: Vidiq; analytics: Analytics; chan
     return { source: 'vidiq' as const, language: got.language ?? null, lines: timedLines(got.transcription), ...noticeOf(reply) };
   }
 
-  return { analytics, traffic, topSearchTerms, videos, comments, curve, audience, commentInsights, transcript };
+  return { channelId, analytics, traffic, topSearchTerms, videos, comments, curve, audience, commentInsights, transcript };
 }

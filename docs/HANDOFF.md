@@ -107,6 +107,15 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 - **To do:** one real reply of each route (8 calls, 40 credits = two days of youtubeIQ's limit), after the ticket 05 and 06 checks. No credits were spent.
 - `NODE_COMPILE_CACHE` set to a temp folder speeds tests up (full suite 191 s to 142 s, in two `--test-shard` halves).
 
+## 2026-12-20 (night): ticket 08 = V9, AI scores and texts from vidIQ
+
+- Built + reviewed on branch `vidiq-data-08-ai-texts` (no migration, server routes only, no page changed), pushed. **Waits for the user's OK to merge.** Details, live findings and gaps: the ticket's "Built" section and PARITY.
+- Server: `server/vidiq-ai.ts` (`/api/ai/...`), `startJob` / `pollJob` in `server/vidiq.ts` for jobs that make something new on every click.
+- vidIQ has no script tool: the Script Writer moved to V10 (ticket 09). Writing to YouTube moved to your-channel 03.
+- **To do:** one real reply of each route (65 credits in all; thumbnails need the daily limit raised above 22), after the ticket 05-07 checks.
+- vidIQ credits: 48. One was spent by mistake: opening vidIQ's `/optimize?video_id=...&tab=chapters` writes a description by itself. Don't open that drawer for checks.
+- The rising-keywords test "snapshots and top 10s follow the 30-day cleanup" failed once in a full run and passed in every run after; its error was not caught.
+
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V9 in tickets/ORDER.md, TDD + code-review skills.
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V10 in tickets/ORDER.md, TDD + code-review skills.

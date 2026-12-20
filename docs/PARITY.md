@@ -62,14 +62,14 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Optimize video list | Same (vidIQ data) | data: vidiq-data 07 (`/api/my-channel/videos`, private and scheduled too); page: your-channel 02 |
 | Unlock video (credits) | Skip |  |
 | Video detail drawer | Same | your-channel 03 |
-| Title score and title suggestions | Own data | ai-tools 02 |
-| Thumbnail score, feedback and AI thumbnails | Own data | thumbnails-video 01 |
+| Title score and title suggestions | Own data | vidIQ's scores and titles: vidiq-data 08 (`/api/ai/title-score`, `/api/ai/titles`); page: ai-tools 02 |
+| Thumbnail score, feedback and AI thumbnails | Own data | vidIQ's score, feedback (Free: one fix) and pictures: vidiq-data 08; page: thumbnails-video 01 |
 | Description, tags, chapters, ad-risk note (SEO) | Own data | your-channel 03 |
 | AI Video Review | Own data | ai-tools 13 |
 | Drafts and upload | Same | your-channel 04 |
 | Video audit | Own data | your-channel 06 |
 | Reviews | Same | ai-tools 14 |
-| Thumbnails page | Own data | thumbnails-video 03 |
+| Thumbnails page | Own data | vidIQ's pictures: vidiq-data 08 (`/api/ai/thumbnails`, `/api/ai/thumbnail-edit`); page: thumbnails-video 03 |
 | YT preview | Same | thumbnails-video 02 |
 | Channel settings (and Connect channel, once, like vidIQ) | Same | vidiq-data 10 (built: Channel Settings page, Add Channel dialog, current channel in the account menu, vidIQ's gate on Top Search Terms; Instagram block shown, connect in other-sites) |
 | Shared sidebar (every page in this section) | Same | built |
@@ -88,8 +88,8 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Generate canvas | Own data | ai-tools 07 |
 | Create (daily idea hub) | Own data | ai-tools 07 |
 | Blueprints | Own data | ai-tools 07 |
-| AI Title Generator | Own data | ai-tools 04 |
-| Script Writer | Own data | ai-tools 05 |
+| AI Title Generator | Own data | vidIQ's titles: vidiq-data 08; page: ai-tools 04 |
+| Script Writer | Own data | vidIQ's MCP server has no script tool: vidiq-data 09 (web API); page: ai-tools 05 |
 | Clips | Own data | thumbnails-video 06 |
 | Custom captions | Same | thumbnails-video 07 |
 | Clips editor | Own data | thumbnails-video 08 |
@@ -124,11 +124,11 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Instagram onboarding and insights | Copied via vidIQ (was Can't: needs Instagram data) | vidiq-data 11 |
 | Instagram Daily Reels (AI Coach) | Copied via vidIQ (was Can't: needs Instagram data) | vidiq-data 11 |
 | Idea validation | Own data | ai-tools 06 |
-| AI comment replies (comment responder) | Own data | ai-tools 12 |
+| AI comment replies (comment responder) | Own data | vidIQ's drafts: vidiq-data 08 (`/api/ai/comment-replies`); page: ai-tools 12 |
 | Shorts pre-publish forecast | Own data | ai-tools 13 |
 | Video packages (title + thumbnail sets) | Own data | thumbnails-video 05 |
 | Channel insights via the extension (YouTube Studio data) | Own data | extension-studio 05 |
-| Transcript pipeline for chapters | Own data | transcript: vidiq-data 07 (`/api/videos/:id/transcript`); chapters: ai-tools 03 |
+| Transcript pipeline for chapters | Own data | transcript: vidiq-data 07 (`/api/videos/:id/transcript`); chapters: vidiq-data 08 (`/api/ai/chapters`); page: ai-tools 03 |
 | Likeness photo, subject images, face enhancer | Own data | thumbnails-video 04 |
 | Background AI audit trigger | Own data | ai-tools 13 |
 | Video metadata snapshots | Same | your-channel 03 |
