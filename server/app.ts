@@ -23,6 +23,7 @@ import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { createTracker } from './tracker.ts';
 import { createVidiq, VidiqError } from './vidiq.ts';
 import { createVidiqChannels } from './vidiq-channels.ts';
+import { createVidiqHistory } from './vidiq-history.ts';
 import { createVidiqVideos } from './vidiq-videos.ts';
 import { createYouTube, YouTubeError } from './youtube.ts';
 
@@ -167,6 +168,7 @@ export function createApp(deps: AppDeps) {
   const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const vidiqVideos = createVidiqVideos({ vidiq, tracker, topics: forYou.topics, now: deps.now });
   const vidiqChannels = createVidiqChannels({ store, vidiq, channels, youtube, searches, topics: forYou.topics, now: deps.now });
+  const vidiqHistory = createVidiqHistory({ vidiq, tracker, youtube, store, now: deps.now });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
@@ -226,6 +228,13 @@ export function createApp(deps: AppDeps) {
     if (path === '/api/settings/niche-keywords' && req.method === 'GET') return sendJson(res, 200, { keywords: await mostViewed.nicheKeywords() });
     if (path === '/api/settings/niche-keywords' && req.method === 'POST') {
       return sendJson(res, 200, { keywords: await mostViewed.setNicheKeywords((await readJson(req)).keywords) });
+    }
+    if (req.method === 'GET' && path === '/api/videos/details') return sendJson(res, 200, await vidiqHistory.details(url.searchParams.get('ids') ?? ''));
+    const aboutVideo = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/(history|changes|earnings)$/);
+    if (aboutVideo) {
+      const [, id, what] = aboutVideo;
+      if (what === 'history') return sendJson(res, 200, await vidiqHistory.history(id, url.searchParams.get('period') ?? 'all'));
+      return sendJson(res, 200, await (what === 'changes' ? vidiqHistory.changes(id) : vidiqHistory.earnings(id)));
     }
     const videoMatch = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]+)$/);
     if (videoMatch) {

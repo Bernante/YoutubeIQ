@@ -18,7 +18,7 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 - **Search volume:** vidIQ's own estimate. YouTube gives it to nobody; ours is demand from views (`docs/keywords-rea.md`).
 - **Outlier scores are vidIQ's own** on the Videos, Shorts and Thumbnails tabs (vidiq-data 04). Tracked channels, the For You rows and Telegram alerts use our copy of its rule (`docs/calibration.md`, typically within a few percent); the lists show vidIQ's score while a vidIQ reply from the last 24 hours holds the video.
 - **Outliers and Most Viewed across all of YouTube:** vidIQ has collected millions of videos for years. We see our tracked channels, YouTube's charts and what a search returns.
-- **History from before we started, and over 30 days:** not available, or against YouTube's storage rule (DECISIONS #7).
+- **History from before we started, and over 30 days:** from vidIQ for channels (vidiq-data 05) and videos (vidiq-data 06); without vidIQ, not available or against YouTube's storage rule (DECISIONS #7).
 - **AI scores and texts:** vidIQ's prompts and models run on its servers. Ours does the same job with its own wording and scores.
 - **Looks:** layout is copied; vidIQ's name, logo, graphics and code are not (DECISIONS #13).
 
@@ -228,8 +228,8 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-85 Upgrade / Max upsell modal | Skip |  |
 | YT-86 Pin-extension popup | Skip |  |
 | YT-87 Firefox storage-blocked notice | Skip |  |
-| YT-26 Thumbnail Gallery (thumbnail history) | Own data | extension-youtube 04 |
-| YT-48 Title & thumbnail change history | Own data | extension-youtube 04 |
+| YT-26 Thumbnail Gallery (thumbnail history) | Same (vidIQ data) | data: vidiq-data 06 (`/api/videos/:id/changes`); window: extension-youtube 04 |
+| YT-48 Title & thumbnail change history | Same (vidIQ data) | data: vidiq-data 06 (`/api/videos/:id/changes`), VPH effect by the extension's own rule (up 44% on the checked video, as vidIQ's panel); list: extension-youtube 04 |
 | YT-57 Video insights panel (new watch-page scorecard) | Own data | extension-youtube 03 |
 | YT-58 Legacy watch-page scorecard (Views / Overview / AI Coach) with SEO checklist | Own data | extension-youtube 03 |
 | YT-59 Video tags viewer + copy/export | Same | page built (ticket 09), rest extension-youtube 03 |
@@ -249,7 +249,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-74 GIF comments (Tenor) | Same | extension-youtube 11 |
 | YT-76 Watch-page connect-channel banner (after web login) | Skip |  |
 | YT-25 Thumbnail hover More Tools menu | Same | extension-youtube 09 |
-| YT-28 Inline video badges (VPH, outlier score, subscriber count) | Own data | extension-youtube 02 |
+| YT-28 Inline video badges (VPH, outlier score, subscriber count) | Same (vidIQ data) | data: vidiq-data 06 (`/api/videos/details`, VPH and outlier score; subscriber count comes with the badges); badges: extension-youtube 02 |
 | YT-30 Outlier score onboarding tooltip | Skip |  |
 | YT-32 Shorts creation date chip | Same | extension-youtube 02 |
 | YT-33 Per-result 'Keywords' chip on search results | Own data | extension-youtube 05 |

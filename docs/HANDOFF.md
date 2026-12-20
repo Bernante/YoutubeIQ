@@ -93,6 +93,13 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 - **To do after merging:** open Competitors and Research > Channels on the live app and compare with vidIQ: no real reply of these paid tools has been seen yet (daily limit reached while building). First visit to Competitors costs 20 credits, the whole youtubeIQ daily limit.
 - vidIQ credits: 49.
 
+## 2026-12-20 (afternoon): ticket 06 = V7, video history from vidIQ
+
+- Built + reviewed on branch `vidiq-data-06-video-history` (no migration, server routes only, nothing new to see on the pages). **Not merged: waits for the user's OK.** Details, live findings and gaps: the ticket's "Built" section and PARITY.
+- Server: `server/vidiq-history.ts` (`/api/videos/:id/history`, `/changes`, `/earnings`, `/api/videos/details?ids=`).
+- **To do:** one real reply of each of the 4 tools (20 credits, a whole day's youtubeIQ limit; the Pacific day starts 16:00 Philippine time). Best together with the ticket 05 check, on two different days. The daily limit was used up while building, so no credits were spent.
+- vidIQ credits: 49.
+
 ## First message for the new chat
 
-> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V7 in tickets/ORDER.md, TDD + code-review skills.
+> Continue youtubeIQ from docs/HANDOFF.md (Downloads\youtubeiq). Next: V8 in tickets/ORDER.md, TDD + code-review skills.
