@@ -148,7 +148,7 @@ export function createMyChannel(deps: { vidiq: Vidiq; analytics: Analytics; chan
     };
   }
 
-  /** vidIQ's own Top Search Terms: all its rows on every plan, most watch time first (0 credits; vidIQ's page, seen 2026-12-20). */
+  /** vidIQ's own Top Search Terms: all its rows on every plan, most watch time first (0 credits), from `days` days ago to today as its page asks (seen 2026-12-20). */
   async function vidiqSearchTerms(days: number) {
     const now = deps.now();
     const dates = `start=${pacificDay(new Date(now.getTime() - days * DAY))}&end=${pacificDay(now)}`;

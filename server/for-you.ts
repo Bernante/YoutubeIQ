@@ -155,7 +155,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
       try {
         const found = await detect();
         if (found.length) await writeSetting(store, DETECTED, list = found);
-        else out.notes.push('GROQ_API_KEY is not set, so topics can\'t be detected. Connect vidIQ, add the key, or pick topics with Manage.');
+        else out.notes.push('GROQ_API_KEY is not set, so topics can\'t be detected. Add the key, or pick topics with Manage.');
       } catch (err) {
         if (err instanceof GroqLimitError) {
           await writeSetting(store, RETRY, true);

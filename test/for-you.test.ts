@@ -292,8 +292,10 @@ test("with vidIQ connected, the topics are the ones vidIQ detected, without thei
   assert.equal(vidiq.state.webCalls[0].url, '/pyapi/onboarding/topics?channel_id=UCpbgloPu2UqmfGUVGLj4VXQ');
 });
 
-test('when vidIQ gives no topics, Groq still finds them', async (t) => {
-  const { h, topics } = await withVidiq(() => new Response('blocked', { status: 403 }));
-  t.after(h.close);
-  assert.deepEqual(topics, ['From Groq']);
+test('when vidIQ refuses or has no topics, Groq still finds them', async (t) => {
+  for (const reply of [() => new Response('blocked', { status: 403 }), () => Response.json(null), { detected_topics: [] }]) {
+    const { h, topics } = await withVidiq(reply);
+    t.after(h.close);
+    assert.deepEqual(topics, ['From Groq']);
+  }
 });

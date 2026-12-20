@@ -332,3 +332,19 @@ test('a web page read with an ended sign-in gets a fresh one and asks once more'
   assert.equal((await h.get('/api/keywords/top-search-terms?days=7')).body.terms.length, 1);
   assert.deepEqual(vidiq.webCalls.map((c) => c.auth), ['access-1', 'access-2']);
 });
+
+test('when vidIQ asks for a fresh sign-in, the page read gets one and asks once more', async (t) => {
+  let asked = 0;
+  const reply = () => Response.json(terms([['claude code', 12, 30]]), { headers: asked++ ? {} : { 'x-vidiq-auth-refresh-required': 'true' } });
+  const { h, vidiq } = await app({}, { web: { [TERMS]: reply } });
+  t.after(h.close);
+  assert.equal((await h.get('/api/keywords/top-search-terms?days=7')).status, 200);
+  assert.deepEqual(vidiq.webCalls.map((c) => c.auth), ['access-1', 'access-2']);
+});
+
+test('without a channel at vidIQ and without Google, Top Search Terms say what to connect', async (t) => {
+  const { h } = await app({ vidiq_user_channels: { structuredContent: { channels: [], authenticatedAs: 'owner@example.com' } } });
+  t.after(h.close);
+  const { status, body } = await h.get('/api/keywords/top-search-terms?days=7');
+  assert.deepEqual([status, body.error], [400, 'No YouTube channel is connected to vidIQ. Connect it in Channel Settings.']);
+});

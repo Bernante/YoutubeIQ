@@ -30,7 +30,7 @@ youtubeIQ signs in to vidIQ's MCP server (`mcp.vidiq.com`) once, with the owner'
 
 ## Implementation Decisions
 
-- **One seam:** a server module `server/vidiq.ts` with `callTool(name, args)` (MCP JSON-RPC over Streamable HTTP) and, only where needed, `webGet(path)`. Every feature goes through it; tests replace it with a fake vidIQ.
+- **One seam:** a server module `server/vidiq.ts` with `callTool(name, args)` (MCP JSON-RPC over Streamable HTTP) and, only where needed, `webRead(path)`. Every feature goes through it; tests replace it with a fake vidIQ.
 - **Connection:** OAuth 2.1 with dynamic client registration (public client, PKCE S256) against `https://mcp.vidiq.com/mcp`; redirect `PUBLIC_URL + /api/vidiq/callback` (laptop: `http://localhost:4545/api/vidiq/callback`). One connection per team, made by an owner. Tokens encrypted with `TOKEN_KEY` (same as the Google token, ticket vercel-supabase 11), stored in the database. Refresh 120 s before expiry (vidIQ web app's rule); save every token the refresh returns.
 - **Credits:** reply cache in the database keyed by tool + arguments, kept 24 h for research tools (vidIQ's data changes daily) and 1 h for live stats; a daily team-wide credit limit in Settings (owner sets it; default 20 a day = 600 a month); refused calls show "Daily vidIQ credit limit reached".
 - **Plan gates:** show the rows vidIQ shows on the account's plan; read the plan from vidIQ, never unlock hidden rows.

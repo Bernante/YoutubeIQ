@@ -332,7 +332,7 @@ export function createVidiq(deps: {
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     let res = await ask(await accessToken());
-    if (res.status === 401) res = await ask(await accessToken(true));
+    if (res.status === 401 || res.headers.get('x-vidiq-auth-refresh-required') === 'true') res = await ask(await accessToken(true));
     if (!res.ok) throw new VidiqError(`vidIQ answered ${res.status}. Try again later.`);
     const reply = await res.json().catch(() => { throw new VidiqError('vidIQ sent an answer youtubeIQ cannot read. Try again later.'); });
     await saveReply(WEB, hash, reply, 0);

@@ -18,11 +18,11 @@ export function createVidiqTopics(deps: { vidiq: Vidiq; myChannelId: (wanted: st
 
   return {
     /** The topics behind Keywords > For you, without the emoji vidIQ puts in front. */
-    detected: () => read(async (id) => (await vidiq.webRead<{ detected_topics?: string[] }>(`/pyapi/onboarding/topics?channel_id=${id}`))
-      .detected_topics?.map((topic) => topic.replace(/^[^\p{L}\p{N}]+/u, ''))),
+    detected: () => read(async (id) => (await vidiq.webRead<{ detected_topics?: string[] } | null>(`/pyapi/onboarding/topics?channel_id=${id}`))
+      ?.detected_topics?.map((topic) => topic.replace(/^[^\p{L}\p{N}]+/u, ''))),
     /** The words vidIQ's outlier and channel lists search for when no phrase is typed (seen live 2026-12-20). */
-    niche: () => read(async (id) => (await vidiq.webRead<{ sub_niche?: string }>('/pyapi/auto_competitors?limit=20', { channel_id: id }))
-      .sub_niche?.split(',').map((x) => x.trim()).filter(Boolean)),
+    niche: () => read(async (id) => (await vidiq.webRead<{ sub_niche?: string } | null>('/pyapi/auto_competitors?limit=20', { channel_id: id }))
+      ?.sub_niche?.split(',').map((x) => x.trim()).filter(Boolean)),
   };
 }
 export type VidiqTopics = ReturnType<typeof createVidiqTopics>;

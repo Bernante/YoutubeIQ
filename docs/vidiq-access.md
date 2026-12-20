@@ -44,7 +44,7 @@ What the vidIQ web app does itself (code, `Y1n4Fhy8.js`):
 - A reply with header `x-vidiq-auth-refresh-required: true` makes the app refresh and retry.
 - Sign-in needs reCAPTCHA (and Google sign-in for Google accounts), so a server can't sign in by itself.
 
-Problems for a server: the session must be copied out of a signed-in browser, the browser and the server then fight over one rotating refresh token, the session has a lifetime cap, and it looks like a browser pretending. So this door is used only for pages with no MCP tool, and only if ticket 01 finds the MCP token is refused on `api.vidiq.com` (it is tried first).
+Problems for a server: the session must be copied out of a signed-in browser, the browser and the server then fight over one rotating refresh token, the session has a lifetime cap, and it looks like a browser pretending. None of that was needed: the MCP token works on `api.vidiq.com` (ticket 01), so youtubeIQ reads this API with it (`webRead`, ticket 09). Only for pages with no MCP tool, only reads that are free on vidIQ's own page, and without `X-Vidiq-Client`, which would say youtubeIQ is vidIQ's web app. A paid MCP tool is never swapped for a free web address just to save credits (DECISIONS #29): the Top Search Terms page has no tool of its own, so it counts as a page without one.
 
 **Plan gates:** youtubeIQ shows what vidIQ shows for the account's plan. Some web replies carry more rows than a Free page shows (outliers 50 for 12): youtubeIQ shows the same 12, never the hidden rows. Top Search Terms shows all 25 on its own tab (3 only on the For You card), seen live 2026-12-20. Which web addresses answer a server: vidiq-data ticket 09.
 
