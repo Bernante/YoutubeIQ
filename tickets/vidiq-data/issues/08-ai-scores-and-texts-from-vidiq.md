@@ -4,7 +4,7 @@
 
 **Blocked by:** 02.
 
-**Status:** built on branch `vidiq-data-08-ai-texts`, waits for the owner's OK
+**Status:** done (merged 2026-12-20)
 
 - [x] Async tools: submit, then `vidiq_job_poll` (0 credits) until done, with vidIQ's progress wording.
 - [x] Every paid AI button shows its credit cost before the click, like vidIQ: `GET /api/ai/costs` gives the number; the buttons come with each page's ticket (vidIQ shows only the number, "22").

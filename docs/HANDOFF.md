@@ -109,7 +109,7 @@ Part 2 (a day later): job log clean, backup artifact exists, copy again, `npm ru
 
 ## 2026-12-20 (night): ticket 08 = V9, AI scores and texts from vidIQ
 
-- Built + reviewed on branch `vidiq-data-08-ai-texts` (no migration, server routes only, no page changed), pushed. **Waits for the user's OK to merge.** Details, live findings and gaps: the ticket's "Built" section and PARITY.
+- Built + reviewed on branch `vidiq-data-08-ai-texts` (no migration, server routes only, no page changed), pushed. **User OK'd; merged to `main` 2026-12-20.** Details, live findings and gaps: the ticket's "Built" section and PARITY.
 - Server: `server/vidiq-ai.ts` (`/api/ai/...`), `startJob` / `pollJob` in `server/vidiq.ts` for jobs that make something new on every click.
 - vidIQ has no script tool: the Script Writer moved to V10 (ticket 09). Writing to YouTube moved to your-channel 03.
 - **To do:** one real reply of each route (65 credits in all; thumbnails need the daily limit raised above 22), after the ticket 05-07 checks.
