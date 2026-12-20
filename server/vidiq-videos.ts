@@ -8,7 +8,7 @@ import { VidiqError, type Vidiq } from './vidiq.ts';
 const DAY = 86_400_000;
 /** The countries of vidIQ's Videos, Shorts and Thumbnails tabs ("Country: 4 selected"). The MCP tool takes only one, so its reply is cut to these.
  * shortcut: a rare phrase can leave fewer cards than vidIQ shows; ask once per country (5 credits each) if that matters. */
-const COUNTRIES = ['US', 'GB', 'CA', 'AU'];
+export const COUNTRIES = ['US', 'GB', 'CA', 'AU'];
 /** vidIQ's search windows, in days. */
 const WINDOWS = [['thisWeek', 7], ['thisMonth', 30], ['threeMonths', 90], ['sixMonths', 180], ['oneYear', 365], ['twoYears', 730]] as const;
 /** Our sort names in vidIQ's words; Best match is vidIQ's own order. */

@@ -25,10 +25,11 @@ const LIMIT_SETTING = 'vidiq_daily_limit';
 const WARNED_SETTING = 'vidiq_credit_warning_day';
 export const DEFAULT_DAILY_LIMIT = 20;
 const DAY_MS = 86_400_000;
-/** How long a reply is reused (ticket 02): live numbers 1 hour, account and balance 1 minute, research 24 hours. */
+/** How long a reply is reused (ticket 02): live numbers 1 hour, account, balance and competitor list 1 minute, channel history 31 days, research 24 hours. */
 const MAX_AGE: Record<string, number> = {
   vidiq_video_stats: 3_600_000, vidiq_channel_analytics: 3_600_000,
-  vidiq_balance: 60_000, vidiq_user_channels: 60_000, vidiq_get_profile: 60_000,
+  vidiq_channel_stats: 31 * DAY_MS, // two years of history; our own daily counts continue it (ticket 05)
+  vidiq_balance: 60_000, vidiq_list_competitors: 60_000, vidiq_user_channels: 60_000, vidiq_get_profile: 60_000,
 };
 const COSTS: Record<string, number | null> = TOOLS.credits;
 /** Only replies of tools vidIQ marks read-only are reused: a tool that changes something or polls a job always runs. */
@@ -247,10 +248,6 @@ export function createVidiq(deps: {
       WHERE vidiq_spend.credits + excluded.credits <= $3`, [day, credits, limit]) > 0;
   }
 
-  /**
-   * Calls one vidIQ MCP tool through the team's reply cache and daily credit limit: a recent reply is reused for free;
-   * past the limit the last cached reply comes back with `notice`, or the call is refused.
-   */
   /** The cached reply for this call (any age), its hash, and whether it is still fresh. */
   async function cacheRow(name: string, args: Record<string, unknown>) {
     const hash = createHash('sha256').update(stableJson(args)).digest('hex');
@@ -260,14 +257,28 @@ export function createVidiq(deps: {
     return { hash, cached, fresh: !!cached && deps.now().getTime() - Date.parse(cached.fetched_at) < (MAX_AGE[name] ?? DAY_MS) };
   }
 
-  async function callTool(name: string, args: Record<string, unknown> = {}): Promise<ToolResult & { notice?: string }> {
+  const running = new Map<string, Promise<ToolResult & { notice?: string }>>();
+
+  /**
+   * Calls one vidIQ MCP tool through the team's reply cache and daily credit limit: a recent reply is reused for free;
+   * past the limit the last cached reply comes back with `notice`, or the call is refused.
+   */
+  function callTool(name: string, args: Record<string, unknown> = {}): Promise<ToolResult & { notice?: string }> {
+    if (!CACHED.has(name)) return callOnce(name, args); // a tool that changes something runs every time
+    const key = name + stableJson(args);
+    const going = running.get(key) ?? callOnce(name, args).finally(() => running.delete(key));
+    running.set(key, going);
+    return going;
+  }
+
+  async function callOnce(name: string, args: Record<string, unknown>): Promise<ToolResult & { notice?: string }> {
     const { hash, cached, fresh } = await cacheRow(name, args);
     if (fresh) return JSON.parse(cached!.reply);
 
     const cost = COSTS[name];
     if (cost === null) throw new VidiqError(`youtubeIQ doesn't know what ${name} costs, so it won't call it.`);
     const { day, limit } = await spend();
-    // shortcut: two identical calls at the same moment both miss the cache and both pay; share one in-flight call if that shows up.
+    // shortcut: identical calls at the same moment share one payment per server process only; a lock in the database would cover several.
     if (cost && !(await charge(day, cost, limit))) {
       if (cached) return { ...JSON.parse(cached.reply), notice: LIMIT_MESSAGE };
       throw new VidiqError(LIMIT_MESSAGE + '.');

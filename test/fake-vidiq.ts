@@ -6,6 +6,8 @@ import { TEST_ENV } from './harness.ts';
 /** vidIQ's real vidiq_user_channels reply (2026-12-19), email replaced. */
 const USER_CHANNELS = JSON.parse(readFileSync(new URL('fixtures/vidiq/vidiq_user_channels.json', import.meta.url), 'utf8'));
 
+const NO_COMPETITORS = { structuredContent: { competitors: [] } };
+
 export const ENV = { ...TEST_ENV, TOKEN_KEY: 'a-test-token-key-that-is-long-enough-123' };
 export const MCP = 'https://mcp.vidiq.com/mcp';
 
@@ -19,7 +21,7 @@ export type FakeState = {
   refuseRefresh?: boolean;
   /** The MCP endpoint answers 401 this many more times. */
   mcp401?: number;
-  /** A tool's reply, or a function of its arguments. */
+  /** A tool's reply, or a function of its arguments (it may take its time). */
   tools: Record<string, unknown>;
   calls: { name: string; args: Record<string, unknown> }[];
   seen: { method: string; auth: string | null; session: string | null }[];
@@ -27,7 +29,7 @@ export type FakeState = {
 
 /** vidIQ's MCP server: dynamic registration, PKCE authorize/token, rotating refresh tokens, Streamable HTTP JSON-RPC. */
 export function fakeVidiq(over: Partial<FakeState> = {}) {
-  const s: FakeState = { registered: 0, live: new Set(), issued: 0, access: new Set(), seen: [], calls: [], ...over, tools: { vidiq_user_channels: USER_CHANNELS, ...over.tools } };
+  const s: FakeState = { registered: 0, live: new Set(), issued: 0, access: new Set(), seen: [], calls: [], ...over, tools: { vidiq_user_channels: USER_CHANNELS, vidiq_list_competitors: NO_COMPETITORS, vidiq_update_competitors: NO_COMPETITORS, ...over.tools } };
   const challenges = new Map<string, string>();
   const tokens = () => {
     s.issued++;
@@ -70,7 +72,7 @@ export function fakeVidiq(over: Partial<FakeState> = {}) {
       if (msg.method === 'tools/call') {
         s.calls.push({ name: msg.params.name, args: msg.params.arguments });
         const tool = s.tools[msg.params.name];
-        const result = (typeof tool === 'function' ? tool(msg.params.arguments) : tool) ?? { isError: true, content: [{ type: 'text', text: 'unknown tool' }] };
+        const result = (typeof tool === 'function' ? await tool(msg.params.arguments) : tool) ?? { isError: true, content: [{ type: 'text', text: 'unknown tool' }] };
         // Answered as an event stream, as Streamable HTTP servers may.
         return new Response(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: msg.id, result })}\n\n`, { headers: { 'content-type': 'text/event-stream' } });
       }

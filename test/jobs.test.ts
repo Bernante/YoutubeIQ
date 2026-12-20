@@ -177,6 +177,7 @@ test('top videos sort by views or by VPH and can be limited to one channel', asy
   assert.deepEqual(await ids('?sort=vph'), [fast.id, big.id]);
   assert.deepEqual(await ids(`?sort=vph&channel=${a.id}`), [big.id]);
   assert.equal((await h.get('/api/videos?sort=likes')).status, 400);
+  assert.equal((await h.get('/api/videos?days=month')).status, 400);
 });
 
 test('a channel\'s tags export as CSV, most used first, safe to open in a spreadsheet', async (t) => {

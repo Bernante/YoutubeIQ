@@ -11,12 +11,15 @@ type Found = { channels: FoundChannel[]; updatedAt: string; searchesLeft: number
 
 export const SEARCH_COST = 'Uses 1 of today\'s 50 searches (about 100 YouTube units; free again for 24 hours).';
 
+/** Tracks a channel here and on vidIQ; `vidiq` is vidIQ's refusal, such as at the plan's limit. */
+export const trackChannel = (id: string) => api<{ vidiq?: string }>('POST', '/api/channels', { input: id });
+
 const avgViews = (c: FoundChannel) => (c.videoCount ? c.views / c.videoCount : 0);
 const SORTS: Record<string, [string, ((c: FoundChannel) => number) | null]> = {
   match: ['Best match', null], subs: ['Subscribers', (c) => c.subscribers ?? -1], views: ['Views', (c) => c.views], avg: ['Avg. views', avgViews],
 };
 
-/** Channels YouTube finds for a name, as cards with a Track button (LAYOUT.md 5e; smaller in the Competitors side card). */
+/** Channels YouTube finds for a name, as small cards with a Track button, in the Competitors page's channel picker. */
 export function ChannelSearch({ q, canTrack, onTracked }: { q: string; canTrack: boolean; onTracked?: () => void }) {
   const [found, setFound] = useState<Found | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +37,8 @@ export function ChannelSearch({ q, canTrack, onTracked }: { q: string; canTrack:
   async function track(c: FoundChannel) {
     setTrackError(null);
     try {
-      await api('POST', '/api/channels', { input: c.id });
+      const { vidiq } = await trackChannel(c.id);
+      if (vidiq) setTrackError(vidiq);
       setFound((f) => f && { ...f, channels: f.channels.map((x) => (x.id === c.id ? { ...x, tracked: true } : x)) });
       onTracked?.();
     } catch (err) {
@@ -79,7 +83,7 @@ export function ChannelSearch({ q, canTrack, onTracked }: { q: string; canTrack:
   );
 }
 
-function TrackButton({ title, track }: { title: string; track: () => Promise<void> }) {
+export function TrackButton({ title, track }: { title: string; track: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   async function click() {
     setBusy(true);

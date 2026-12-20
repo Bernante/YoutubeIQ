@@ -30,7 +30,7 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Channel stats header with milestone progress | Same | your-channel 09 |
 | Milestones / achievements cards | Same | your-channel 09 |
 | Latest Video (launch window) card | Same | your-channel 10 |
-| Suggested Competitors card | Same | your-channel 10 |
+| Suggested Competitors card | Same (vidIQ data) | data: vidiq-data 05 (`/api/channels/suggested`); card: your-channel 10 |
 | Trending Keyword card | Own data | keyword-extras 03 |
 | Other feed card types | Own data | your-channel 10 |
 | Race to 4K | Own data (progress bar yes; the contest is theirs) | your-channel 09 |
@@ -52,9 +52,9 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Outlier videos (Videos tab) | Same (vidIQ data) | vidiq-data 04: same videos, order and scores as vidIQ's page for "claude code" (12 of 12, 2026-12-19). Without a phrase: topics youtubeIQ detects, not vidIQ's own topic text (Close). Paid plans: no Gems, AI label and Country chips yet |
 | Outlier Shorts (Shorts tab) | Same (vidIQ data) | vidiq-data 04: the same 15 Shorts as vidIQ's page, 4 of them in swapped places |
 | Thumbnail search and similar thumbnails | Close (vidIQ data) | vidiq-data 04: vidIQ's `vidiq_similar_thumbnails`; its web page uses another search (4 of 50 the same for one video). No picture upload (the tool takes none) |
-| Breakout channels (Channels tab) | Own data | channel search built (ticket 10), rest keyword-extras 04 |
+| Breakout channels (Channels tab) | Same (vidIQ data) | vidiq-data 05: `vidiq_channel_search`, vidIQ's order, locks and blurred cards. Without a phrase: topics youtubeIQ detects, not vidIQ's own topic text (Close). For You row: keyword-extras 04 |
 | Trending outlier mode (hidden) | Same (vidIQ data) | vidiq-data 04: hidden on vidIQ too, so it has no button on Outliers; its data is Most Viewed > Trending |
-| Competitors page | Own data (60-day and 12-month history blocked by the 30-day storage rule) | built |
+| Competitors page | Same (vidIQ data) | vidiq-data 05: vidIQ's 2026-12 layout; 30 days, 60 days and 12 months from `vidiq_channel_stats`. Gains can differ in the last digit (daily totals). No "video idea" button on the cards yet (ai-tools 08) |
 | Add competitor deep link | Same | your-channel 11 |
 | Setup keywords / setup competitors | Same | your-channel 11 |
 | Subscribers page | Copied via vidIQ (was Can't: who else your viewers watch is not in any public API) | vidiq-data 11 |

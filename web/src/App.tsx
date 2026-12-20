@@ -4,7 +4,6 @@ import {
 } from 'lucide-react';
 import { api, type Me } from './api.ts';
 import { AFFILIATE_ICON, MCP_ICON } from './vidiq-icons.ts';
-import { SEARCH_COST } from './ChannelCards.tsx';
 import { Competitors } from './Competitors.tsx';
 import { MostViewed } from './MostViewed.tsx';
 import { OUTLIER_COST } from './Outliers.tsx';
@@ -87,7 +86,7 @@ const SEARCH_BOX: Partial<Record<Tab, { placeholder: string; title: string }>> =
   videos: { placeholder: 'Find an outlier video...', title: OUTLIER_COST },
   shorts: { placeholder: 'Discover a viral short...', title: OUTLIER_COST },
   thumbnails: { placeholder: 'Search for a winning thumbnail...', title: OUTLIER_COST },
-  channels: { placeholder: 'Search for channels by name', title: SEARCH_COST },
+  channels: { placeholder: 'Search for channels by name', title: OUTLIER_COST },
 };
 const KEYWORD_BOX = { placeholder: 'Search for a winning keyword', title: "A new keyword costs 100 YouTube units (1 of today's 50 searches); one searched in the last 24 hours is free." };
 
@@ -299,6 +298,7 @@ export function App() {
         <header className="topbar">
           <h1>{item.label}</h1>
           {route.page === 'research' && <SearchBox tab={route.tab} q={route.q} />}
+          <div id="topbar-tools" />
           <QuotaCounter />
         </header>
         <main className="content">

@@ -33,8 +33,8 @@ function query(f: Filters, kind: 'video' | 'short') {
 }
 
 /** Pill chip that opens a small popover under it; closes on Escape, a click outside or Done. */
-export function Chip({ label, value, children, onClear, align, done = true }: {
-  label: string; value?: string; align?: 'right'; done?: boolean; children: ReactNode; onClear?: () => void;
+export function Chip({ label, value, children, onClear, align, icon, done = true }: {
+  label: string; value?: string; align?: 'right'; done?: boolean; icon?: ReactNode; children: ReactNode; onClear?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -49,7 +49,7 @@ export function Chip({ label, value, children, onClear, align, done = true }: {
   return (
     <div className="chip-wrap" ref={ref}>
       <button className={'chip' + (value ? ' on' : '')} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {value ? `${label}: ${value}` : label}
+        {value ? `${label}: ${value}` : label}{icon}
       </button>
       {open && (
         <div className={'popover' + (align ? ' popover--right' : '')} role="dialog" aria-label={label}>
@@ -65,16 +65,18 @@ export function Chip({ label, value, children, onClear, align, done = true }: {
 }
 
 /** A number that counts once typing is done (Enter, or leaving the field): each new filter can cost vidIQ credits. */
-function NumberInput({ value, onCommit }: { value: string; onCommit: (value: string) => void }) {
+export function NumberInput({ value, onCommit }: { value: string; onCommit: (value: string) => void }) {
   return <input type="number" min={0} inputMode="numeric" defaultValue={value} placeholder="0" autoFocus
     onBlur={(e) => onCommit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') onCommit(e.currentTarget.value); }} />;
 }
 
+/** The filters of each tab, in vidIQ's order. */
+const lockedChips = (variant: Variant) => ['Gems', 'Views', 'Outlier', 'Views/hour', 'Subscribers', 'Published', ...(variant === 'videos' ? ['AI label'] : []), 'Country: 4 selected',
+  ...(variant === 'thumbnails' ? [] : ['Exact Match']), ...(variant === 'shorts' ? [] : ['Video Length'])];
+
 /** vidIQ's filter row on the Free plan: every chip has a lock and opens "Unlock Advanced Filters". */
-function LockedChips({ variant }: { variant: Variant }) {
+export function LockedChips({ chips }: { chips: string[] }) {
   const [open, setOpen] = useState(false);
-  const chips = ['Gems', 'Views', 'Outlier', 'Views/hour', 'Subscribers', 'Published', ...(variant === 'videos' ? ['AI label'] : []), 'Country: 4 selected',
-    ...(variant === 'thumbnails' ? [] : ['Exact Match']), ...(variant === 'shorts' ? [] : ['Video Length'])];
   return (
     <div className="chip-row chip-row--locked" role="group" aria-label="Filters">
       {chips.map((c) => (
@@ -98,6 +100,16 @@ function UnlockDialog({ onClose }: { onClose: () => void }) {
     </dialog>
   );
 }
+
+/** vidIQ's offer over the blurred cards. */
+export const Upsell = ({ title, text }: { title: string; text: string }) => (
+  <>
+    <span className="upsell-icon"><Rocket size={22} aria-hidden /></span>
+    <h3>{title}</h3>
+    <p>{text}</p>
+    <UnlockButton />
+  </>
+);
 
 const UnlockButton = () => <a className="btn btn--primary" href={PLANS} target="_blank" rel="noreferrer"><Rocket size={16} aria-hidden /> Unlock with Boost</a>;
 
@@ -140,7 +152,7 @@ export function Outliers({ variant, q, similar }: { variant: Variant; q?: string
     <>
       {similar && <h2 className="similar-title">Similar Thumbnails</h2>}
       <div className="filter-bar">
-      {similar || (!data && !error) ? <span className="chip-row" /> : locked ? <LockedChips variant={variant} /> : <div className="chip-row chip-row--tight" role="group" aria-label="Filters">
+      {similar || (!data && !error) ? <span className="chip-row" /> : locked ? <LockedChips chips={lockedChips(variant)} /> : <div className="chip-row chip-row--tight" role="group" aria-label="Filters">
         <Chip label="Views" value={filters.minViews && `${n(Number(filters.minViews))}+`} onClear={() => set({ minViews: '' })}>
           <label className="field">Minimum views
             <NumberInput value={filters.minViews} onCommit={(minViews) => set({ minViews })} />
@@ -208,10 +220,7 @@ export function Outliers({ variant, q, similar }: { variant: Variant; q?: string
           })}
           {locked && data!.open! < videos.length && (
             <li className="upsell">
-              <span className="upsell-icon"><Rocket size={22} aria-hidden /></span>
-              <h3>Get Unlimited Outlier Videos</h3>
-              <p>Discover winning video ideas, titles, and thumbnails that drive more views.</p>
-              <UnlockButton />
+              <Upsell title="Get Unlimited Outlier Videos" text="Discover winning video ideas, titles, and thumbnails that drive more views." />
             </li>
           )}
         </ul>

@@ -73,7 +73,7 @@ test('a member sees every page the owner sees', async (t) => {
   const owner = await signIn('owner@gmail.com');
   await as(owner, 'POST', '/api/channels', { input: '@nateherk' });
 
-  for (const path of ['/api/me', '/api/quota', '/api/channels', '/api/channels/growth', '/api/videos', '/api/outliers', '/api/jobs', `/api/channels/${nate.id}/tags.csv`]) {
+  for (const path of ['/api/me', '/api/quota', '/api/channels', '/api/competitors', '/api/videos', '/api/outliers', '/api/jobs', `/api/channels/${nate.id}/tags.csv`]) {
     const asMember = await as(member, 'GET', path);
     const asOwner = await as(owner, 'GET', path);
     assert.equal(asMember.status, 200, path);
