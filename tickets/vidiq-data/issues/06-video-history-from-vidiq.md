@@ -4,7 +4,7 @@
 
 **Blocked by:** 02.
 
-**Status:** built, waits for the user's OK to merge
+**Status:** done (merged 2026-12-20)
 
 - [x] One server route per need, all through the cache (1 h for hourly stats, 24 h else).
 - [x] Badges on video cards (extension-youtube 02): one `vidiq_get_videos_by_ids` call per page of up to 50 cards (5 credits), cached 1 h; never one call per card. The video panel opened by a click uses `vidiq_video_stats`.
