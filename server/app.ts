@@ -26,6 +26,7 @@ import { createVidiqChannels } from './vidiq-channels.ts';
 import { createVidiqHistory } from './vidiq-history.ts';
 import { createMyChannel } from './vidiq-my-channel.ts';
 import { createVidiqAi } from './vidiq-ai.ts';
+import { createVidiqAccount } from './vidiq-account.ts';
 import { createVidiqPages } from './vidiq-pages.ts';
 import { createVidiqTopics } from './vidiq-topics.ts';
 import { createVidiqVideos } from './vidiq-videos.ts';
@@ -98,6 +99,8 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['DELETE', /^\/api\/vidiq\/connection$/],
   ['POST', /^\/api\/vidiq\/connect-channel$/],
   ['POST', /^\/api\/settings\//],
+  ['GET', /^\/api\/account(\/|$)/], // the vidIQ account belongs to the owner: its sign-ins and addresses are not the team's
+  ['POST', /^\/api\/account\//],
   ['POST', /^\/api\/keywords\/for-you\/run$/],
 ];
 
@@ -180,6 +183,7 @@ export function createApp(deps: AppDeps) {
   const rising = createRising({ store, youtube, now: deps.now });
   const ai = createVidiqAi({ vidiq, myChannelId: myChannel.channelId });
   const pages = createVidiqPages({ vidiq, now: deps.now });
+  const account = createVidiqAccount({ vidiq });
   const jobs = createJobs({
     store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, vidiq, vidiqChannels, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
@@ -255,6 +259,9 @@ export function createApp(deps: AppDeps) {
     if (aiJob) return sendJson(res, 200, await vidiq.pollJob(aiJob[1]));
     if (req.method === 'GET' && path === '/api/learn') return sendJson(res, 200, await pages.courses());
     if (req.method === 'GET' && path === '/api/coaches') return sendJson(res, 200, await pages.coaches());
+    if (req.method === 'GET' && path === '/api/account') return sendJson(res, 200, await account.account());
+    if (req.method === 'GET' && path === '/api/account/emails') return sendJson(res, 200, await account.emails());
+    if (req.method === 'POST' && path === '/api/account/emails') return sendJson(res, 200, await account.saveEmails((await readJson(req)).changes));
     if (req.method === 'GET' && path === '/api/plans') return sendJson(res, 200, await pages.plans());
     const learn = path.match(/^\/api\/learn\/([\da-f-]{36})(?:\/lessons\/([\da-f-]{36}))?$/);
     if (learn && req.method === 'GET') return sendJson(res, 200, await (learn[2] ? pages.lesson(learn[1], learn[2]) : pages.course(learn[1])));
@@ -320,6 +327,7 @@ export function createApp(deps: AppDeps) {
     }
     if (req.method === 'GET' && path === '/api/vidiq') return sendJson(res, 200, await vidiq.status());
     if (req.method === 'GET' && path === '/api/vidiq/credits') return sendJson(res, 200, await vidiq.credits());
+    if (req.method === 'GET' && path === '/api/vidiq/activity') return sendJson(res, 200, await account.activity(url.searchParams.get('cursor')));
     if (req.method === 'POST' && path === '/api/settings/vidiq-limit') return sendJson(res, 200, await vidiq.setDailyLimit((await readJson(req)).limit));
     if (req.method === 'GET' && path === '/api/vidiq/connect') return vidiq.connect(res);
     if (req.method === 'POST' && path === '/api/vidiq/connect-channel') return sendJson(res, 200, await vidiq.connectChannel());

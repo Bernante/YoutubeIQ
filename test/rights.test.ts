@@ -143,3 +143,12 @@ test('only the owner can connect or disconnect vidIQ; members see whether it is 
   }
   assert.deepEqual((await as(member, 'GET', '/api/vidiq')).body, { connected: false });
 });
+
+test('a member cannot see or change the owner\'s vidIQ account: its sign-ins, addresses and emails', async (t) => {
+  const { h, signIn, as } = await teamApp();
+  t.after(h.close);
+  const member = await signIn('member@gmail.com');
+  for (const [method, path] of [['GET', '/api/account'], ['GET', '/api/account/emails'], ['POST', '/api/account/emails']]) {
+    assert.equal((await as(member, method, path, method === 'POST' ? { changes: [] } : undefined)).status, 403, `${method} ${path}`);
+  }
+});

@@ -16,3 +16,7 @@
 Read these entries first, in `VIDIQ_FEATURES_FULL.md` (web report) and `VIDIQ_EXTENSION_FULL.md` (IDs) of the REA folder named in the spec:
 
 - Onboarding v2 AI channel analysis (web report)
+
+Added by vidiq-data 12 (was "Skip"):
+
+- [ ] The welcome question at `/survey`, live 2026-12-20: card with "Welcome", "How did you discover vidIQ?", Continue (off until one is picked), "Skip for now", and a list (Facebook / Instagram, AI Tools like ChatGPT, Google Search, TikTok, Online Courses, Friend or Family, vidIQ's YouTube Channel, Other YouTube Channels, more below). Shown to a new member once; nothing is sent to vidIQ.

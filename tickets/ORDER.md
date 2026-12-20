@@ -34,6 +34,7 @@ Before the feature tickets below: these swap youtubeIQ's own numbers for vidIQ's
 | V11 | The last 8 vidIQ features (were "Can't") | `/mattpocock-skills:implement tickets/vidiq-data/issues/11-last-eight-features.md` |
 | V12 | Copy the "Skip" rows too | `/mattpocock-skills:implement tickets/vidiq-data/issues/12-copy-the-skip-rows.md` |
 | V13 | Rising from vidIQ | `/mattpocock-skills:implement tickets/vidiq-data/issues/17-rising-from-vidiq.md` |
+| V14 | youtubeIQ in vidIQ's languages (best after the feature tickets) | `/mattpocock-skills:implement tickets/vidiq-data/issues/18-languages.md` |
 
 ## Then: the vidIQ features
 
@@ -87,6 +88,9 @@ Before the feature tickets below: these swap youtubeIQ's own numbers for vidIQ's
 | 50 | Chrome extension on YouTube | Shorts overlay | `/mattpocock-skills:implement tickets/extension-youtube/issues/13-shorts-overlay.md` |
 | 51 | Chrome extension on YouTube | YouTube's AI answers: who gets cited | `/mattpocock-skills:implement tickets/extension-youtube/issues/14-youtube-s-ai-answers-who-gets-cited.md` |
 | 52 | Chrome extension on YouTube | Engaged views | `/mattpocock-skills:implement tickets/extension-youtube/issues/15-engaged-views.md` |
+| 52a | Chrome extension on YouTube | Account, credits and upgrade windows | `/mattpocock-skills:implement tickets/extension-youtube/issues/17-account-credits-and-upgrade-windows.md` |
+| 52b | Chrome extension on YouTube | First steps, hints and signed-out previews | `/mattpocock-skills:implement tickets/extension-youtube/issues/18-first-steps-hints-and-signed-out-previews.md` |
+| 52c | Chrome extension on YouTube | Languages in the extension (after V14) | `/mattpocock-skills:implement tickets/extension-youtube/issues/16-languages-in-the-extension.md` |
 | 53 | Chrome extension in YouTube Studio | Score bar and checklist on the edit page | `/mattpocock-skills:implement tickets/extension-studio/issues/01-score-bar-and-checklist-on-the-edit-page.md` |
 | 54 | Chrome extension in YouTube Studio | Tag tools | `/mattpocock-skills:implement tickets/extension-studio/issues/02-tag-tools.md` |
 | 55 | Chrome extension in YouTube Studio | Titles, descriptions and chapters in Studio | `/mattpocock-skills:implement tickets/extension-studio/issues/03-titles-descriptions-and-chapters-in-studio.md` |
@@ -96,6 +100,7 @@ Before the feature tickets below: these swap youtubeIQ's own numbers for vidIQ's
 | 59 | Chrome extension in YouTube Studio | Studio dashboard and lists | `/mattpocock-skills:implement tickets/extension-studio/issues/07-studio-dashboard-and-lists.md` |
 | 60 | Chrome extension in YouTube Studio | Comment tools in Studio | `/mattpocock-skills:implement tickets/extension-studio/issues/08-comment-tools-in-studio.md` |
 | 61 | Chrome extension in YouTube Studio | Upload helpers | `/mattpocock-skills:implement tickets/extension-studio/issues/09-upload-helpers.md` |
+| 61a | Chrome extension in YouTube Studio | Tour, connect line, out-of-credits window | `/mattpocock-skills:implement tickets/extension-studio/issues/10-studio-tour-connect-line-and-out-of-credits.md` |
 | 62 | Thumbnails, clips and video tools | Thumbnail score and feedback | `/mattpocock-skills:implement tickets/thumbnails-video/issues/01-thumbnail-score-and-feedback.md` |
 | 63 | Thumbnails, clips and video tools | YouTube preview | `/mattpocock-skills:implement tickets/thumbnails-video/issues/02-youtube-preview.md` |
 | 64 | Thumbnails, clips and video tools | Clips: cut Shorts from my videos | `/mattpocock-skills:implement tickets/thumbnails-video/issues/06-clips-cut-shorts-from-my-videos.md` |
@@ -116,3 +121,4 @@ Before the feature tickets below: these swap youtubeIQ's own numbers for vidIQ's
 | 74 | TikTok, Instagram, X, Claude and ChatGPT | Instagram Reels: numbers, speed and filters (your decision first) | `/mattpocock-skills:implement tickets/other-sites/issues/02-instagram-reels-numbers-speed-and-filters.md` |
 | 75 | TikTok, Instagram, X, Claude and ChatGPT | Share a clip to Instagram Stories and X (your decision first) | `/mattpocock-skills:implement tickets/other-sites/issues/03-share-a-clip-to-instagram-stories-and-x.md` |
 | 76 | TikTok, Instagram, X, Claude and ChatGPT | Coach on Instagram (your decision first) | `/mattpocock-skills:implement tickets/other-sites/issues/04-coach-on-instagram.md` |
+| 77 | TikTok, Instagram, X, Claude and ChatGPT | Instagram windows and watermark (connect Instagram first) | `/mattpocock-skills:implement tickets/other-sites/issues/06-instagram-windows-and-watermark.md` |

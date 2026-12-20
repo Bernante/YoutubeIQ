@@ -19,3 +19,7 @@ Read these entries first, in `VIDIQ_FEATURES_FULL.md` (web report) and `VIDIQ_EX
 
 - Optimize video list (web report)
 - Video type reclassification and direct thumbnail upload (web report)
+
+Added by vidiq-data 12 (was "Skip"):
+
+- [ ] Unlock video (credits): a locked card shows "Unlock video" with its credit price; a click spends vidIQ credits, so it obeys the daily limit.
