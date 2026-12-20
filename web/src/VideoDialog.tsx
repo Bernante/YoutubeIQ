@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Images, Search, Type, UserPlus, WandSparkles, X, type LucideIcon } from 'lucide-react';
 import { api, quotaChanged, type ChannelList, type Me } from './api.ts';
 import { ViewsChart } from './ViewsChart.tsx';
+import { engagementLabel, shortNumber } from './score.ts';
 import { AdChip, ago, n, OutlierScore, type Video } from './video.tsx';
 
 type Action = { label: string; icon: LucideIcon; href?: string; run?: () => void };
@@ -43,8 +44,8 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
     { label: 'Open in YouTube', icon: ExternalLink, href: `https://www.youtube.com/watch?v=${video.id}` },
     { label: 'Remix title', icon: Type },
     { label: 'Remix thumbnail', icon: WandSparkles },
-    { label: 'Find similar titles', icon: Search },
-    { label: 'Find similar thumbnails', icon: Images },
+    { label: 'Find similar titles', icon: Search, href: `#/research/${video.isShort ? 'shorts' : 'videos'}?q=${encodeURIComponent(video.title)}` },
+    ...(video.isShort ? [] : [{ label: 'Find similar thumbnails', icon: Images, href: '#/research/thumbnails?similar=' + video.id }]),
     ...(me?.role === 'owner' ? [{ label: 'Add as competitor', icon: UserPlus, run: track }] : []),
   ];
 
@@ -59,17 +60,16 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
           allow="encrypted-media; picture-in-picture; fullscreen" />
         <div className="stat-tiles">
           <div className="stat-tile"><strong><OutlierScore video={video} /></strong><span>Outlier Score</span></div>
-          <div className="stat-tile"><strong>{n(video.views)}</strong><span>Views</span></div>
-          <div className="stat-tile"><strong>{n(video.vph)}</strong><span>Views Per Hour</span></div>
-          <div className="stat-tile"><strong>{engagement === null ? '–' : engagement.toFixed(1) + '%'}</strong><span>Engagement</span></div>
+          <div className="stat-tile"><strong>{shortNumber(video.views)}</strong><span>Views</span></div>
+          <div className="stat-tile"><strong>{video.vph === null ? '–' : shortNumber(video.vph)}</strong><span>Views Per Hour</span></div>
+          <div className="stat-tile"><strong>{video.engagementRate != null ? engagementLabel(video.engagementRate) : engagement === null ? '–' : engagement.toFixed(1) + '%'}</strong><span>Engagement</span></div>
         </div>
       </div>
-      <div className="dialog-chart">
-        {video.tracked === false ? <p className="hint">Views over time are recorded for tracked channels only.{me?.role === 'owner' && ' Use Add as competitor below.'}</p>
-          : error ? <p className="notice notice--error">Couldn't load the chart: {error}</p>
+      {video.tracked !== false && <div className="dialog-chart">
+        {error ? <p className="notice notice--error">Couldn't load the chart: {error}</p>
           : !snapshots ? <span className="skeleton chart-skeleton" aria-hidden />
           : <ViewsChart snapshots={snapshots} />}
-      </div>
+      </div>}
       <h3 className="dialog-title">{video.title}</h3>
       <p className="hint">{video.views.toLocaleString('en-US')} views • {ago(video.publishedAt)}</p>
       {video.likelyAd && <p className="notice"><AdChip /> Very few likes per view or tagged as paid, so it is left out of outlier scores and alerts.</p>}
@@ -86,7 +86,7 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
         {actions.map((a) => {
           const body = <><a.icon size={20} aria-hidden /><strong>{a.label}</strong>{!a.href && !a.run && <span className="faint">Coming soon</span>}</>;
           return a.href
-            ? <a key={a.label} className="action-tile" href={a.href} target="_blank" rel="noreferrer">{body}</a>
+            ? <a key={a.label} className="action-tile" href={a.href} {...(a.href.startsWith('#') ? { onClick: onClose } : { target: '_blank', rel: 'noreferrer' })}>{body}</a>
             : <button key={a.label} className="action-tile" disabled={!a.run} onClick={a.run}>{body}</button>;
         })}
       </div>

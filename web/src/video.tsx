@@ -1,14 +1,16 @@
 /** Bits shared by every video list: the outlier badge, the likely-ad chip, placeholders and number formats. */
 import type { LucideIcon } from 'lucide-react';
-import { badgeTone } from './score.ts';
+import { agoFrom, badgeTone, outlierText } from './score.ts';
 
 export type Video = {
   id: string; title: string; channelId: string; channelTitle: string; channelSubscribers: number | null; publishedAt: string;
   durationSec: number; isShort: boolean; thumbnail: string | null; views: number; likes: number | null;
-  comments: number | null; vph: number | null; checkedAt: string; outlierScore: number | null; likelyAd: boolean;
+  comments: number | null; vph: number | null; checkedAt?: string; outlierScore: number | null; likelyAd: boolean;
   /** Most Viewed and YouTube search: false for a video we don't store (no views-over-time). */
   tracked?: boolean;
-  /** YouTube search only: place in YouTube's own order, from 1. */
+  /** vidIQ's likes per view; only on videos from vidIQ. */
+  engagementRate?: number | null;
+  /** Searches only: place in vidIQ's (or YouTube's) own order, from 1. */
   match?: number;
 };
 
@@ -20,20 +22,13 @@ export function length(sec: number) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
-const rel = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-const STEPS: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31_536_000], ['month', 2_592_000], ['week', 604_800], ['day', 86_400], ['hour', 3_600], ['minute', 60]];
-
 /** "3 months ago". */
-export function ago(iso: string) {
-  const sec = (Date.now() - Date.parse(iso)) / 1000;
-  const [unit, size] = STEPS.find(([, s]) => sec >= s) ?? ['minute', 60];
-  return rel.format(-Math.floor(sec / size), unit);
-}
+export const ago = (iso: string) => agoFrom(iso, Date.now());
 
 /** Outlier score pill, coloured by score (grey / mint / amber / soft red). */
 export function ScoreBadge({ score }: { score: number | null }) {
   if (score === null) return <span className="badge-score tone-none" title="Needs 5 videos of this kind from the channel">–</span>;
-  return <span className={'badge-score tone-' + badgeTone(score)} title="Views compared with the channel's median">{score.toFixed(1)}x</span>;
+  return <span className={'badge-score tone-' + badgeTone(score)} title="Views compared with the channel's median">{outlierText(score)}</span>;
 }
 
 export function OutlierScore({ video }: { video: Pick<Video, 'outlierScore' | 'likelyAd'> }) {

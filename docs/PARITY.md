@@ -16,7 +16,7 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 ## Why some numbers can never match
 
 - **Search volume:** vidIQ's own estimate. YouTube gives it to nobody; ours is demand from views (`docs/keywords-rea.md`).
-- **Outlier scores now follow vidIQ's rule** (`docs/calibration.md`): typically within a few percent for the same video.
+- **Outlier scores are vidIQ's own** on the Videos, Shorts and Thumbnails tabs (vidiq-data 04). Tracked channels, the For You rows and Telegram alerts use our copy of its rule (`docs/calibration.md`, typically within a few percent); the lists show vidIQ's score while a vidIQ reply from the last 24 hours holds the video.
 - **Outliers and Most Viewed across all of YouTube:** vidIQ has collected millions of videos for years. We see our tracked channels, YouTube's charts and what a search returns.
 - **History from before we started, and over 30 days:** not available, or against YouTube's storage rule (DECISIONS #7).
 - **AI scores and texts:** vidIQ's prompts and models run on its servers. Ours does the same job with its own wording and scores.
@@ -49,11 +49,11 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Keyword search overview | Same (vidIQ data) | vidiq-data 03: overall, monthly searches ("<750" below vidIQ's threshold), competition from `vidiq_keyword_research`; top markets and views per hour not shown yet (keyword-extras 03) |
 | Related keywords, Matching terms, Questions | Matching, Questions: Same (vidIQ data); Related: Close | vidiq-data 03 (`/api/keywords/list`, Free: 3 rows + vidIQ's upsell line); buttons: keyword-extras 01. Related: vidIQ's page uses `xwords/hottersearch`, which Cloudflare blocks for servers, so the rows come from the MCP research reply (other keywords, no related score). The "N more" count is exact up to 100 rows; a full list shows 297 as vidIQ's 300-row list does |
 | Bulk keyword search | Own data | keyword-extras 02 |
-| Outlier videos (Videos tab) | Own data | built (ticket 10) |
-| Outlier Shorts (Shorts tab) | Own data | built (ticket 10) |
-| Thumbnail search and similar thumbnails | Own data | keyword-extras 05 |
+| Outlier videos (Videos tab) | Same (vidIQ data) | vidiq-data 04: same videos, order and scores as vidIQ's page for "claude code" (12 of 12, 2026-12-19). Without a phrase: topics youtubeIQ detects, not vidIQ's own topic text (Close). Paid plans: no Gems, AI label and Country chips yet |
+| Outlier Shorts (Shorts tab) | Same (vidIQ data) | vidiq-data 04: the same 15 Shorts as vidIQ's page, 4 of them in swapped places |
+| Thumbnail search and similar thumbnails | Close (vidIQ data) | vidiq-data 04: vidIQ's `vidiq_similar_thumbnails`; its web page uses another search (4 of 50 the same for one video). No picture upload (the tool takes none) |
 | Breakout channels (Channels tab) | Own data | channel search built (ticket 10), rest keyword-extras 04 |
-| Trending outlier mode (hidden) | Own data | built (ticket 07) |
+| Trending outlier mode (hidden) | Same (vidIQ data) | vidiq-data 04: hidden on vidIQ too, so it has no button on Outliers; its data is Most Viewed > Trending |
 | Competitors page | Own data (60-day and 12-month history blocked by the 30-day storage rule) | built |
 | Add competitor deep link | Same | your-channel 11 |
 | Setup keywords / setup competitors | Same | your-channel 11 |
@@ -200,7 +200,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-12 Tools modal (full-screen vidIQ tools) | Same | extension-youtube 08 |
 | YT-13 Keyword Inspector | Own data | page built, rest keyword-extras 01 |
 | YT-14 Competitors tool | Same | page built, rest your-channel 11 |
-| YT-15 Most Viewed (trending videos) tool | Own data | page built (ticket 07) |
+| YT-15 Most Viewed (trending videos) tool | Same (vidIQ data) | vidiq-data 04: Trending videos / Trending Shorts from vidIQ (50 rows per call; search and filters locked on Free, as on vidIQ), next to YouTube's US charts |
 | YT-16 Channel Audit | Own data | your-channel 06 |
 | YT-17 AI Coach chat panel | Own data | ai-tools 08 |
 | YT-18 AI Coach limit / upgrade / connect-channel banners | Skip |  |

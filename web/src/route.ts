@@ -5,17 +5,19 @@ export type Tab = (typeof TABS)[number];
 export const PAGES = ['chat', 'feed', 'optimize', 'race-to-4k', 'competitors', 'most-viewed', 'settings', 'channel-settings'] as const;
 export type OtherPage = (typeof PAGES)[number];
 
-export type Route = { page: 'research'; tab: Tab; q?: string } | { page: OtherPage };
+export type Route = { page: 'research'; tab: Tab; q?: string; similar?: string } | { page: OtherPage };
 
 const OLD: Record<string, Tab> = { outliers: 'videos', keywords: 'keywords' };
-const HOME: Tab = 'videos'; // Feed becomes home later (LAYOUT.md section 4)
+const HOME: Tab = 'for-you'; // vidIQ's first Research tab, and free (Videos can spend vidIQ credits); Feed becomes home later (LAYOUT.md section 4)
 
 export function parseRoute(hash: string): { route: Route; redirect?: string } {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
   const [page, tab] = path.split('/');
-  const q = new URLSearchParams(query).get('q')?.trim();
+  const params = new URLSearchParams(query);
+  const q = params.get('q')?.trim();
+  const similar = tab === 'thumbnails' ? params.get('similar') : null;
   if ((PAGES as readonly string[]).includes(page) && tab === undefined) return { route: { page: page as OtherPage } };
-  if (page === 'research' && (TABS as readonly string[]).includes(tab)) return { route: { page, tab: tab as Tab, ...(q ? { q } : {}) } };
+  if (page === 'research' && (TABS as readonly string[]).includes(tab)) return { route: { page, tab: tab as Tab, ...(q ? { q } : {}), ...(similar ? { similar } : {}) } };
   const to = Object.hasOwn(OLD, page) ? OLD[page] : HOME; // hasOwn: #/constructor must not reach Object's prototype
   return { route: { page: 'research', tab: to }, redirect: '#/research/' + to };
 }

@@ -11,7 +11,7 @@ import { toCsv } from './csv.ts';
 import { createForYou } from './for-you.ts';
 import { createGroq } from './groq.ts';
 import { createJobs } from './jobs.ts';
-import { createKeywords } from './keywords.ts';
+import { createKeywords, NOT_CONNECTED } from './keywords.ts';
 import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createOutlierSearch } from './outlier-search.ts';
@@ -22,6 +22,7 @@ import { databaseBytes, openStore } from './store.ts';
 import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { createTracker } from './tracker.ts';
 import { createVidiq, VidiqError } from './vidiq.ts';
+import { createVidiqVideos } from './vidiq-videos.ts';
 import { createYouTube, YouTubeError } from './youtube.ts';
 
 export type AppDeps = {
@@ -163,6 +164,7 @@ export function createApp(deps: AppDeps) {
   const vidiq = createVidiq({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const keywords = createKeywords({ store, youtube, searches, vidiq, fetch: deps.fetch, now: deps.now });
   const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
+  const vidiqVideos = createVidiqVideos({ vidiq, tracker, topics: forYou.topics, now: deps.now });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
@@ -170,6 +172,9 @@ export function createApp(deps: AppDeps) {
     store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, vidiq, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
+
+  /** Outliers of the tracked channels; costs nothing. */
+  const trackedOutliers = async (q: URLSearchParams) => listOutliers(await vidiqVideos.withVidiqScores(await tracker.videos()), parseFilters(q));
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req, allowedHosts);
@@ -195,11 +200,18 @@ export function createApp(deps: AppDeps) {
       if (sort !== 'views' && sort !== 'vph') throw new BadRequestError('sort must be views or vph');
       return sendJson(res, 200, { videos: await tracker.listVideos({ sort, channelId: url.searchParams.get('channel') ?? undefined }) });
     }
-    if (req.method === 'GET' && path === '/api/outliers') return sendJson(res, 200, listOutliers(await tracker.videos(), parseFilters(url.searchParams)));
+    if (req.method === 'GET' && path === '/api/outliers') return sendJson(res, 200, await trackedOutliers(url.searchParams));
     if (req.method === 'GET' && path === '/api/outliers/search') {
       const q = url.searchParams;
-      return sendJson(res, 200, await outlierSearch.search(q.get('q') ?? '', parseFilters(q), q.get('exact') === '1'));
+      const phrase = q.get('q');
+      const filters = parseFilters(q);
+      if (!filters.kind) throw new BadRequestError('kind must be video or short');
+      if (await vidiq.connected()) return sendJson(res, 200, await vidiqVideos.outliers(phrase, q, filters.kind, filters));
+      const own = phrase === null ? await trackedOutliers(q) : await outlierSearch.search(phrase, filters, q.get('exact') === '1');
+      return sendJson(res, 200, { ...own, notice: NOT_CONNECTED });
     }
+    if (req.method === 'GET' && path === '/api/outliers/similar') return sendJson(res, 200, await vidiqVideos.similar(parseVideoInput(url.searchParams.get('video') ?? '')));
+    if (req.method === 'GET' && path === '/api/trending') return sendJson(res, 200, await vidiqVideos.trending(url.searchParams));
     if (req.method === 'GET' && path === '/api/most-viewed') return sendJson(res, 200, await mostViewed.list(parseMostViewedQuery(url.searchParams)));
     if (path === '/api/settings/niche-keywords' && req.method === 'GET') return sendJson(res, 200, { keywords: await mostViewed.nicheKeywords() });
     if (path === '/api/settings/niche-keywords' && req.method === 'POST') {

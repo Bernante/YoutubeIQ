@@ -15,7 +15,8 @@ const LABELS: Record<Tab, string> = {
 };
 
 /** Research page (LAYOUT.md 5): tab row with a 2 px accent line under the active tab. */
-export function Research({ tab, q, role }: { tab: Tab; q?: string; role: Me['role'] | null }) {
+export function Research({ tab, q, similar, role }: { tab: Tab; q?: string; similar?: string; role: Me['role'] | null }) {
+  if (similar) return <div className="research"><Outliers key={similar} variant="thumbnails" similar={similar} /></div>;
   return (
     <div className="research">
       <nav className="tabs" aria-label="Research">
