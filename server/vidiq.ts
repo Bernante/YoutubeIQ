@@ -318,6 +318,25 @@ export function createVidiq(deps: {
     return out;
   }
 
+  /** One request to vidIQ's web API with the saved connection; a 401 gets one fresh token and one retry. */
+  async function webCall(method: string, path: string, body?: object): Promise<Response> {
+    const ask = (token: string) => deps.fetch(WEB_API + path, {
+      method,
+      headers: { 'x-vidiq-auth': token, accept: 'application/json', 'user-agent': 'youtubeIQ/1', ...(body ? { 'content-type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    let res = await ask(await accessToken());
+    if (res.status === 401 || res.headers.get('x-vidiq-auth-refresh-required') === 'true') res = await ask(await accessToken(true));
+    if (!res.ok) throw new VidiqError(`vidIQ answered ${res.status}. Try again later.`);
+    return res;
+  }
+
+  /** `webRead` without the cache: for replies that must not be stored (people, signed links) or must be fresh. */
+  async function webLive<T>(path: string, body?: object): Promise<T> {
+    const res = await webCall(body ? 'POST' : 'GET', path, body);
+    return res.json().catch(() => { throw new VidiqError('vidIQ sent an answer youtubeIQ cannot read. Try again later.'); });
+  }
+
   /**
    * Reads what a page of vidIQ's web app reads from api.vidiq.com (0 credits, kept 1 hour), for pages no MCP tool covers
    * (ticket 09; a `body` makes it the POST some of those reads are). Only for addresses that never spend credits or change
@@ -326,15 +345,7 @@ export function createVidiq(deps: {
   async function webRead<T>(path: string, body?: object): Promise<T> {
     const { hash, cached, fresh } = await cacheRow(WEB, { path, body });
     if (fresh) return JSON.parse(cached!.reply);
-    const ask = (token: string) => deps.fetch(WEB_API + path, {
-      method: body ? 'POST' : 'GET',
-      headers: { 'x-vidiq-auth': token, accept: 'application/json', 'user-agent': 'youtubeIQ/1', ...(body ? { 'content-type': 'application/json' } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-    let res = await ask(await accessToken());
-    if (res.status === 401 || res.headers.get('x-vidiq-auth-refresh-required') === 'true') res = await ask(await accessToken(true));
-    if (!res.ok) throw new VidiqError(`vidIQ answered ${res.status}. Try again later.`);
-    const reply = await res.json().catch(() => { throw new VidiqError('vidIQ sent an answer youtubeIQ cannot read. Try again later.'); });
+    const reply = await webLive<T>(path, body);
     await saveReply(WEB, hash, reply, 0);
     return reply;
   }
@@ -526,7 +537,7 @@ export function createVidiq(deps: {
     await store.run('DELETE FROM vidiq_cache');
   }
 
-  return { connect, callback, callTool, webRead, callJob, startJob, pollJob, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, isFree, claimDaily, peek, cachedReplies, connected, connectChannel };
+  return { connect, callback, callTool, webRead, webLive, webCall, callJob, startJob, pollJob, listTools, status, disconnect, spend, setDailyLimit, credits, cutForPlan, isFree, claimDaily, peek, cachedReplies, connected, connectChannel };
 }
 export type Vidiq = ReturnType<typeof createVidiq>;
 

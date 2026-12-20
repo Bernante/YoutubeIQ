@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
-  Bot, ChevronDown, CircleHelp, Flame, Languages, Moon, PanelLeft, Settings2, Star, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Sparkles, Telescope, Trophy, Users, type LucideIcon,
+  Bot, ChevronDown, GraduationCap, Rocket, UserRoundCheck, CircleHelp, Flame, Languages, Moon, PanelLeft, Settings2, Star, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, type Me } from './api.ts';
 import { AFFILIATE_ICON, MCP_ICON } from './vidiq-icons.ts';
+import { Coaches } from './Coaches.tsx';
 import { Competitors } from './Competitors.tsx';
+import { BackToLearn, Learn } from './Learn.tsx';
 import { MostViewed } from './MostViewed.tsx';
+import { Plans } from './Plans.tsx';
+import { Subscribers } from './Subscribers.tsx';
 import { OUTLIER_COST } from './Outliers.tsx';
 import { Research } from './Research.tsx';
 import { Settings } from './Settings.tsx';
@@ -21,14 +25,20 @@ const NAV: NavItem[] = [
   { page: 'optimize', label: 'Optimize', icon: Sparkles, soon: 'Optimize (A16 + A8) comes in a later ticket.' },
   { page: 'research', label: 'Research', icon: Telescope },
   { page: 'race-to-4k', label: 'Race to 4K', icon: Trophy, soon: 'The YPP progress bar arrives in Week 2.' },
+  { page: 'plans', label: 'Upgrade', icon: Rocket },
 ];
 const MORE: NavItem[] = [
   { page: 'competitors', label: 'Competitors', icon: Users },
   { page: 'most-viewed', label: 'Most Viewed', icon: Flame },
+  { page: 'learn', label: 'Learn', icon: GraduationCap },
+  { page: 'subscribers', label: 'Subscribers', icon: UserRoundCheck },
 ];
 /** Opened from the account block at the bottom of the sidebar, as in vidIQ. */
 const SETTINGS: NavItem = { page: 'settings', label: 'Settings', icon: SettingsIcon };
 const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Settings', icon: Settings2 };
+
+/** Opened from links, not from the sidebar; vidIQ's directory has no title either. */
+const COACHES: NavItem = { page: 'coach-matching', label: '', icon: Users };
 
 /** Who is signed in and their role; null until the server answers. */
 function useMe(): Me | null {
@@ -178,8 +188,7 @@ function CreditPopover({ c }: { c: Balance }) {
         </div>
         <div className="credit-bar-ends"><p>0</p><p>{fmt(c.of)}</p></div>
       </div>
-      {/* The credits are vidIQ's: buying more happens on vidIQ's own plans page. */}
-      <a className="credit-upgrade" href="https://app.vidiq.com/plans" target="_blank" rel="noreferrer">Upgrade</a>
+      <a className="credit-upgrade" href="#/plans">Upgrade</a>
     </div>
   );
 }
@@ -216,9 +225,9 @@ function AccountRow({ me }: { me: Me | null }) {
       {adding && <AddChannelDialog atLimit={(vidiq?.channels?.length ?? 0) >= channelLimit(credits?.plan)} onClose={() => setAdding(false)} />}
       {open === 'menu' && (
         // vidIQ's account menu (app.vidiq.com, measured 2026-12-19): same items, order, icons and sizes.
-        // Plans, MCP and Affiliate Center are vidIQ's own pages, so they open there.
+        // MCP and Affiliate Center are vidIQ's own pages, so they open there.
         <div className="account-menu" role="menu">
-          <a role="menuitem" href={VIDIQ + '/plans'} target="_blank" rel="noreferrer" onClick={close}><Star size={14} aria-hidden /><p>Plans</p></a>
+          <a role="menuitem" href="#/plans" onClick={close}><Star size={14} aria-hidden /><p>Plans</p></a>
           <a role="menuitem" href="#/settings" onClick={close}><SettingsIcon size={14} aria-hidden /><p>Account Settings</p></a>
           <a role="menuitem" href="#/channel-settings" onClick={close}><Settings2 size={14} aria-hidden /><p>Channel Settings</p></a>
           <a role="menuitem" href={VIDIQ + '/account/settings/mcp'} target="_blank" rel="noreferrer" onClick={close}><span className="menu-svg" dangerouslySetInnerHTML={{ __html: MCP_ICON }} /><p>MCP</p></a>
@@ -263,7 +272,7 @@ function SearchBox({ tab, q }: { tab: Tab; q?: string }) {
 function NavLink({ item, route }: { item: NavItem; route: Route }) {
   const on = item.page === route.page;
   return (
-    <a href={'#/' + item.page} className={'nav-item' + (on ? ' active' : '')} aria-current={on ? 'page' : undefined}
+    <a href={'#/' + item.page} className={'nav-item' + (on ? ' active' : '') + (item.page === 'plans' ? ' nav-item--upgrade' : '')} aria-current={on ? 'page' : undefined}
       aria-label={item.label} title={item.label}>
       <item.icon size={18} aria-hidden />
       <span>{item.label}</span>
@@ -275,7 +284,7 @@ export function App() {
   const route = useRoute();
   const me = useMe();
   const [moreOpen, setMoreOpen] = useState(true);
-  const item = [...NAV, ...MORE, SETTINGS, CHANNEL_SETTINGS].find((i) => i.page === route.page)!;
+  const item = [...NAV, ...MORE, SETTINGS, CHANNEL_SETTINGS, COACHES].find((i) => i.page === route.page)!;
 
   return (
     <div className="shell">
@@ -296,7 +305,7 @@ export function App() {
       </nav>
       <div className="main">
         <header className="topbar">
-          <h1>{item.label}</h1>
+          {route.page === 'learn' && route.course ? <BackToLearn /> : <h1>{route.page === 'plans' ? 'Plans' : item.label}</h1>}
           {route.page === 'research' && <SearchBox tab={route.tab} q={route.q} />}
           <div id="topbar-tools" />
           <QuotaCounter />
@@ -307,6 +316,10 @@ export function App() {
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
             : route.page === 'settings' ? <Settings role={me?.role ?? null} />
             : route.page === 'channel-settings' ? <ChannelSettings role={me?.role ?? null} />
+            : route.page === 'learn' ? <Learn course={route.course} lesson={route.lesson} />
+            : route.page === 'subscribers' ? <Subscribers />
+            : route.page === 'plans' ? <Plans step={route.step} />
+            : route.page === 'coach-matching' ? <Coaches coach={route.coach} />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}
         </main>
       </div>

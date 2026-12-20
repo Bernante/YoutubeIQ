@@ -57,7 +57,7 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Competitors page | Same (vidIQ data) | vidiq-data 05: vidIQ's 2026-12 layout; 30 days, 60 days and 12 months from `vidiq_channel_stats`. Gains can differ in the last digit (daily totals). No "video idea" button on the cards yet (ai-tools 08) |
 | Add competitor deep link | Same | your-channel 11 |
 | Setup keywords / setup competitors | Same | your-channel 11 |
-| Subscribers page | Copied via vidIQ (was Can't: who else your viewers watch is not in any public API) | vidiq-data 11 |
+| Subscribers page | Copied via vidIQ (was Can't: who else your viewers watch is not in any public API); built (Free version) | vidiq-data 11 |
 | Compare views | Same | your-channel 11 |
 | Optimize video list | Same (vidIQ data) | data: vidiq-data 07 (`/api/my-channel/videos`, private and scheduled too); page: your-channel 02 |
 | Unlock video (credits) | Skip |  |
@@ -109,20 +109,20 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Slack integration | Own data | built (Telegram), rest ai-tools 15 |
 | Team settings and Teams setup | Same | built (owner + members) |
 | Admin settings and MCN dashboard | Skip |  |
-| Coaching plans and checkout | Copied via vidIQ (was Can't: real people) | vidiq-data 11 |
-| 1-on-1 human coaching | Copied via vidIQ (was Can't: real people) | vidiq-data 11 |
-| Coach matching quiz and directory | Copied via vidIQ (was Can't: real people) | vidiq-data 11 |
+| Coaching plans and checkout | Copied via vidIQ (was Can't: real people); built (leads to Plans, as on Free) | vidiq-data 11 |
+| 1-on-1 human coaching | Copied via vidIQ (was Can't: real people); built (leads to Plans, as on Free) | vidiq-data 11 |
+| Coach matching quiz and directory | Copied via vidIQ (was Can't: real people); built | vidiq-data 11 |
 | Affiliate program | Skip |  |
 | Refer a friend | Skip |  |
-| Learn (Masterclasses) | Copied via vidIQ (was Can't: their own course videos) | vidiq-data 11 |
+| Learn (Masterclasses) | Copied via vidIQ (was Can't: their own course videos); built | vidiq-data 11 |
 | MCP welcome / Claude or ChatGPT sign-in | Same | ai-tools 15 |
 | Sign-in page: Google, email + password, forgot password, Claude | Same | vidiq-data 16 (ChatGPT button: partners only at OpenAI) |
 | Boost page | Skip |  |
 | Dashboard (legacy) | Skip |  |
 | Onboarding flow (legacy) | Skip |  |
 | Onboarding v2 AI channel analysis | Own data | ai-tools 16 |
-| Instagram onboarding and insights | Copied via vidIQ (was Can't: needs Instagram data) | vidiq-data 11 |
-| Instagram Daily Reels (AI Coach) | Copied via vidIQ (was Can't: needs Instagram data) | vidiq-data 11 |
+| Instagram onboarding and insights | Copied via vidIQ (was Can't: needs Instagram data); onboarding built (leads to Feed); insights wait for Instagram | vidiq-data 11 |
+| Instagram Daily Reels (AI Coach) | Copied via vidIQ (was Can't: needs Instagram data); waits for Instagram | vidiq-data 11 |
 | Idea validation | Own data | ai-tools 06 |
 | AI comment replies (comment responder) | Own data | vidIQ's drafts: vidiq-data 08 (`/api/ai/comment-replies`); page: ai-tools 12 |
 | Shorts pre-publish forecast | Own data | ai-tools 13 |
@@ -330,7 +330,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-55 vidIQ AI header button (Today's suggestion / Toolkit) | Own data | extension-studio 07 |
 | ST-56 Use vidIQ in ChatGPT and Claude (connect coachmark / MCP card) | Same | extension-studio 07 |
 | ST-57 Optimize your latest video (dashboard panel) | Own data | extension-studio 07 |
-| ST-58 vidIQ YouTube Education video (dashboard) | Copied via vidIQ (was Can't) | vidiq-data 11 |
+| ST-58 vidIQ YouTube Education video (dashboard) | Copied via vidIQ (was Can't) | extension-studio 07 |
 | ST-59 Channel Audit button on dashboard | Same | your-channel 06 |
 | ST-60 Studio left-nav vidIQ shortcuts | Same | extension-studio 07 |
 | ST-61 Injected vidIQ tabs (Content / Analytics / Community) | Same | extension-studio 07 |

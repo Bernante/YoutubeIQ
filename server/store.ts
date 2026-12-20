@@ -154,6 +154,9 @@ export function openPostgresStore(url: string): Store {
   const sql = postgres(url, {
     prepare: false,
     max: 1,
+    // Supabase's pooler (transaction mode) never answers the later ones of queries sent back to back (reproduced 2026-12-20):
+    // wait for each answer before sending the next. Missing in the library's types.
+    ...({ max_pipeline: 0 } as object),
     idle_timeout: 20, // seconds: a long-running laptop server gives the pooler its connection back between requests
     connect_timeout: 10,
     onnotice: () => {},

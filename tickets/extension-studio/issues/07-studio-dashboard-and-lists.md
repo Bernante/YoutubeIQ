@@ -31,3 +31,5 @@ Read these entries first, in `VIDIQ_FEATURES_FULL.md` (web report) and `VIDIQ_EX
 - ST-64 Research tab tracked-competitor filter
 - ST-65 Title and thumbnail health
 - ST-66 Engaged views in Studio (columns, metrics, realtime toggle)
+
+- [ ] **YouTube Education card** (ST-58, moved here from vidiq-data 11), at the bottom of the Studio dashboard after "Recent subscribers": title "How To Grow Your YouTube Channel Using vidIQ in 2026 (Full-Guide)", the video's description line, button "WATCH ON YOUTUBE" opening the video (`oTsIa7hxnzc`, chosen by vidIQ's flag `studio-dashboard-video`). The link in the description is vidIQ's: show it as YouTube shows it.
