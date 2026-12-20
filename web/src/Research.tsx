@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpDown, Search, Users } from 'lucide-react';
-import { api, type ChannelList, type Me } from './api.ts';
+import { api, type Me } from './api.ts';
 import { DEFAULT_PERIOD } from '../../server/analytics-periods.ts';
-import { ChannelSearch, SEARCH_COST } from './ChannelCards.tsx';
+import { ChannelsTab } from './ChannelsTab.tsx';
 import { demandText, type ForYouList } from './ForYouKeywords.tsx';
 import { Keywords } from './Keywords.tsx';
 import { Outliers } from './Outliers.tsx';
 import { TABS, type Tab } from './route.ts';
 import { VideoDialog } from './VideoDialog.tsx';
-import { ago, ComingSoon, n, ScoreBadge, Skeletons, type Video } from './video.tsx';
+import { ago, n, ScoreBadge, Skeletons, type Video } from './video.tsx';
 
 const LABELS: Record<Tab, string> = {
   'for-you': 'For You', keywords: 'Keywords', videos: 'Videos', shorts: 'Shorts', channels: 'Channels', thumbnails: 'Thumbnails',
@@ -26,29 +25,8 @@ export function Research({ tab, q, similar, role }: { tab: Tab; q?: string; simi
       </nav>
       {tab === 'for-you' ? <ForYou />
         : tab === 'keywords' ? <Keywords q={q} role={role} />
-        : tab === 'channels' ? (q ? <ChannelSearch q={q} canTrack={role === 'owner'} /> : <Channels />)
+        : tab === 'channels' ? <ChannelsTab key={q} q={q} canTrack={role === 'owner'} />
         : <Outliers key={tab + q} variant={tab} q={q} />}
-    </div>
-  );
-}
-
-/** Sub-tabs (36 px, radius 8); only the first is live until its ticket fills the rest. */
-function SubTabs({ items, right }: { items: string[]; right?: string }) {
-  return (
-    <div className="subtabs">
-      {items.map((s, i) => <button key={s} className={'subtab' + (i === 0 ? ' on' : '')} disabled={i > 0} title={i > 0 ? 'Coming soon' : undefined}>{s}</button>)}
-      {right && <><span className="push" /><button className="subtab" disabled title="Coming soon">{right}</button></>}
-    </div>
-  );
-}
-
-/** A chip row whose filters arrive with a later ticket. */
-function SoonChips({ chips, right }: { chips: string[]; right: string }) {
-  return (
-    <div className="chip-row chip-row--scroll">
-      {chips.map((c) => <button key={c} className="chip" disabled title="Coming soon">{c}</button>)}
-      <span className="push" />
-      <button className="chip chip--outline" disabled title="Coming soon">{right === 'Sort' && <ArrowUpDown size={14} aria-hidden />}{right}</button>
     </div>
   );
 }
@@ -134,35 +112,5 @@ function OutlierRow({ kind, title, href }: { kind: 'video' | 'short'; title: str
         )}
       {open && <VideoDialog video={open} onClose={() => setOpen(null)} />}
     </section>
-  );
-}
-
-/** Channels tab before a search: tracked channels as 352 x 88 cards. Breakout comes later. */
-function Channels() {
-  const [list, setList] = useState<ChannelList | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => { api<ChannelList>('GET', '/api/channels').then(setList, (e: Error) => setError(e.message)); }, []);
-  return (
-    <>
-      <SubTabs items={['All', 'Breakout']} />
-      <SoonChips chips={['Views', 'Subscribers', 'Published', 'Type', 'Language', 'Faceless', 'Avg. Views', 'Country', 'View Growth', 'Sub Growth']} right="Sort" />
-      <p className="hint">Your tracked channels. Type a name in the search box above to find any channel on YouTube. {SEARCH_COST}</p>
-      {error ? <p className="notice notice--error">Couldn't load channels: {error}</p>
-        : list?.channels.length === 0 ? <ComingSoon icon={Search} title="No tracked channels yet" text="Type a channel's name in the search box above, then press Track." />
-        : (
-          <ul className="grid grid--channels">
-            {!list ? <Skeletons count={9} className="card-channel" li /> : list.channels.map((c) => (
-              <li key={c.id} className="ccard">
-                {c.thumbnail ? <img src={c.thumbnail} alt="" width={56} height={56} /> : <span className="avatar avatar--56" />}
-                <span className="ccard-text">
-                  <a className="ccard-name" href={`https://www.youtube.com/channel/${c.id}`} target="_blank" rel="noreferrer">{c.title}</a>
-                  <span className="meta">{c.views === null ? 'Stats unavailable' : `${c.subscribers === null ? 'Hidden' : n(c.subscribers)} subscribers · ${n(c.views)} views`}</span>
-                </span>
-                <span className="track-pill" title="Already a tracked competitor"><Users size={12} aria-hidden /> Tracked</span>
-              </li>
-            ))}
-          </ul>
-        )}
-    </>
   );
 }

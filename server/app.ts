@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
-import { ChannelNotFoundError, createChannels, InputError, parseGrowthQuery } from './channels.ts';
+import { ChannelNotFoundError, createChannels, InputError } from './channels.ts';
 import { createAlerts, createTelegram } from './alerts.ts';
 import { createAnalytics } from './analytics.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
@@ -22,6 +22,7 @@ import { databaseBytes, openStore } from './store.ts';
 import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { createTracker } from './tracker.ts';
 import { createVidiq, VidiqError } from './vidiq.ts';
+import { createVidiqChannels } from './vidiq-channels.ts';
 import { createVidiqVideos } from './vidiq-videos.ts';
 import { createYouTube, YouTubeError } from './youtube.ts';
 
@@ -165,11 +166,12 @@ export function createApp(deps: AppDeps) {
   const keywords = createKeywords({ store, youtube, searches, vidiq, fetch: deps.fetch, now: deps.now });
   const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const vidiqVideos = createVidiqVideos({ vidiq, tracker, topics: forYou.topics, now: deps.now });
+  const vidiqChannels = createVidiqChannels({ vidiq, channels, youtube, searches, topics: forYou.topics, now: deps.now });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const jobs = createJobs({
-    store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, vidiq, telegram, now: deps.now,
+    store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, vidiq, vidiqChannels, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -193,12 +195,20 @@ export function createApp(deps: AppDeps) {
     }
     if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, await quota.status());
     if (req.method === 'GET' && path === '/api/channels') return sendJson(res, 200, await channels.list());
-    if (req.method === 'GET' && path === '/api/channels/growth') return sendJson(res, 200, await channels.growth(parseGrowthQuery(url.searchParams)));
+    if (req.method === 'GET' && path === '/api/competitors') return sendJson(res, 200, await vidiqChannels.competitors(url.searchParams));
     if (req.method === 'GET' && path === '/api/channels/search') return sendJson(res, 200, await channels.searchByName(url.searchParams.get('q') ?? ''));
+    if (req.method === 'GET' && path === '/api/channels/discover') return sendJson(res, 200, await vidiqChannels.discover(url.searchParams));
+    if (req.method === 'GET' && path === '/api/channels/suggested') return sendJson(res, 200, await vidiqChannels.suggested());
     if (req.method === 'GET' && path === '/api/videos') {
       const sort = url.searchParams.get('sort') ?? 'views';
-      if (sort !== 'views' && sort !== 'vph') throw new BadRequestError('sort must be views or vph');
-      return sendJson(res, 200, { videos: await tracker.listVideos({ sort, channelId: url.searchParams.get('channel') ?? undefined }) });
+      if (sort !== 'views' && sort !== 'vph' && sort !== 'newest') throw new BadRequestError('sort must be views, vph or newest');
+      const days = url.searchParams.get('days');
+      if (days && !/^\d{1,4}$/.test(days)) throw new BadRequestError('days must be a whole number');
+      const videos = await tracker.listVideos({
+        sort, channelId: url.searchParams.get('channel') ?? undefined, channelIds: url.searchParams.get('channels')?.split(','),
+        since: days ? new Date(deps.now().getTime() - Number(days) * 86_400_000).toISOString() : undefined,
+      });
+      return sendJson(res, 200, { videos: await vidiqVideos.withVidiqScores(videos) });
     }
     if (req.method === 'GET' && path === '/api/outliers') return sendJson(res, 200, await trackedOutliers(url.searchParams));
     if (req.method === 'GET' && path === '/api/outliers/search') {
@@ -300,16 +310,21 @@ export function createApp(deps: AppDeps) {
       const { input } = await readJson(req);
       if (typeof input !== 'string') throw new BadRequestError('Send { "input": "<URL, @handle or channel ID>" }');
       const result = await channels.add(input);
-      return sendJson(res, result.status === 'added' ? 201 : 200, result);
+      const vidiqSays = result.status === 'added' ? await vidiqChannels.mirror('follow', [result.channel.id]) : null;
+      return sendJson(res, result.status === 'added' ? 201 : 200, { ...result, ...(vidiqSays ? { vidiq: vidiqSays } : {}) });
     }
     if (req.method === 'POST' && path === '/api/channels/bulk') {
       const { text } = await readJson(req);
       if (typeof text !== 'string') throw new BadRequestError('Send { "text": "<one channel per line>" }');
-      return sendJson(res, 200, await channels.addMany(text));
+      const { addedIds, ...report } = await channels.addMany(text);
+      const vidiqSays = await vidiqChannels.mirror('follow', addedIds);
+      return sendJson(res, 200, { ...report, ...(vidiqSays ? { vidiq: vidiqSays } : {}) });
     }
     const removeMatch = req.method === 'DELETE' && path.match(/^\/api\/channels\/([\w-]+)$/);
     if (removeMatch) {
       if (!(await channels.remove(removeMatch[1]))) return notFound(res);
+      const vidiqSays = await vidiqChannels.mirror('unfollow', [removeMatch[1]]);
+      if (vidiqSays) return sendJson(res, 200, { vidiq: vidiqSays });
       res.writeHead(204).end();
       return;
     }

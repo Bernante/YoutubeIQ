@@ -7,6 +7,7 @@ import type { MostViewed } from './most-viewed.ts';
 import type { Rising } from './rising.ts';
 import { pruneYouTubeData, type Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
+import type { VidiqChannels } from './vidiq-channels.ts';
 import type { YouTube } from './youtube.ts';
 
 export const JOB_NAMES = ['hourly', 'daily', 'for-you'] as const;
@@ -26,7 +27,7 @@ const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, 
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; alerts: Alerts; analytics: Analytics; vidiq: Pick<Vidiq, 'credits' | 'claimDaily'>; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; alerts: Alerts; analytics: Analytics; vidiq: Pick<Vidiq, 'credits' | 'claimDaily'>; vidiqChannels: Pick<VidiqChannels, 'pullCompetitors'>; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -59,6 +60,7 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     async daily() {
       const notes: string[] = [];
       const errors = await runSteps([
+        ['vidIQ competitors: ', deps.vidiqChannels.pullCompetitors], // before the stats, so a new one has its first count today
         ['Channel stats: ', deps.channels.snapshotDaily],
         ['Cleanup: ', () => pruneYouTubeData(store, deps.now())],
         ['Reconnect reminder: ', deps.analytics.remindReconnect],

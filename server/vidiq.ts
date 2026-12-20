@@ -25,10 +25,11 @@ const LIMIT_SETTING = 'vidiq_daily_limit';
 const WARNED_SETTING = 'vidiq_credit_warning_day';
 export const DEFAULT_DAILY_LIMIT = 20;
 const DAY_MS = 86_400_000;
-/** How long a reply is reused (ticket 02): live numbers 1 hour, account and balance 1 minute, research 24 hours. */
+/** How long a reply is reused (ticket 02): live numbers 1 hour, account, balance and competitor list 1 minute, channel history 31 days, research 24 hours. */
 const MAX_AGE: Record<string, number> = {
   vidiq_video_stats: 3_600_000, vidiq_channel_analytics: 3_600_000,
-  vidiq_balance: 60_000, vidiq_user_channels: 60_000, vidiq_get_profile: 60_000,
+  vidiq_channel_stats: 31 * DAY_MS, // two years of history; our own daily counts continue it (ticket 05)
+  vidiq_balance: 60_000, vidiq_list_competitors: 60_000, vidiq_user_channels: 60_000, vidiq_get_profile: 60_000,
 };
 const COSTS: Record<string, number | null> = TOOLS.credits;
 /** Only replies of tools vidIQ marks read-only are reused: a tool that changes something or polls a job always runs. */

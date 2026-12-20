@@ -70,7 +70,6 @@ test('the copy moves every row from the laptop SQLite file, keeps the analytics 
   ], 'analytics_connection (laptop-only key: reconnect) and job_locks (would hold up the next run) stay out');
   assert.equal((await h.get('/api/quota')).body.used, 1234);
   assert.equal((await h.get('/api/keywords/limit')).body.used, 3);
-  assert.equal((await h.get('/api/channels/growth?mode=total')).body.channels[0].points.length, 1);
   const { channels } = (await h.get('/api/channels')).body;
   assert.deepEqual(channels.map((c: any) => [c.title, c.views, c.subscribers]), [['Big Channel', 3_000_000_000, 5_000_000]]);
   assert.deepEqual((await h.get('/api/videos/vid1')).body.snapshots.map((s: any) => s.views), [100, 250]);

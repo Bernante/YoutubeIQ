@@ -16,7 +16,7 @@ export function snapshotInterval(ageMs: number): number {
   return DAY;
 }
 
-export type VideoSort = 'views' | 'vph';
+export type VideoSort = 'views' | 'vph' | 'newest';
 
 type VideoRow = {
   id: string; channel_id: string; channel_title: string; channel_subscribers: number | null; title: string; published_at: string; duration_sec: number;
@@ -128,10 +128,11 @@ export function createTracker(deps: { store: Store; youtube: YouTube; now: () =>
 
   const storedIds = async () => new Set((await store.all<{ id: string }>('SELECT id FROM videos')).map((r) => r.id));
 
-  async function listVideos(opts: { sort: VideoSort; channelId?: string; limit?: number }) {
+  /** `channelIds` and `since` narrow the list before it is cut to `limit`. */
+  async function listVideos(opts: { sort: VideoSort; channelId?: string; channelIds?: string[]; since?: string; limit?: number }) {
     type Video = Awaited<ReturnType<typeof videos>>[number];
-    const key = opts.sort === 'vph' ? (v: Video) => v.vph ?? -1 : (v: Video) => v.views;
-    return (await videos(opts.channelId)).sort((a, b) => key(b) - key(a)).slice(0, opts.limit ?? 100);
+    const key = { vph: (v: Video) => v.vph ?? -1, views: (v: Video) => v.views, newest: (v: Video) => Date.parse(v.publishedAt) }[opts.sort];
+    return (await videos(opts.channelId)).filter((v) => (!opts.channelIds || opts.channelIds.includes(v.channelId)) && (!opts.since || v.publishedAt >= opts.since)).sort((a, b) => key(b) - key(a)).slice(0, opts.limit ?? 100);
   }
 
   async function getVideo(id: string) {
