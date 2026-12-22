@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Copy, Download } from 'lucide-react';
-import { api, quotaChanged } from './api.ts';
+import { api, quotaChanged, SEARCH_COST } from './api.ts';
 import { ago } from './video.tsx';
 
 type Rank = { videoId: string; keyword: string; position: number | null; checked: number; updatedAt: string };
@@ -25,13 +25,12 @@ function useRequest<T>() {
 
 const field = (e: FormEvent<HTMLFormElement>, name: string) => encodeURIComponent(String(new FormData(e.currentTarget).get(name) ?? ''));
 
-/** Where a video stands in YouTube search for a keyword. `onSearched` refreshes the searches-left count. */
-export function RankChecker({ onSearched }: { onSearched: () => void }) {
+/** Where a video stands in YouTube search for a keyword. */
+export function RankChecker() {
   const { busy, data, error, run } = useRequest<Rank>();
-  async function submit(e: FormEvent<HTMLFormElement>) {
+  function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    await run(`/api/rank?video=${field(e, 'video')}&keyword=${field(e, 'keyword')}`);
-    onSearched();
+    run(`/api/rank?video=${field(e, 'video')}&keyword=${field(e, 'keyword')}`);
   }
   return (
     <section className="tool">
@@ -40,7 +39,7 @@ export function RankChecker({ onSearched }: { onSearched: () => void }) {
         <label className="field">Keyword <input name="keyword" required placeholder="claude code tutorial" /></label>
         <button className="btn btn--primary" disabled={busy}>{busy ? 'Checking…' : 'Check rank'}</button>
       </form>
-      <p className="hint">Costs 100 YouTube units: uses 1 of today's 50 searches (free if the keyword was searched in the last 24 hours).</p>
+      <p className="hint">{SEARCH_COST}</p>
       {error && <p className="notice notice--error" role="alert">{error}</p>}
       {data && (
         <div className="kw-summary" role="status">
@@ -69,7 +68,7 @@ export function TagExtractor() {
         <label className="field">Video link or ID <input name="video" required placeholder="https://www.youtube.com/watch?v=…" /></label>
         <button className="btn btn--primary" disabled={busy}>{busy ? 'Getting tags…' : 'Get tags'}</button>
       </form>
-      <p className="hint">Costs 2 YouTube units and no search. Works for any public video. Clicking a tag scores it: 100 units, 1 of today's 50 searches.</p>
+      <p className="hint">No search needed. Works for any public video. Clicking a tag scores it. {SEARCH_COST}</p>
       {error && <p className="notice notice--error" role="alert">{error}</p>}
       {data && (
         <>
@@ -107,7 +106,7 @@ function TagList({ title, tags, empty, csv }: { title: string; tags: Tag[]; empt
           {tags.map((t, i) => (
             <li key={i}>
               <a className="pill tag-pill" href={'#/research/keywords?q=' + encodeURIComponent(t.tag)}
-                title={t.score === null ? 'Click to score this tag: 100 units, 1 of today\'s 50 searches' : 'Overall keyword score'}>
+                title={t.score === null ? 'Click to score this tag. ' + SEARCH_COST : 'Overall keyword score'}>
                 <strong>{t.score === null ? '–' : Math.round(t.score)}</strong> {t.tag}
               </a>
             </li>

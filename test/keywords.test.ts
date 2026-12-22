@@ -39,7 +39,6 @@ test('searching a topic scores it from its top results and lists YouTube autocom
     keyword: 'claude code', words: 2, results: 2000, topViews: 1_240_000,
     demand: 544_375, volume: 85.6, competition: 51.8, overall: 70.6, rare: false, updatedAt: NOW,
   });
-  assert.equal(body.notice, "vidIQ not connected: numbers are youtubeIQ's own");
   // Ideas are not scored until clicked (each score is one search), like vidIQ's "-".
   assert.deepEqual(body.ideas.slice(0, 2), [
     { keyword: 'claude code tutorial', words: 3, score: null },
@@ -86,12 +85,12 @@ test('a repeat search within 24 hours comes from the cache and costs no units; a
   const searches = () => h.calls.filter((c) => c.url.includes('/youtube/v3/search')).length;
 
   await h.get('/api/keywords?q=claude%20code');
-  assert.equal(await used(), 101); // search.list 100 + videos.list 1
+  assert.equal(await used(), 2); // search.list 1 + videos.list 1
 
   h.clock.advance(3 * 3_600_000);
   const again = await h.get('/api/keywords?q=Claude%20%20Code'); // same keyword, other spelling
   assert.equal(again.body.keyword.updatedAt, NOW);
-  assert.equal(await used(), 101);
+  assert.equal(await used(), 2);
 
   h.clock.advance(20 * 3_600_000); // 23 h: still cached (a new Pacific day, so count calls, not today's units)
   await h.get('/api/keywords?q=claude%20code');
@@ -119,41 +118,41 @@ test('ideas already scored in the last 24 hours show their score; the rest stay 
   ]);
 });
 
-test('50 keyword searches a Pacific day: the 51st is refused, cached repeats still work, and it resets at midnight', async (t) => {
+test('100 keyword searches a Pacific day: the 101st is refused, cached repeats still work, and it resets at midnight', async (t) => {
   const results: Record<string, FakeVideo[]> = {};
-  for (let i = 1; i <= 52; i++) results['topic ' + i] = exampleResults();
+  for (let i = 1; i <= 102; i++) results['topic ' + i] = exampleResults();
   const h = await startTestApp({ now: NOW, fixtures: fakeKeywords({ results }) });
   t.after(h.close);
 
-  assert.deepEqual((await h.get('/api/keywords/limit')).body, { used: 0, limit: 50, left: 50, resetsAt: '2026-12-19T08:00:00.000Z' });
-  for (let i = 1; i <= 50; i++) {
+  assert.deepEqual((await h.get('/api/keywords/limit')).body, { used: 0, limit: 100, left: 100, resetsAt: '2026-12-19T08:00:00.000Z' });
+  for (let i = 1; i <= 100; i++) {
     const res = await h.get('/api/keywords?q=topic%20' + i);
     assert.equal(res.status, 200, 'search ' + i);
-    assert.equal(res.body.searchesLeft, 50 - i);
+    assert.equal(res.body.searchesLeft, 100 - i);
   }
-  const refused = await h.get('/api/keywords?q=topic%2051');
+  const refused = await h.get('/api/keywords?q=topic%20101');
   assert.equal(refused.status, 429);
-  assert.match(refused.body.error, /50 keyword searches/);
-  assert.equal(h.calls.filter((c) => c.url.includes('/youtube/v3/search')).length, 50); // refused before spending units
+  assert.match(refused.body.error, /100 keyword searches/);
+  assert.equal(h.calls.filter((c) => c.url.includes('/youtube/v3/search')).length, 100); // refused before spending units
 
   assert.equal((await h.get('/api/keywords?q=topic%201')).status, 200); // a cached repeat costs nothing, so it is allowed
 
   h.clock.set('2026-12-19T08:00:00.000Z'); // midnight Pacific
-  const next = await h.get('/api/keywords?q=topic%2051');
+  const next = await h.get('/api/keywords?q=topic%20101');
   assert.equal(next.status, 200);
-  assert.equal(next.body.searchesLeft, 49);
+  assert.equal(next.body.searchesLeft, 99);
 });
 
-test('two searches at once for the 50th search: only one gets through', async (t) => {
+test('two searches at once for the 100th search: only one gets through', async (t) => {
   const results: Record<string, FakeVideo[]> = {};
-  for (let i = 1; i <= 51; i++) results['topic ' + i] = exampleResults();
+  for (let i = 1; i <= 101; i++) results['topic ' + i] = exampleResults();
   const h = await startTestApp({ now: NOW, fixtures: fakeKeywords({ results }) });
   t.after(h.close);
-  for (let i = 1; i <= 49; i++) assert.equal((await h.get('/api/keywords?q=topic%20' + i)).status, 200);
+  for (let i = 1; i <= 99; i++) assert.equal((await h.get('/api/keywords?q=topic%20' + i)).status, 200);
 
-  const both = await Promise.all([h.get('/api/keywords?q=topic%2050'), h.get('/api/keywords?q=topic%2051')]);
+  const both = await Promise.all([h.get('/api/keywords?q=topic%20100'), h.get('/api/keywords?q=topic%20101')]);
   assert.deepEqual(both.map((r) => r.status).sort(), [200, 429]);
-  assert.equal((await h.get('/api/keywords/limit')).body.used, 50);
+  assert.equal((await h.get('/api/keywords/limit')).body.used, 100);
 });
 
 test('a search that YouTube fails gives its count back', async (t) => {
@@ -168,7 +167,7 @@ test('a search that YouTube fails gives its count back', async (t) => {
 
   assert.equal((await h.get('/api/keywords?q=broken')).status, 502);
   assert.equal((await h.get('/api/keywords/limit')).body.used, 0);
-  assert.equal((await h.get('/api/keywords?q=topic%201')).body.searchesLeft, 49);
+  assert.equal((await h.get('/api/keywords?q=topic%201')).body.searchesLeft, 99);
 });
 
 test('saved keywords keep their last score and survive a restart and the 30-day cleanup; unsave removes them', async (t) => {

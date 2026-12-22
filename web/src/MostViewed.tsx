@@ -1,25 +1,24 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowUpDown, Eye, Flame, LayoutGrid, Rows3, Search, Zap } from 'lucide-react';
 import { api, quotaChanged, type Me } from './api.ts';
-import { Chip, PLANS, SUBS } from './Outliers.tsx';
+import { Chip, SUBS } from './Outliers.tsx';
 import { VideoDialog } from './VideoDialog.tsx';
-import { AdChip, ago, length, n, Skeletons, type Video } from './video.tsx';
+import { AdChip, ago, length, n, ScoreBadge, Skeletons, type Video } from './video.tsx';
 
-type Filters = { category: 'all' | '28' | '24'; period: '48h' | '7d' | '30d'; kind: 'all' | 'short' | 'video'; subs: string; sort: 'vph' | 'views'; q: string };
-/** `free`: vidIQ's Free plan, where Trending has no search, sort or filters. */
-type List = { videos: Video[]; updatedAt: string | null; fallback?: boolean; source?: 'vidiq'; free?: boolean; notice?: string };
+type Filters = { category: 'all' | '28' | '24'; period: '48h' | '7d' | '30d'; kind: 'all' | 'short' | 'video'; subs: string; sort: 'vph' | 'views' | 'score'; q: string };
+type List = { videos: Video[]; updatedAt: string | null; fallback?: boolean };
 type View = 'cards' | 'compact';
 
 /** A list, not an object: an object would put the number keys first. */
 const CATEGORIES: [Filters['category'], string][] = [['all', 'All categories'], ['28', 'Science & Technology'], ['24', 'Entertainment']];
 const PERIODS: Record<Filters['period'], string> = { '48h': 'Past 48 hours', '7d': 'Past 7 days', '30d': 'Past 30 days' };
 const KINDS: Record<Filters['kind'], string> = { all: 'Any', short: 'Shorts', video: 'Long form' };
-const SORTS: Record<Filters['sort'], string> = { vph: 'Views per hour', views: 'Views' };
-/** vidIQ's fastest-growing videos, next to YouTube's US charts. */
+const SORTS: Record<Filters['sort'], string> = { vph: 'Views per hour', views: 'Views', score: 'Outlier score' };
+/** The fastest videos of the charts, scored against their own channel. */
 const TRENDING = { video: 'Trending videos', short: 'Trending Shorts' };
 const PAGE = 30;
 
-/** Most Viewed, laid out like vidIQ's tool: search and view switch, filters, result count, cards 3 across. */
+/** Most Viewed: search and view switch, filters, result count, cards 3 across. */
 export function MostViewed({ role }: { role: Me['role'] | null }) {
   const [filters, setFilters] = useState<Filters>({ category: 'all', period: '7d', kind: 'all', subs: 'any', sort: 'vph', q: '' });
   const [trending, setTrending] = useState<keyof typeof TRENDING | null>(null);
@@ -47,16 +46,15 @@ export function MostViewed({ role }: { role: Me['role'] | null }) {
   }, [filters, version, trending]);
 
   const videos = data?.videos;
-  const locked = trending !== null && !!data?.free;
-  const show = (source: typeof trending, category: Filters['category'] = 'all') => { setTrending(source); setData(null); set({ category }); };
+  const show = (source: typeof trending, category: Filters['category'] = 'all') => { setTrending(source); setData(null); set({ category, sort: source ? 'score' : 'vph' }); };
 
   return (
     <div className="most-viewed">
       <div className="mv-bar">
         <label className="mv-search">
           <Search size={18} aria-hidden />
-          <input type="search" value={text} disabled={locked}
-            onChange={(e) => { setText(e.target.value); if (!trending) set({ q: e.target.value }); }} // a Trending search costs vidIQ credits: only on Enter
+          <input type="search" value={text}
+            onChange={(e) => { setText(e.target.value); if (!trending) set({ q: e.target.value }); }} // each new Trending list scores its channels (YouTube units): only on Enter
             onKeyDown={(e) => { if (e.key === 'Enter') set({ q: text }); }}
             placeholder="Add a keyword you'd like to see trending videos for" aria-label="Filter by keyword" />
         </label>
@@ -71,17 +69,12 @@ export function MostViewed({ role }: { role: Me['role'] | null }) {
           <button key={c} className={'chip' + (!trending && filters.category === c ? ' on' : '')} aria-pressed={!trending && filters.category === c} onClick={() => show(null, c)}>{label}</button>
         ))}
         {Object.entries(TRENDING).map(([k, label]) => (
-          <button key={k} className={'chip' + (trending === k ? ' on' : '')} aria-pressed={trending === k} title="vidIQ's fastest-growing videos: 5 vidIQ credits, free again for 24 hours" onClick={() => show(k as keyof typeof TRENDING)}>{label}</button>
+          <button key={k} className={'chip' + (trending === k ? ' on' : '')} aria-pressed={trending === k} title="The fastest videos of YouTube's charts, scored against their own channel" onClick={() => show(k as keyof typeof TRENDING)}>{label}</button>
         ))}
         <span className="push" />
         {role === 'owner' && <NicheKeywords onSaved={() => setVersion((v) => v + 1)} />}
       </div>
-      {locked ? (
-        <div className="mv-unlock">
-          <p><strong>Unlock filters & search</strong> Upgrade to search, sort, and filter Most Viewed videos</p>
-          <a className="btn btn--primary" href={PLANS} target="_blank" rel="noreferrer">Upgrade Now</a>
-        </div>
-      ) : <div className="chip-row" role="group" aria-label="Filters">
+      <div className="chip-row" role="group" aria-label="Filters">
         <Chip label="Period" value={PERIODS[filters.period]} onClear={() => set({ period: '7d' })}>
           <Select label="Published" options={PERIODS} value={filters.period} onChange={(period) => set({ period })} />
         </Chip>
@@ -96,12 +89,11 @@ export function MostViewed({ role }: { role: Me['role'] | null }) {
         <label className="chip chip--outline sort">
           <ArrowUpDown size={14} aria-hidden /> Sort by:
           <select value={filters.sort} onChange={(e) => set({ sort: e.target.value as Filters['sort'] })} aria-label="Sort by">
-            {Object.entries(SORTS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            {Object.entries(SORTS).filter(([k]) => trending || k !== 'score').map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
         </label>
-      </div>}
+      </div>
 
-      {data?.notice && <p className="notice" role="status">{data.notice}</p>}
       {data?.fallback && !error && (
         <p className="notice" role="status">YouTube gave no US chart for this category. This list is the chart of all categories filtered by your niche keywords, plus your tracked channels' videos in this category.</p>
       )}
@@ -113,7 +105,7 @@ export function MostViewed({ role }: { role: Me['role'] | null }) {
         <div className="mv-grid" aria-busy><Skeletons count={6} className="mv-skeleton" /></div>
       ) : videos.length === 0 ? (
         <div className="empty"><Flame size={32} aria-hidden />
-          <p>{trending || data!.updatedAt ? 'No videos match these filters.' : 'The US charts appear after the next hourly run.'}</p>
+          <p>{data!.updatedAt ? 'No videos match these filters.' : 'The US charts appear after the next hourly run.'}</p>
         </div>
       ) : (
         <ul className={(view === 'cards' ? 'mv-grid' : 'mv-list') + (loading ? ' is-loading' : '')} aria-busy={loading}>
@@ -121,7 +113,7 @@ export function MostViewed({ role }: { role: Me['role'] | null }) {
         </ul>
       )}
       {videos && !error && videos.length > shown && <button className="btn btn--ghost mv-more" onClick={() => setShown(shown + PAGE)}>Load more</button>}
-      {data?.updatedAt && <p className="hint updated">Updated {new Date(data.updatedAt).toLocaleString()} • US charts from YouTube plus your tracked channels</p>}
+      {data?.updatedAt && <p className="hint updated">Updated {new Date(data.updatedAt).toLocaleString()} • US charts from YouTube{trending ? `: the 60 fastest ${trending === 'short' ? 'Shorts' : 'videos'}, scored against their own channel` : ' plus your tracked channels'}</p>}
       {open && <VideoDialog video={open} onClose={() => setOpen(null)} />}
     </div>
   );
@@ -145,7 +137,7 @@ function MostViewedCard({ video: v, compact, onOpen }: { video: Video; compact: 
         <span className="vcard-corner">
           {v.tracked && <span className="kind-chip">Tracked</span>}
           {v.isShort && <span className="kind-chip">Short</span>}
-          {v.likelyAd && <AdChip />}
+          {v.likelyAd ? <AdChip /> : v.outlierScore !== null && <ScoreBadge score={v.outlierScore} />}
         </span>
         {!compact && <span className="mv-stats">
           <span title="Views"><Eye size={14} aria-hidden /> {n(v.views)}</span>

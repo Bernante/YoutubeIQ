@@ -1,4 +1,4 @@
-/** How vidIQ's Competitors page ranks and words its two lists (read from its code, checked on the page 2026-12-20). */
+/** How the Competitors page ranks and words its two lists. */
 const percent = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 2 });
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const TOP = 5;

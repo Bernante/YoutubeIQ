@@ -126,30 +126,6 @@ test('only a channel connected in vidIQ is answered for, and nothing is paid for
   assert.equal((await none.h.get('/api/my-channel/analytics')).status, 400);
 });
 
-// The reply's shape is real (GET api.vidiq.com/youtube/channels/top-search-terms, 2026-12-20); the terms are made up.
-const TERMS = '/youtube/channels/top-search-terms';
-const terms = (data: [string, number, number][]) => ({ columns: ['search', 'views', 'watch time'], data, cached: true });
-
-test("Top Search Terms are vidIQ's own list: every row, in vidIQ's order, for no credits, kept an hour", async (t) => {
-  const { h, calls, vidiq } = await app({}, { web: { [TERMS]: terms([['claude code', 12, 30], ['agents', 4, 9], ['n8n', 7, 8], ['hooks', 2, 1]]) } });
-  t.after(h.close);
-  const { status, body } = await h.get('/api/keywords/top-search-terms?days=7');
-  assert.equal(status, 200);
-  assert.deepEqual(body, { connected: true, source: 'vidiq', days: 7, terms: [
-    { term: 'claude code', views: 12, minutes: 30 }, { term: 'agents', views: 4, minutes: 9 }, { term: 'n8n', views: 7, minutes: 8 }, { term: 'hooks', views: 2, minutes: 1 },
-  ] });
-  // The same dates as vidIQ's page on 2026-12-20: 2026-12-13 to 2026-12-20.
-  assert.deepEqual(vidiq.webCalls.map((c) => c.url), [`${TERMS}?yt_channel_id=${MINE}&start=2026-12-13&end=2026-12-20`]);
-
-  h.clock.advance(50 * 60_000);
-  await h.get('/api/keywords/top-search-terms?days=7');
-  assert.equal(vidiq.webCalls.length, 1);
-  h.clock.advance(20 * 60_000);
-  await h.get('/api/keywords/top-search-terms?days=7');
-  assert.equal(vidiq.webCalls.length, 2);
-  assert.deepEqual(calls('vidiq_channel_analytics'), []);
-});
-
 const upload = (videoId: string, over: object = {}) => ({
   videoId, title: 'Video ' + videoId, tags: ['ai'], privacyStatus: 'public', uploadStatus: 'processed', publishedAt: '2026-12-10T00:00:00Z', scheduledPublishAt: null,
   videoType: 'long', duration: 'PT10M', thumbnailUrl: 'https://i.ytimg.com/x.jpg', viewCount: 50, likeCount: 2, commentCount: null,
@@ -314,37 +290,3 @@ test('a channel with no views yet gets empty days and no percentages, not an err
   assert.deepEqual([status, body.end, body.current.views, body.current.averageViewDuration, body.change.views, body.days], [200, '2026-12-17', 0, null, null, []]);
 });
 
-test('when vidIQ lets no server read Top Search Terms, they come from Google; without Google the reason shows', async (t) => {
-  const blocked = () => new Response('<title>Attention Required! | Cloudflare</title>', { status: 403, headers: { 'content-type': 'text/html' } });
-  const { h } = await app({}, { web: { [TERMS]: blocked }, env: GOOGLE, google: google({ columnHeaders: [], rows: [['from google', 5, 1]] }) });
-  t.after(h.close);
-  const refused = await h.get('/api/keywords/top-search-terms?days=7');
-  assert.deepEqual([refused.status, refused.body.error], [502, 'vidIQ answered 403. Try again later.']);
-  await connectGoogle(h);
-  assert.equal((await h.get('/api/keywords/top-search-terms?days=7')).body.terms[0].term, 'from google');
-});
-
-test('a web page read with an ended sign-in gets a fresh one and asks once more', async (t) => {
-  const { h, vidiq } = await app({}, { web: { [TERMS]: terms([['claude code', 12, 30]]) } });
-  t.after(h.close);
-  await h.get('/api/vidiq'); // the channel list is read before the sign-in ends
-  vidiq.access.clear();
-  assert.equal((await h.get('/api/keywords/top-search-terms?days=7')).body.terms.length, 1);
-  assert.deepEqual(vidiq.webCalls.map((c) => c.auth), ['access-1', 'access-2']);
-});
-
-test('when vidIQ asks for a fresh sign-in, the page read gets one and asks once more', async (t) => {
-  let asked = 0;
-  const reply = () => Response.json(terms([['claude code', 12, 30]]), { headers: asked++ ? {} : { 'x-vidiq-auth-refresh-required': 'true' } });
-  const { h, vidiq } = await app({}, { web: { [TERMS]: reply } });
-  t.after(h.close);
-  assert.equal((await h.get('/api/keywords/top-search-terms?days=7')).status, 200);
-  assert.deepEqual(vidiq.webCalls.map((c) => c.auth), ['access-1', 'access-2']);
-});
-
-test('without a channel at vidIQ and without Google, Top Search Terms say what to connect', async (t) => {
-  const { h } = await app({ vidiq_user_channels: { structuredContent: { channels: [], authenticatedAs: 'owner@example.com' } } });
-  t.after(h.close);
-  const { status, body } = await h.get('/api/keywords/top-search-terms?days=7');
-  assert.deepEqual([status, body.error], [400, 'No YouTube channel is connected to vidIQ. Connect it in Channel Settings.']);
-});

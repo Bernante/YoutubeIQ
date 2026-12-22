@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, BookmarkCheck, Settings2 } from 'lucide-react';
-import { api, quotaChanged, type Me } from './api.ts';
-import { demandText, ForYouStatus, KeywordFilterRow, ManageTopics, type ForYouList, type Idea } from './ForYouKeywords.tsx';
+import { api, quotaChanged, SEARCH_COST, type Me } from './api.ts';
+import { DEMAND, DEMAND_LABEL, demandText, ForYouStatus, KeywordFilterRow, ManageTopics, type ForYouList, type Idea } from './ForYouKeywords.tsx';
 import { filterKeywords, NO_FILTERS } from './keyword-filters.ts';
 import { RisingKeywords } from './RisingKeywords.tsx';
 import { TopSearchTerms } from './TopSearchTerms.tsx';
@@ -10,20 +10,21 @@ import { RankChecker, TagExtractor } from './VideoTools.tsx';
 
 /** One keyword's scores (server/keywords.ts, docs/keywords-rea.md). */
 export type KeywordScore = {
-  keyword: string; words: number; source?: 'vidiq'; results: number | null; topViews: number | null;
+  keyword: string; words: number; results: number; topViews: number;
   demand: number; volume: number; competition: number; overall: number; rare: boolean; updatedAt: string;
 };
-/** `more`: vidIQ's Free-plan line under its list; `notice`: vidIQ not connected, or past the daily credit limit. */
-type SearchResult = { keyword: KeywordScore; ideas: Idea[]; searchesLeft: number; more?: string | null; notice?: string };
-type Limit = { used: number; limit: number; left: number; resetsAt: string };
+type SearchResult = { keyword: KeywordScore; ideas: Idea[] };
+/** The lists under a searched keyword, all from YouTube's autocomplete; `incomplete`: some answers did not come. */
+const LISTS = { related: 'Related', matching: 'Matching terms', questions: 'Questions' };
+type ListName = keyof typeof LISTS;
+type IdeaList = { rows: Idea[]; incomplete: boolean };
 
-/** vidIQ's brackets: Very low 0-19, Low 20-39, Medium 40-59, High 60-79, Very high 80-100. */
+/** Brackets: Very low 0-19, Low 20-39, Medium 40-59, High 60-79, Very high 80-100. */
 export function level(score: number) {
   return score < 20 ? 'Very low' : score < 40 ? 'Low' : score < 60 ? 'Medium' : score < 80 ? 'High' : 'Very high';
 }
 
 const link = (keyword: string) => '#/research/keywords?q=' + encodeURIComponent(keyword);
-const COST = 'Costs 100 YouTube units: uses 1 of today\'s 50 keyword searches (free if searched in the last 24 hours).';
 
 /** Keywords tab: ideas for my channel until a topic is searched, then its scores and autocomplete ideas; and the team's saved keywords. */
 export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
@@ -32,14 +33,14 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
   const [result, setResult] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Idea[] | null>(null);
-  const [limit, setLimit] = useState<Limit | null>(null);
+  const [kind, setKind] = useState<ListName>('related');
+  const [list, setList] = useState<IdeaList | null>(null); // Matching terms or Questions; Related comes with the search
   const [forYou, setForYou] = useState<ForYouList | null>(null);
   const [managing, setManaging] = useState(false);
   const [filters, setFilters] = useState(NO_FILTERS);
 
   const loadSaved = () => api<{ keywords: Idea[] }>('GET', '/api/keywords/saved').then((d) => setSaved(d.keywords), () => setSaved([]));
-  const loadLimit = () => api<Limit>('GET', '/api/keywords/limit').then(setLimit, () => {});
-  useEffect(() => { loadSaved(); loadLimit(); }, []);
+  useEffect(() => { loadSaved(); }, []);
   useEffect(() => {
     if (!q) api<ForYouList>('GET', '/api/keywords/for-you').then(setForYou, (e: Error) => setError(`Couldn't load your ideas: ${e.message}`));
   }, [q]);
@@ -47,14 +48,24 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
   useEffect(() => {
     setResult(null);
     setError(null);
+    setKind('related');
     if (!q) return;
     setSub('for-you');
     const ctrl = new AbortController();
     api<SearchResult>('GET', '/api/keywords?q=' + encodeURIComponent(q), undefined, ctrl.signal)
-      .then((d) => { setResult(d); quotaChanged(); loadLimit(); loadSaved(); },
+      .then((d) => { setResult(d); quotaChanged(); loadSaved(); },
         (e: Error) => { if (e.name !== 'AbortError') setError(e.message); });
     return () => ctrl.abort();
   }, [q]);
+
+  useEffect(() => {
+    setList(null);
+    if (!q || kind === 'related') return;
+    const ctrl = new AbortController();
+    api<IdeaList>('GET', `/api/keywords/list?tab=${kind}&q=${encodeURIComponent(q)}`, undefined, ctrl.signal)
+      .then(setList, (e: Error) => { if (e.name !== 'AbortError') setError(`Couldn't load ${LISTS[kind].toLowerCase()}: ${e.message}`); });
+    return () => ctrl.abort();
+  }, [q, kind]);
 
   const savedSet = new Set(saved?.map((s) => s.keyword));
   const toggleSave = (keyword: string) =>
@@ -65,11 +76,11 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
 
   /** Lists that are shown without a search: these have the filters. */
   const ideas = sub === 'for-you' && !q;
-  const list = ideas ? forYou?.ideas : saved;
-  const rows: Idea[] = ideas || sub === 'saved' ? filterKeywords(list ?? [], filters) : result ? [{ keyword: result.keyword.keyword, words: result.keyword.words, score: result.keyword }, ...result.ideas] : [];
-  const loading = ideas || sub === 'saved' ? !list : !result && !error;
+  const kept = ideas ? forYou?.ideas : saved;
+  const rows: Idea[] = ideas || sub === 'saved' ? filterKeywords(kept ?? [], filters)
+    : result ? [{ keyword: result.keyword.keyword, words: result.keyword.words, score: result.keyword }, ...(kind === 'related' ? result.ideas : list?.rows.slice(1) ?? [])] : [];
+  const loading = ideas || sub === 'saved' ? !kept : !result && !error;
   const columns = ideas ? 8 : 7;
-  const vidiq = sub === 'for-you' && result?.keyword.source === 'vidiq';
 
   return (
     <>
@@ -81,18 +92,24 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
         <button className={'subtab' + (sub === 'rank' ? ' on' : '')} onClick={() => setSub('rank')}>Rank checker</button>
         <button className={'subtab' + (sub === 'tags' ? ' on' : '')} onClick={() => setSub('tags')}>Tag extractor</button>
         <span className="push" />
-        {limit && <span className="hint" title={`Resets ${new Date(limit.resetsAt).toLocaleString()}`}>{limit.left} of {limit.limit} searches left today</span>}
         {ideas && role === 'owner' && <button className="subtab" onClick={() => setManaging(true)} disabled={!forYou}><Settings2 size={16} aria-hidden /> Manage</button>}
       </div>
       {managing && forYou && <ManageTopics list={forYou} onSaved={setForYou} onClose={() => setManaging(false)} />}
-      {ideas && forYou && <ForYouStatus list={forYou} role={role} onChange={(next) => { setForYou(next); loadLimit(); }} />}
+      {ideas && forYou && <ForYouStatus list={forYou} role={role} onChange={setForYou} />}
       {((ideas && forYou?.ideas.length) || (sub === 'saved' && saved?.length)) ? <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows} filename={ideas ? 'keywords-for-you.csv' : 'saved-keywords.csv'} /> : null}
 
-      {sub === 'for-you' && result?.notice && <p className="notice">{result.notice}</p>}
-      {sub === 'for-you' && result && <Summary score={result.keyword} />}
+      {sub === 'for-you' && result && (
+        <>
+          <Summary score={result.keyword} />
+          <div className="subtabs" role="group" aria-label="Keyword ideas">
+            {(Object.keys(LISTS) as ListName[]).map((k) => <button key={k} className={'subtab' + (k === kind ? ' on' : '')} aria-pressed={k === kind} onClick={() => setKind(k)}>{LISTS[k]}</button>)}
+          </div>
+          {list?.incomplete && <p className="hint" role="status">YouTube's autocomplete did not answer every question, so some ideas are missing. Reload the page to try again.</p>}
+        </>
+      )}
       {error && sub !== 'rank' && sub !== 'tags' && <p className="notice notice--error">{error}</p>}
 
-      {sub === 'rank' ? <RankChecker onSearched={loadLimit} />
+      {sub === 'rank' ? <RankChecker />
       : sub === 'tags' ? <TagExtractor />
       : sub === 'rising' ? <RisingKeywords savedSet={savedSet} onSave={(list) => Promise.all(list.map((keyword) => api('POST', '/api/keywords/saved', { keyword })))
         .then(loadSaved, (e: Error) => setError(`Couldn't save: ${e.message}`))} />
@@ -108,7 +125,7 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
               <th className="col-check" />
               <th>Keyword</th>
               {ideas && <th>Topic</th>}
-              {vidiq ? <th>Search volume</th> : <th title="Views per month of the top 10 results: our stand-in for search volume, which YouTube gives nobody.">Demand (from views)</th>}
+              <th title={DEMAND}>{DEMAND_LABEL}</th>
               <th>Competition</th>
               <th>Overall</th>
               <th>Number of words</th>
@@ -125,12 +142,12 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
                   {ideas && <td>{r.topic}</td>}
                   {r.score ? (
                     <>
-                      <td title={`Volume score ${r.score.volume} / 100`}>{demandText(r.score)}</td>
+                      <td title={`Demand score ${r.score.volume} / 100`}>{demandText(r.score)}</td>
                       <td title={`${r.score.competition} / 100`}>{level(r.score.competition)}</td>
                       <td><strong>{Math.round(r.score.overall)}</strong></td>
                     </>
                   ) : (
-                    <td colSpan={3}><a className="score-link" href={link(r.keyword)} title={COST}>Get scores · 100 units</a></td>
+                    <td colSpan={3}><a className="score-link" href={link(r.keyword)} title={SEARCH_COST}>Get scores · 1 search</a></td>
                   )}
                   <td>{r.words}</td>
                   <td>
@@ -141,40 +158,32 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
                   </td>
                 </tr>
               ))}
+            {!loading && result && !ideas && sub === 'for-you' && kind !== 'related' && !list && !error && <tr><td colSpan={columns}><span className="skeleton skeleton--line" /></td></tr>}
           </tbody>
         </table>
       ) : null}
-      {sub === 'for-you' && result?.more && <p className="kw-more">{result.more} <a className="btn" href="https://app.vidiq.com/plans" target="_blank" rel="noreferrer">Unlock With Boost</a></p>}
-
-      {sub === 'for-you' && result && !vidiq && (
+      {sub === 'for-you' && result && (
         <p className="hint kw-note">
-          Scores updated {ago(result.keyword.updatedAt)} (kept 24 hours, so searching again costs nothing).
-          Overall = 0.6 × volume + 0.4 × (100 − competition), vidIQ's own formula.
-          Volume = 100 × ln(demand) ÷ ln(5,000,000), capped at 100. There is no real search volume: YouTube shares it with nobody,
-          so demand is the views per month of the top 10 results.
-          A keyword with fewer than 10 YouTube autocomplete ideas counts as rarely searched (volume 0).
-          Competition rises with the monthly views of results that have the keyword in their title. It is our estimate, fitted to vidIQ's numbers.
+          Scores updated {ago(result.keyword.updatedAt)} (kept 24 hours, so searching again costs nothing). All scores are our own estimates.
+          Overall = 0.6 × demand score + 0.4 × (100 − competition).
+          Demand is the views per month of the top 10 results, not a number of searches: YouTube shares that with nobody. Its score is
+          100 × ln(demand) ÷ ln(5,000,000), capped at 100.
+          A keyword with fewer than 10 YouTube autocomplete ideas counts as rarely searched (demand score 0).
+          Competition rises with the monthly views of results that have the keyword in their title.
         </p>
       )}
     </>
   );
 }
 
-/** Score tiles for the searched keyword, as on vidIQ's keyword page. */
+/** Score tiles for the searched keyword. */
 function Summary({ score }: { score: KeywordScore }) {
-  if (score.source === 'vidiq') return (
-    <div className="kw-summary">
-      <div className="stat-tile"><span>Overall score</span><span className="meta">{level(score.overall)}</span><strong>{Math.round(score.overall)} <small>/ 100</small></strong></div>
-      <div className="stat-tile"><span>Monthly searches</span><strong>{demandText(score)}</strong></div>
-      <div className="stat-tile"><span>Competition</span><span className="meta">{level(score.competition)}</span><strong>{Math.round(score.competition)}</strong></div>
-    </div>
-  );
   return (
     <div className="kw-summary">
       <div className="stat-tile"><span>Overall score</span><strong>{Math.round(score.overall)} <small>/ 100</small></strong><span className="meta">{level(score.overall)}</span></div>
-      <div className="stat-tile"><span>Demand (from views)</span><strong>{demandText(score)}</strong><span className="meta">{score.rare ? 'few autocomplete ideas' : 'views / month'} · volume {Math.round(score.volume)}</span></div>
+      <div className="stat-tile"><span title={DEMAND}>{DEMAND_LABEL}</span><strong>{demandText(score)}</strong><span className="meta">{score.rare ? 'few autocomplete ideas' : 'top 10 results'} · score {Math.round(score.volume)}</span></div>
       <div className="stat-tile"><span>Competition</span><strong>{score.competition}</strong><span className="meta">{level(score.competition)}</span></div>
-      <div className="stat-tile"><span>Results</span><strong>{n(score.results ?? 0)}</strong><span className="meta">top 10: {n(score.topViews ?? 0)} views</span></div>
+      <div className="stat-tile"><span>Results</span><strong>{n(score.results)}</strong><span className="meta">top 10: {n(score.topViews)} views</span></div>
     </div>
   );
 }

@@ -72,7 +72,7 @@ Free quota = 10,000 units/day.
 |---|---|---|
 | Check 20 competitor channels hourly (last 50 videos each) | ~2 units per channel per check | ~960 units |
 | Video details for new videos | 1 unit per 50 videos | ~50 units |
-| Keyword searches (`search.list`) | 100 units each | 50 searches = 5,000 units |
+| Keyword searches (`search.list`) | 1 each, counted apart from the units (100 a day, 2026-12) | 0 units |
 | Your channel analytics | separate Analytics API quota | free |
 
 Room to spare. Searches are the expensive part, so the tool caches every search for 24 hours.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Download, Gem, Search, X } from 'lucide-react';
 import { toCsv } from '../../server/csv.ts';
+import { SEARCH_LIMIT } from '../../server/searches.ts';
 import { api, quotaChanged, type Me } from './api.ts';
 import { NO_FILTERS, type KeywordFilters } from './keyword-filters.ts';
 import type { KeywordScore } from './Keywords.tsx';
@@ -12,10 +13,12 @@ export type ForYouList = { topics: string[]; custom: boolean; ideas: Idea[]; upd
 type RunResult = ForYouList & { status: 'ok' | 'error' | 'skipped'; detail: string | null };
 
 const MAX_TOPICS = 5;
-const RUN_COST = "Uses up to 10 of today's 50 searches (about 1,000 YouTube units). Keywords searched in the last 24 hours are free.";
+const RUN_COST = `Uses up to 10 of today's ${SEARCH_LIMIT} searches. Keywords searched in the last 24 hours are free.`;
 
-/** vidIQ writes "<750" for searches below its threshold (seen live 2026-12-19); own numbers: "Rarely searched". */
-export const demandText = (s: KeywordScore) => (s.source === 'vidiq' ? (s.demand < 750 ? '<750' : n(s.demand)) : s.rare ? 'Rarely searched' : n(s.demand));
+/** The demand column, named so that nobody reads it as a number of searches. */
+export const DEMAND_LABEL = 'Views per month';
+export const DEMAND = "Views per month of the keyword's top 10 results. Not a number of searches: YouTube shares that with nobody.";
+export const demandText = (s: KeywordScore) => (s.rare ? 'Rarely searched' : n(s.demand));
 
 /** The For you list's topics, what it cost today, and "Run now" while it is empty or its topics have changed. */
 export function ForYouStatus({ list, role, onChange }: { list: ForYouList; role: Me['role'] | null; onChange: (list: ForYouList) => void }) {
@@ -56,7 +59,7 @@ export function ForYouStatus({ list, role, onChange }: { list: ForYouList; role:
         <>
           {list.outdated && <div className="notice kw-status kw-outdated"><span>Your topics changed. Their ideas appear after tonight's run.</span>{runNow}</div>}
           <p className="hint">
-            {list.custom ? 'Your topics' : 'Topics detected from your channel'}: {list.topics.join(', ')} • Updated {new Date(list.updatedAt!).toLocaleString()} • For you used {list.searchesUsed} of today's 50 searches
+            {list.custom ? 'Your topics' : 'Topics detected from your channel'}: {list.topics.join(', ')} • Updated {new Date(list.updatedAt!).toLocaleString()} • For you used {list.searchesUsed} of today's {SEARCH_LIMIT} searches
           </p>
         </>
       )}
@@ -64,7 +67,7 @@ export function ForYouStatus({ list, role, onChange }: { list: ForYouList; role:
   );
 }
 
-/** vidIQ's "Manage": my own topics replace the detected ones until I reset them. */
+/** Manage: my own topics replace the detected ones until I reset them. */
 export function ManageTopics({ list, onSaved, onClose }: { list: ForYouList; onSaved: (list: ForYouList) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [topics, setTopics] = useState(() => Array.from({ length: MAX_TOPICS }, (_, i) => list.topics[i] ?? ''));
@@ -108,7 +111,7 @@ export function ManageTopics({ list, onSaved, onClose }: { list: ForYouList; onS
 const DEMANDS: Record<number, string> = { 0: 'Any', 1_000: '1K and up', 10_000: '10K and up', 100_000: '100K and up', 1_000_000: '1M and up' };
 const COMPETITIONS: Record<number, string> = { 0: 'Any', 19.99: 'Very low', 39.99: 'Low or less', 59.99: 'Medium or less', 79.99: 'High or less' };
 const WORDS: Record<number, string> = { 0: 'Any', 2: '2 or fewer', 3: '3 or fewer', 4: '4 or fewer' };
-const GROWTHS: Record<number, string> = { 0: 'Any', 25: '25% and up', 50: '50% and up', 100: '100% and up' }; // vidIQ's presets
+const GROWTHS: Record<number, string> = { 0: 'Any', 25: '25% and up', 50: '50% and up', 100: '100% and up' };
 
 function NumberSelect({ label, options, value, onChange }: { label: string; options: Record<number, string>; value: number; onChange: (value: number) => void }) {
   return (
@@ -121,19 +124,18 @@ function NumberSelect({ label, options, value, onChange }: { label: string; opti
 }
 
 /**
- * vidIQ's filter row: Gems, Search volume (our demand), Competition, More filters, Export. For Rising: `lead` (its
- * pickers) before Gems, `afterGems` (Language, Topic), `growth` in More filters, vidIQ's "Search volume" label and
- * its own `csv` rows (header first).
+ * The filter row: Gems, demand, Competition, More filters, Export. For Rising: `lead` (its pickers) before Gems,
+ * `afterGems` (Language, Topic), `growth` in More filters, and its own `csv` rows (header first).
  */
-export function KeywordFilterRow({ filters, onChange, rows, filename, growth, csv, lead, afterGems, volumeLabel = 'Demand' }: {
+export function KeywordFilterRow({ filters, onChange, rows, filename, growth, csv, lead, afterGems }: {
   filters: KeywordFilters; onChange: (f: KeywordFilters) => void; rows: Idea[]; filename: string; growth?: boolean; csv?: string[][];
-  lead?: ReactNode; afterGems?: ReactNode; volumeLabel?: string;
+  lead?: ReactNode; afterGems?: ReactNode;
 }) {
   const set = (patch: Partial<KeywordFilters>) => onChange({ ...filters, ...patch });
   function exportCsv() {
     const text = toCsv(csv ?? [
-      ['Keyword', 'Topic', 'Demand (from views)', 'Competition', 'Overall', 'Number of words'],
-      ...rows.map((r) => [r.keyword, r.topic ?? '', r.score ? (r.score.source === 'vidiq' ? demandText(r.score).replace(/,/g, '') : String(r.score.rare ? 0 : r.score.demand)) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
+      ['Keyword', 'Topic', DEMAND_LABEL, 'Competition', 'Overall', 'Number of words'],
+      ...rows.map((r) => [r.keyword, r.topic ?? '', r.score ? String(r.score.rare ? 0 : r.score.demand) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
     ]);
     const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
     Object.assign(document.createElement('a'), { href: url, download: filename }).click();
@@ -143,9 +145,9 @@ export function KeywordFilterRow({ filters, onChange, rows, filename, growth, cs
     <div className={'chip-row' + (lead ? ' chip-row--scroll' : '')} role="group" aria-label="Filters">
       {lead}
       <button className={'chip' + (filters.gems ? ' on' : '')} aria-pressed={filters.gems} onClick={() => set({ gems: !filters.gems })}
-        title="Demand of 100,000 or more with low or very low competition"><Gem size={14} aria-hidden /> Gems</button>
+        title="100,000 or more views per month with low or very low competition"><Gem size={14} aria-hidden /> Gems</button>
       {afterGems}
-      <Chip label={volumeLabel} value={filters.minDemand ? DEMANDS[filters.minDemand] : ''} onClear={() => set({ minDemand: 0 })}>
+      <Chip label={DEMAND_LABEL} value={filters.minDemand ? DEMANDS[filters.minDemand] : ''} onClear={() => set({ minDemand: 0 })}>
         <NumberSelect label="Views per month of the top 10 results" options={DEMANDS} value={filters.minDemand} onChange={(minDemand) => set({ minDemand })} />
       </Chip>
       <Chip label="Competition" value={filters.maxCompetition ? COMPETITIONS[filters.maxCompetition] : ''} onClear={() => set({ maxCompetition: 0 })}>
@@ -154,7 +156,7 @@ export function KeywordFilterRow({ filters, onChange, rows, filename, growth, cs
       <Chip label="More filters" value={[filters.maxWords ? `${WORDS[filters.maxWords]} words` : '', filters.minGrowth ? `growth ${GROWTHS[filters.minGrowth]}` : ''].filter(Boolean).join(', ')}
         onClear={() => set({ maxWords: 0, minGrowth: 0 })}>
         <NumberSelect label="Number of words" options={WORDS} value={filters.maxWords} onChange={(maxWords) => set({ maxWords })} />
-        {growth && <NumberSelect label="Volume growth" options={GROWTHS} value={filters.minGrowth} onChange={(minGrowth) => set({ minGrowth })} />}
+        {growth && <NumberSelect label="Views growth" options={GROWTHS} value={filters.minGrowth} onChange={(minGrowth) => set({ minGrowth })} />}
       </Chip>
       {JSON.stringify(filters) !== JSON.stringify(NO_FILTERS) && <button className="link-btn" onClick={() => onChange(NO_FILTERS)}>Reset</button>}
       <span className="push" />

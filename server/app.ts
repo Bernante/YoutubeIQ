@@ -6,12 +6,13 @@ import { createAlerts, createTelegram } from './alerts.ts';
 import { createAnalytics } from './analytics.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
 import { createAuth, sendPage } from './auth.ts';
+import { createCompetitors } from './competitors.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { toCsv } from './csv.ts';
 import { createForYou } from './for-you.ts';
 import { createGroq } from './groq.ts';
 import { createJobs } from './jobs.ts';
-import { createKeywords, NOT_CONNECTED } from './keywords.ts';
+import { createKeywords } from './keywords.ts';
 import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createOutlierSearch } from './outlier-search.ts';
@@ -22,14 +23,11 @@ import { databaseBytes, openStore } from './store.ts';
 import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { createTracker } from './tracker.ts';
 import { createVidiq, VidiqError } from './vidiq.ts';
-import { createVidiqChannels } from './vidiq-channels.ts';
 import { createVidiqHistory } from './vidiq-history.ts';
 import { createMyChannel } from './vidiq-my-channel.ts';
 import { createVidiqAi } from './vidiq-ai.ts';
 import { createVidiqAccount } from './vidiq-account.ts';
 import { createVidiqPages } from './vidiq-pages.ts';
-import { createVidiqTopics } from './vidiq-topics.ts';
-import { createVidiqVideos } from './vidiq-videos.ts';
 import { createYouTube, YouTubeError } from './youtube.ts';
 
 export type AppDeps = {
@@ -166,18 +164,16 @@ export function createApp(deps: AppDeps) {
   const channels = createChannels({ store, youtube, searches, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const tracker = createTracker({ store, youtube, now: deps.now });
   const outlierSearch = createOutlierSearch({ youtube, searches, tracker, now: deps.now });
-  const mostViewed = createMostViewed({ store, youtube, tracker, now: deps.now });
+  const mostViewed = createMostViewed({ store, youtube, tracker, searches, outlierSearch, now: deps.now });
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
   const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
 
   const vidiq = createVidiq({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
-  const keywords = createKeywords({ store, youtube, searches, vidiq, fetch: deps.fetch, now: deps.now });
+  const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const myChannel = createMyChannel({ vidiq, analytics, channels, tracker, now: deps.now });
-  const vidiqTopics = createVidiqTopics({ vidiq, myChannelId: myChannel.channelId });
-  const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), vidiqTopics, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
-  const vidiqVideos = createVidiqVideos({ vidiq, tracker, topics: forYou.searchTopics, now: deps.now });
-  const vidiqChannels = createVidiqChannels({ store, vidiq, channels, youtube, searches, topics: forYou.searchTopics, now: deps.now });
+  const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
+  const competitors = createCompetitors({ store, channels });
   const vidiqHistory = createVidiqHistory({ vidiq, tracker, youtube, store, now: deps.now });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
@@ -185,12 +181,19 @@ export function createApp(deps: AppDeps) {
   const pages = createVidiqPages({ vidiq, now: deps.now });
   const account = createVidiqAccount({ vidiq });
   const jobs = createJobs({
-    store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, vidiq, vidiqChannels, telegram, now: deps.now,
+    store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, vidiq, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
   /** Outliers of the tracked channels; costs nothing. */
-  const trackedOutliers = async (q: URLSearchParams) => listOutliers(await vidiqVideos.withVidiqScores(await tracker.videos()), parseFilters(q));
+  const trackedOutliers = async (q: URLSearchParams) => listOutliers(await tracker.videos(), parseFilters(q));
+
+  /** The Channels tab: channels for a phrase, else for my own topics. */
+  async function discoverChannels(phrase: string) {
+    const topics = phrase.trim() ? [] : (await forYou.topics()).topics;
+    const query = phrase.trim() || topics.join('|');
+    return { topics, ...(query ? await channels.searchByName(query) : { channels: [], searchesLeft: (await searches.limit()).left }) };
+  }
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req, allowedHosts);
@@ -209,10 +212,10 @@ export function createApp(deps: AppDeps) {
     }
     if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, await quota.status());
     if (req.method === 'GET' && path === '/api/channels') return sendJson(res, 200, await channels.list());
-    if (req.method === 'GET' && path === '/api/competitors') return sendJson(res, 200, await vidiqChannels.competitors(url.searchParams));
+    if (req.method === 'GET' && path === '/api/competitors') return sendJson(res, 200, await competitors.compared((url.searchParams.get('ids') ?? '').split(',').filter(Boolean)));
     if (req.method === 'GET' && path === '/api/channels/search') return sendJson(res, 200, await channels.searchByName(url.searchParams.get('q') ?? ''));
-    if (req.method === 'GET' && path === '/api/channels/discover') return sendJson(res, 200, await vidiqChannels.discover(url.searchParams));
-    if (req.method === 'GET' && path === '/api/channels/suggested') return sendJson(res, 200, await vidiqChannels.suggested());
+    if (req.method === 'GET' && path === '/api/channels/discover') return sendJson(res, 200, await discoverChannels(url.searchParams.get('q') ?? ''));
+    if (req.method === 'GET' && path === '/api/channels/suggested') return sendJson(res, 200, await competitors.suggested());
     if (req.method === 'GET' && path === '/api/videos') {
       const sort = url.searchParams.get('sort') ?? 'views';
       if (sort !== 'views' && sort !== 'vph' && sort !== 'newest') throw new BadRequestError('sort must be views, vph or newest');
@@ -222,7 +225,7 @@ export function createApp(deps: AppDeps) {
         sort, channelId: url.searchParams.get('channel') ?? undefined, channelIds: url.searchParams.get('channels')?.split(','),
         since: days ? new Date(deps.now().getTime() - Number(days) * 86_400_000).toISOString() : undefined,
       });
-      return sendJson(res, 200, { videos: await vidiqVideos.withVidiqScores(videos) });
+      return sendJson(res, 200, { videos });
     }
     if (req.method === 'GET' && path === '/api/outliers') return sendJson(res, 200, await trackedOutliers(url.searchParams));
     if (req.method === 'GET' && path === '/api/outliers/search') {
@@ -230,12 +233,10 @@ export function createApp(deps: AppDeps) {
       const phrase = q.get('q');
       const filters = parseFilters(q);
       if (!filters.kind) throw new BadRequestError('kind must be video or short');
-      if (await vidiq.connected()) return sendJson(res, 200, await vidiqVideos.outliers(phrase, q, filters.kind, filters));
-      const own = phrase === null ? await trackedOutliers(q) : await outlierSearch.search(phrase, filters, q.get('exact') === '1');
-      return sendJson(res, 200, { ...own, notice: NOT_CONNECTED });
+      return sendJson(res, 200, phrase === null ? await trackedOutliers(q) : await outlierSearch.search(phrase, filters, q.get('exact') === '1'));
     }
-    if (req.method === 'GET' && path === '/api/outliers/similar') return sendJson(res, 200, await vidiqVideos.similar(parseVideoInput(url.searchParams.get('video') ?? '')));
-    if (req.method === 'GET' && path === '/api/trending') return sendJson(res, 200, await vidiqVideos.trending(url.searchParams));
+    if (req.method === 'GET' && path === '/api/outliers/similar') return sendJson(res, 200, await outlierSearch.similar(parseVideoInput(url.searchParams.get('video') ?? '')));
+    if (req.method === 'GET' && path === '/api/trending') return sendJson(res, 200, await mostViewed.trending(parseMostViewedQuery(url.searchParams, 'score')));
     if (req.method === 'GET' && path === '/api/most-viewed') return sendJson(res, 200, await mostViewed.list(parseMostViewedQuery(url.searchParams)));
     if (path === '/api/settings/niche-keywords' && req.method === 'GET') return sendJson(res, 200, { keywords: await mostViewed.nicheKeywords() });
     if (path === '/api/settings/niche-keywords' && req.method === 'POST') {
@@ -340,7 +341,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/keywords/top-search-terms') {
       const days = Number(url.searchParams.get('days') ?? DEFAULT_PERIOD);
       if (!(PERIODS as readonly number[]).includes(days)) throw new BadRequestError('days must be 7, 28 or 90');
-      return sendJson(res, 200, await myChannel.topSearchTerms(days));
+      return sendJson(res, 200, await analytics.topSearchTerms(days));
     }
     if (req.method === 'GET' && path === '/api/jobs') return sendJson(res, 200, { runs: await jobs.recentRuns() });
     const tagsMatch = req.method === 'GET' && path.match(/^\/api\/channels\/([\w-]+)\/tags\.csv$/);
@@ -354,21 +355,16 @@ export function createApp(deps: AppDeps) {
       const { input } = await readJson(req);
       if (typeof input !== 'string') throw new BadRequestError('Send { "input": "<URL, @handle or channel ID>" }');
       const result = await channels.add(input);
-      const vidiqSays = result.status === 'added' ? await vidiqChannels.mirror('follow', [result.channel.id]) : null;
-      return sendJson(res, result.status === 'added' ? 201 : 200, { ...result, ...(vidiqSays ? { vidiq: vidiqSays } : {}) });
+      return sendJson(res, result.status === 'added' ? 201 : 200, result);
     }
     if (req.method === 'POST' && path === '/api/channels/bulk') {
       const { text } = await readJson(req);
       if (typeof text !== 'string') throw new BadRequestError('Send { "text": "<one channel per line>" }');
-      const { addedIds, ...report } = await channels.addMany(text);
-      const vidiqSays = await vidiqChannels.mirror('follow', addedIds);
-      return sendJson(res, 200, { ...report, ...(vidiqSays ? { vidiq: vidiqSays } : {}) });
+      return sendJson(res, 200, await channels.addMany(text));
     }
     const removeMatch = req.method === 'DELETE' && path.match(/^\/api\/channels\/([\w-]+)$/);
     if (removeMatch) {
       if (!(await channels.remove(removeMatch[1]))) return notFound(res);
-      const vidiqSays = await vidiqChannels.mirror('unfollow', [removeMatch[1]]);
-      if (vidiqSays) return sendJson(res, 200, { vidiq: vidiqSays });
       res.writeHead(204).end();
       return;
     }

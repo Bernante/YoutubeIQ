@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUpDown, ExternalLink, Gem, Lock, Rocket, TrendingUp, X } from 'lucide-react';
-import { api, quotaChanged } from './api.ts';
+import { ArrowUpDown, ExternalLink, TrendingUp } from 'lucide-react';
+import { api, quotaChanged, SEARCH_COST } from './api.ts';
 import { VideoDialog } from './VideoDialog.tsx';
 import { shortNumber, vphText } from './score.ts';
 import { AdChip, ago, length, n, ScoreBadge, Skeletons, type Video } from './video.tsx';
 
 type Filters = { minViews: string; minScore: string; minVph: string; subs: string; len: string; from: string; to: string };
 type Sort = 'match' | 'score' | 'views' | 'vph' | 'newest';
-export const OUTLIER_COST = "vidIQ's results: a new search costs 5 vidIQ credits; free again for 24 hours.";
-/** `open`: the first cards anyone sees; the rest are blurred on vidIQ's Free plan (`free`), which also locks filters and sorts. */
-type Data = { videos: Video[]; updatedAt: string | null; searchesLeft?: number; source?: 'vidiq'; free?: boolean; open?: number; notice?: string };
-export const PLANS = 'https://app.vidiq.com/plans';
+/** `title`: the video a Similar list is about. */
+type Data = { videos: Video[]; updatedAt: string | null; title?: string };
+/** How far back a phrase search looks (server/outlier-search.ts). */
+const WINDOW = { video: 6, short: 3 };
 export type Variant = 'videos' | 'shorts' | 'thumbnails';
 
 export const SUBS: Record<string, [string, string]> = {
@@ -64,58 +64,15 @@ export function Chip({ label, value, children, onClear, align, icon, done = true
   );
 }
 
-/** A number that counts once typing is done (Enter, or leaving the field): each new filter can cost vidIQ credits. */
-export function NumberInput({ value, onCommit }: { value: string; onCommit: (value: string) => void }) {
+/** A number that counts once typing is done (Enter, or leaving the field). */
+function NumberInput({ value, onCommit }: { value: string; onCommit: (value: string) => void }) {
   return <input type="number" min={0} inputMode="numeric" defaultValue={value} placeholder="0" autoFocus
     onBlur={(e) => onCommit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') onCommit(e.currentTarget.value); }} />;
 }
 
-/** The filters of each tab, in vidIQ's order. */
-const lockedChips = (variant: Variant) => ['Gems', 'Views', 'Outlier', 'Views/hour', 'Subscribers', 'Published', ...(variant === 'videos' ? ['AI label'] : []), 'Country: 4 selected',
-  ...(variant === 'thumbnails' ? [] : ['Exact Match']), ...(variant === 'shorts' ? [] : ['Video Length'])];
-
-/** vidIQ's filter row on the Free plan: every chip has a lock and opens "Unlock Advanced Filters". */
-export function LockedChips({ chips }: { chips: string[] }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="chip-row chip-row--locked" role="group" aria-label="Filters">
-      {chips.map((c) => (
-        <button key={c} className="chip" aria-haspopup="dialog" onClick={() => setOpen(true)}>{c === 'Gems' && <Gem size={14} aria-hidden />}{c}<Lock size={14} aria-label="(locked)" /></button>
-      ))}
-      {open && <UnlockDialog onClose={() => setOpen(false)} />}
-    </div>
-  );
-}
-
-function UnlockDialog({ onClose }: { onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
-  return (
-    <dialog ref={ref} className="dialog dialog--small unlock" aria-labelledby="unlock-title" onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}>
-      <button className="round-btn round-btn--32" onClick={() => ref.current?.close()} aria-label="Close"><X size={18} aria-hidden /></button>
-      <Rocket size={40} aria-hidden />
-      <h2 id="unlock-title">Unlock Advanced Filters</h2>
-      <p>Use advanced filters to find winning video ideas, titles, and thumbnails tailored to you.</p>
-      <UnlockButton />
-    </dialog>
-  );
-}
-
-/** vidIQ's offer over the blurred cards. */
-export const Upsell = ({ title, text }: { title: string; text: string }) => (
-  <>
-    <span className="upsell-icon"><Rocket size={22} aria-hidden /></span>
-    <h3>{title}</h3>
-    <p>{text}</p>
-    <UnlockButton />
-  </>
-);
-
-const UnlockButton = () => <a className="btn btn--primary" href={PLANS} target="_blank" rel="noreferrer"><Rocket size={16} aria-hidden /> Unlock with Boost</a>;
-
 /**
- * Videos, Shorts and Thumbnails tabs, laid out like vidIQ's: outliers for a phrase (`q`) or my channel's topics, or the
- * look-alikes of one video's thumbnail (`similar`). Without a vidIQ connection: youtubeIQ's own search or tracked channels.
+ * Videos, Shorts and Thumbnails tabs: outliers for a phrase (`q`) from all of YouTube, else from the tracked channels, or
+ * the videos like one video (`similar`).
  */
 export function Outliers({ variant, q, similar }: { variant: Variant; q?: string; similar?: string }) {
   const kind = variant === 'shorts' ? 'short' : 'video';
@@ -127,32 +84,28 @@ export function Outliers({ variant, q, similar }: { variant: Variant; q?: string
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Video | null>(null);
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
-  const vidiq = data?.source === 'vidiq', locked = !!data?.free;
-  const serverSort = vidiq && !similar && sort !== 'match' ? sort : ''; // vidIQ sorts all its results, not only the ones shown
-  /** On Free only Best match is open: another sort opens vidIQ's plans, as there. */
-  const pickSort = (s: Sort) => { if (locked && s !== 'match') window.open(PLANS, '_blank', 'noopener'); else setSort(s); };
 
   useEffect(() => {
     const ctrl = new AbortController();
     setLoading(true);
     // Wait until typing pauses; the old cards stay (dimmed) meanwhile so the page doesn't jump.
-    const search = [query(filters, kind), q && 'q=' + encodeURIComponent(q), exact && 'exact=1', variant === 'thumbnails' && 'by=thumbnail', serverSort && 'sort=' + serverSort];
+    const search = [query(filters, kind), q && 'q=' + encodeURIComponent(q), exact && 'exact=1'];
     const timer = setTimeout(() => api<Data>('GET', similar ? '/api/outliers/similar?video=' + encodeURIComponent(similar)
       : '/api/outliers/search?' + search.filter(Boolean).join('&'), undefined, ctrl.signal)
       .then((d) => { setData(d); setError(null); setLoading(false); quotaChanged(); }, (e: Error) => {
         if (e.name !== 'AbortError') { setError(e.message); setLoading(false); }
       }), 300);
     return () => { clearTimeout(timer); ctrl.abort(); };
-  }, [filters, kind, q, exact, variant, similar, serverSort]);
+  }, [filters, kind, q, exact, similar]);
 
   const videos = data && (sort === 'match' ? data.videos : [...data.videos].sort((a, b) => SORT_KEY[sort](b) - SORT_KEY[sort](a)));
   const dates = [filters.from, filters.to].filter(Boolean).join(' to ');
 
   return (
     <>
-      {similar && <h2 className="similar-title">Similar Thumbnails</h2>}
+      {similar && <h2 className="similar-title">Videos like {data?.title ? `"${data.title}"` : 'this one'}</h2>}
       <div className="filter-bar">
-      {similar || (!data && !error) ? <span className="chip-row" /> : locked ? <LockedChips chips={lockedChips(variant)} /> : <div className="chip-row chip-row--tight" role="group" aria-label="Filters">
+      {similar ? <span className="chip-row" /> : <div className="chip-row chip-row--tight" role="group" aria-label="Filters">
         <Chip label="Views" value={filters.minViews && `${n(Number(filters.minViews))}+`} onClear={() => set({ minViews: '' })}>
           <label className="field">Minimum views
             <NumberInput value={filters.minViews} onCommit={(minViews) => set({ minViews })} />
@@ -180,6 +133,7 @@ export function Outliers({ variant, q, similar }: { variant: Variant; q?: string
         <Chip label="Published" value={dates} onClear={() => set({ from: '', to: '' })}>
           <label className="field">From <input type="date" value={filters.from} onChange={(e) => set({ from: e.target.value })} /></label>
           <label className="field">To <input type="date" value={filters.to} onChange={(e) => set({ to: e.target.value })} /></label>
+          {q && <span className="hint">A search finds videos of the past {WINDOW[kind]} months.</span>}
         </Chip>
         {variant !== 'shorts' && (
           <Chip label="Video Length" value={filters.len !== 'any' ? LENGTHS[filters.len][0] : ''} onClear={() => set({ len: 'any' })}>
@@ -195,14 +149,16 @@ export function Outliers({ variant, q, similar }: { variant: Variant; q?: string
         </div>}
         <label className="chip chip--outline sort">
           <ArrowUpDown size={14} aria-hidden /> Sort
-          <select value={sort} onChange={(e) => pickSort(e.target.value as Sort)} aria-label="Sort by">
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort by">
             {Object.entries(SORTS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
         </label>
       </div>
 
-      {data?.notice && <p className="hint" role="status">
-        {data.notice}{!vidiq && !similar && (q ? <> • {videos!.length} results for "{q}" • {data.searchesLeft} searches left today • <a href={'#/research/' + variant}>Show tracked channels</a></> : ' • From your tracked channels.')}
+      {videos && !error && <p className="hint" role="status">
+        {similar ? `${videos.length} videos with its title words or tags`
+          : q ? <>{videos.length} results for "{q}" • <a href={'#/research/' + variant}>Show tracked channels</a></>
+          : 'From your tracked channels. Search for a phrase to see all of YouTube.'}
       </p>}
       {error ? (
         <p className="notice notice--error">Couldn't load outliers: {error}</p>
@@ -210,19 +166,11 @@ export function Outliers({ variant, q, similar }: { variant: Variant; q?: string
         <div className={'grid grid--' + variant} aria-busy><Skeletons count={variant === 'shorts' ? 5 : 8} className={'card-' + kind} /></div>
       ) : videos.length === 0 ? (
         <div className="empty"><TrendingUp size={32} aria-hidden />
-          <p>{vidiq || similar || q || data!.updatedAt ? 'No videos match these filters.' : 'Outliers appear once tracked channels have videos (after the first hourly run).'}</p>
+          <p>{similar || q || data!.updatedAt ? 'No videos match these filters.' : 'Outliers appear once tracked channels have videos (after the first hourly run).'}</p>
         </div>
       ) : (
-        <ul className={'grid grid--' + variant + (loading ? ' is-loading' : '')} aria-busy={loading}>
-          {videos.map((v, i) => {
-            const blurred = locked && i >= (data!.open ?? Infinity);
-            return <li key={v.id} className={blurred ? 'is-blurred' : undefined} inert={blurred}><VideoCard video={v} onOpen={() => setOpen(v)} /></li>;
-          })}
-          {locked && data!.open! < videos.length && (
-            <li className="upsell">
-              <Upsell title="Get Unlimited Outlier Videos" text="Discover winning video ideas, titles, and thumbnails that drive more views." />
-            </li>
-          )}
+        <ul className={'grid grid--' + (videos[0].isShort ? 'shorts' : variant) + (loading ? ' is-loading' : '')} aria-busy={loading}>
+          {videos.map((v) => <li key={v.id}><VideoCard video={v} onOpen={() => setOpen(v)} /></li>)}
         </ul>
       )}
       {data?.updatedAt && <p className="hint updated">Updated {new Date(data.updatedAt).toLocaleString()}</p>}
@@ -242,7 +190,7 @@ function VideoCard({ video: v, onOpen }: { video: Video; onOpen: () => void }) {
           {v.likelyAd && <AdChip />}
         </span>
         {!v.isShort && <span className="vcard-len">{length(v.durationSec)}</span>}
-        {!v.isShort && <span className="vcard-overlay"><a className="pill-btn" href={'#/research/thumbnails?similar=' + v.id} title="5 vidIQ credits; free again for 24 hours">Similar thumbnails</a></span>}
+        <span className="vcard-overlay"><a className="pill-btn" href={'#/research/thumbnails?similar=' + v.id} title={SEARCH_COST}>Similar</a></span>
       </span>
       <span className="vcard-line">
         {!v.likelyAd && <ScoreBadge score={v.outlierScore} />}{/* ads get no score; their chip is on the thumbnail */}

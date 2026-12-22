@@ -7,7 +7,6 @@ import { QuotaExceededError } from './quota.ts';
 import { SearchLimitError } from './searches.ts';
 import { readSetting, writeSetting } from './settings.ts';
 import type { Store } from './store.ts';
-import type { VidiqTopics } from './vidiq-topics.ts';
 import type { YouTube } from './youtube.ts';
 
 const MAX_TOPICS = 5; // as many as vidIQ detects
@@ -47,9 +46,9 @@ const usable = (list: string[]) => cleanTopics(list).filter((x) => x.length <= M
 
 /**
  * Keywords > For you, vidIQ's flow (docs/keywords-rea.md): topics of my channel, or my own picks, give keyword ideas
- * with scores. vidIQ (or Groq without it) finds the topics, YouTube's autocomplete the ideas, and the Keywords page's scoring rates them.
+ * with scores. Groq finds the topics, YouTube's autocomplete the ideas, and the Keywords page's scoring rates them.
  */
-export function createForYou(deps: { store: Store; youtube: YouTube; keywords: Keywords; groq: Groq; vidiqTopics: VidiqTopics; now: () => Date; myHandle: string }) {
+export function createForYou(deps: { store: Store; youtube: YouTube; keywords: Keywords; groq: Groq; now: () => Date; myHandle: string }) {
   const { store, youtube, keywords } = deps;
   const iso = () => deps.now().toISOString();
   const read = async (key: string) => (await readSetting<string[]>(store, key)) ?? [];
@@ -70,8 +69,6 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
   }
 
   async function detect(): Promise<string[]> {
-    const theirs = usable(await deps.vidiqTopics.detected() ?? []);
-    if (theirs.length) return theirs;
     if (!deps.groq.enabled) return [];
     const user = (await myTitles()).map((title) => '- ' + title).join('\n');
     const answer = await deps.groq.ask({ system: SYSTEM, user, name: 'channel_topics', schema: SCHEMA }) as { topics?: unknown } | null;
@@ -96,7 +93,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
     return picked;
   }
 
-  /** Counts one search of today's 50 as For you's, for the line on the page. */
+  /** Counts one of today's searches as For you's, for the line on the page. */
   async function countSearch() {
     const day = pacificDay(deps.now());
     await writeSetting(store, SEARCHES, { day, count: (await searchesUsed()) + 1 });
@@ -191,10 +188,11 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
   async function page() {
     const { topics: list, custom } = await topics();
     const last = await readSetting<{ at: string; topics: string[] }>(store, LAST_RUN);
-    const ideas = await Promise.all((await ideaRows()).map(async (r) => ({
-      keyword: r.keyword, topic: r.topic, words: wordCount(r.keyword),
-      score: (await keywords.cached(r.keyword)) ?? await keywords.stored(r.score),
-    })));
+    const rows = await ideaRows();
+    const scores = await keywords.cachedScores(rows.map((r) => r.keyword));
+    const ideas = rows.map((r) => ({
+      keyword: r.keyword, topic: r.topic, words: wordCount(r.keyword), score: scores.get(r.keyword) ?? currentScore(r.score),
+    }));
     const rank = (s: KeywordScore | null) => (!s ? -1 : s.rare ? 0 : s.demand);
     ideas.sort((a, b) => rank(b.score) - rank(a.score) || a.keyword.localeCompare(b.keyword));
     return {
@@ -206,13 +204,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
     };
   }
 
-  /** What lists without a phrase search for: my own picks, else vidIQ's words for my channel, else the detected topics. */
-  async function searchTopics(): Promise<string[]> {
-    const { topics: list, custom } = await topics();
-    return custom ? list : await deps.vidiqTopics.niche() ?? list;
-  }
-
-  return { run, retry, setTopics, page, searchTopics };
+  return { run, retry, setTopics, page, topics };
 }
 
 export type ForYou = ReturnType<typeof createForYou>;

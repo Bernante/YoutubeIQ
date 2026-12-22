@@ -13,10 +13,6 @@ export const outlierText = (score: number) => (score > 100 ? '>100x' : compact.f
 /** "5.3 VPH"; null under 1, where vidIQ shows no pill. */
 export const vphText = (vph: number | null) => (vph === null || vph < 1 ? null : compact.format(vph) + ' VPH');
 
-const ENGAGEMENT: [number, string][] = [[0.01, 'Bad'], [0.02, 'Average'], [0.05, 'Good'], [0.1, 'Great']];
-/** Likes per view in words. The cuts are vidIQ's; "Great" and "Excellent" are our guesses (no such video was seen). */
-export const engagementLabel = (rate: number) => ENGAGEMENT.find(([max]) => rate <= max)?.[1] ?? 'Excellent';
-
 const rel = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
 /** Unit, its seconds, and the count from which vidIQ uses it (1 day from 22 hours, 1 month from 26 days, 1 year from 11 months). */
 const STEPS: [Intl.RelativeTimeFormatUnit, number, number][] = [

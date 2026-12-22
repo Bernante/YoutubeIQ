@@ -30,22 +30,22 @@ test('rank check gives the video\'s position in YouTube\'s top 50 for the keywor
   t.after(h.close);
   const { status, body } = await rank(videos[11].id, ' Claude  CODE ');
   assert.equal(status, 200);
-  assert.deepEqual(body, { videoId: videos[11].id, keyword: 'claude code', position: 12, checked: 50, updatedAt: NOW, searchesLeft: 49 });
+  assert.deepEqual(body, { videoId: videos[11].id, keyword: 'claude code', position: 12, checked: 50, updatedAt: NOW, searchesLeft: 99 });
   assert.equal((await rank(videos[49].id)).body.position, 50);
   assert.equal((await rank(videos[50].id)).body.position, null);
-  assert.deepEqual(await used(), [100, 1]); // three checks on one keyword: one search
+  assert.deepEqual(await used(), [1, 1]); // three checks on one keyword: one search
 });
 
 test('a rank check and a keyword score share one search for 24 hours', async (t) => {
   const { h, rank, used } = await setup({ 'claude code': videos });
   t.after(h.close);
   await h.get('/api/keywords?q=claude%20code');
-  assert.deepEqual(await used(), [101, 1]);
+  assert.deepEqual(await used(), [2, 1]);
   assert.equal((await rank(videos[30].id)).body.position, 31);
-  assert.deepEqual(await used(), [101, 1]);
+  assert.deepEqual(await used(), [2, 1]);
   h.clock.advance(25 * HOUR);
   assert.equal((await rank(videos[30].id)).body.position, 31);
-  assert.deepEqual(await used(), [100, 1]); // a new day, a new search
+  assert.deepEqual(await used(), [1, 1]); // a new day, a new search
 });
 
 test('a score made from an earlier search is as old as that search', async (t) => {
@@ -60,17 +60,17 @@ test('a score made from an earlier search is as old as that search', async (t) =
   assert.equal((await used())[1], 1); // searched again, on the new day's count
 });
 
-test('rank checks stop at the 50 searches a day; a failed search does not count', async (t) => {
+test('rank checks stop at the 100 searches a day; a failed search does not count', async (t) => {
   const { h, rank, used, state } = await setup();
   t.after(h.close);
   state.down = true;
   assert.equal((await rank(videos[0].id, 'broken')).status, 502);
   assert.equal((await used())[1], 0);
   state.down = false;
-  for (let i = 0; i < 50; i++) assert.equal((await rank(videos[0].id, 'term ' + i)).status, 200);
+  for (let i = 0; i < 100; i++) assert.equal((await rank(videos[0].id, 'term ' + i)).status, 200);
   const over = await rank(videos[0].id, 'one more');
   assert.equal(over.status, 429);
-  assert.match(over.body.error, /All 50 keyword searches/);
+  assert.match(over.body.error, /All 100 keyword searches/);
   assert.equal((await rank(videos[0].id, 'term 3')).status, 200); // already searched today
 });
 

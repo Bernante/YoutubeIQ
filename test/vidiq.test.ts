@@ -302,7 +302,7 @@ test('the daily job claims vidIQ\'s free daily credits once connected; "already 
     const before = claims();
     const run = await h.app.jobs.run('daily');
     assert.ok(!run.detail?.includes('vidIQ daily credits'), run.detail ?? '');
-    assert.equal(claims() - before, 4, 'my channel and its competitors, the claim, then the balance read');
+    assert.equal(claims() - before, 2, 'the claim, then the balance read');
     assert.equal((await h.app.vidiq.spend()).used, 0, 'a claim costs nothing');
     vidiq.state.refuseRefresh = true;
     h.clock.advance(2 * HOUR); // access token ends; vidIQ refuses the refresh: the connection is broken

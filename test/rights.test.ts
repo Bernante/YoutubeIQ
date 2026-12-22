@@ -84,7 +84,7 @@ test('a member sees every page the owner sees', async (t) => {
   assert.deepEqual((await as(member, 'GET', '/api/me')).body, { email: 'member@gmail.com', role: 'member' });
 });
 
-test('members may search keywords, and owner and members share one count of 50 a day', async (t) => {
+test('members may search keywords, and owner and members share one count of 100 a day', async (t) => {
   const who = { email: '' };
   const google = fakeGoogle(who);
   const youtube = fakeYouTube([nate, mine]);
@@ -98,8 +98,8 @@ test('members may search keywords, and owner and members share one count of 50 a
   const member = await signInAs('member@gmail.com');
   const search = async (cookie: string, q: string) => JSON.parse(await (await h.raw('/api/keywords?q=' + q, { headers: { cookie } })).text());
 
-  assert.equal((await search(owner, 'one')).searchesLeft, 49);
-  assert.equal((await search(member, 'two')).searchesLeft, 48);
+  assert.equal((await search(owner, 'one')).searchesLeft, 99);
+  assert.equal((await search(member, 'two')).searchesLeft, 98);
 });
 
 test('only the owner can connect or disconnect the channel; members can read top search terms', async (t) => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agoFrom, badgeTone, engagementLabel, outlierText, shortNumber, vphText } from '../web/src/score.ts';
+import { agoFrom, badgeTone, outlierText, shortNumber, vphText } from '../web/src/score.ts';
 
 test('outlier badge colour by score: grey under 2x, mint to 5x, amber to 13x, soft red from 13x', () => {
   const cases: [number, string][] = [
@@ -24,8 +24,4 @@ test('ages are rounded and never in weeks, as on vidIQ', () => {
   const cases = [['2026-12-18T18:46:59Z', '16 hours ago'], ['2026-11-26T12:00:00Z', '23 days ago'], ['2026-12-03T12:00:00Z', '16 days ago'], ['2026-11-20T10:30:00Z', '1 month ago'], ['2026-12-18T09:30:00Z', '1 day ago'], ['2026-01-10T12:00:00Z', '1 year ago'],
     ['2026-10-30T12:00:00Z', '2 months ago'], ['2026-11-09T12:00:00Z', '1 month ago'], ['2026-09-20T12:00:00Z', '3 months ago'], ['2024-12-18T12:00:00Z', '2 years ago']];
   for (const [iso, text] of cases) assert.equal(agoFrom(iso, now), text, iso);
-});
-
-test('engagement in vidIQ\'s words', () => {
-  assert.deepEqual([0.002, 0.01, 0.013, 0.019, 0.021, 0.027].map(engagementLabel), ['Bad', 'Bad', 'Average', 'Average', 'Good', 'Good']);
 });

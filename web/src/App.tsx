@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObjec
 import {
   Bot, ChevronDown, GraduationCap, Rocket, UserRoundCheck, CircleHelp, Flame, Languages, Moon, PanelLeft, Settings2, Star, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
-import { api, type Me } from './api.ts';
+import { api, SEARCH_COST, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
 import { Affiliates } from './Affiliates.tsx';
 import { AFFILIATE_ICON, MCP_ICON } from './vidiq-icons.ts';
@@ -12,7 +12,6 @@ import { BackToLearn, Learn } from './Learn.tsx';
 import { MostViewed } from './MostViewed.tsx';
 import { Plans } from './Plans.tsx';
 import { Subscribers } from './Subscribers.tsx';
-import { OUTLIER_COST } from './Outliers.tsx';
 import { Research } from './Research.tsx';
 import { AddChannelDialog, ChannelSettings, channelLimit } from './ChannelSettings.tsx';
 import { parseRoute, type Route, type Tab } from './route.ts';
@@ -68,16 +67,16 @@ function useRoute(): Route {
 }
 
 type Quota = { used: number; limit: number; resetsAt: string };
+type Counters = { searches: Quota & { left: number }; units: Quota };
 
+/** Today's YouTube searches left, on every page: the one limit that runs out. The units of everything else are in its title. */
 function QuotaCounter() {
-  const [quota, setQuota] = useState<Quota | null>(null);
+  const [counters, setCounters] = useState<Counters | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    const load = () =>
-      fetch('/api/quota')
-        .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-        .then((q: Quota) => { setQuota(q); setFailed(false); })
-        .catch(() => setFailed(true));
+    const read = (path: string) => fetch(path).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+    const load = () => Promise.all([read('/api/keywords/limit'), read('/api/quota')])
+      .then(([searches, units]) => { setCounters({ searches, units }); setFailed(false); }, () => setFailed(true));
     load();
     const timer = setInterval(load, 60_000);
     addEventListener('quota-changed', load);
@@ -85,8 +84,8 @@ function QuotaCounter() {
   }, []);
 
   const fmt = (n: number) => n.toLocaleString('en-US');
-  const text = failed ? 'Quota unavailable' : quota ? `${fmt(quota.used)} / ${fmt(quota.limit)} units today` : 'Loading quota…';
-  const title = quota ? `YouTube API quota. Resets ${new Date(quota.resetsAt).toLocaleString()}` : undefined;
+  const text = failed ? 'Searches left: unavailable' : counters ? `${counters.searches.left} searches left today` : 'Loading…';
+  const title = counters ? `Of ${counters.searches.limit} YouTube searches a day. Resets ${new Date(counters.searches.resetsAt).toLocaleString()}. Everything else today: ${fmt(counters.units.used)} of ${fmt(counters.units.limit)} units.` : undefined;
   return (
     <div className={'quota' + (failed ? ' quota--error' : '')} title={title} aria-live="polite">
       <Gauge size={16} aria-hidden />
@@ -97,12 +96,12 @@ function QuotaCounter() {
 
 /** What the Research box searches for on each tab (vidIQ's box follows the tab too); For You searches keywords. */
 const SEARCH_BOX: Partial<Record<Tab, { placeholder: string; title: string }>> = {
-  videos: { placeholder: 'Find an outlier video...', title: OUTLIER_COST },
-  shorts: { placeholder: 'Discover a viral short...', title: OUTLIER_COST },
-  thumbnails: { placeholder: 'Search for a winning thumbnail...', title: OUTLIER_COST },
-  channels: { placeholder: 'Search for channels by name', title: OUTLIER_COST },
+  videos: { placeholder: 'Find an outlier video...', title: SEARCH_COST },
+  shorts: { placeholder: 'Discover a viral short...', title: SEARCH_COST },
+  thumbnails: { placeholder: 'Search for a winning thumbnail...', title: SEARCH_COST },
+  channels: { placeholder: 'Search for channels by name or topic', title: SEARCH_COST },
 };
-const KEYWORD_BOX = { placeholder: 'Search for a winning keyword', title: "A new keyword costs 100 YouTube units (1 of today's 50 searches); one searched in the last 24 hours is free." };
+const KEYWORD_BOX = { placeholder: 'Search for a winning keyword', title: SEARCH_COST };
 
 export type Credits = { connected: false } | {
   connected: true; plan: string | null; credits: number; of: number; monthly: number; addOn: number; monthlyMax: number;

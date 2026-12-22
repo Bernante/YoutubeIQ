@@ -97,7 +97,7 @@ button { font: inherit; }
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .topbar { position: relative; height: 70px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 20px; }
 .topbar h1 { font: 600 24px/36px var(--display); }
-.search { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: 672px; height: 46px; display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+.search { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: 672px; max-width: calc(100% - 490px); height: 46px; display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
 .search input { flex: 1; min-width: 0; background: none; border: 0; color: var(--ink); font: 16px Inter, sans-serif; outline: none; }
 .search input::placeholder { color: var(--muted); }
 .search:focus-within { border-color: var(--accent); }
@@ -201,44 +201,26 @@ button { font: inherit; }
 .vcard-title { padding: 0 8px; background: none; border: 0; color: var(--ink); text-align: left; font: 600 14px/21px Inter, sans-serif; cursor: pointer; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex-shrink: 0; }
 .vcard-title::after { content: ''; position: absolute; inset: 0; border-radius: 16px; } /* whole card opens the video */
 .vcard .meta { padding: 0 8px; }
-.ccard { display: flex; align-items: center; gap: 16px; height: 88px; padding: 16px; border-radius: 16px; background: var(--surface); }
+.ccard { display: flex; align-items: center; gap: 16px; min-height: 88px; padding: 16px; border-radius: 16px; background: var(--surface); }
 .ccard img, .ccard .avatar--56 { width: 56px; height: 56px; border-radius: 50%; flex-shrink: 0; }
 .ccard-text { flex: 1; min-width: 0; }
+.ccard .meta { white-space: normal; }
 .ccard-name { display: block; color: var(--ink); font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .track-pill { display: inline-flex; align-items: center; gap: 4px; height: 25px; padding: 0 8px; border-radius: 999px; background: var(--accent); color: var(--ground); font-size: 12px; font-weight: 600; }
 
 .track-pill { border: 0; cursor: pointer; flex-shrink: 0; }
 .track-pill--on { background: var(--surface-3); color: var(--ink); cursor: default; }
 .chip-row--tight { gap: 8px; }
-/* Outlier tabs on vidIQ's Free plan (measured live 2026-12-19): locked chips 8 px apart, scrolling sideways; last card row blurred under the offer. */
+/* Outlier and channel lists: filters left, sort right. */
 .filter-bar { display: flex; align-items: flex-start; gap: 16px; padding-right: 16px; }
 .filter-bar .chip-row { flex: 1; min-width: 0; min-height: 32px; padding-right: 0; }
 .filter-bar .chip-row--tight { flex-wrap: wrap; }
 .filter-bar .sort { flex-shrink: 0; }
-.chip-row--locked { gap: 8px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
-.chip-row--locked .chip { flex-shrink: 0; background: var(--surface-2); }
 .similar-title { margin-bottom: 16px; font: 600 18px/27px var(--display); }
 .grid { position: relative; }
-.is-blurred { filter: blur(20px) brightness(0.75); }
-.upsell { position: absolute; left: 0; right: 0; bottom: 0; height: 322px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-.grid--shorts .upsell { height: 485px; }
-.research :is(.grid--channels, .locked-channels) { margin-right: 16px; }
-.research .locked-channels .grid--channels { margin-right: 0; }
-.locked-channels { position: relative; min-height: 322px; padding-top: 16px; }
-.upsell h3 { margin: 24px 0 12px; font: 600 22px/30px var(--display); }
-.upsell p { max-width: 300px; margin: 0 0 24px; color: var(--muted); font-size: 16px; line-height: 24px; }
-.upsell .btn, .unlock .btn { height: 46px; padding: 0 16px; font-size: 16px; }
-.upsell-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--surface-3); color: var(--accent); }
+.research .grid--channels { margin-right: 16px; }
 .filter-bar + .hint { margin: -12px 0 16px; }
 .dialog-top + .dialog-title { margin-top: 24px; }
-.unlock { width: 420px; text-align: center; }
-.unlock[open] { display: flex; flex-direction: column; align-items: center; gap: 16px; }
-.unlock .round-btn { align-self: flex-end; }
-.unlock h2, .unlock p { margin: 0; }
-.unlock p { color: var(--muted); }
-.mv-unlock { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding: 16px; border-radius: 12px; background: var(--surface-2); }
-.mv-unlock p { margin: 0; color: var(--muted); }
-.mv-unlock strong { display: block; color: var(--ink); }
 .add-actions { flex-wrap: wrap; }
 .add-actions .btn { white-space: nowrap; }
 .found-channels { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
@@ -417,7 +399,7 @@ button { font: inherit; }
 @media (max-width: 1180px) {
   /* No room beside the title and the quota: the search box gets its own line. */
   .topbar:has(.search) { height: auto; flex-wrap: wrap; row-gap: 8px; padding-top: 12px; padding-bottom: 8px; }
-  .search { position: static; transform: none; order: 1; width: 100%; }
+  .search { position: static; transform: none; order: 1; width: 100%; max-width: none; }
 }
 @media (max-width: 900px) {
   .research { min-width: 0; padding-right: 8px; }
@@ -434,6 +416,10 @@ button { font: inherit; }
   .topbar { padding: 0 8px; }
   .topbar h1 { font-size: 20px; }
   .quota { padding: 4px 6px; font-size: 11px; }
+  .filter-bar { flex-direction: column; gap: 8px; margin-bottom: 24px; padding-right: 0; }
+  .filter-bar .chip-row { flex: none; margin-bottom: 0; }
+  .ccard { flex-wrap: wrap; }
+  .ccard-text { flex-basis: calc(100% - 72px); }
 }
 
 .updated { margin-top: 16px; }
@@ -465,7 +451,6 @@ th[aria-sort] .th-sort { color: var(--ink); }
 th[aria-sort="descending"] .th-sort::after { content: ' ↓'; }
 th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .sparkline polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
-.kw-more { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 16px 0; font-weight: 600; }
 
 /* Channel Settings (vidiq-data 10): measured on app.vidiq.com/channel-settings, 1426x788, 2026-12-19 */
 .channel-settings { display: flex; flex-direction: column; gap: 48px; max-width: 1008px; margin: 0 auto; padding-right: 16px; } /* .content has no right padding: 16 here centres the 992 px cards as vidIQ does */

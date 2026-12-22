@@ -49,6 +49,7 @@ type BalanceReply = ToolResult & { _meta?: { widgetData?: { planName?: string } 
 
 /** vidIQ answered with an error, or not at all. */
 export class VidiqError extends Error {}
+export const NOT_CONNECTED = "vidIQ not connected: numbers are youtubeIQ's own";
 /** vidIQ lets only localhost return addresses sign in (seen 2026-12-19), so the live app is connected from the laptop. */
 class LocalOnlyError extends Error {}
 
