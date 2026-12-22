@@ -53,6 +53,8 @@ test('title score: what costs points', async (t) => {
 
   assert.equal(points(await score('The agent that Hermes built for you', 'Hermes Agent')).phrase, 15); // all words, not together
   assert.equal(points(await score('Hermes Agents are here to stay now', 'hermes agent')).phrase, 0);
+  assert.equal(points(await score('My vitamin C guide for beginners', 'C++')).phrase, 0);
+  assert.equal(points(await score('I learned C++ in a week. #coding', 'c++ in a week')).phrase, 25);
 
   assert.equal(points(await score('INSANE UPDATE: Claude | Hermes | Codex 🔥 wow!! #ai')).clarity, 0); // never below 0
   assert.equal(points(await score('The BIGGEST Hermes Agent Update Ever (1.0 Is Here)')).clarity, 30); // one loud word is fine
@@ -111,7 +113,7 @@ function niche() {
 test("title ideas: the AI gets my best titles and the topic's outliers, and every idea gets our score", async (t) => {
   const { hit, uploads } = niche();
   const { h, done } = await app(t, { uploads, results: { 'hermes agent': [hit, uploads[2]] } });
-  const reply = ideas('Hermes', 'my BEST one', '7 Jobs Hermes Agent Does While You Sleep',
+  const reply = ideas('Hermes', 'my BEST one!', '7 Jobs Hermes Agent Does While You Sleep',
     'Hermes Agent for People Who Never Code', 'I Gave Hermes Agent My Inbox for a Week', 'What Hermes Agent Can Do on a Free Plan', 'Hermes  did my whole job');
   const { added, job, data, asked } = await done('titles', { idea: 'hermes agent', count: 5 }, reply);
   assert.equal(added.notice, null);
@@ -124,6 +126,12 @@ test("title ideas: the AI gets my best titles and the topic's outliers, and ever
     ['7 Jobs Hermes Agent Does While You Sleep', 100], ['Hermes Agent for People Who Never Code', 80], ['I Gave Hermes Agent My Inbox for a Week', 80],
     ['What Hermes Agent Can Do on a Free Plan', 80], ['Hermes', 53]]);
   assert.match(job.answer.label, /youtubeIQ's own/);
+  assert.equal(job.answer.notice, null);
+
+  const few = await done('titles', { description: 'About Hermes', count: 5 }, ideas('My best one', 'My worst one', 'One', 'Two', 'Three'));
+  assert.match(few.added.notice, /search phrase/); // nothing to search for, so no outliers of the topic
+  assert.equal(few.job.answer.titles.length, 3);
+  assert.match(few.job.answer.notice, /fewer/);
 });
 
 test('title ideas from a video, and when the searches of today are used up', async (t) => {
@@ -189,6 +197,12 @@ test('chapters: fewer than 3 are not shown, and a copied YouTube transcript work
   assert.deepEqual(data.lines, [{ at: 0, text: 'Hello there' }, { at: 20, text: 'Part one' }, { at: 45, text: 'Part two' }, { at: 70, text: 'End' }]);
   assert.deepEqual([job.answer.chapters, job.answer.text], [[], '']);
   assert.match(job.answer.notice, /3 chapters/);
+
+  // Music first: the intro keeps its place. No chapter at the start: one is added, as YouTube needs it.
+  const late = await done('chapters', { transcript: '0:45 a\n2:00 b\n4:00 c' }, { chapters: [0, 120, 240].map((at) => ({ at, title: 'At ' + at })) });
+  assert.equal(late.job.answer.text, '0:00 At 0\n2:00 At 120\n4:00 At 240');
+  const headless = await done('chapters', { transcript: '0:00 a\n2:00 b\n4:00 c' }, { chapters: [{ at: 120, title: 'B' }, { at: 240, title: 'C' }, { at: 241, title: 'D' }] });
+  assert.equal(headless.job.answer.text, '0:00 Intro\n2:00 B\n4:00 C');
 
   const video = fakeVideo(mine, day(1), { durationSec: 75 }); // a chapter in its last 10 seconds would be too short
   const ends = await (await app(t, { uploads: [video] })).done('chapters', { video: video.id, transcript: '0:00 a\n0:20 b\n0:45 c\n1:10 d' }, { chapters: [0, 20, 45, 70].map((at) => ({ at, title: 'Part' })) });

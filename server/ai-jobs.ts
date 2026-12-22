@@ -11,6 +11,7 @@ const DAY = 24 * HOUR;
 const SEEN_MS = 2 * 60_000;
 // Two tries of at most 3 minutes (server/claude.ts) fit in it, so an older "working" belongs to a stopped worker.
 const STALE_MS = 10 * 60_000;
+const GROQ_MAX_INPUT = 20_000; // characters: Groq's free limit is 8,000 tokens a minute
 const MAX_TAKES = 2;
 const TRIES = 2;
 const SEEN = 'ai_worker_seen'; // settings table
@@ -119,11 +120,11 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
       .catch((err) => console.error(`Telegram message not sent: ${reason(err)}`));
   }
 
-  /** The next waiting job `ai` can answer (Groq can't see pictures), now ours, or one a stopped worker left. One statement, so two workers never get the same one. */
+  /** The next waiting job `ai` can answer (Groq can't see pictures or read a long transcript), now ours, or one a stopped worker left. One statement, so two workers never get the same one. */
   async function take(ai: AiName): Promise<Row | undefined> {
     await giveUp();
     return store.get<Row>(`UPDATE ai_jobs SET state = 'working', started_at = $1, takes = takes + 1
-      WHERE id = (SELECT id FROM ai_jobs WHERE (state = 'waiting' OR (state = 'working' AND started_at < $2))${ai === 'groq' ? ' AND picture IS NULL' : ''} ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+      WHERE id = (SELECT id FROM ai_jobs WHERE (state = 'waiting' OR (state = 'working' AND started_at < $2))${ai === 'groq' ? ` AND picture IS NULL AND length(input) < ${GROQ_MAX_INPUT}` : ''} ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
       RETURNING *`, [iso(), ago(STALE_MS)]);
   }
 

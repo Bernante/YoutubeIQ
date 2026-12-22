@@ -2,8 +2,8 @@
 export type Rule = { rule: 'length' | 'phrase' | 'number' | 'clarity'; points: number; of: number; why: string };
 export type TitleScore = { score: number; rules: Rule[] };
 
-/** Lower case words with one space between them and around them, so whole words can be looked up. */
-const words = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}.]+|\.(?!\p{N})/gu, ' ').trim()} `;
+/** Lower case words (also 1.0, c++ and c#) with one space between them and around them, so whole words can be looked up. */
+export const words = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}.+#]+|\.(?!\p{N})|(?<!\p{L})#/gu, ' ').replace(/ +/g, ' ').trim()} `;
 
 function length(title: string): Rule {
   const n = [...title].length;
@@ -31,7 +31,7 @@ function number(title: string): Rule {
 function clarity(title: string): Rule {
   const count = (pattern: RegExp) => (title.match(pattern) ?? []).length;
   const problems = [
-    count(/\b\p{Lu}{4,}\b/gu) > 1 && 'more than one word in capitals',
+    count(/(?<!\p{L})\p{Lu}{4,}(?!\p{L})/gu) > 1 && 'more than one word in capitals',
     count(/\s[-–—]\s|[:|]/g) > 1 && 'more than two parts',
     count(/[!?]/g) > 1 && 'more than one ! or ?',
     count(/\p{Extended_Pictographic}/gu) > 0 && 'an emoji',

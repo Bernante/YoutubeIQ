@@ -27,7 +27,7 @@ The AI tools put their questions in the database (`ai_jobs`). A worker on the ow
 
 - **Start it at every Windows sign-in (once):** `npm run ai-worker:install` in the project folder. Undo: `npm run ai-worker:remove`. After an update of `server/ai-worker.ts`, `server/ai-jobs.ts`, `server/claude.ts` or `server/pictures.ts`, run the install again so the new code is used.
 - **By hand:** `npm run ai-worker`, until the window is closed. It serves the live site (`DATABASE_URL_PRODUCTION` in `server.env`), or the database in `DATABASE_URL` when that is set. The laptop's own database (`npm start` without `DATABASE_URL`) can't be shared with it.
-- **Is it on?** Account Settings > **AI on your laptop**. With it off, jobs wait, or Groq answers them if `GROQ_API_KEY` is set.
+- **Is it on?** Account Settings > **AI on your laptop**. With it off, jobs wait, or Groq answers them if `GROQ_API_KEY` is set (not the ones with a picture: Groq can't see it).
 - **Claude's limit reached:** jobs wait, one try an hour, one Telegram message.
 - `CLAUDE_MODEL` in `.env` picks another model (default `sonnet`).
 
