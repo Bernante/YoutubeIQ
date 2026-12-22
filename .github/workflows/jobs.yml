@@ -1,11 +1,12 @@
-# The scheduled jobs online, against the live Supabase database: hourly on the hour, daily at 19:00 UTC (03:00
-# Manila). "Run workflow" runs one by hand. A run that overlaps a running one is skipped by the job lock in the database;
-# a late or missed run catches up on the next one. Failures reach Telegram (server/jobs.ts) and show in the job log.
+# The scheduled jobs online, against the live Supabase database: daily at 19:00 UTC (03:00 Manila), and a backup start of
+# the hourly job, which Vercel starts every hour (`schedules` in vercel.json): GitHub's own schedule came only every 4 to
+# 9 hours. The backup does nothing while Vercel's runs are on time. "Run workflow" runs a job by hand. A run that
+# overlaps a running one is skipped by the job lock in the database. Failures reach Telegram (server/jobs.ts) and show in the job log.
 name: Jobs
 
 on:
   schedule:
-    - cron: '0 * * * *' # hourly
+    - cron: '25 * * * *' # hourly, as a backup: after Vercel's start (up to 15 minutes late), away from GitHub's busy full hour
     - cron: '0 19 * * *' # daily: any schedule other than the hourly one runs the daily job
   workflow_dispatch:
     inputs:
@@ -21,7 +22,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60 # the job lock counts a run older than 1 h as stopped (server/jobs.ts)
+    timeout-minutes: 40 # the job lock counts a run older than 41 minutes as stopped (server/jobs.ts)
     steps:
       - uses: actions/checkout@v4
 
@@ -47,7 +48,7 @@ jobs:
         run: |
           case "$SCHEDULE" in
             '') job=$CHOSEN ;; # Run workflow
-            '0 * * * *') job=hourly ;;
+            '25 * * * *') job=hourly; backup=--if-late ;;
             *) job=daily ;;
           esac
           if [ -z "$DATABASE_URL" ]; then
@@ -55,4 +56,4 @@ jobs:
             echo "::notice::$job not run: the DATABASE_URL_PRODUCTION secret is not set yet (ticket 12 setup)."
             exit 0
           fi
-          npm run "job:$job"
+          npm run "job:$job" -- $backup

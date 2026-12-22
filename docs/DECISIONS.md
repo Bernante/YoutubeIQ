@@ -68,6 +68,8 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - Model: `sonnet` (`CLAUDE_MODEL` changes it). Questions and answers are deleted after 30 days (#7).
    - Channel topics are looked for once a week, not every night: they change slowly, and new ones cost up to 10 searches.
 
+34. **Vercel starts the hourly job (2026-12-23, own-data 06, changes the job schedule in #21):** with Vercel Schedules, which now run hourly on the free plan (0 to 15 minutes late, 5,000 runs a month, 300 seconds a run). The function they call is private: it has no address on the internet, so no secret exists that could leak. GitHub's schedule stays as a backup that only runs the job when no run started for 80 minutes; the daily job and the nightly backup stay on GitHub. Not chosen: Supabase's `pg_cron` + `pg_net` (needs a public address, a secret in two places and two database extensions that a restore must set up again) and a Windows task (the laptop is off at night). Free limit to watch: 4 CPU hours a month for the whole Vercel project; every run prints its CPU time in the Vercel log.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

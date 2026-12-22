@@ -7,8 +7,9 @@ import type { VideoInfo, YouTube } from './youtube.ts';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const SHORT_MAX_SEC = 180; // shortcut: the API has no Short flag; 3 min or less counts as a Short. Revisit if often wrong.
-// Runs start a few seconds late or early; without slack an "hourly" video would be skipped every other run.
-const SLACK = 10 * 60_000;
+// Vercel starts the hourly run up to 15 minutes late, so two runs can be 45 minutes apart; without slack an "hourly"
+// video would be skipped every other run.
+const SLACK = 20 * 60_000;
 
 /** How often a video's views are checked, by its age (DECISIONS #7). */
 export function snapshotInterval(ageMs: number): number {
