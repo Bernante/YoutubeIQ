@@ -7,7 +7,7 @@ import type { Params, Store } from './store.ts';
 const TABLES = [
   'quota_ledger', 'quota_warnings', 'channels', 'videos', 'video_snapshots', 'video_looks', 'channel_snapshots', 'job_runs', 'alerts',
   'alert_history', 'keyword_cache', 'keyword_searches', 'saved_keywords', 'settings', 'chart_videos', 'chart_entries',
-  'chart_channels', 'for_you_ideas', 'rising_keywords', 'rising_views',
+  'chart_channels', 'for_you_ideas', 'rising_keywords', 'rising_views', 'ai_jobs',
 ];
 /**
  * Not copied: the Google sign-in for Top Search Terms (encrypted with a laptop key: connect again online), sign-in
@@ -16,7 +16,7 @@ const TABLES = [
  */
 const SKIPPED = ['analytics_connection', 'sessions', 'password_accounts', 'email_links', 'job_locks', 'schema_migrations', 'vidiq_connection', 'vidiq_cache', 'vidiq_spend'];
 /** Auto-numbered columns: after copying ids in, the next new row must be numbered past them. */
-const IDENTITY: Record<string, string> = { job_runs: 'id', saved_keywords: 'added' };
+const IDENTITY: Record<string, string> = { job_runs: 'id', saved_keywords: 'added', ai_jobs: 'id' };
 const MAX_VALUES = 10_000; // Postgres takes at most 65,535 values per statement
 
 export type CopyCount = { table: string; source: number; copied: number; target: number };

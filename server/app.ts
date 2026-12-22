@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
+import { createAiJobs } from './ai-jobs.ts';
 import { ChannelNotFoundError, createChannels, InputError } from './channels.ts';
 import { createAlerts, createTelegram } from './alerts.ts';
 import { createAnalytics } from './analytics.ts';
@@ -93,6 +94,9 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['POST', /^\/api\/settings\//],
   ['GET', /^\/api\/team$/], // people's email addresses
   ['POST', /^\/api\/keywords\/for-you\/run$/],
+  // The Claude plan is personal.
+  ['POST', /^\/api\/ai\//],
+  ['GET', /^\/api\/ai\//],
 ];
 
 /** Rebuilt on our own AI by own-data ticket 05. */
@@ -170,13 +174,14 @@ export function createApp(deps: AppDeps) {
   const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const myChannel = createMyChannel({ analytics, channels, tracker, youtube, now: deps.now });
-  const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
+  const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps) });
+  const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const competitors = createCompetitors({ store, channels });
   const videoHistory = createVideoHistory({ tracker, looks });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const jobs = createJobs({
-    store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, telegram, now: deps.now,
+    store, youtube, channels, tracker, mostViewed, forYou, rising, ai, alerts, analytics, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -202,6 +207,13 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/me') return sendJson(res, 200, user);
     if (req.method === 'GET' && path === '/api/team') return sendJson(res, 200, auth.team);
     if (NOT_YET.some(([method, route]) => method === req.method && route.test(path))) return sendJson(res, 501, { error: 'Not available yet.' });
+    if (req.method === 'POST' && path === '/api/ai/topics') return sendJson(res, 202, await forYou.askTopics(user.email));
+    if (req.method === 'GET' && path === '/api/ai/worker') return sendJson(res, 200, await ai.worker());
+    const aiJob = req.method === 'GET' && path.match(/^\/api\/ai\/jobs\/(\d{1,15})$/);
+    if (aiJob) {
+      const job = await ai.read(Number(aiJob[1]));
+      return job ? sendJson(res, 200, job) : notFound(res);
+    }
     if (req.method === 'POST' && path === '/api/logout') {
       await auth.logout(req, res);
       res.writeHead(204).end();
@@ -266,7 +278,7 @@ export function createApp(deps: AppDeps) {
     }
     if (req.method === 'GET' && path === '/api/keywords/for-you') return sendJson(res, 200, await forYou.page());
     if (req.method === 'POST' && path === '/api/keywords/for-you/run') {
-      const { status, detail } = await jobs.run('for-you');
+      const { status, detail } = await jobs.run('for-you', user.email);
       return sendJson(res, 200, { status, detail, ...(await forYou.page()) });
     }
     if (req.method === 'POST' && path === '/api/settings/topics') return sendJson(res, 200, await forYou.setTopics((await readJson(req)).topics));
@@ -367,6 +379,7 @@ export function createApp(deps: AppDeps) {
     server,
     handle,
     quota,
+    ai,
     jobs,
     store,
     close: () => new Promise<void>((resolve) => server.close(() => resolve(store.close()))),

@@ -63,6 +63,11 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 32. **How it gets built (2026-12-22):** the user does no approving. A ticket goes live when its tests pass, its review is fixed and its Vercel preview is Ready: the session merges to `main` itself. **One new session per ticket, never `/compact`:** each session ends by updating `docs/HANDOFF.md`, and the next one starts from it. A step only the user can do (password, new account, payment, Google consent, deleting live data) is written under "Waiting for the owner" in the handoff, and work goes on with the next ticket.
    - **2026-12-23:** the owner said to build everything without asking. The tickets under "Waiting for the owner" in `tickets/ORDER.md` marked "your decision first" are decided by the session that builds them, with a free option. Only payments, new accounts and sign-ins stay with the owner.
 
+33. **How the laptop's AI works (2026-12-23, own-data 04, adds to #31):**
+   - The whole question (rules, data, answer form) is stored in the job, so the laptop's worker needs no update when a tool is added. Text from YouTube goes only in the data, as JSON, never in the rules; Claude runs without tools and sees none of our keys.
+   - Model: `sonnet` (`CLAUDE_MODEL` changes it). Questions and answers are deleted after 30 days (#7).
+   - Channel topics are looked for once a week, not every night: they change slowly, and new ones cost up to 10 searches.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

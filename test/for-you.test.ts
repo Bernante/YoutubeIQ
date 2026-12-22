@@ -178,11 +178,11 @@ test("when Groq fails, yesterday's topics stay and still give ideas; the job say
   t.after(h.close);
   await h.app.jobs.run('daily');
 
-  h.clock.advance(DAY);
+  h.clock.advance(7 * DAY); // topics are looked for once a week
   groq.reply = () => Response.json({ error: { message: 'Invalid API Key' } }, { status: 401 });
   const run = await h.app.jobs.run('daily');
   assert.equal(run.status, 'error');
-  assert.match(run.detail!, /For you: Groq error: Invalid API Key/);
+  assert.match(run.detail!, /For you: Finding topics failed: Groq error: Invalid API Key/);
   const body = await forYou();
   assert.deepEqual(body.topics, TOPICS);
   assert.equal(body.updatedAt, h.clock.now().toISOString());
@@ -190,7 +190,7 @@ test("when Groq fails, yesterday's topics stay and still give ideas; the job say
 
   h.clock.advance(DAY);
   groq.reply = { topics: ['', 7] };
-  assert.match((await h.app.jobs.run('daily')).detail!, /Groq gave no topics/);
+  assert.match((await h.app.jobs.run('daily')).detail!, /did not have the right form/); // a failed try is repeated the next night
   assert.deepEqual((await forYou()).topics, TOPICS);
 });
 
@@ -198,15 +198,15 @@ test("Groq's limit: one Telegram message, then a quiet try every hour until it w
   const { h, groq, forYou } = await setup();
   t.after(h.close);
   groq.reply = () => Response.json({ error: { message: 'Rate limit reached' } }, { status: 429 });
-  assert.equal((await h.app.jobs.run('daily')).status, 'error');
+  assert.equal((await h.app.jobs.run('daily')).status, 'ok');
   for (let i = 0; i < 2; i++) {
     h.clock.advance(HOUR);
     assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
   }
   assert.equal(groq.calls.length, 3);
   assert.equal(h.telegram.length, 1);
-  assert.match((h.telegram[0] as any).text, /Groq's free limit is used up/);
-  assert.deepEqual([(await forYou()).searchesUsed, (await forYou()).waiting], [0, true]);
+  assert.match((h.telegram[0] as any).text, /Groq's free limit is reached/);
+  assert.deepEqual([(await forYou()).searchesUsed, (await forYou()).job.state], [0, 'waiting']);
 
   h.clock.advance(HOUR);
   groq.reply = { topics: TOPICS };
@@ -215,6 +215,7 @@ test("Groq's limit: one Telegram message, then a quiet try every hour until it w
   h.clock.advance(HOUR);
   await h.app.jobs.run('hourly');
   assert.equal(groq.calls.length, 4); // done: no more hourly tries
+  assert.equal((await forYou()).job, null);
 });
 
 test('Run now fills the list without waiting for the night', async (t) => {
@@ -227,12 +228,15 @@ test('Run now fills the list without waiting for the night', async (t) => {
   assert.deepEqual([body.status, body.ideas.length, body.searchesUsed], ['ok', 10, 10]);
 });
 
-test('without a Groq key the daily job is ok and says so; my own topics still work', async (t) => {
+test('with the laptop off and no Groq key the daily job is ok and says so; my own topics still work', async (t) => {
   const { h, forYou } = await setup({ env: TEST_ENV });
   t.after(h.close);
   const run = await h.app.jobs.run('daily');
   assert.equal(run.status, 'ok');
-  assert.match(run.detail!, /GROQ_API_KEY is not set/);
+  assert.match(run.detail!, /Your laptop's AI is off/);
+  assert.equal((await forYou()).job, null); // nobody can answer yet, so no units are spent on asking
+  const { body } = await h.send('POST', '/api/keywords/for-you/run', {}); // by hand it waits for the laptop
+  assert.deepEqual([body.job.state, body.job.worker.on], ['waiting', false]);
   await h.send('POST', '/api/settings/topics', { topics: ['n8n'] });
   assert.equal((await h.app.jobs.run('for-you')).detail, null);
   assert.deepEqual((await forYou()).ideas.map((i: any) => i.keyword), ['n8n tutorial', 'n8n ai agent']);
@@ -270,4 +274,73 @@ test('a Run now that was cut off blocks the next one for 10 minutes, not an hour
   h.clock.advance(6 * 60_000);
   assert.equal((await h.app.jobs.run('for-you')).status, 'ok');
   assert.equal((await forYou()).ideas.length, 10);
+});
+
+test("the laptop's Claude finds the topics: Run now asks, and its answer gives the ideas", async (t) => {
+  const { h, groq, forYou } = await setup({ env: TEST_ENV });
+  t.after(h.close);
+  await h.app.ai.seen();
+  const asked = await h.send('POST', '/api/keywords/for-you/run', {});
+  assert.deepEqual([asked.body.status, asked.body.job.state, asked.body.ideas], ['ok', 'waiting', []]);
+  assert.equal((await h.send('POST', '/api/ai/topics', {})).body.id, asked.body.job.id); // the same question isn't asked twice
+
+  await h.app.ai.work(async ({ user }) => (assert.equal(JSON.parse(user).titles.length, 30), { topics: TOPICS }));
+  assert.equal((await forYou()).job.state, 'done');
+  const { body } = await h.send('POST', '/api/keywords/for-you/run', {});
+  assert.deepEqual([body.topics, body.ideas.length, body.job], [TOPICS, 10, null]);
+  assert.equal(groq.calls.length, 0);
+});
+
+test('the hourly job goes on with topics that came in later; the AI is asked again after a week', async (t) => {
+  const { h, forYou } = await setup({ env: TEST_ENV });
+  t.after(h.close);
+  await h.app.ai.seen();
+  let asked = 0;
+  const claude = async () => (asked++, { topics: TOPICS });
+  await h.app.jobs.run('daily');
+  await h.app.ai.work(claude);
+  h.clock.advance(HOUR);
+  await h.app.jobs.run('hourly');
+  assert.equal((await forYou()).ideas.length, 10);
+
+  for (let day = 1; day <= 7; day++) {
+    assert.equal(await h.app.ai.work(claude), false, `day ${day}`);
+    h.clock.advance(DAY);
+    await h.app.jobs.run('daily');
+  }
+  assert.equal((await forYou()).searchesUsed, 0); // the old topics' ideas wait: new ones are on their way
+  assert.equal(await h.app.ai.work(claude), true);
+  assert.equal(asked, 2);
+});
+
+test('topics I pick while the AI is still looking win, and its answer costs no searches', async (t) => {
+  const { h, forYou, used } = await setup({ env: TEST_ENV });
+  t.after(h.close);
+  await h.app.ai.seen();
+  await h.app.jobs.run('daily');
+  await h.send('POST', '/api/settings/topics', { topics: ['n8n'] });
+  await h.app.ai.work(async () => ({ topics: TOPICS }));
+  await h.app.jobs.run('hourly');
+  assert.deepEqual([(await forYou()).topics, (await forYou()).job, await used()], [['n8n'], null, 0]);
+});
+
+test('topics the AI could not find are reported once, and asked for again the next night or by hand', async (t) => {
+  const { h, forYou } = await setup({ env: TEST_ENV });
+  t.after(h.close);
+  const broken = async () => { throw new Error('Claude is broken.'); };
+  await h.app.ai.seen();
+  await h.app.jobs.run('daily');
+  await h.app.ai.work(broken);
+  assert.equal((await forYou()).job.error, 'Claude is broken.');
+  h.clock.advance(HOUR);
+  assert.match((await h.app.jobs.run('hourly')).detail!, /Finding topics failed: Claude is broken/);
+  h.clock.advance(HOUR);
+  assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
+  assert.equal((await forYou()).job, null);
+
+  h.clock.advance(DAY);
+  await h.app.jobs.run('daily');
+  await h.app.ai.work(broken);
+  const again = await h.send('POST', '/api/ai/topics', {});
+  assert.deepEqual([again.status, again.body.state], [202, 'waiting']);
 });
