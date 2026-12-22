@@ -46,7 +46,7 @@ async function changing(t: { after: (fn: () => unknown) => void }) {
   const youtube = fakeYouTube([channel], [video]);
   const thumb = { body: 'one', etag: '"1"', down: false };
   const h = await startTestApp({ now: NOW, fixtures: (url, init) => {
-    if (url.hostname !== 'i.ytimg.example') return youtube(url, init);
+    if (url.hostname !== 'i.ytimg.com') return youtube(url, init);
     if (thumb.down) return new Response('busy', { status: 503 });
     if (new Headers(init?.headers).get('if-none-match') === thumb.etag) return new Response(null, { status: 304 });
     return new Response(thumb.body, { headers: { etag: thumb.etag, 'content-type': 'image/jpeg' } });
@@ -154,12 +154,12 @@ test('a thumbnail that cannot be read is tried again at the next check and does 
 test('when ten thumbnails in a row cannot be read, the job says so, stops asking, and keeps the counts', async (t) => {
   const channel = fakeChannel(1, '@rival'), videos = Array.from({ length: 25 }, () => fakeVideo(channel, '2026-12-20T04:20:00Z', { views: 700 }));
   const youtube = fakeYouTube([channel], videos);
-  const h = await startTestApp({ now: NOW, fixtures: (url, init) => (url.hostname === 'i.ytimg.example' ? new Response('busy', { status: 503 }) : youtube(url, init)) });
+  const h = await startTestApp({ now: NOW, fixtures: (url, init) => (url.hostname === 'i.ytimg.com' ? new Response('busy', { status: 503 }) : youtube(url, init)) });
   t.after(h.close);
   await h.send('POST', '/api/channels', { input: '@rival' });
   const run = await h.app.jobs.run('hourly');
   assert.deepEqual([run.status, run.detail], ['error', 'Channel 1: Thumbnails could not be read (HTTP 503).']);
-  assert.equal(h.calls.filter((c) => c.url.includes('i.ytimg.example')).length, 10);
+  assert.equal(h.calls.filter((c) => c.url.includes('i.ytimg.com')).length, 10);
   assert.equal((await h.get('/api/videos')).body.videos.length, 25);
   assert.equal((await h.get(`/api/videos/${videos[24].id}/changes`)).body.since.title, NOW);
 });

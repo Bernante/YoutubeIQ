@@ -53,14 +53,6 @@ test("vidIQ's own routes are gone", async (t) => {
   assert.equal((await h.send('DELETE', '/api/vidiq/connection')).status, 404);
 });
 
-test('what is being rebuilt on our own data says so', async (t) => {
-  const h = await app(t);
-  for (const tool of ['title-score', 'thumbnail-score', 'titles', 'chapters', 'comment-replies']) {
-    const { status, body } = await h.send('POST', '/api/ai/' + tool, {});
-    assert.deepEqual([status, body.error], [501, 'Not available yet.'], tool);
-  }
-});
-
 test('no page has the word vidIQ', async (t) => {
   const web = new URL('../web/', import.meta.url);
   const files = readdirSync(new URL('src', web)).map((name) => 'src/' + name).concat('index.html');

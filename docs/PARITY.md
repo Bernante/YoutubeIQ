@@ -59,8 +59,8 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Optimize video list | Own data | data: own-data 03: public videos straight from YouTube (`/api/my-channel/videos`), and each one's Analytics numbers (`/api/my-channel/video-numbers`); private, unlisted and scheduled ones need the wider Google permission of your-channel 01; page: your-channel 02 |
 | Unlock video (credits) | Dropped | no credits (DECISIONS #31) |
 | Video detail drawer | Same | your-channel 03 |
-| Title score and title suggestions | Own data | own-data 05 (`/api/ai/title-score`, `/api/ai/titles` answer "not available yet"); page: ai-tools 02 |
-| Thumbnail score, feedback and AI thumbnails | Own data | score and feedback: own-data 05; page: thumbnails-video 01. No AI-made pictures (DECISIONS #31) |
+| Title score and title suggestions | Own data | data: own-data 05: score from fixed rules at once, the AI's reasons after it (`/api/ai/title-score`); 5 to 10 ideas with scores from my best titles and the topic's outliers, 1 search (`/api/ai/titles`); page: ai-tools 02 |
+| Thumbnail score, feedback and AI thumbnails | Own data | score and feedback: own-data 05 (`/api/ai/thumbnail-score`): Claude sees the picture and rates five things; YouTube's own pictures only; page: thumbnails-video 01. No AI-made pictures (DECISIONS #31) |
 | Description, tags, chapters, ad-risk note (SEO) | Own data | your-channel 03 |
 | AI Video Review | Own data | ai-tools 13 |
 | Drafts and upload | Same | your-channel 04 |
@@ -85,7 +85,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Generate canvas | Own data | ai-tools 07 |
 | Create (daily idea hub) | Own data | ai-tools 07 |
 | Blueprints | Own data | ai-tools 07 |
-| AI Title Generator | Own data | titles: own-data 05; page: ai-tools 04 |
+| AI Title Generator | Own data | titles: own-data 05 (`/api/ai/titles`); page: ai-tools 04 |
 | Script Writer | Own data | AI: own-data 04; page: ai-tools 05 |
 | Clips | Own data | thumbnails-video 06 |
 | Custom captions | Same | thumbnails-video 07 |
@@ -121,11 +121,11 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Instagram onboarding and insights | Dropped | own-data 02: no Instagram connection |
 | Instagram Daily Reels (AI Coach) | Own data | other-sites 04, waits for the owner |
 | Idea validation | Own data | ai-tools 06 |
-| AI comment replies (comment responder) | Own data | drafts: own-data 05; page: ai-tools 12 |
+| AI comment replies (comment responder) | Own data | 3 drafts, never posted: own-data 05 (`/api/ai/comment-replies`); page: ai-tools 12 |
 | Shorts pre-publish forecast | Own data | ai-tools 13 |
 | Video packages (title + thumbnail sets) | Own data | thumbnails-video 05 |
 | Channel insights via the extension (YouTube Studio data) | Own data | extension-studio 05 |
-| Transcript pipeline for chapters | Own data | own captions need the wider Google permission of your-channel 01; until then `/api/videos/:id/transcript` says so (own-data 03); chapters: own-data 05; page: ai-tools 03 |
+| Transcript pipeline for chapters | Own data | own captions need the wider Google permission of your-channel 01; until then `/api/videos/:id/transcript` says so (own-data 03); chapters from a pasted transcript with times: own-data 05 (`/api/ai/chapters`); page: ai-tools 03 |
 | Likeness photo, subject images, face enhancer | Own data | thumbnails-video 04 |
 | Background AI audit trigger | Own data | ai-tools 13 |
 | Video metadata snapshots | Same | your-channel 03 |

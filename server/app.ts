@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { createAiJobs } from './ai-jobs.ts';
+import { createAiTools, SHAPES } from './ai-tools.ts';
 import { ChannelNotFoundError, createChannels, InputError } from './channels.ts';
 import { createAlerts, createTelegram } from './alerts.ts';
 import { createAnalytics } from './analytics.ts';
@@ -74,6 +75,7 @@ async function sendStatic(res: http.ServerResponse, webRoot: string, urlPath: st
 }
 
 const MAX_BODY = 64 * 1024;
+const MAX_AI_BODY = 1024 * 1024; // a long video's transcript
 
 class BadRequestError extends Error {}
 
@@ -99,11 +101,6 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['GET', /^\/api\/ai\//],
 ];
 
-/** Rebuilt on our own AI by own-data ticket 05. */
-const NOT_YET: ReadonlyArray<readonly [method: string, path: RegExp]> = [
-  ['POST', /^\/api\/ai\/(title-score|thumbnail-score|titles|chapters|comment-replies)$/],
-];
-
 /**
  * Only our own page may call the API: on localhost, or at the public address (PUBLIC_URL) on the server. A foreign
  * Host means DNS rebinding; a non-JSON POST is what a hidden form on another website can send without a CORS
@@ -116,13 +113,13 @@ function guardApi(req: http.IncomingMessage, allowedHosts: string[]) {
   if (req.method === 'POST' && type !== 'application/json') throw new UnsupportedMediaError('Send JSON (content-type: application/json)');
 }
 
-/** Reads a JSON object body (max 64 KB); anything else is a 400. */
-async function readJson(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+/** Reads a JSON object body (`max` bytes at most); anything else is a 400. */
+async function readJson(req: http.IncomingMessage, max = MAX_BODY): Promise<Record<string, unknown>> {
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new BadRequestError('Request body too large');
+    if (size > max) throw new BadRequestError('Request body too large');
     chunks.push(chunk);
   }
   let body: unknown;
@@ -174,7 +171,8 @@ export function createApp(deps: AppDeps) {
   const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const myChannel = createMyChannel({ analytics, channels, tracker, youtube, now: deps.now });
-  const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps) });
+  const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
+  const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const competitors = createCompetitors({ store, channels });
   const videoHistory = createVideoHistory({ tracker, looks });
@@ -206,8 +204,11 @@ export function createApp(deps: AppDeps) {
     }
     if (req.method === 'GET' && path === '/api/me') return sendJson(res, 200, user);
     if (req.method === 'GET' && path === '/api/team') return sendJson(res, 200, auth.team);
-    if (NOT_YET.some(([method, route]) => method === req.method && route.test(path))) return sendJson(res, 501, { error: 'Not available yet.' });
     if (req.method === 'POST' && path === '/api/ai/topics') return sendJson(res, 202, await forYou.askTopics(user.email));
+    const aiTool = req.method === 'POST' && path.match(/^\/api\/ai\/([a-z-]+)$/)?.[1];
+    if (aiTool && Object.hasOwn(aiTools, aiTool)) {
+      return sendJson(res, 202, await aiTools[aiTool as keyof typeof aiTools](await readJson(req, MAX_AI_BODY), user.email));
+    }
     if (req.method === 'GET' && path === '/api/ai/worker') return sendJson(res, 200, await ai.worker());
     const aiJob = req.method === 'GET' && path.match(/^\/api\/ai\/jobs\/(\d{1,15})$/);
     if (aiJob) {

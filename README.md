@@ -25,7 +25,7 @@ Tests: `npm test` (on PGlite), `npm run test:postgres` (the same tests through t
 
 The AI tools put their questions in the database (`ai_jobs`). A worker on the owner's laptop answers them with Claude Code (`claude -p`), on the owner's own Claude plan: no API key, no tools, no project files, at most 3 minutes per try. Only owners can start AI jobs.
 
-- **Start it at every Windows sign-in (once):** `npm run ai-worker:install` in the project folder. Undo: `npm run ai-worker:remove`. After an update of `server/ai-worker.ts`, `server/ai-jobs.ts` or `server/claude.ts`, run the install again so the new code is used.
+- **Start it at every Windows sign-in (once):** `npm run ai-worker:install` in the project folder. Undo: `npm run ai-worker:remove`. After an update of `server/ai-worker.ts`, `server/ai-jobs.ts`, `server/claude.ts` or `server/pictures.ts`, run the install again so the new code is used.
 - **By hand:** `npm run ai-worker`, until the window is closed. It serves the live site (`DATABASE_URL_PRODUCTION` in `server.env`), or the database in `DATABASE_URL` when that is set. The laptop's own database (`npm start` without `DATABASE_URL`) can't be shared with it.
 - **Is it on?** Account Settings > **AI on your laptop**. With it off, jobs wait, or Groq answers them if `GROQ_API_KEY` is set.
 - **Claude's limit reached:** jobs wait, one try an hour, one Telegram message.

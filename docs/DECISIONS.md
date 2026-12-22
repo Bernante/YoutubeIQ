@@ -70,6 +70,8 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 
 34. **Vercel starts the hourly job (2026-12-23, own-data 06, changes the job schedule in #21):** with Vercel Schedules, which now run hourly on the free plan (0 to 15 minutes late, 5,000 runs a month, 300 seconds a run). The function they call is private: it has no address on the internet, so no secret exists that could leak. GitHub's schedule stays as a backup that only runs the job when no run started for 80 minutes; the daily job and the nightly backup stay on GitHub. Not chosen: Supabase's `pg_cron` + `pg_net` (needs a public address, a secret in two places and two database extensions that a restore must set up again) and a Windows task (the laptop is off at night). Free limit to watch: 4 CPU hours a month for the whole Vercel project; every run prints its CPU time in the Vercel log.
 
+35. **AI scores (2026-12-23, own-data 05):** the AI never gives a title a number: fixed rules do, so the same title always gets the same score. A thumbnail's score is our sum of five ratings by Claude, so it can move a few points. Both are called youtubeIQ's own and "not a forecast of views" in every answer. The site never reads pictures for the AI; the laptop does, and only from YouTube's picture addresses. What the AI must follow (chapter times that exist in the transcript, YouTube's chapter rules, no copied titles) is checked by our code, not trusted.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.
