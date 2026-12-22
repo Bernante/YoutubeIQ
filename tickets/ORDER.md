@@ -82,21 +82,19 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 67 | TikTok, Instagram, X, Claude and ChatGPT | [TikTok numbers](other-sites/issues/01-tiktok-numbers.md) | to do |
 | 68 | TikTok, Instagram, X, Claude and ChatGPT | [Prompts and suggestions in Claude and ChatGPT](other-sites/issues/05-prompts-and-suggestions-in-claude-and-chatgpt.md) | to do |
 
-## 3. Waiting for the owner
+## 3. Set aside before, decided 2026-12-23
 
-They need a paid service, an outside account or a product decision. Sessions skip them.
+The owner said: build everything, don't ask, decide yourself, use free options. Build these after row 68, in this order. The decision wins over the ticket text.
 
-| Group | Ticket |
-|---|---|
-| Keyword extras | [Similar thumbnails (your decision first)](keyword-extras/issues/05-similar-thumbnails.md) |
-| Thumbnails, clips and video tools | [Thumbnail maker (your decision first)](thumbnails-video/issues/03-thumbnail-maker.md) |
-| Thumbnails, clips and video tools | [My face and other people in thumbnails (your decision first)](thumbnails-video/issues/04-my-face-and-other-people-in-thumbnails.md) |
-| Thumbnails, clips and video tools | [Title and thumbnail packages](thumbnails-video/issues/05-title-and-thumbnail-packages.md) |
-| Thumbnails, clips and video tools | [AI video, voice and music (your decision first)](thumbnails-video/issues/09-ai-video-voice-and-music.md) |
-| TikTok, Instagram, X, Claude and ChatGPT | [Instagram Reels: numbers, speed and filters (your decision first)](other-sites/issues/02-instagram-reels-numbers-speed-and-filters.md) |
-| TikTok, Instagram, X, Claude and ChatGPT | [Share a clip to Instagram Stories and X (your decision first)](other-sites/issues/03-share-a-clip-to-instagram-stories-and-x.md) |
-| TikTok, Instagram, X, Claude and ChatGPT | [Coach on Instagram (your decision first)](other-sites/issues/04-coach-on-instagram.md) |
-| TikTok, Instagram, X, Claude and ChatGPT | [Instagram windows and watermark (connect Instagram first)](other-sites/issues/06-instagram-windows-and-watermark.md) |
+| # | Group | Ticket | Decision | State |
+|---|---|---|---|---|
+| 69 | Keyword extras | [Similar thumbnails](keyword-extras/issues/05-similar-thumbnails.md) | Compare two free ways on 200 stored thumbnails: a small open image model run by the laptop's AI worker, and simple picture measures (colours, layout). Use the better one; the laptop computes, the site reads the results | to do |
+| 70 | Thumbnails, clips and video tools | [Thumbnail maker](thumbnails-video/issues/03-thumbnail-maker.md) | No AI-made pictures (DECISIONS #31). An editor made of code: video frame or uploaded picture, text, formats, looks, safe area, My Assets, download or send to a draft; Claude suggests idea, text and layout. No prices or monthly limit | to do |
+| 71 | Thumbnails, clips and video tools | [My face and other people in thumbnails](thumbnails-video/issues/04-my-face-and-other-people-in-thumbnails.md) | Agent Desk is faceless: no face tools. Only private pictures the owner uploads, confirms they may use, can delete, and can place in the maker | to do |
+| 72 | Thumbnails, clips and video tools | [Title and thumbnail packages](thumbnails-video/issues/05-title-and-thumbnail-packages.md) | As written, after 70 | to do |
+| 73 | TikTok, Instagram, X, Claude and ChatGPT | [Share a clip to Instagram Stories and X](other-sites/issues/03-share-a-clip-to-instagram-stories-and-x.md) | The app prepares file and text and opens the site; the owner posts. Test without signing in | to do |
+| 74 | TikTok, Instagram, X, Claude and ChatGPT | [Instagram Reels: numbers, speed and filters](other-sites/issues/02-instagram-reels-numbers-speed-and-filters.md) | Needs a signed-in Instagram page to look at first. Without one: blocked, reason in the handoff; never guess the page's structure | to do |
+| 75 | TikTok, Instagram, X, Claude and ChatGPT | [Coach on Instagram](other-sites/issues/04-coach-on-instagram.md) | Follows 74 | to do |
 
 ## Dropped (DECISIONS #31)
 
@@ -109,3 +107,5 @@ They need a paid service, an outside account or a product decision. Sessions ski
 | [Tour, connect line, out-of-credits window](extension-studio/issues/10-studio-tour-connect-line-and-out-of-credits.md) | credits window and vidIQ tour |
 | [youtubeIQ in vidIQ's languages](vidiq-data/issues/18-languages.md) | one owner, English only |
 | [Languages in the extension](extension-youtube/issues/16-languages-in-the-extension.md) | one owner, English only |
+| [Instagram windows and watermark](other-sites/issues/06-instagram-windows-and-watermark.md) | vidIQ's own log-in, Boost and billing windows; we add no watermark |
+| [AI video, voice and music](thumbnails-video/issues/09-ai-video-voice-and-music.md) | every good source is paid per second; the owner already has video skills and ElevenLabs |

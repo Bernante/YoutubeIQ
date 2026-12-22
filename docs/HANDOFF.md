@@ -30,6 +30,11 @@ Nothing blocks the next ticket.
 - **Top Search Terms** needs the channel connected to Google. If the page asks for it, click **Connect your YouTube channel** and sign in. While the Google app is in "Testing", Google ends this connection after 7 days.
 - **Topics** (For you, Channels tab): no Groq key is set, so new topics are not detected. Pick them on Keywords > For you > **Manage** if the ones shown are wrong. The laptop's Claude takes this over in own-data 04.
 
+Not built, and why (DECISIONS #32, 2026-12-23):
+
+- **AI video, voice and music** (thumbnails-video 09): every good source is paid per second.
+- **Instagram windows and watermark** (other-sites 06): vidIQ's own log-in, Boost and billing windows.
+
 ## How to end a session
 
 1. Tests pass, review findings fixed, branch pushed, preview Ready, merged to `main`, live site checked.
