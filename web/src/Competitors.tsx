@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Plus } from 'lucide-react';
-import { api, quotaChanged, type Channel, type ChannelList, type Me } from './api.ts';
+import { api, type Channel, type ChannelList, type Me } from './api.ts';
 import { ChannelPicker, MINE } from './ChannelPicker.tsx';
 import { CompareBoard, type Comparison } from './CompareBoard.tsx';
 import { TopVideos } from './TopVideos.tsx';
 
 const COLORS = ['#9ca8ff', '#78c6ff', '#ff7b8a', '#ffb547', '#e4dd7b'];
-const FIRST = 3; // vidIQ's Free plan compares 3; each more costs 5 credits a month, so the rest wait to be ticked
+const FIRST = COLORS.length; // shown until some are ticked, each in its own colour
 const SAVED = 'yiq.compared';
-/** The date where the viewer is, as 2026-12-20. */
-const localDay = () => new Date().toLocaleDateString('sv');
 
 function readSaved(): string[] | null {
   try {
@@ -19,7 +17,7 @@ function readSaved(): string[] | null {
   } catch { return null; }
 }
 
-/** Competitors page, laid out like vidIQ's (2026-12-20): channel picker in the top bar, two ranked lists, top videos. */
+/** Competitors page: channel picker in the top bar, two ranked lists, top videos. */
 export function Competitors({ role }: { role: Me['role'] | null }) {
   const [list, setList] = useState<Channel[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +26,6 @@ export function Competitors({ role }: { role: Me['role'] | null }) {
   const [picking, setPicking] = useState(false);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const tools = useRef<HTMLDivElement>(null);
-  const today = localDay();
 
   const load = useCallback(() => {
     api<ChannelList>('GET', '/api/channels').then((l) => { setList(l.channels); setError(null); }, (e: Error) => setError(e.message));
@@ -47,10 +44,10 @@ export function Competitors({ role }: { role: Me['role'] | null }) {
   useEffect(() => {
     if (!list) return;
     const ctrl = new AbortController();
-    api<Comparison>('GET', `/api/competitors?ids=${wanted}&today=${today}`, undefined, ctrl.signal)
-      .then((d) => { setData(d); quotaChanged(); }, (e: Error) => { if (e.name !== 'AbortError') setError(e.message); });
+    api<Comparison>('GET', `/api/competitors?ids=${wanted}`, undefined, ctrl.signal)
+      .then(setData, (e: Error) => { if (e.name !== 'AbortError') setError(e.message); });
     return () => ctrl.abort();
-  }, [list, wanted, today]);
+  }, [list, wanted]);
 
   useEffect(() => {
     if (!picking) return;
@@ -74,7 +71,7 @@ export function Competitors({ role }: { role: Me['role'] | null }) {
           {picking && <ChannelPicker mine={mine} others={others} selected={selected} select={select} reload={load} isOwner={role === 'owner'} />}
         </div>, bar)}
       {error && <p className="notice notice--error" role="alert">Couldn't load competitors: {error}</p>}
-      {(data || !error) && <CompareBoard data={data} today={today} {...shared} />}
+      {(data || !error) && <CompareBoard data={data} {...shared} />}
       {list && <TopVideos channels={selected} mine={mine?.id} {...shared} />}
     </div>
   );

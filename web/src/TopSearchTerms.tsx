@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, BookmarkCheck, Link2 } from 'lucide-react';
 import { DEFAULT_PERIOD, PERIODS } from '../../server/analytics-periods.ts';
-import { api, type Me } from './api.ts';
+import { api, SEARCH_COST, type Me } from './api.ts';
 import { ago, n } from './video.tsx';
 
 type Term = { term: string; views: number; minutes: number };
-type Result = { connected: false; reconnect?: true } | { connected: true; days: number; terms: Term[]; updatedAt?: string; source?: 'vidiq' };
+type Result = { connected: false; reconnect?: true } | { connected: true; days: number; terms: Term[]; updatedAt: string };
 
-const COST = "Costs 100 YouTube units: uses 1 of today's 50 keyword searches (free if searched in the last 24 hours).";
 const link = (keyword: string) => '#/research/keywords?q=' + encodeURIComponent(keyword);
 
 /** Top Search Terms: YouTube searches that brought viewers to my channel (YouTube Analytics, ticket 13). */
@@ -31,15 +30,13 @@ export function TopSearchTerms({ savedSet, toggleSave }: { savedSet: Set<string>
 
   if (error) return <p className="notice notice--error">{error}</p>;
   if (data && !data.connected) {
-    // vidIQ's gate for a page that needs the channel (vidiq-data 10): the channel is connected once, in Channel Settings.
     return (
       <div className="empty">
         <Link2 size={32} aria-hidden />
-        <strong>This channel isn't connected to vidIQ</strong>
-        {data.reconnect && <p>Google no longer accepts the saved sign-in (it was removed or expired). Re-authenticate to see your search terms.</p>}
-        {owner ? <a className="btn btn--primary" href="#/channel-settings">Connect your YouTube channel</a>
+        <strong>Your YouTube channel isn't connected</strong>
+        {data.reconnect && <p>Google no longer accepts the saved sign-in (it was removed or expired). Connect again to see your search terms.</p>}
+        {owner ? <a className="btn btn--primary" href="/api/analytics/connect">Connect your YouTube channel</a>
           : me && <p className="hint">Only the owner can connect the channel.</p>}
-        <a className="hint" href="#/channel-settings">Or switch to a connected channel</a>
       </div>
     );
   }
@@ -61,7 +58,7 @@ export function TopSearchTerms({ savedSet, toggleSave }: { savedSet: Set<string>
               : data.terms.map((t) => (
                 <tr key={t.term}>
                   <td className="col-check" />
-                  <td><a href={link(t.term)} title={"Get this keyword's scores. " + COST}>{t.term}</a></td>
+                  <td><a href={link(t.term)} title={"Get this keyword's scores. " + SEARCH_COST}>{t.term}</a></td>
                   <td>{n(t.views)}</td>
                   <td>{n(Math.round(t.minutes))} min</td>
                   <td>
@@ -75,7 +72,7 @@ export function TopSearchTerms({ savedSet, toggleSave }: { savedSet: Set<string>
           </tbody>
         </table>
       )}
-      {data?.connected && <p className="hint kw-note">From YouTube Analytics: searches on YouTube that led to views of your videos. {data.updatedAt ? `Updated ${ago(data.updatedAt)}, kept 6 hours.` : 'Read through vidIQ (no credits), kept an hour.'} Clicking a keyword gets its scores: 100 YouTube units, 1 of today's 50 keyword searches.</p>}
+      {data?.connected && <p className="hint kw-note">From YouTube Analytics: searches on YouTube that led to views of your videos. Updated {ago(data.updatedAt)}, kept 6 hours. Clicking a keyword gets its scores. {SEARCH_COST}</p>}
     </>
   );
 }

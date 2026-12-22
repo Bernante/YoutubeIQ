@@ -8,9 +8,7 @@ export type Video = {
   comments: number | null; vph: number | null; checkedAt?: string; outlierScore: number | null; likelyAd: boolean;
   /** Most Viewed and YouTube search: false for a video we don't store (no views-over-time). */
   tracked?: boolean;
-  /** vidIQ's likes per view; only on videos from vidIQ. */
-  engagementRate?: number | null;
-  /** Searches only: place in vidIQ's (or YouTube's) own order, from 1. */
+  /** Searches only: place in YouTube's own order, from 1. */
   match?: number;
 };
 

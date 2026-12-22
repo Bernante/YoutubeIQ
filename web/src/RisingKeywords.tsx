@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { TrendingUp } from 'lucide-react';
 import type { RisingQuery, RisingSource } from '../../server/rising.ts';
-import { api } from './api.ts';
-import { demandText, KeywordFilterRow } from './ForYouKeywords.tsx';
+import { api, SEARCH_COST } from './api.ts';
+import { DEMAND, DEMAND_LABEL, demandText, KeywordFilterRow } from './ForYouKeywords.tsx';
 import { filterKeywords, NO_FILTERS, shownPercent } from './keyword-filters.ts';
 import { level, type KeywordScore } from './Keywords.tsx';
 
@@ -15,7 +15,6 @@ type Result = { keywords: Row[]; topics: { id: string; name: string; count: numb
 type Metric = 'volume' | 'vph';
 type SortId = 'keyword' | 'volume' | 'competition' | 'growth' | 'vph' | 'vphGrowth';
 
-const COST = "Costs 100 YouTube units: uses 1 of today's 50 keyword searches (free if searched in the last 24 hours).";
 const LANGUAGES: Record<RisingQuery['language'], string> = {
   all: 'All languages', en: 'English', ru: 'Russian', es: 'Spanish', pt: 'Portuguese', ar: 'Arabic', hi: 'Hindi',
   it: 'Italian', ja: 'Japanese', ko: 'Korean', tr: 'Turkish',
@@ -40,8 +39,8 @@ function Sparkline({ history }: { history: Row['history'] }) {
 }
 
 /**
- * Keywords > Rising, laid out like vidIQ's (DECISIONS #25): All keywords from the trending charts or my niche, Volume
- * or VPH, a period, Language and Topic, vidIQ's filters, select boxes to save. The numbers are our own counts.
+ * Keywords > Rising: All keywords from the trending charts or my niche, Views or VPH, a period, Language and Topic,
+ * filters, select boxes to save. The numbers are our own counts.
  */
 export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; onSave: (keywords: string[]) => void }) {
   const [scope, setScope] = useState<RisingQuery['scope']>('all');
@@ -70,7 +69,7 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
   const growthOf = (r: Row) => (vph ? r.vphGrowth : r.growth);
   // The growth filter looks at the metric shown; `row` keeps each keyword's own numbers.
   const filtered = filterKeywords((data?.keywords ?? []).map((row) => ({ ...row, growth: growthOf(row), row })), filters).map((r) => r.row);
-  const by = sort ?? { id: vph ? 'vph' as const : 'growth' as const, desc: true }; // vidIQ: growth, high to low
+  const by = sort ?? { id: vph ? 'vph' as const : 'growth' as const, desc: true }; // growth, high to low
   const rows = [...filtered].sort((a, b) => {
     const [x, y] = [SORT_VALUE[by.id](a), SORT_VALUE[by.id](b)];
     if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
@@ -86,16 +85,16 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
   const allPicked = rows.length > 0 && rows.every((r) => selected.has(r.keyword));
   const columns = vph ? 5 : 6;
   const csv = [
-    vph ? ['Keyword', 'Views per hour', 'VPH growth %'] : ['Keyword', 'Search volume', 'Competition', 'Volume growth', 'Number of words'],
+    vph ? ['Keyword', 'Views per hour', 'VPH growth %'] : ['Keyword', DEMAND_LABEL, 'Competition', 'Views growth', 'Number of words'],
     ...rows.map((r) => vph
       ? [r.keyword, String(r.vph ?? ''), String(r.vphGrowth ?? '')]
       : [r.keyword, String(SORT_VALUE.volume(r) ?? ''), String(r.score?.competition ?? ''), r.growth === null ? '' : shownPercent(r.growth), String(r.words)]),
   ];
 
-  const growthCell = (r: Row, value: number | null, fraction: number | null) => (
+  const growthCell = (r: Row, value: number | null) => (
     <td className={tone(value)}>
-      {fraction !== null ? shownPercent(fraction)
-        : r.needsSearch ? <a className="score-link" href={link(r.keyword)} title={'Not searched in the last 30 days, so its top 10 is unknown. ' + COST}>Search to start following</a>
+      {value !== null ? shownPercent(value)
+        : r.needsSearch ? <a className="score-link" href={link(r.keyword)} title={'Not searched in the last 30 days, so its top 10 is unknown. ' + SEARCH_COST}>Search to start following</a>
         : r.collecting ? <span className="hint">collecting since {day(r.since!)}</span>
         : <span className="hint" title="No views gained in the period before, so there is nothing to compare with.">-</span>}
     </td>
@@ -104,13 +103,13 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
   return (
     <>
       <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows.map((r) => ({ ...r, topic: r.topic ?? undefined }))}
-        filename={`rising-keywords-${scope}.csv`} growth csv={csv} volumeLabel="Search volume" lead={<>
+        filename={`rising-keywords-${scope}.csv`} growth csv={csv} lead={<>
         <select className="growth-select" aria-label="Keywords" value={scope} onChange={(e) => setScope(e.target.value as RisingQuery['scope'])}>
           <option value="all">All keywords</option>
           <option value="niche">Niche keywords</option>
         </select>
         <select className="growth-select" aria-label="Metric" value={metric} onChange={(e) => { setMetric(e.target.value as Metric); setSort(null); }}>
-          <option value="volume">Volume</option>
+          <option value="volume">Views</option>
           <option value="vph">VPH</option>
         </select>
         {!vph && (
@@ -159,9 +158,9 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
                 {head('vphGrowth', 'VPH growth', 'Views per hour now, against 7 days before.')}
                 <th title="Views per hour, day by day.">VPH history</th>
               </> : <>
-                {head('volume', 'Search volume', 'Our estimate, not real search volume (YouTube shares it with nobody): views per month of the keyword\'s top videos.')}
+                {head('volume', DEMAND_LABEL, DEMAND)}
                 {head('competition', 'Competition')}
-                {head('growth', 'Volume growth', 'Our own count: views the keyword\'s videos gained in the period, against the period before, shown x 100 as vidIQ shows it. All keywords are tags shared by videos on YouTube\'s US trending charts; Niche keywords are Saved ones, For you ideas and keywords searched in the last 30 days. Counted nightly, kept 30 days (YouTube\'s rule), so Monthly can\'t be picked.')}
+                {head('growth', 'Views growth', 'Our own count: views the keyword\'s videos gained in the period, against the period before. All keywords are tags shared by videos on YouTube\'s US trending charts; Niche keywords are Saved ones, For you ideas and keywords searched in the last 30 days. Counted nightly, kept 30 days (YouTube\'s rule), so Monthly can\'t be picked.')}
                 <th>Number of words</th>
               </>}
             </tr>
@@ -175,12 +174,12 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
                   <td><a href={link(r.keyword)} title={r.topic ?? undefined}>{r.keyword}</a></td>
                   {vph ? <>
                     <td>{r.vph === null ? '-' : r.vph.toLocaleString()}</td>
-                    {growthCell(r, r.vphGrowth, r.vphGrowth === null ? null : r.vphGrowth / 100)}
+                    {growthCell(r, r.vphGrowth)}
                     <td><Sparkline history={r.history} /></td>
                   </> : <>
                     <td>{r.score ? demandText(r.score) : '-'}</td>
                     <td>{r.score ? level(r.score.competition) : '-'}</td>
-                    {growthCell(r, r.growth, r.growth)}
+                    {growthCell(r, r.growth)}
                     <td>{r.words}</td>
                   </>}
                 </tr>

@@ -1,3 +1,5 @@
+import { SEARCH_LIMIT } from '../../server/searches.ts';
+
 /** JSON call to our server; throws the server's error text. */
 export async function api<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(path, {
@@ -16,7 +18,10 @@ export async function api<T>(method: string, path: string, body?: unknown, signa
   return data as T;
 }
 
-/** Every paid call changes the quota; the header counter listens for this. */
+/** What one YouTube search costs, for titles and hints next to anything that spends one. */
+export const SEARCH_COST = `Uses 1 of today's ${SEARCH_LIMIT} YouTube searches; free if searched in the last 24 hours.`;
+
+/** Every YouTube call changes the counters; the header listens for this. */
 export const quotaChanged = () => dispatchEvent(new Event('quota-changed'));
 
 export type Channel = {

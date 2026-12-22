@@ -22,22 +22,9 @@ test('demand, competition and word count filters; unscored keywords pass only th
   assert.deepEqual(kept({ maxWords: 3 }), ['claude code', 'n8n tutorial', 'ai agents', 'odd phrase', 'not scored']);
 });
 
-test("Rising's growth is shown as vidIQ shows it: the fraction x 100 as a percent, rounded in vidIQ's steps", () => {
-  // Volume growth passes the real percent as the fraction, so 805 % shows as 81,000 % (REA capture, 2026-12-14).
-  assert.equal(shownPercent(805.0067), '81,000%');
-  assert.equal(shownPercent(1454.4786), '150,000%');
-  assert.equal(shownPercent(1080.1), '110,000%');
-  assert.equal(shownPercent(398.2), '40,000%');
-  // VPH growth passes percent / 100, so it shows the real percent.
-  assert.equal(shownPercent(3), '300%');
-  assert.equal(shownPercent(4.237), '424%'); // under 500: exact
-  assert.equal(shownPercent(7.77), '780%'); // under 1,000: to 10
-  assert.equal(shownPercent(43.21), '4,300%'); // under 10,000: to 100
-  assert.equal(shownPercent(12_345.6), '1,200,000%'); // 1,000,000 and up: to 100,000
-  assert.equal(shownPercent(-0.5), '-50%');
-  assert.equal(shownPercent(-805.0067), '-81,000%'); // the same steps below zero
-  assert.equal(shownPercent(-7.75), '-780%');
-  assert.equal(shownPercent(0), '0%');
+test("Rising's growth is shown as the real percent, rounded in steps that grow with it", () => {
+  assert.deepEqual([12.3, 300, 423.7, 805.0067, 1454.4786, 43_210, 1_234_560].map(shownPercent), ['12%', '300%', '424%', '810%', '1,500%', '43,000%', '1,200,000%']);
+  assert.deepEqual([-50, -805.0067, -775, 0, -0.2].map(shownPercent), ['-50%', '-810%', '-780%', '0%', '0%']); // the same steps below zero
 });
 
 test("Rising's growth filter keeps keywords that grew at least that much; one without growth fails it", () => {

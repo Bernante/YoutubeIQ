@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Download, Ellipsis, ExternalLink, Search, Trash2 } from 'lucide-react';
-import { api, quotaChanged, type Channel } from './api.ts';
-import { ChannelSearch, SEARCH_COST } from './ChannelCards.tsx';
+import { api, quotaChanged, SEARCH_COST, type Channel } from './api.ts';
+import { ChannelResults } from './ChannelCards.tsx';
 import { shortNumber } from './score.ts';
 
 /** My channel's colour on the Competitors page. */
@@ -9,13 +9,14 @@ export const MINE = '#2fe0a0';
 /** What can be tracked without a search: an address, @handle or channel ID. */
 const EXACT = /^(@|https?:|www\.|(m\.)?youtube\.com|UC[\w-]{22}$)/i;
 
-/** vidIQ's "Compare channels": find or track a channel, and tick the ones to compare. Members compare; only the owner changes the list. */
+/** "Compare channels": find or track a channel, and tick the ones to compare. Members compare; only the owner changes the list. */
 export function ChannelPicker({ mine, others, selected, select, reload, isOwner }: {
   mine: Channel | undefined; others: Channel[]; selected: string[]; select: (ids: string[]) => void; reload: () => void; isOwner: boolean;
 }) {
   const [input, setInput] = useState('');
   const [bulk, setBulk] = useState(false);
   const [name, setName] = useState<string | null>(null); // the channel name being searched on YouTube
+  const [suggest, setSuggest] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const typed = input.trim().toLowerCase();
@@ -26,19 +27,19 @@ export function ChannelPicker({ mine, others, selected, select, reload, isOwner 
     const text = input.trim();
     if (!text || busy) return;
     setNotice(null);
-    if (!bulk && !EXACT.test(text)) return setName(text);
+    if (!bulk && !EXACT.test(text)) { setName(text); setSuggest(false); return; }
     setBusy(true);
     try {
       if (bulk) {
-        const r = await api<{ added: string[]; alreadyTracked: string[]; failed: { line: string; error: string }[]; vidiq?: string }>('POST', '/api/channels/bulk', { text });
+        const r = await api<{ added: string[]; alreadyTracked: string[]; failed: { line: string; error: string }[] }>('POST', '/api/channels/bulk', { text });
         const parts = [`${r.added.length} added`, `${r.alreadyTracked.length} already tracked`];
         if (r.failed.length) parts.push(`${r.failed.length} failed: ${r.failed.map((f) => f.error).join('; ')}`);
-        setNotice({ kind: r.failed.length ? 'error' : 'ok', text: parts.join(', ') + (r.vidiq ? `. ${r.vidiq}` : '') });
+        setNotice({ kind: r.failed.length ? 'error' : 'ok', text: parts.join(', ') });
         setInput(r.failed.map((f) => f.line).join('\n'));
       } else {
-        const { status, channel, vidiq } = await api<{ status: 'added' | 'already'; channel: Channel; vidiq?: string }>('POST', '/api/channels', { input: text });
-        setNotice({ kind: 'ok', text: status === 'added' ? `Successfully added ${channel.title}. ${vidiq ?? ''}` : `${channel.title} is already one of your competitors.` });
-        if (status === 'added' && !channel.isMine) select([...selected, channel.id]); // a new one is ticked, as on vidIQ
+        const { status, channel } = await api<{ status: 'added' | 'already'; channel: Channel }>('POST', '/api/channels', { input: text });
+        setNotice({ kind: 'ok', text: status === 'added' ? `Successfully added ${channel.title}.` : `${channel.title} is already one of your competitors.` });
+        if (status === 'added' && !channel.isMine) select([...selected, channel.id]); // a new one is ticked
         setInput('');
       }
     } catch (err) {
@@ -53,8 +54,8 @@ export function ChannelPicker({ mine, others, selected, select, reload, isOwner 
   async function remove(c: Channel) {
     if (!confirm(`Stop tracking ${c.title}? Its stored data is deleted.`)) return;
     try {
-      const r = await api<{ vidiq: string } | null>('DELETE', `/api/channels/${c.id}`);
-      setNotice({ kind: 'ok', text: `Removed ${c.title}. ${r?.vidiq ?? ''}` });
+      await api('DELETE', `/api/channels/${c.id}`);
+      setNotice({ kind: 'ok', text: `Removed ${c.title}.` });
       select(selected.filter((id) => id !== c.id));
     } catch (err) {
       setNotice({ kind: 'error', text: (err as Error).message });
@@ -77,14 +78,18 @@ export function ChannelPicker({ mine, others, selected, select, reload, isOwner 
           <div className="add-actions">
             {bulk && <button className="btn btn--primary" disabled={busy || !input.trim()}>{busy ? 'Adding…' : 'Add all'}</button>}
             <button type="button" className="link-btn" onClick={() => { setBulk(!bulk); setName(null); setNotice(null); }}>{bulk ? 'Add one' : 'Add many'}</button>
+            <button type="button" className="link-btn" aria-expanded={suggest} onClick={() => { setSuggest(!suggest); setName(null); }}>Suggested competitors</button>
           </div>
         </form>
       ) : <p className="hint">Only the owner can add or remove competitors.</p>}
       {notice && <p className={'notice notice--' + notice.kind} role="status">{notice.text}</p>}
-      {name && <div className="found-channels"><ChannelSearch q={name} canTrack={isOwner} onTracked={reload} /></div>}
+      {name && <div className="found-channels"><ChannelResults path={'/api/channels/search?q=' + encodeURIComponent(name)} canTrack={isOwner} onTracked={reload}
+        hint={(d) => `${d.channels.length} channels for "${name}"`} empty="YouTube found no channels for this name." /></div>}
+      {suggest && <div className="found-channels"><ChannelResults path="/api/channels/suggested" canTrack={isOwner} onTracked={reload}
+        hint={() => 'Found most often for your Saved and For you keywords'} empty="Nothing to suggest yet. Suggestions come from searches of your Saved and For you keywords, so run For you or search a saved keyword first." /></div>}
       <div className="picker-head">
         <strong>Comparing {selected.length + 1} {selected.length ? 'channels' : 'channel'}</strong>
-        <button className="link-btn" disabled={selected.length === others.length} title="vidIQ's history costs 5 credits per channel, once a month" onClick={() => select(others.map((c) => c.id))}>Select all</button>
+        <button className="link-btn" disabled={selected.length === others.length} onClick={() => select(others.map((c) => c.id))}>Select all</button>
         <button className="link-btn" disabled={!selected.length} onClick={() => select([])}>Clear</button>
       </div>
       <ul>

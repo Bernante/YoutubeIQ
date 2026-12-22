@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { api, type Me } from './api.ts';
+import { api, SEARCH_COST, type Me } from './api.ts';
 import { DEFAULT_PERIOD } from '../../server/analytics-periods.ts';
-import { ChannelsTab } from './ChannelsTab.tsx';
-import { demandText, type ForYouList } from './ForYouKeywords.tsx';
+import { ChannelsTab } from './ChannelCards.tsx';
+import { DEMAND_LABEL, demandText, type ForYouList } from './ForYouKeywords.tsx';
 import { Keywords } from './Keywords.tsx';
 import { Outliers } from './Outliers.tsx';
 import { TABS, type Tab } from './route.ts';
@@ -50,7 +50,7 @@ function TopThree({ title, href, columns, path, rows, empty }: {
               : !data.length ? <tr><td colSpan={columns.length}><a href={href}>{empty}</a></td></tr>
               : data.map((r) => (
                 <tr key={r.key}>
-                  <td><a href={'#/research/keywords?q=' + encodeURIComponent(r.key)} title="Opens its scores: uses 1 of today's 50 searches unless searched in the last 24 hours">{r.key}</a></td>
+                  <td><a href={'#/research/keywords?q=' + encodeURIComponent(r.key)} title={'Opens its scores. ' + SEARCH_COST}>{r.key}</a></td>
                   {r.cells.map((c, i) => <td key={i}>{c}</td>)}
                 </tr>
               ))}
@@ -68,7 +68,7 @@ const termCells = (d: { terms?: { term: string; views: number; minutes: number }
 function ForYou() {
   return (
     <div className="stack">
-      <TopThree title="Keywords for you" href="#/research/keywords" columns={['Keyword', 'Demand (from views)', 'Overall']}
+      <TopThree title="Keywords for you" href="#/research/keywords" columns={['Keyword', DEMAND_LABEL, 'Overall']}
         path="/api/keywords/for-you" rows={ideaCells} empty="Ideas appear after tonight's run. Open Keywords to run it now." />
       <OutlierRow kind="video" title="Outlier videos for you" href="#/research/videos" />
       <OutlierRow kind="short" title="Outlier Shorts for you" href="#/research/shorts" />
