@@ -1,6 +1,8 @@
 # youtubeIQ
 
-Personal YouTube research tool for the Agent Desk channel. Plan and decisions: `docs/`.
+Our own YouTube research tool for the Agent Desk channel: keywords, outlier videos, trending videos, competitors and the channel's own numbers. Everything comes from YouTube's Data API, its Analytics API and our own formulas (`docs/calibration.md`); there are no credits or paid plans. The one limit is Google's: 100 searches and 10,000 other units a day (**Account Settings** > **Daily limits**).
+
+Decisions: `docs/DECISIONS.md`. What is built and what comes next: `docs/PARITY.md`, `tickets/ORDER.md`.
 
 ## Setup
 
@@ -44,7 +46,7 @@ Before ticket 05, everything was in `data/youtubeiq.db`. Copy it into the new da
 
 3. It prints a table with the rows in the old file (`source`), the rows it added (`copied`) and the rows now in the new database (`target`). If any table has fewer rows than the old file, it stops and saves nothing.
 4. Running it again is safe: rows already copied are skipped, so `copied` shows 0.
-5. Start youtubeIQ and open the account menu > **Channel Settings** > **Re-authenticate**: the analytics sign-in is not copied (it was locked with a laptop-only key).
+5. Start youtubeIQ and open the account menu > **Channel Settings** > **Connect your YouTube channel** (later: **Re-authenticate**): the analytics sign-in is not copied (it was locked with a laptop-only key).
 
 Keep `data/youtubeiq.db` until the online version has run a full day without errors.
 
@@ -63,15 +65,9 @@ youtubeIQ runs on Vercel (pages and server code, `vercel.json`) with its databas
 - **More ways to sign in (optional, DECISIONS #30):** Vercel > **Settings** > **Environment Variables**, Production only; a way shows on the sign-in page once both its settings are there, after the next deploy.
   - **Email + password:** `RESEND_API_KEY` (https://resend.com) and `EMAIL_FROM`, for example `youtubeIQ <signin@your-domain>`. Resend must have that domain verified, or it only emails the Resend account's own address.
   - **Continue with Claude:** `CLAUDE_CLIENT_ID` and `CLAUDE_CLIENT_SECRET` from https://platform.claude.com/customers/oauth-apps (Create > Sign in with Claude for individuals, client with a back end, redirect URI `<PUBLIC_URL>/auth/claude/callback`). In testing, only the people under the app's **Test users** can use it.
-- **Connect the channel (Channel Settings > Re-authenticate; Top Search Terms needs it) online:** it uses the same Web OAuth client as the sign-in, so Google must know its callback and scope once:
+- **Connect the channel (Channel Settings; Top Search Terms needs it) online:** it uses the same Web OAuth client as the sign-in, so Google must know its callback and scope once:
   1. Google Cloud Console > **APIs & Services** > **Credentials** > the Web client (the one in `GOOGLE_CLIENT_ID`) > **Authorized redirect URIs** > **Add URI**: `https://<the live address>/api/analytics/callback` (the live address is `PUBLIC_URL`) > **Save**.
   2. **APIs & Services** > **OAuth consent screen** (Google Auth Platform) > **Data Access** > **Add or remove scopes** > tick `.../auth/yt-analytics.readonly` (YouTube Analytics API, read-only) > **Update** > **Save**. If it isn't listed: **Library** > search "YouTube Analytics API" > **Enable**, then try again.
   3. Vercel project > **Settings** > **Environment Variables** > add `TOKEN_KEY` (Production only) with a long random value: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`. It encrypts the saved Google access; changing it means connecting again. Then **Deployments** > ⋮ on the latest production deployment > **Redeploy**, so the live app gets it.
-  4. Open the live app > account menu (bottom of the left menu) > **Channel Settings** > **Re-authenticate**. It opens vidIQ's channel check in a new tab and Google's sign-in for youtubeIQ in this one.
+  4. Open the live app > account menu (bottom of the left menu) > **Channel Settings** > **Connect your YouTube channel** (later: **Re-authenticate**). It opens Google's sign-in and comes back to youtubeIQ.
   Branch previews can't connect (Google only accepts addresses listed in advance). On the laptop it keeps using the Desktop client (`YOUTUBE_OAUTH_CLIENT_ID`, localhost).
-- **Connect vidIQ (vidIQ's own data, DECISIONS #28):** vidIQ only accepts sign-ins that return to `localhost`, so the live app is connected **from the laptop**, saving straight into the live database. The live app then keeps and renews that connection by itself. Nothing to set up at vidIQ: youtubeIQ registers itself on the first click.
-  1. On the laptop, in Git Bash in the project folder, start youtubeIQ on the live database (`DATABASE_URL_PRODUCTION` and `TOKEN_KEY` from `server.env`; the same `TOKEN_KEY` as Vercel's, or the live app can't read the saved access):
-     `val() { grep "^$1=" server.env | cut -d= -f2- | sed -E "s/^['\"]//; s/['\"]\r?$//; s/\r$//"; }; DATABASE_URL="$(val DATABASE_URL_PRODUCTION)" TOKEN_KEY="$(val TOKEN_KEY)" node server/main.ts`
-  2. Open `http://localhost:4545/#/settings` > **vidIQ** > **Connect vidIQ**, sign in at vidIQ with the account that has the channel connected, and allow access.
-  3. Settings shows **Connected as** with that account's email and channels. Stop the laptop app (Ctrl+C) before the top of the hour, or it runs the hourly job too (harmless: job locks stop doubles).
-  If vidIQ ever refuses the saved access, a Telegram message says "vidIQ connection stopped: reconnect in Settings" and Settings shows **Reconnect**: repeat steps 1-3. Clicking Connect vidIQ on the live site shows a page saying to connect from the laptop.

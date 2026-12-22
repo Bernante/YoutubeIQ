@@ -1,5 +1,7 @@
 # How youtubeIQ gets vidIQ's own data (research, 2026-12-19)
 
+> **History.** youtubeIQ has been independent of vidIQ since 2026-12-22 (`DECISIONS.md` #31) and its vidIQ code is gone since own-data 02. Nothing here is used any more.
+
 For DECISIONS #27 and #28. Sources: the 2026-12-14 REA of app.vidiq.com (`Downloads\Agent_Desk\Research\vidIQ\rea-2026-12-14`, web-app bundle `Y1n4Fhy8.js`), vidIQ's public OAuth metadata (fetched 2026-12-19), vidiq.com/mcp, Composio's vidIQ MCP docs (version 20261030_00) and the Activepieces vidIQ MCP guide (2026-11-24).
 
 ## Two doors into vidIQ's data
