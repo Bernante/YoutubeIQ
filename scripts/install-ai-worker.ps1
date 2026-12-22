@@ -19,6 +19,9 @@ $triggers = @(
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
   -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+# An older worker keeps its old code, and stopping the task leaves its node running: end that first.
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*server\ai-worker.ts*' } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Register-ScheduledTask -TaskPath $folder -TaskName $name -Action $action -Trigger $triggers `
   -Settings $settings -Principal $principal -Description "youtubeIQ AI worker ($root)" -Force | Out-Null
 Start-ScheduledTask -TaskPath $folder -TaskName $name

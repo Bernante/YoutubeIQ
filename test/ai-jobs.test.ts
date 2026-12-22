@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { LimitError, type Ask, type Question } from '../server/ai-jobs.ts';
+import { fits, LimitError, SleptError, type Ask, type Question } from '../server/ai-jobs.ts';
 import { startTestApp, TEST_ENV, type Responder } from './harness.ts';
 import { AUTH_ENV, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
 import { fakeChannel, fakeVideo, fakeYouTube } from './fake-youtube.ts';
@@ -242,4 +242,46 @@ test('questions and answers are deleted after 30 days', async (t) => {
   h.clock.advance(31 * 24 * 60 * MINUTE);
   await h.app.jobs.run('daily');
   assert.equal((await h.get('/api/ai/jobs/' + id)).status, 404);
+});
+
+test('the form check covers numbers, lists and fixed words', () => {
+  const schema: Question['schema'] = {
+    type: 'object', required: ['score', 'fixes'],
+    properties: { score: { type: 'integer', minimum: 0, maximum: 100 }, fixes: { type: 'array', maxItems: 2, items: { type: 'string', enum: ['text', 'face'] } } },
+  };
+  assert.ok(fits(schema, { score: 100, fixes: ['text', 'face'] }));
+  for (const wrong of [{ score: 101, fixes: [] }, { score: 7.5, fixes: [] }, { score: '7', fixes: [] }, { score: 7, fixes: ['hat'] }, { score: 7, fixes: ['text', 'text', 'text'] }, { score: 7, fixes: {} }, []]) {
+    assert.equal(fits(schema, wrong), false, JSON.stringify(wrong));
+  }
+});
+
+test('an answer survives a dropped database connection', async (t) => {
+  const { h, ai, job } = await app(t);
+  const { id } = await ai.add('reply', QUESTION);
+  const run = h.app.store.run;
+  t.after(() => { h.app.store.run = run; });
+  await ai.work(async () => {
+    h.app.store.run = async () => { h.app.store.run = run; throw new Error('CONNECTION_CLOSED'); }; // once
+    return { reply: 'kept' };
+  });
+  assert.deepEqual([(await job(id)).state, (await job(id)).answer], ['done', { reply: 'kept' }]);
+});
+
+test('a job the laptop slept through is tried once more', async (t) => {
+  const { ai, job } = await app(t);
+  const { id } = await ai.add('reply', QUESTION);
+  const claude = fakeClaude(new SleptError('The laptop went to sleep.'));
+  await ai.work(claude.ask);
+  assert.equal((await job(id)).state, 'waiting');
+  await ai.work(claude.ask);
+  assert.deepEqual([(await job(id)).state, (await job(id)).error], ['failed', 'The laptop went to sleep.']);
+});
+
+test('a limit that was not seen for a day is news again, even when no answer worked in between', async (t) => {
+  const { h, ai } = await app(t);
+  await ai.add('reply', QUESTION);
+  await ai.work(fakeClaude(new LimitError('Claude')).ask);
+  h.clock.advance(26 * 60 * MINUTE);
+  await ai.work(fakeClaude(new LimitError('Claude')).ask);
+  assert.equal(h.telegram.length, 2);
 });

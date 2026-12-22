@@ -39,7 +39,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | My Assets | Same | thumbnails-video 03 |
 | Research hub: routes, tabs and redirects | Same | built |
 | For You dashboard | Own data | keywords, outliers and top search terms built (ticket 12); Rising card (data from ticket 14) and Breakout channels left |
-| Keywords tab: For you list, topics, Gems, filters | Own data | built (ticket 12, own-data 01); topics are the ones picked with Manage, or detected by Groq when a key is set (the laptop's Claude: own-data 04) |
+| Keywords tab: For you list, topics, Gems, filters | Own data | built (ticket 12, own-data 01); topics are the ones picked with Manage, or found once a week by Claude on the laptop (own-data 04; Groq when the laptop is off and a key is set) |
 | Top Search Terms (my channel) | Own data | own-data 01: YouTube Analytics, 7, 28 or 90 days; needs the channel connected to Google |
 | Rising keywords (volume and VPH) | Own data | built (ticket 14, own-data 01): keywords from trending-chart tags (All) or the ones we follow (Niche); growth in real percent from daily view counts, not search volume; Monthly can't be picked (30-day rule) |
 | Saved keywords | Own data | built; our own scores; ones stored from vidIQ are not shown (own-data 01) |

@@ -278,7 +278,7 @@ export function createApp(deps: AppDeps) {
     }
     if (req.method === 'GET' && path === '/api/keywords/for-you') return sendJson(res, 200, await forYou.page());
     if (req.method === 'POST' && path === '/api/keywords/for-you/run') {
-      const { status, detail } = await jobs.run('for-you');
+      const { status, detail } = await jobs.run('for-you', user.email);
       return sendJson(res, 200, { status, detail, ...(await forYou.page()) });
     }
     if (req.method === 'POST' && path === '/api/settings/topics') return sendJson(res, 200, await forYou.setTopics((await readJson(req)).topics));

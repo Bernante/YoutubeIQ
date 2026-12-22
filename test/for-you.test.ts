@@ -308,6 +308,7 @@ test('the hourly job goes on with topics that came in later; the AI is asked aga
     h.clock.advance(DAY);
     await h.app.jobs.run('daily');
   }
+  assert.equal((await forYou()).searchesUsed, 0); // the old topics' ideas wait: new ones are on their way
   assert.equal(await h.app.ai.work(claude), true);
   assert.equal(asked, 2);
 });

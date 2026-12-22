@@ -38,11 +38,14 @@ const telegram = createTelegram({ fetch: globalThis.fetch, token: env.TELEGRAM_B
 const ai = createAiJobs({ store: openStore(undefined, url), now, telegram });
 
 let lastContact = Date.now();
+let lastTick = Date.now();
 async function sayWeAreHere() {
   await ai.seen();
   lastContact = Date.now();
 }
 setInterval(() => {
+  if (Date.now() - lastTick > 2 * SEEN_EVERY_MS) lastContact = Date.now(); // the laptop slept: give the network time to come back
+  lastTick = Date.now();
   sayWeAreHere().catch(() => {}); // the main loop reports it
   // After sleep or a lost network the connection can hang for good: stop, and the scheduled task starts a fresh one.
   if (Date.now() - lastContact > OFFLINE_MS) {

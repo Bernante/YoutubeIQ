@@ -44,7 +44,7 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
   }
 
   /** Each job's steps: `errors` fail the run; `notes` are warnings that leave it ok. */
-  const work: Record<JobName, () => Promise<{ errors: string[]; notes?: string[] }>> = {
+  const work: Record<JobName, (askedBy: string | null) => Promise<{ errors: string[]; notes?: string[] }>> = {
     async hourly() {
       // Each step runs even when an earlier one fails: with the quota used up, the warning matters most.
       return { errors: await runSteps([
@@ -73,7 +73,7 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
       ]);
       return { errors, notes };
     },
-    'for-you': () => deps.forYou.run({ byHand: true }), // "Run now" on the For you list
+    'for-you': (askedBy) => deps.forYou.run({ byHand: true, askedBy }), // "Run now" on the For you list
   };
 
   /** True when this run got the lock (stamped `at`). One statement, so two processes can't both get it. */
@@ -129,8 +129,8 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     }
   }
 
-  /** Runs a job unless the same job is already running; every run is logged in job_runs. */
-  async function run(name: JobName): Promise<JobResult> {
+  /** Runs a job unless the same job is already running; every run is logged in job_runs. `askedBy`: the owner who pressed Run now. */
+  async function run(name: JobName, askedBy: string | null = null): Promise<JobResult> {
     const startedAt = iso();
     if (!(await lock(name, startedAt))) {
       await store.run(`INSERT INTO job_runs (name, started_at, finished_at, status, detail) VALUES ($1, $2, $2, 'skipped', $3)`,
@@ -142,7 +142,7 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     const unitsBefore = deps.youtube.unitsSpent();
     let result: JobResult;
     try {
-      const { errors, notes = [] } = await work[name]();
+      const { errors, notes = [] } = await work[name](askedBy);
       result = { status: errors.length ? 'error' : 'ok', units: 0, detail: [...errors, ...notes].join('\n') || null };
     } catch (err) {
       result = { status: 'error', units: 0, detail: reason(err) };

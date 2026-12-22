@@ -30,6 +30,7 @@ const SCHEMA: Schema = {
 };
 
 type IdeaRow = { keyword: string; topic: string; score: string | null; updated_at: string };
+const isOpen = (job: JobView) => job.state === 'waiting' || job.state === 'working';
 type Asked = { id: number; at: string; used: boolean };
 type Outcome = { errors: string[]; notes: string[] };
 
@@ -70,7 +71,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
   /** The AI job that finds my topics, while its answer is still to come or not used yet. */
   async function openJob(): Promise<JobView | null> {
     const asked = await readSetting<Asked>(store, ASKED);
-    return asked && !asked.used ? deps.ai.read(asked.id) : null;
+    return asked && !asked.used ? deps.ai.look(asked.id) : null;
   }
 
   /** Asks the AI for my channel's topics, unless it was asked already and hasn't failed. */
@@ -169,17 +170,18 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
   }
 
   /** The nightly run, and "Run now" (`byHand`): topics, then ideas and scores (at most 10 searches). */
-  async function run({ byHand = false } = {}): Promise<Outcome> {
+  async function run({ byHand = false, askedBy = null as string | null } = {}): Promise<Outcome> {
     const out: Outcome = { errors: [], notes: [] };
     if (!(await topics()).custom) {
       try {
         const ask = !await openJob() && await topicsDue();
         // At night only when someone can answer: reading my titles costs units.
         const canAsk = ask && (byHand || await deps.ai.isSetUp());
-        if (canAsk) await askTopics();
+        if (canAsk) await askTopics(askedBy);
         const job = await useAnswer();
-        if (job?.worker.on && job.state !== 'done') out.notes.push('The AI is finding your topics.');
-        else if (job ? job.state !== 'done' : ask) out.notes.push("Your laptop's AI is off: new topics are found when it is on.");
+        if (job?.worker.on && isOpen(job)) out.notes.push('The AI is finding your topics.');
+        else if (job ? isOpen(job) : ask) out.notes.push("Your laptop's AI is off: new topics are found when it is on.");
+        if (canAsk && job && isOpen(job)) return out; // no searches for topics that are about to be replaced; `retry` goes on
       } catch (err) {
         out.errors.push(reason(err)); // the last detected topics stay in use
       }

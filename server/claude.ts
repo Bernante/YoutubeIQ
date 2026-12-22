@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { LimitError, type Ask } from './ai-jobs.ts';
+import { LimitError, SleptError, type Ask } from './ai-jobs.ts';
 
 const TIMEOUT_MS = 3 * 60_000; // two tries must fit in the 10 minutes after which another worker takes the job (ai-jobs.ts)
+const SLEPT_MS = 30_000; // stopped this much later than the limit: the laptop was asleep meanwhile
 /** All Claude gets to see of our settings: no keys, no database address, and no ANTHROPIC_API_KEY, so it uses the owner's own plan. */
 const ENV = ['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'COMSPEC', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
   'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'USERNAME', 'USER', 'LANG', 'CLAUDE_CONFIG_DIR'];
@@ -23,12 +24,14 @@ export function createClaude(deps: { env: Record<string, string | undefined>; cw
 
   const run = (args: string[], input = '') => new Promise<string>((resolve, reject) => {
     const child = spawn(program, [...first, ...args], { cwd: deps.cwd, env, windowsHide: true, timeout: timeoutMs, killSignal: 'SIGKILL' });
+    const started = Date.now();
     let out = '', err = '';
     child.stdout.setEncoding('utf8').on('data', (text) => { out += text; });
     child.stderr.setEncoding('utf8').on('data', (text) => { err += text; });
     child.stdin.on('error', () => {}); // it stopped before reading everything; its exit says why
     child.on('error', (e) => reject(new Error(`Claude Code did not start on the laptop (${e.message}).`)));
     child.on('close', (_code, signal) => {
+      if (signal && Date.now() - started > timeoutMs + SLEPT_MS) return reject(new SleptError('The laptop went to sleep while Claude was working.'));
       if (signal) return reject(new Error(`Claude took longer than ${Math.ceil(timeoutMs / 60_000)} minutes.`));
       if (!out.trim()) return reject(new Error(`Claude gave no answer. ${err.trim().split('\n')[0]}`.trim()));
       resolve(out);

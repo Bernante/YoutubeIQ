@@ -4,7 +4,9 @@ import { readSetting, writeSetting } from './settings.ts';
 import type { Store } from './store.ts';
 
 const HOUR = 3_600_000;
-/** The worker says it is there every 30 seconds (server/ai-worker.ts). */
+const DAY = 24 * HOUR;
+// The worker says it is there every 30 seconds (server/ai-worker.ts).
+// shortcut: the laptop's clock is compared with the site's; use the database's time if a wrong laptop clock ever shows "off".
 const SEEN_MS = 2 * 60_000;
 // Two tries of at most 3 minutes (server/claude.ts) fit in it, so an older "working" belongs to a stopped worker.
 const STALE_MS = 10 * 60_000;
@@ -33,6 +35,8 @@ export type Schema = {
 export type Ask = (q: { system: string; user: string; schema: Schema }) => Promise<unknown>;
 /** The AI's plan or free limit is used up for now: the job waits. */
 export class LimitError extends Error {}
+/** The laptop slept while the AI was working: the job is tried once more. */
+export class SleptError extends Error {}
 
 export type AiName = 'claude' | 'groq';
 export type JobState = 'waiting' | 'working' | 'done' | 'failed';
@@ -44,7 +48,7 @@ export type JobView = {
   /** Claude's limit is reached: the next try is after this. */
   limitUntil: string | null;
 };
-type Row = { id: number; kind: string; input: string; state: JobState; answer: string | null; error: string | null; answered_by: AiName | null; created_at: string; started_at: string | null; finished_at: string | null };
+type Row = { id: number; kind: string; input: string; state: JobState; answer: string | null; error: string | null; answered_by: AiName | null; takes: number; created_at: string; started_at: string | null; finished_at: string | null };
 
 /** Whether `value` has the form of `schema`. */
 export function fits(schema: Schema, value: unknown): boolean {
@@ -96,11 +100,11 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
     return until && until > iso() ? until : null;
   }
 
-  /** Pauses `ai` for an hour. The row stays until an answer works, so only the first refusal sends a message. */
+  /** Pauses `ai` for an hour. Only the first refusal sends a message, until an answer works or a day passes without one. */
   async function hitLimit(ai: AiName) {
-    const until = new Date(deps.now().getTime() + HOUR).toISOString();
-    const isNew = await store.run('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT DO NOTHING', [limitKey(ai), JSON.stringify(until)]);
-    if (!isNew) return void await writeSetting(store, limitKey(ai), until);
+    const last = await readSetting<string>(store, limitKey(ai));
+    await writeSetting(store, limitKey(ai), new Date(deps.now().getTime() + HOUR).toISOString());
+    if (last && last > ago(DAY)) return;
     const what = ai === 'claude' ? "The Claude plan's limit" : "Groq's free limit";
     await deps.telegram.send(`youtubeIQ: ${what} is reached. AI jobs wait and are tried again every hour.`)
       .catch((err) => console.error(`Telegram message not sent: ${reason(err)}`));
@@ -133,21 +137,29 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
     const job = await take();
     if (!job) return false;
     // Only while it is still ours: another worker may have taken it over if this one slept.
-    const finish = (state: JobState, answer: unknown, error: string | null) => store.run(`UPDATE ai_jobs
-      SET state = $1, answer = $2, error = $3, answered_by = $4, finished_at = $5 WHERE id = $6 AND state = 'working' AND started_at = $7`,
-      [state, answer === null ? null : JSON.stringify(answer), error, ai, iso(), job.id, job.started_at]);
+    const finish = async (state: JobState, answer: unknown, error: string | null) => {
+      const save = () => store.run(`UPDATE ai_jobs
+        SET state = $1, answer = $2, error = $3, answered_by = $4, finished_at = $5 WHERE id = $6 AND state = 'working' AND started_at = $7`,
+        [state, answer === null ? null : JSON.stringify(answer), error, ai, iso(), job.id, job.started_at]);
+      await save().catch(save); // the connection may have dropped while the AI was thinking; its answer must not be lost
+    };
+    /** Back in the queue; `takes` counts how often its worker stopped. */
+    const putBack = (takes: number) => store.run(`UPDATE ai_jobs SET state = 'waiting', started_at = NULL, takes = $1 WHERE id = $2 AND state = 'working' AND started_at = $3`,
+      [takes, job.id, job.started_at]);
+    let answer: unknown;
     try {
-      const answer = await answerTo(JSON.parse(job.input), ask);
-      await finish('done', answer, null);
+      answer = await answerTo(JSON.parse(job.input), ask);
     } catch (err) {
       if (err instanceof LimitError) {
-        await store.run(`UPDATE ai_jobs SET state = 'waiting', started_at = NULL, takes = takes - 1 WHERE id = $1 AND state = 'working' AND started_at = $2`, [job.id, job.started_at]);
+        await putBack(job.takes - 1);
         await hitLimit(ai);
         return false;
       }
-      await finish('failed', null, reason(err));
+      if (err instanceof SleptError && job.takes < MAX_TAKES) await putBack(job.takes);
+      else await finish('failed', null, reason(err));
       return true;
     }
+    await finish('done', answer, null);
     await store.run('DELETE FROM settings WHERE key = $1', [limitKey(ai)]);
     return true;
   }
@@ -163,20 +175,23 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
   const row = (id: number) => store.get<Row>('SELECT * FROM ai_jobs WHERE id = $1', [id]);
 
   /** A job as the page shows it; null when there is none with this id. */
-  async function read(id: number): Promise<JobView | null> {
+  async function look(id: number): Promise<JobView | null> {
     await giveUp();
-    let job = await row(id);
-    if (job?.state === 'waiting') {
-      await groqTurn(); // one: a request on Vercel ends after 60 seconds
-      job = await row(id);
-    }
+    const job = await row(id);
     if (!job) return null;
-    const left = job.state === 'working' && job.started_at! < ago(STALE_MS); // its worker stopped: it is taken again
+    const abandoned = job.state === 'working' && job.started_at! < ago(STALE_MS); // its worker stopped: it is taken again
     return {
-      id: job.id, kind: job.kind, state: left ? 'waiting' : job.state, answer: job.answer === null ? null : JSON.parse(job.answer),
+      id: job.id, kind: job.kind, state: abandoned ? 'waiting' : job.state, answer: job.answer === null ? null : JSON.parse(job.answer),
       error: job.error, answeredBy: job.answered_by, createdAt: job.created_at, finishedAt: job.finished_at,
       worker: await worker(), limitUntil: await limitUntil('claude'),
     };
+  }
+
+  /** The same for a page that waits for the job: with the laptop off, Groq may answer first. */
+  async function read(id: number): Promise<JobView | null> {
+    const job = await look(id);
+    // One turn: a request on Vercel ends after 60 seconds.
+    return job?.state === 'waiting' && await groqTurn() ? look(id) : job;
   }
 
   /** Puts a question in the queue. `askedBy`: the owner's email; null for a scheduled job. */
@@ -186,7 +201,7 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
     return (await read(id))!;
   }
 
-  return { add, read, work, seen, worker, isSetUp, helpOut };
+  return { add, look, read, work, seen, worker, isSetUp, helpOut };
 }
 
 export type AiJobs = ReturnType<typeof createAiJobs>;
