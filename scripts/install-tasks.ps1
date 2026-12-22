@@ -14,7 +14,7 @@ function Register-YiqTask([string]$name, $trigger) {
     -Argument "--headless `"$node`" --disable-warning=ExperimentalWarning server\job.ts $name" `
     -WorkingDirectory $root
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
-    -ExecutionTimeLimit (New-TimeSpan -Hours 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 40) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
   $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
   Register-ScheduledTask -TaskPath $folder -TaskName $name -Action $action -Trigger $trigger `
     -Settings $settings -Principal $principal -Description "youtubeIQ $name job ($root)" -Force | Out-Null

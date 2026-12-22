@@ -12,10 +12,14 @@ import type { YouTube } from './youtube.ts';
 export const JOB_NAMES = ['hourly', 'daily', 'for-you'] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 
-// The scheduler stops a run after 1 h (install-tasks.ps1 on the laptop, timeout-minutes in .github/workflows/jobs.yml
-// online), so an older lock belongs to a killed or crashed run.
-const STALE_LOCK_MS = 61 * 60_000;
-const FOR_YOU_STALE_MS = 10 * 60_000; // "Run now" is cut off after 60 s on Vercel; the next run must not wait an hour
+const MINUTE = 60_000;
+// Every scheduler stops a run after 40 minutes or sooner (vercel.json, .github/workflows/jobs.yml, install-tasks.ps1 on
+// the laptop), so an older lock belongs to a killed or crashed run. Vercel's hourly starts can be 45 minutes apart.
+const STALE_LOCK_MS = 41 * MINUTE;
+const LATE_MS = 80 * MINUTE; // Vercel starts the hourly job up to 15 minutes late, so 75 minutes between two starts is normal
+const MISSED_MS = 3 * 60 * MINUTE;
+const MISSED_TOLD = 'hourly_missed_told'; // settings table
+const FOR_YOU_STALE_MS = 10 * MINUTE; // "Run now" is cut off after 60 s on Vercel; the next run must not wait an hour
 const MB = 1024 * 1024;
 const FREE_PLAN_MB = 500; // Supabase's free database size
 const SIZE_WARN_MB = FREE_PLAN_MB * 0.8;
@@ -83,9 +87,10 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
       INSERT INTO job_locks (name, acquired_at) VALUES ($1, $2)
       ON CONFLICT (name) DO UPDATE SET acquired_at = excluded.acquired_at WHERE job_locks.acquired_at < $3`, [name, at, staleBefore]);
     if (changes > 0) {
-      // Earlier runs still marked running never finished; say so in the log, and once on Telegram.
+      // Earlier runs still marked running never finished; say so in the log, and on Telegram unless the run before was cut off too.
+      const before = await store.get<{ detail: string | null }>(`SELECT detail FROM job_runs WHERE name = $1 AND status NOT IN ('running', 'skipped') ORDER BY id DESC LIMIT 1`, [name]);
       const unfinished = await store.run(`UPDATE job_runs SET status = 'error', detail = $1 WHERE name = $2 AND status = 'running'`, [NOT_FINISHED, name]);
-      if (unfinished > 0) await tell(`youtubeIQ: the ${name} job's last run did not finish (stopped for taking too long, or crashed).`);
+      if (unfinished > 0 && before?.detail !== NOT_FINISHED) await tell(`youtubeIQ: the ${name} job's last run did not finish (stopped for taking too long, or crashed).`);
     }
     return changes > 0;
   }
@@ -156,6 +161,27 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     return result;
   }
 
+  /**
+   * The hourly job, started online: every hour by Vercel, and by GitHub as a backup (`ifLate`), which only runs it when
+   * Vercel's starts stay away. A start that finds 3 hours without a finished run says so on Telegram, once until the runs
+   * are hourly again. Not for the laptop app, which is closed for hours every night.
+   */
+  async function startHourly({ ifLate = false } = {}): Promise<JobResult> {
+    const last = await store.get<{ startedAt: string }>(`
+      SELECT started_at AS "startedAt" FROM job_runs WHERE name = 'hourly' AND finished_at IS NOT NULL AND status <> 'skipped' ORDER BY id DESC LIMIT 1`);
+    const gap = last ? deps.now().getTime() - Date.parse(last.startedAt) : null;
+    if (gap !== null && gap < LATE_MS) {
+      if (ifLate) return { status: 'skipped', units: 0, detail: 'Not needed: the hourly runs are on time.' };
+      await store.run('DELETE FROM settings WHERE key = $1', [MISSED_TOLD]);
+    }
+    // The insert is the claim: of two starts at once, only one sends the message.
+    if (gap !== null && gap >= MISSED_MS && await store.run('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT DO NOTHING', [MISSED_TOLD, JSON.stringify(iso())])) {
+      await tell(`youtubeIQ: no hourly run for ${Math.floor(gap / (60 * MINUTE))} hours (the last one started ${last!.startedAt.slice(0, 16).replace('T', ' ')} UTC). `
+        + `${ifLate ? "GitHub's backup" : 'Vercel'} is starting one now; views per hour are rough for that time.`);
+    }
+    return run('hourly');
+  }
+
   function recentRuns(limit = 50) {
     type Run = { id: number; name: string; startedAt: string; finishedAt: string | null; status: string; units: number; detail: string | null };
     return store.all<Run>(`
@@ -163,5 +189,5 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
       FROM job_runs ORDER BY id DESC LIMIT $1`, [limit]);
   }
 
-  return { run, recentRuns };
+  return { run, startHourly, recentRuns };
 }

@@ -203,7 +203,7 @@ test('a channel\'s tags export as CSV, most used first, safe to open in a spread
   assert.equal((await h.raw('/api/channels/UCnope/tags.csv')).status, 404);
 });
 
-test('a run killed by Task Scheduler (1 h limit) does not block the next hour\'s run', async (t) => {
+test('a run killed by Task Scheduler (40 min limit) does not block the next hour\'s run', async (t) => {
   const ch = fakeChannel(1, '@a');
   const yt = fakeYouTube([ch], [fakeVideo(ch, hoursBefore(3))]);
   let hang = false;
@@ -301,7 +301,7 @@ test('a run that was killed or crashed is reported once, when the next run finds
   t.after(h.close);
   await h.send('POST', '/api/channels', { input: ch.id });
   hang = true;
-  void h.app.jobs.run('hourly'); // never finishes, like a run GitHub stopped after 1 h
+  void h.app.jobs.run('hourly'); // never finishes, like a run GitHub stopped at its time limit
   await stuck;
   h.clock.advance(HOUR + 5 * 60_000);
   assert.equal((await h.app.jobs.run('hourly')).status, 'ok');

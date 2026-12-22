@@ -4,7 +4,11 @@
   "outputDirectory": "dist",
   "regions": ["icn1"],
   "functions": {
-    "api/index.ts": { "maxDuration": 60, "includeFiles": "dist/index.html" }
+    "api/index.ts": { "maxDuration": 60, "includeFiles": "dist/index.html" },
+    "api/hourly.ts": { "maxDuration": 300, "experimentalTriggers": [{ "type": "schedule/v1beta" }] }
+  },
+  "schedules": {
+    "hourly": { "schedule": "0 * * * *", "function": "api/hourly" }
   },
   "routes": [
     { "src": "/(api|auth)/.*", "dest": "/api/index" },
