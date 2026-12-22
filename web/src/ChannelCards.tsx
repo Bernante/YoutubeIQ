@@ -59,6 +59,7 @@ export function ChannelResults({ path, canTrack, onTracked, hint, empty }: {
   if (error) return <p className="notice notice--error" role="alert">Couldn't load channels: {error}</p>;
   const key = SORTS[sort][1];
   const channels = found && (key ? ranked(found.channels, key) : found.channels);
+  if (channels?.length === 0) return <p className="hint" role="status">{empty}</p>;
   return (
     <>
       <div className="chip-row">
@@ -72,13 +73,11 @@ export function ChannelResults({ path, canTrack, onTracked, hint, empty }: {
         </label>
       </div>
       {trackError && <p className="notice notice--error" role="alert">{trackError}</p>}
-      {channels?.length === 0 ? <p className="hint">{empty}</p> : (
-        <ul className="grid grid--channels" aria-busy={!channels}>
-          {!channels ? <Skeletons count={6} className="card-channel" li /> : channels.map((c) => (
-            <ChannelCard key={c.id} channel={c} track={canTrack ? () => track(c) : undefined} />
-          ))}
-        </ul>
-      )}
+      <ul className="grid grid--channels" aria-busy={!channels}>
+        {!channels ? <Skeletons count={6} className="card-channel" li /> : channels.map((c) => (
+          <ChannelCard key={c.id} channel={c} track={canTrack ? () => track(c) : undefined} />
+        ))}
+      </ul>
     </>
   );
 }
@@ -94,11 +93,11 @@ function ChannelCard({ channel: c, track }: { channel: FoundChannel; track?: () 
   const grown = [growth('Views', c.viewsGrowth7d, c.viewsGrowth30d), growth('Subscribers', c.subsGrowth7d, c.subsGrowth30d)].filter((x) => x !== null);
   return (
     <li className="ccard">
-      {c.thumbnail ? <img src={c.thumbnail} alt="" width={56} height={56} loading="lazy" /> : <span className="avatar avatar--56" />}
+      {c.thumbnail ? <img src={c.thumbnail} alt="" width={56} height={56} loading="lazy" referrerPolicy="no-referrer" /> : <span className="avatar avatar--56" />}
       <span className="ccard-text">
         <a className="ccard-name" href={`https://www.youtube.com/channel/${c.id}`} target="_blank" rel="noreferrer">{c.title}</a>
         <span className="meta">{c.subscribers === null ? 'Hidden' : shortNumber(c.subscribers)} subscribers · {shortNumber(c.views)} views</span>
-        <span className="meta">{shortNumber(c.videoCount)} videos{c.avgViews !== null && ` · ${shortNumber(c.avgViews)} views on average`}</span>
+        <span className="meta">{shortNumber(c.videoCount)} videos{c.avgViews !== null && ` · ${shortNumber(c.avgViews)} avg. views`}</span>
         {grown.map((text) => <span key={text} className="meta">{text}</span>)}
         {c.keywords !== undefined && <span className="meta">Found for {c.keywords} of your keywords</span>}
       </span>

@@ -416,6 +416,10 @@ button { font: inherit; }
   .topbar { padding: 0 8px; }
   .topbar h1 { font-size: 20px; }
   .quota { padding: 4px 6px; font-size: 11px; }
+  .filter-bar { flex-direction: column; gap: 8px; margin-bottom: 24px; padding-right: 0; }
+  .filter-bar .chip-row { flex: none; margin-bottom: 0; }
+  .ccard { flex-wrap: wrap; }
+  .ccard-text { flex-basis: calc(100% - 72px); }
 }
 
 .updated { margin-top: 16px; }
