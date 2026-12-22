@@ -2,14 +2,15 @@ import { nextPacificMidnight, pacificDay } from './pacific.ts';
 import type { Store } from './store.ts';
 
 const CACHE_MS = 86_400_000;
-export const SEARCH_LIMIT = 50;
+/** YouTube's own daily limit for search.list, apart from the 10,000 units of the other endpoints (DECISIONS #31). */
+export const SEARCH_LIMIT = 100;
 
 export class SearchLimitError extends Error {}
 
 /** Everything cached carries when its data was fetched. */
 type Dated = { updatedAt: string };
 
-/** The team's 50 YouTube searches a day (100 units each) and the 24-hour cache that keeps repeats free. */
+/** The team's YouTube searches of the day (SEARCH_LIMIT) and the 24-hour cache that keeps repeats free. */
 export function createSearches(deps: { store: Store; now: () => Date }) {
   const { store } = deps;
   const running = new Map<string, Promise<Dated>>();
@@ -28,6 +29,24 @@ export function createSearches(deps: { store: Store; now: () => Date }) {
     return JSON.parse(row.payload);
   }
 
+  /** Like `cached` for many keys in one read; keys without a fresh entry are missing from the answer. */
+  async function cachedAll<T extends Dated>(keys: string[]): Promise<Map<string, T>> {
+    if (!keys.length) return new Map();
+    const rows = await store.all<{ cache_key: string; payload: string }>(`SELECT cache_key, payload FROM keyword_cache
+      WHERE cache_key IN (SELECT jsonb_array_elements_text($1::text::jsonb)) AND fetched_at > $2`,
+    [JSON.stringify(keys), new Date(deps.now().getTime() - CACHE_MS).toISOString()]);
+    return new Map(rows.map((r) => [r.cache_key, JSON.parse(r.payload)]));
+  }
+
+  /** Keeps many entries at once, for `cachedAll`. */
+  async function keepAll(entries: Map<string, Dated>) {
+    if (!entries.size) return;
+    await store.run(`INSERT INTO keyword_cache (cache_key, payload, fetched_at)
+      SELECT r.k, r.p, r.at FROM jsonb_to_recordset($1::text::jsonb) AS r (k text, p text, at text)
+      ON CONFLICT (cache_key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at`,
+    [JSON.stringify([...entries].map(([k, v]) => ({ k, p: JSON.stringify(v), at: v.updatedAt })))]);
+  }
+
   /** `key` from the cache, else made and cached. Two requests at the same moment make it once (per server process). */
   function once<T extends Dated>(key: string, make: () => Promise<T>): Promise<T> {
     const going = running.get(key);
@@ -44,11 +63,11 @@ export function createSearches(deps: { store: Store; now: () => Date }) {
     return work;
   }
 
-  /** Like `once`, for a search.list call: a fresh one takes 1 of the day's 50, given back when YouTube fails. */
+  /** Like `once`, for a search.list call: a fresh one takes 1 of the day's searches, given back when YouTube fails. */
   function search<T>(key: string, call: () => Promise<T>): Promise<T & Dated> {
     return once(key, async () => {
       const day = pacificDay(deps.now());
-      // One conditional statement, so two requests at once can't both take the 50th search.
+      // One conditional statement, so two requests at once can't both take the last search.
       const taken = await store.run(`INSERT INTO keyword_searches (day, count) VALUES ($1, 1)
         ON CONFLICT (day) DO UPDATE SET count = keyword_searches.count + 1 WHERE keyword_searches.count + 1 <= ${SEARCH_LIMIT}`, [day]);
       if (taken === 0) {
@@ -63,7 +82,7 @@ export function createSearches(deps: { store: Store; now: () => Date }) {
     });
   }
 
-  return { limit, cached, once, search };
+  return { limit, cached, cachedAll, keepAll, once, search };
 }
 
 export type Searches = ReturnType<typeof createSearches>;

@@ -2,16 +2,18 @@ import { InputError } from './channels.ts';
 import { normalize } from './keywords.ts';
 import { matches, MEDIAN_OF, outlierScores, type OutlierFilters } from './outliers.ts';
 import type { Searches } from './searches.ts';
+import { VideoNotFoundError } from './tags.ts';
 import { isShort, newVideo, type Tracker } from './tracker.ts';
 import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
 
-/** How far back vidIQ looks, in months. */
-const WINDOW_MONTHS = { video: 6, short: 3 } as const;
+/** How far back a search looks, in months. */
+export const WINDOW_MONTHS = { video: 6, short: 3 } as const;
 type Kind = keyof typeof WINDOW_MONTHS;
 /** YouTube's own list of a channel's long videos or Shorts: this + the channel ID without its UC. */
 const UPLOADS_LIST = { video: 'UULF', short: 'UUSH' } as const;
 const MAX_PAGES = 4; // 200 uploads back: enough for 93% of 253 scored vidIQ results (docs/calibration.md)
 const AT_ONCE = 10; // channels read side by side
+const SIMILAR_TAGS = 3;
 
 /** The same day `months` earlier, or that month's last day when it is shorter (Aug 31 - 6 months = Feb 28). */
 function monthsAgo(now: Date, months: number): string {
@@ -20,7 +22,13 @@ function monthsAgo(now: Date, months: number): string {
   return new Date(Date.UTC(year, month, Math.min(now.getUTCDate(), lastDay))).toISOString();
 }
 
-/** Outliers across all of YouTube for a phrase, each video scored against its own channel (vidIQ's Videos and Shorts search). */
+/** What finds videos like this one: its title's words, or one of its first tags (`|` is "or" in YouTube's search). */
+function similarPhrase(video: VideoInfo): string {
+  const words = (text: string) => normalize(text.replace(/#\S+/g, ' ').replace(/[^\p{L}\p{N}']+/gu, ' ')); // a "-" would leave the next word out
+  return [...new Set([video.title, ...video.tags.slice(0, SIMILAR_TAGS)].map(words).filter(Boolean))].join('|');
+}
+
+/** Outliers across all of YouTube for a phrase, each video scored against its own channel. */
 export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches; tracker: Tracker; now: () => Date }) {
   const { youtube, searches } = deps;
 
@@ -68,7 +76,7 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
     return videos.map((v) => ({ ...v, outlierScore: scores.get(v.id) ?? null }));
   }
 
-  /** Every result for a phrase, scored; kept 24 hours. `match` is YouTube's own order, vidIQ's "Best match". */
+  /** Every result for a phrase, scored; kept 24 hours. `match` is YouTube's own order ("Best match"). */
   async function results(phrase: string, kind: Kind) {
     const { ids, updatedAt } = await searches.search(`outliers:${kind}:${phrase}`, () => youtube.searchVideos(phrase, {
       regionCode: 'US', relevanceLanguage: 'en', publishedAfter: monthsAgo(deps.now(), WINDOW_MONTHS[kind]),
@@ -82,18 +90,34 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
     });
   }
 
-  async function search(raw: string, filters: OutlierFilters, exact: boolean) {
+  async function search(raw: string, filters: OutlierFilters, exact: boolean, without?: string) {
     const phrase = normalize(raw);
     if (!phrase) throw new InputError('Type a phrase to search for.');
     if (!filters.kind) throw new InputError('kind must be video or short');
     const { videos, updatedAt } = await results(phrase, filters.kind);
     const stored = await deps.tracker.storedIds();
     return {
-      videos: videos.filter((v) => matches(v, filters) && (!exact || normalize(v.title).includes(phrase)))
+      videos: videos.filter((v) => v.id !== without && matches(v, filters) && (!exact || normalize(v.title).includes(phrase)))
         .map((v) => ({ ...v, tracked: stored.has(v.id) })),
       updatedAt, searchesLeft: (await searches.limit()).left,
     };
   }
 
-  return { search };
+  /** Videos like one video, of its own kind and without itself: one search, free again for 24 hours. */
+  async function similar(videoId: string) {
+    const { title, phrase, kind } = await searches.once('similar:' + videoId, async () => {
+      const [video] = await youtube.getVideos([videoId]);
+      if (!video) throw new VideoNotFoundError();
+      return { title: video.title, phrase: similarPhrase(video), kind: isShort(video.durationSec) ? 'short' as const : 'video' as const, updatedAt: deps.now().toISOString() };
+    });
+    return { title, ...await search(phrase, { kind }, false, videoId) };
+  }
+
+  /** The usual views of each video's channel (what its score divides by); null without a score. Videos YouTube no longer gives are missing. */
+  async function usualViews(ids: string[], kind: Kind): Promise<Map<string, number | null>> {
+    const scored = await scoreAll(await youtube.getVideos(ids), kind, deps.now().toISOString());
+    return new Map(scored.map((v) => [v.id, v.outlierScore ? v.views / v.outlierScore : null]));
+  }
+
+  return { search, similar, usualViews };
 }

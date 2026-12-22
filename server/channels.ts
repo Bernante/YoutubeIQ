@@ -1,5 +1,5 @@
 import type { Queries, Store } from './store.ts';
-import type { DayTotals } from './compare.ts';
+import { gainPct, type DayTotals } from './compare.ts';
 import { normalize } from './keywords.ts';
 import type { Searches } from './searches.ts';
 import type { ChannelInfo, ChannelRef, YouTube } from './youtube.ts';
@@ -36,10 +36,11 @@ type Row = {
 export function createChannels(deps: { store: Store; youtube: YouTube; searches: Searches; now: () => Date; myHandle: string }) {
   const { store } = deps;
   const norm = (h: string) => h.replace(/^@/, '').toLowerCase();
+  const isMine = (handle: string) => norm(handle) === norm(deps.myHandle);
   const toChannel = (r: Row) => ({
     id: r.id, title: r.title, handle: r.handle, thumbnail: r.thumbnail,
     subscribers: r.subscribers, views: r.stats_at ? r.views : null, videoCount: r.stats_at ? r.video_count : null,
-    isMine: norm(r.handle) === norm(deps.myHandle), addedAt: r.added_at, statsAt: r.stats_at || null,
+    isMine: isMine(r.handle), addedAt: r.added_at, statsAt: r.stats_at || null,
   });
   const byId = (q: Queries, id: string) => q.get<Row>('SELECT * FROM channels WHERE id = $1', [id]);
   const upsertSnapshot = (q: Queries, info: ChannelInfo, day: string, takenAt: string) => q.run(`
@@ -83,36 +84,49 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     });
   }
 
-  /** Channels by name, in YouTube's order, with their numbers: one search + 1 unit, free again for 24 hours. */
+  /**
+   * Channels in the order of `ids` with YouTube's numbers (1 unit per 50, kept 24 hours; `updatedAt`: when `ids` were
+   * found). Growth only for tracked channels: YouTube gives no history, so it needs our own daily counts.
+   */
+  async function numbers(ids: string[], updatedAt = deps.now().toISOString()) {
+    if (!ids.length) return [];
+    const { found } = await deps.searches.once('channels-stats:' + ids.join(','), async () => ({ found: await deps.youtube.getChannels(ids), updatedAt }));
+    const byId = new Map(found.map((c) => [c.id, c]));
+    const tracked = new Set((await store.all<{ id: string }>('SELECT id FROM channels')).map((r) => r.id));
+    const totals = await dailyTotals();
+    return ids.flatMap((id) => byId.get(id) ?? []).map(({ uploadsPlaylist, ...c }) => {
+      const days = totals.get(c.id) ?? [];
+      return {
+        ...c, avgViews: c.videoCount ? Math.round(c.views / c.videoCount) : null,
+        viewsGrowth7d: gainPct(days, 'views', 7), viewsGrowth30d: gainPct(days, 'views', 30),
+        subsGrowth7d: gainPct(days, 'subscribers', 7), subsGrowth30d: gainPct(days, 'subscribers', 30),
+        tracked: tracked.has(c.id), isMine: isMine(c.handle),
+      };
+    });
+  }
+
+  /** Channels for a name or topic (`a|b`: either), in YouTube's order, with their numbers: one search + 1 unit, free again for 24 hours. */
   async function searchByName(raw: string) {
     const name = normalize(raw);
     if (!name) throw new InputError('Type a channel name.');
     const { ids, updatedAt } = await deps.searches.search('channels:' + name, () => deps.youtube.searchChannels(name));
-    const { found } = await deps.searches.once('channels-stats:' + name, async () => ({ found: await deps.youtube.getChannels(ids), updatedAt }));
-    const byId = new Map(found.map((c) => [c.id, c]));
-    const tracked = new Set((await store.all<{ id: string }>('SELECT id FROM channels')).map((r) => r.id));
-    return {
-      channels: ids.flatMap((id) => byId.get(id) ?? []).map(({ uploadsPlaylist, ...c }) => ({ ...c, tracked: tracked.has(c.id) })),
-      updatedAt, searchesLeft: (await deps.searches.limit()).left,
-    };
+    return { channels: await numbers(ids, updatedAt), updatedAt, searchesLeft: (await deps.searches.limit()).left };
   }
 
   /** One channel per line; blank lines skipped. Lines run one by one so each gets its own result. */
   async function addMany(text: string) {
-    const addedIds: string[] = [];
     const report = { added: [] as string[], alreadyTracked: [] as string[], failed: [] as { line: string; error: string }[] };
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     if (lines.length > MAX_BULK_LINES) throw new InputError(`Add at most ${MAX_BULK_LINES} channels at once (got ${lines.length}).`);
     for (const line of lines) {
       try {
-        const { status, channel } = await add(line);
-        if (status === 'added') addedIds.push(channel.id);
+        const { status } = await add(line);
         (status === 'added' ? report.added : report.alreadyTracked).push(line);
       } catch (err) {
         report.failed.push({ line, error: err instanceof Error ? err.message : String(err) });
       }
     }
-    return { ...report, addedIds };
+    return report;
   }
 
   /** Stops tracking a channel; its stored data goes with it. Returns false when it wasn't tracked. */
@@ -152,7 +166,7 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     return byChannel;
   }
 
-  return { list, add, addMany, searchByName, remove, snapshotDaily, dailyTotals };
+  return { list, add, addMany, numbers, searchByName, remove, snapshotDaily, dailyTotals };
 }
 
 export type Channels = ReturnType<typeof createChannels>;

@@ -1,6 +1,5 @@
 import type { Searches } from './searches.ts';
 import { InputError } from './channels.ts';
-import { VidiqError, type Vidiq } from './vidiq.ts';
 import type { Store } from './store.ts';
 import type { VideoInfo, YouTube } from './youtube.ts';
 
@@ -12,26 +11,24 @@ const MONTH_DAYS = 365.25 / 12;
 export type KeywordScore = {
   keyword: string;
   words: number;
-  /** vidIQ's own numbers (DECISIONS #27); absent: youtubeIQ's own formulas. */
-  source?: 'vidiq';
-  /** YouTube's total result estimate for the phrase (own numbers only). */
-  results: number | null;
-  /** Views of the top results, summed (own numbers only). */
-  topViews: number | null;
-  /** vidIQ's estimated monthly searches; own numbers: views per month of the top results, our stand-in. */
+  /** YouTube's total result estimate for the phrase. */
+  results: number;
+  /** Views of the top results, summed. */
+  topViews: number;
+  /** Views per month of the top results. Not a search volume: YouTube gives that to nobody. */
   demand: number;
   volume: number;
   competition: number;
   overall: number;
-  /** YouTube's autocomplete knows fewer than 10 phrases for it: vidIQ shows 0 searches for such keywords. */
+  /** YouTube's autocomplete knows fewer than 10 phrases for it, so few people search it (docs/calibration.md). */
   rare: boolean;
   updatedAt: string;
 };
 
-/** A saved score, unless it comes from the formula before ticket 15 (those have no `rare`). */
+/** A stored score, unless it comes from the formula before ticket 15 (those have no `rare`) or from vidIQ (DECISIONS #31). */
 export function currentScore(stored: string | null): KeywordScore | null {
-  const score: KeywordScore | null = stored ? JSON.parse(stored) : null;
-  return score?.rare === undefined ? null : score;
+  const score: (KeywordScore & { source?: string }) | null = stored ? JSON.parse(stored) : null;
+  return score?.rare === undefined || score.source === 'vidiq' ? null : score;
 }
 
 export type Idea = { keyword: string; words: number; score: KeywordScore | null };
@@ -73,62 +70,30 @@ export function scoreKeyword(keyword: string, results: number, found: VideoInfo[
   };
 }
 
-const RESEARCH = 'vidiq_keyword_research';
-const FREE_ROWS = 3; // vidIQ's Free plan shows 3 rows of each list (seen live 2026-12-19)
-const MAX_ROWS = 100; // the MCP tool's longest list
-const PAGE_ROWS = 300; // vidIQ's page asks for 300 (keyword_search limit=300)
-const LISTS: Record<string, { mode: string; field: 'relatedKeywords' | 'matchingTerms' | 'questions'; noun: string }> = {
-  related: { mode: 'research', field: 'relatedKeywords', noun: 'related keywords' },
-  matching: { mode: 'matching_terms', field: 'matchingTerms', noun: 'matching terms' },
-  questions: { mode: 'questions', field: 'questions', noun: 'questions' },
+/** Question words asked before a keyword (the Questions list). */
+const QUESTION_WORDS = ['how', 'what', 'why', 'when', 'can', 'is'];
+const LETTERS = [...'abcdefghijklmnopqrstuvwxyz'];
+/** Each list of ideas: what autocomplete is asked for a keyword, and which of its answers belong in the list. */
+const LISTS: Record<string, { ask: (keyword: string) => string[]; keep: (idea: string, keyword: string) => boolean }> = {
+  related: { ask: (k) => [k], keep: () => true },
+  matching: { ask: (k) => [k, ...LETTERS.map((l) => `${k} ${l}`)], keep: (idea, k) => k.split(' ').every((w) => idea.includes(w)) },
+  questions: { ask: (k) => QUESTION_WORDS.map((w) => `${w} ${k}`), keep: (idea) => QUESTION_WORDS.includes(idea.split(' ')[0]) },
 };
-export const NOT_CONNECTED = "vidIQ not connected: numbers are youtubeIQ's own";
-/** One keyword row of a vidiq_keyword_research reply (`question` in questions mode). */
-type VidiqRow = { keyword?: string; question?: string; volume: number; competition: number; overall: number; estimatedMonthlySearch: number; metricsAsOf?: string };
-type ResearchData = { seedKeyword?: VidiqRow | null; relatedKeywords?: VidiqRow[]; matchingTerms?: VidiqRow[]; questions?: VidiqRow[] };
 
-/** A vidIQ row as a score: vidIQ's numbers unchanged (the page rounds, as vidIQ's does). */
-export function fromVidiq(row: VidiqRow, now: Date): KeywordScore {
-  const keyword = normalize(row.keyword ?? row.question ?? '');
-  return {
-    keyword, words: wordCount(keyword), source: 'vidiq', demand: row.estimatedMonthlySearch, volume: row.volume,
-    competition: row.competition, overall: row.overall, rare: row.estimatedMonthlySearch === 0, results: null, topViews: null,
-    updatedAt: row.metricsAsOf ?? now.toISOString(),
-  };
-}
+export function createKeywords(deps: { store: Store; youtube: YouTube; searches: Searches; fetch: typeof globalThis.fetch; now: () => Date }) {
+  const { store, searches } = deps;
 
-export function createKeywords(deps: {
-  store: Store; youtube: YouTube; searches: Searches; vidiq: Pick<Vidiq, 'callTool' | 'peek' | 'connected' | 'cutForPlan'>;
-  fetch: typeof globalThis.fetch; now: () => Date;
-}) {
-  const { store, searches, vidiq } = deps;
-  const researchArgs = (keyword: string) => ({ mode: 'research', keyword });
-  const widget = (reply: object) => ((reply as { _meta?: { widgetData?: ResearchData } })._meta?.widgetData ?? {});
-
-  /** vidIQ's research reply for a keyword (5 credits, or free from the 24-hour cache) and its seed row as a score. */
-  async function vidiqResearch(keyword: string) {
-    const reply = await vidiq.callTool(RESEARCH, researchArgs(keyword));
-    const data = widget(reply);
-    if (!data.seedKeyword) throw new VidiqError(`vidIQ has no numbers for "${keyword}".`);
-    return { score: fromVidiq(data.seedKeyword, deps.now()), data, notice: reply.notice };
+  /** Scores of the keywords searched in the last 24 hours; the rest are missing. */
+  async function cachedScores(keywords: string[]): Promise<Map<string, KeywordScore>> {
+    const found = await searches.cachedAll<KeywordScore>(keywords.map((k) => SCORE_KEY + k));
+    return new Map([...found].map(([key, score]) => [key.slice(SCORE_KEY.length), score]));
   }
 
-  /**
-   * A score fetched in the last 24 hours, or null. With vidIQ connected, only vidIQ's (from its reply cache: free,
-   * never a call), so saved keywords, For you and tags never mix youtubeIQ's numbers into vidIQ's.
-   */
-  async function cached(keyword: string): Promise<KeywordScore | null> {
-    if (!(await vidiq.connected())) return searches.cached<KeywordScore>(SCORE_KEY + keyword);
-    const reply = await vidiq.peek(RESEARCH, researchArgs(keyword));
-    const seed = reply && widget(reply).seedKeyword;
-    return seed ? fromVidiq(seed, deps.now()) : null;
+  /** Rows of a keyword list: an idea has a score only once it was searched (a score costs a search). */
+  async function toIdeas(keywords: string[]): Promise<Idea[]> {
+    const scores = await cachedScores(keywords);
+    return keywords.map((k) => ({ keyword: k, words: wordCount(k), score: scores.get(k) ?? null }));
   }
-
-  /** A saved keyword's stored score; with vidIQ connected only a vidIQ one. */
-  const stored = async (score: string | null) => {
-    const s = currentScore(score);
-    return s && (s.source === 'vidiq' || !(await vidiq.connected())) ? s : null;
-  };
 
   /** YouTube's autocomplete (free, no quota); null when it fails, and the typed phrase still works. */
   async function suggestions(q: string): Promise<string[] | null> {
@@ -144,7 +109,7 @@ export function createKeywords(deps: {
     }
   }
 
-  /** YouTube's top 50 for a keyword: from the last 24 hours, else one search (100 units, 1 of the day's 50). */
+  /** YouTube's top 50 for a keyword: from the last 24 hours, else one search. */
   const results = (keyword: string) => searches.search('search:' + keyword, () => deps.youtube.searchVideos(keyword));
 
   /** From the cache when fresh (costs nothing), else the keyword's search results + one videos.list (1 unit). */
@@ -160,52 +125,43 @@ export function createKeywords(deps: {
     return scored;
   }
 
-  /** The typed keyword scored (one search) and its autocomplete ideas, unscored until clicked (vidIQ shows "-"). */
+  /** The answers without the keyword itself, blanks and repeats. */
+  const distinct = (answers: string[], keyword: string) => [...new Set(answers.map(normalize))].filter((k) => k && k !== keyword);
+
+  /** The typed keyword scored (one search) and its autocomplete ideas. */
   async function search(raw: string) {
     const keyword = normalize(raw);
-    if (await vidiq.connected()) {
-      const { score: scored, notice } = await vidiqResearch(keyword);
-      await store.run('UPDATE saved_keywords SET score = $1 WHERE keyword = $2', [JSON.stringify(scored), keyword]);
-      const related = await vidiqList(keyword, 'related'); // the same research reply: free
-      return { keyword: scored, ideas: related.rows.slice(1), more: related.more, searchesLeft: (await searches.limit()).left, ...(notice ? { notice } : {}) };
-    }
     const autocomplete = suggestions(keyword);
     const [scored, ideas] = await Promise.all([score(keyword, autocomplete), autocomplete]);
-    const seen = new Set([keyword]);
-    const list: Idea[] = [];
-    for (const s of (ideas ?? []).map(normalize)) {
-      if (!s || seen.has(s)) continue;
-      seen.add(s);
-      list.push({ keyword: s, words: wordCount(s), score: await cached(s) });
-    }
-    return { keyword: scored, ideas: list, searchesLeft: (await searches.limit()).left, notice: NOT_CONNECTED };
+    return { keyword: scored, ideas: await toIdeas(distinct(ideas ?? [], keyword)), searchesLeft: (await searches.limit()).left };
   }
 
   /**
-   * vidIQ's Related, Matching terms or Questions list under the searched keyword, as vidIQ's page shows it: the keyword
-   * first, then the list cut to the plan's rows with vidIQ's "Don't miss out on N more ..." line.
+   * The Related, Matching or Questions list: the keyword, then what YouTube's autocomplete adds to it. Free, and kept 24
+   * hours once every answer came; `incomplete`: some did not, and the next visit asks again.
    */
-  async function vidiqList(raw: string, tab: string) {
-    const kind = LISTS[tab];
-    if (!kind) throw new InputError('The list is related, matching or questions.');
-    if (!(await vidiq.connected())) return { rows: [] as Idea[], more: null, notice: NOT_CONNECTED };
+  async function list(raw: string, tab: string) {
+    if (!Object.hasOwn(LISTS, tab)) throw new InputError('The list is related, matching or questions.');
+    const { ask, keep } = LISTS[tab];
     const keyword = normalize(raw);
-    const seed = await vidiqResearch(keyword);
-    const reply = kind.mode === 'research' ? seed : { data: widget(await vidiq.callTool(RESEARCH, { mode: kind.mode, keyword, limit: MAX_ROWS })) };
-    const all = (reply.data[kind.field] ?? []).map((r) => fromVidiq(r, deps.now())).filter((s) => s.keyword !== keyword);
-    const { rows, locked } = await vidiq.cutForPlan(all, FREE_ROWS);
-    // vidIQ's page asks for up to 300 rows and the MCP tool gives at most 100: a full list stands for vidIQ's full 300.
-    // shortcut: a keyword with 100-299 matches shows 297 more where vidIQ shows fewer; no tool gives vidIQ's total.
-    const more = locked && (kind.mode !== 'research' && all.length >= MAX_ROWS ? PAGE_ROWS - FREE_ROWS : locked);
-    const idea = (s: KeywordScore): Idea => ({ keyword: s.keyword, words: s.words, score: s });
-    return { rows: [seed.score, ...rows].map(idea), more: more ? `Don't miss out on ${more} more ${kind.noun}` : null };
+    const key = `ideas:${tab}:${keyword}`;
+    let found = (await searches.cached<{ ideas: string[]; updatedAt: string }>(key))?.ideas;
+    let incomplete = false;
+    if (!found) {
+      const answers = await Promise.all(ask(keyword).map(suggestions));
+      const ideas = distinct(answers.flatMap((a) => a ?? []), keyword).filter((idea) => keep(idea, keyword));
+      incomplete = answers.includes(null);
+      if (!incomplete) await searches.once(key, async () => ({ ideas, updatedAt: deps.now().toISOString() }));
+      found = ideas;
+    }
+    return { rows: await toIdeas([keyword, ...found]), incomplete };
   }
 
   /** Saves a keyword with its latest score, if it has one. Returns the normalized keyword, or null when blank. */
   async function save(raw: string): Promise<string | null> {
     const keyword = normalize(raw);
     if (!keyword) return null;
-    const score = await cached(keyword);
+    const score = (await cachedScores([keyword])).get(keyword);
     await store.run(`INSERT INTO saved_keywords (keyword, saved_at, score) VALUES ($1, $2, $3)
       ON CONFLICT (keyword) DO UPDATE SET score = coalesce(excluded.score, saved_keywords.score)`,
     [keyword, deps.now().toISOString(), score ? JSON.stringify(score) : null]);
@@ -215,9 +171,8 @@ export function createKeywords(deps: {
   /** Saved keywords, newest first, each with its freshest score (null if never searched). */
   async function saved(): Promise<Idea[]> {
     const rows = await store.all<{ keyword: string; score: string | null }>('SELECT keyword, score FROM saved_keywords ORDER BY saved_at DESC, added DESC');
-    return Promise.all(rows.map(async (r) => ({
-      keyword: r.keyword, words: wordCount(r.keyword), score: (await cached(r.keyword)) ?? await stored(r.score),
-    })));
+    const scores = await cachedScores(rows.map((r) => r.keyword));
+    return rows.map((r) => ({ keyword: r.keyword, words: wordCount(r.keyword), score: scores.get(r.keyword) ?? currentScore(r.score) }));
   }
 
   const unsave = async (raw: string) => (await store.run('DELETE FROM saved_keywords WHERE keyword = $1', [normalize(raw)])) > 0;
@@ -231,14 +186,16 @@ export function createKeywords(deps: {
   }
 
   /** Overall score of each tag searched in the last 24 hours; null for the rest (a score costs a search). */
-  const scoreTags = (tags: string[]) =>
-    Promise.all(tags.map(async (tag) => ({ tag, score: (await cached(normalize(tag)))?.overall ?? null })));
+  async function scoreTags(tags: string[]) {
+    const scores = await cachedScores(tags.map(normalize));
+    return tags.map((tag) => ({ tag, score: scores.get(normalize(tag))?.overall ?? null }));
+  }
 
   /** Whether a keyword was searched in the last 24 hours, so scoring it is free. */
   const isSearched = async (keyword: string) => (await searches.cached('search:' + keyword)) !== null;
 
   return {
-    search, list: vidiqList, save, saved, unsave, stored, rank, scoreTags, suggestions, cached, isSearched,
+    search, list, save, saved, unsave, rank, scoreTags, suggestions, cachedScores, isSearched,
     score: (keyword: string) => score(keyword, suggestions(keyword)),
   };
 }

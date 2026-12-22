@@ -1,6 +1,8 @@
 import { InputError } from './channels.ts';
 import { adTagged, likelyAd, matches, parseFilters, type OutlierFilters } from './outliers.ts';
 import { normalize } from './keywords.ts';
+import type { createOutlierSearch } from './outlier-search.ts';
+import type { Searches } from './searches.ts';
 import { readSetting, writeSetting } from './settings.ts';
 import type { Queries, Store } from './store.ts';
 import { isShort, vph, type Tracker } from './tracker.ts';
@@ -15,7 +17,8 @@ export type ChartCategory = 'all' | (typeof CATEGORIES)[number];
 const DEFAULT_NICHE = ['ai', 'ai agent', 'ai agents', 'claude', 'chatgpt', 'gpt', 'gemini', 'openai', 'anthropic', 'automation'];
 const MAX_NICHE = 50;
 export const PERIOD_DAYS = { '48h': 2, '7d': 7, '30d': 30 } as const;
-const SORTS = ['vph', 'views'] as const;
+const SORTS = ['vph', 'views', 'score'] as const;
+const TRENDING = 60; // videos scored per list: 1 to 4 units per channel, and the charts hold about 600 channels
 
 type Query = { category: ChartCategory; period: keyof typeof PERIOD_DAYS; sort: (typeof SORTS)[number]; words: string[]; filters: OutlierFilters };
 
@@ -26,12 +29,12 @@ function choice<T extends string>(q: URLSearchParams, name: string, allowed: rea
   return raw as T;
 }
 
-/** Reads the page's filters. Like vidIQ: videos of the past week, fastest first, unless asked otherwise. */
-export function parseMostViewedQuery(q: URLSearchParams): Query {
+/** Reads the page's filters: videos of the past week, fastest first, unless asked otherwise. */
+export function parseMostViewedQuery(q: URLSearchParams, sort: Query['sort'] = 'vph'): Query {
   return {
     category: choice(q, 'category', ['all', ...CATEGORIES]),
     period: choice(q, 'period', ['7d', '48h', '30d']),
-    sort: choice(q, 'sort', SORTS),
+    sort: choice(q, 'sort', [sort, ...SORTS.filter((s) => s !== sort)]),
     words: (q.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean),
     filters: parseFilters(q),
   };
@@ -50,7 +53,9 @@ function matchesNiche(video: { title: string; tags: string[] }, keywords: string
 }
 
 /** YouTube's US popular charts, ranked by views per hour (A3). */
-export function createMostViewed(deps: { store: Store; youtube: YouTube; tracker: Tracker; now: () => Date }) {
+export function createMostViewed(deps: {
+  store: Store; youtube: YouTube; tracker: Tracker; searches: Searches; outlierSearch: ReturnType<typeof createOutlierSearch>; now: () => Date;
+}) {
   const { store, youtube, tracker } = deps;
 
   /** Saves chart videos in one statement (hundreds of rows, over the network online); the last check becomes `prev`. */
@@ -145,6 +150,15 @@ export function createMostViewed(deps: { store: Store; youtube: YouTube; tracker
     };
   }
 
+  const chartsAt = async () => (await store.get<{ at: string | null }>('SELECT MAX(taken_at) AS at FROM chart_videos'))?.at ?? null;
+  const wanted = ({ filters, period, words }: Query) => (v: Parameters<typeof matches>[0] & { title: string }) =>
+    matches(v, { ...filters, from: deps.now().getTime() - PERIOD_DAYS[period] * DAY }) && words.every((w) => v.title.toLowerCase().includes(w));
+  type Sortable = { vph: number | null; views: number; outlierScore: number | null };
+  const by = (sort: Query['sort']) => (a: Sortable, b: Sortable) => {
+    const value = (v: Sortable) => (sort === 'score' ? v.outlierScore : v[sort]) ?? -1;
+    return value(b) - value(a) || b.views - a.views;
+  };
+
   async function list(query: Query) {
     let rows = await chartRows(query.category);
     let fallback = false;
@@ -160,14 +174,36 @@ export function createMostViewed(deps: { store: Store; youtube: YouTube; tracker
       ...rows.filter((r) => !trackedIds.has(r.id)).map((r) => ({ ...toVideo(r), tracked: false })),
       ...tracked.map(({ categoryId, ...v }) => ({ ...v, tracked: true })),
     ];
-    const filters = { ...query.filters, from: deps.now().getTime() - PERIOD_DAYS[query.period] * DAY };
-    const videos = all.filter((v) => matches(v, filters) && query.words.every((w) => v.title.toLowerCase().includes(w)))
-      .sort((a, b) => (b[query.sort] ?? -1) - (a[query.sort] ?? -1) || b.views - a.views);
-    const chart = await store.get<{ at: string | null }>('SELECT MAX(taken_at) AS at FROM chart_videos');
-    return { videos, updatedAt: chart?.at ?? null, fallback };
+    return { videos: all.filter(wanted(query)).sort(by(query.sort)), updatedAt: await chartsAt(), fallback };
   }
 
-  return { pullCharts, list, nicheKeywords, setNicheKeywords };
+  /** Trending: the fastest videos of YouTube's charts, of one kind, scored against their own channel. No search. */
+  async function trending(query: Query) {
+    const { kind } = query.filters;
+    if (!kind) throw new InputError('kind must be video or short');
+    const rows = await store.all<ChartRow>('SELECT v.*, c.subscribers FROM chart_videos v LEFT JOIN chart_channels c ON c.id = v.channel_id');
+    const fastest = rows.map(toVideo).filter(wanted(query)).sort(by('vph')).slice(0, TRENDING);
+    const usual = await usualViews(fastest.map((v) => v.id), kind);
+    const stored = await tracker.storedIds();
+    const videos = fastest.map((v) => {
+      const views = usual.get(v.id);
+      return { ...v, tracked: stored.has(v.id), outlierScore: views && !v.likelyAd ? Math.round((v.views / views) * 100) / 100 : null };
+    });
+    return { videos: videos.sort(by(query.sort)), updatedAt: await chartsAt() };
+  }
+
+  /** Each video's usual channel views, worked out once in 24 hours; the views it is divided into stay as fresh as the chart. */
+  async function usualViews(ids: string[], kind: 'short' | 'video'): Promise<Map<string, number | null>> {
+    const key = (id: string) => 'usual-views:' + id;
+    const known = await deps.searches.cachedAll<{ views: number | null; updatedAt: string }>(ids.map(key));
+    const missing = ids.filter((id) => !known.has(key(id)));
+    const made = missing.length ? await deps.outlierSearch.usualViews(missing, kind) : new Map<string, number | null>();
+    const updatedAt = deps.now().toISOString();
+    await deps.searches.keepAll(new Map(missing.map((id) => [key(id), { views: made.get(id) ?? null, updatedAt }])));
+    return new Map(ids.map((id) => [id, known.get(key(id))?.views ?? made.get(id) ?? null]));
+  }
+
+  return { pullCharts, list, trending, nicheKeywords, setNicheKeywords };
 }
 
 export type MostViewed = ReturnType<typeof createMostViewed>;

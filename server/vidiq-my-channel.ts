@@ -1,11 +1,10 @@
 import { type Analytics, type Report, type ReportQuery } from './analytics.ts';
 import { PERIODS } from './analytics-periods.ts';
 import { InputError, type Channels } from './channels.ts';
-import { NOT_CONNECTED } from './keywords.ts';
 import { pacificDay } from './pacific.ts';
 import { parseVideoInput } from './tags.ts';
 import type { Tracker } from './tracker.ts';
-import { VidiqError, type Vidiq } from './vidiq.ts';
+import { NOT_CONNECTED, VidiqError, type Vidiq } from './vidiq.ts';
 
 const DAY = 86_400_000;
 /** YouTube counts the last days late: reports end at the last day it has counted, at most this many days ago. */
@@ -148,28 +147,6 @@ export function createMyChannel(deps: { vidiq: Vidiq; analytics: Analytics; chan
     };
   }
 
-  /** vidIQ's own Top Search Terms: all its rows on every plan, most watch time first (0 credits), from `days` days ago to today as its page asks (seen 2026-12-20). */
-  async function vidiqSearchTerms(days: number) {
-    const now = deps.now();
-    const dates = `start=${pacificDay(new Date(now.getTime() - days * DAY))}&end=${pacificDay(now)}`;
-    const reply = await vidiq.webRead<{ data?: [string, number, number][] }>(`/youtube/channels/top-search-terms?yt_channel_id=${await channelId(null)}&${dates}`);
-    if (!Array.isArray(reply?.data)) throw new VidiqError('vidIQ sent search terms youtubeIQ cannot read.');
-    return { connected: true as const, source: 'vidiq' as const, days, terms: reply.data.map(([term, views, minutes]) => ({ term, views, minutes })) };
-  }
-
-  /** Top Search Terms from vidIQ; from our Google connection (the same YouTube numbers) without vidIQ or when it fails. */
-  async function topSearchTerms(days: number) {
-    if (!(await vidiq.connected())) return deps.analytics.topSearchTerms(days);
-    try {
-      return await vidiqSearchTerms(days);
-    } catch (err) {
-      if (!(err instanceof VidiqError || err instanceof InputError)) throw err;
-      const own = await deps.analytics.topSearchTerms(days).catch(() => null);
-      if (own?.connected) return own;
-      throw err;
-    }
-  }
-
   /** Every video of my channel, private, unlisted and scheduled ones too, newest first (5 credits per 50). */
   async function videos(q: URLSearchParams) {
     if (!(await vidiq.connected())) {
@@ -244,5 +221,5 @@ export function createMyChannel(deps: { vidiq: Vidiq; analytics: Analytics; chan
     return { source: 'vidiq' as const, language: got.language ?? null, lines: timedLines(got.transcription), ...noticeOf(reply) };
   }
 
-  return { channelId, analytics, traffic, topSearchTerms, videos, comments, curve, audience, commentInsights, transcript };
+  return { channelId, analytics, traffic, videos, comments, curve, audience, commentInsights, transcript };
 }

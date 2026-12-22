@@ -1,9 +1,8 @@
 import { InputError } from './channels.ts';
-import { NOT_CONNECTED } from './keywords.ts';
 import type { Store } from './store.ts';
 import { parseVideoInput, VideoNotFoundError } from './tags.ts';
 import type { Tracker } from './tracker.ts';
-import { VidiqError, type Vidiq } from './vidiq.ts';
+import { NOT_CONNECTED, VidiqError, type Vidiq } from './vidiq.ts';
 import type { YouTube } from './youtube.ts';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;

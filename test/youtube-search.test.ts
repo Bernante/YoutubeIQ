@@ -47,7 +47,7 @@ test('a phrase search scores videos from all of YouTube against their own channe
   assert.equal(status, 200);
   assert.deepEqual(body.videos.map((v: any) => [v.id, v.outlierScore, v.match, v.tracked]), [[unknown.id, null, 1, false], [hit.id, 8, 2, false]]);
   assert.deepEqual([body.videos[1].vph, body.videos[1].channelTitle, body.videos[1].channelSubscribers], [80, 'Steady', 1_000]);
-  assert.deepEqual([body.updatedAt, body.searchesLeft], [NOW, 49]);
+  assert.deepEqual([body.updatedAt, body.searchesLeft], [NOW, 99]);
   // Like vidIQ: US, English, the past 6 months.
   const { q, regionCode, relevanceLanguage, publishedAfter, maxResults } = searches[0];
   assert.deepEqual({ q, regionCode, relevanceLanguage, publishedAfter, maxResults },
@@ -79,16 +79,16 @@ test('filters and exact match work on the results without another search', async
   assert.deepEqual([(await search('kind=video&q=%20')).status, (await search('q=ai')).status, (await search('q=ai&kind=video&minViews=x')).status], [400, 400, 400]);
 });
 
-test('a phrase search costs 100 units + 2 per channel + 1, once in 24 hours, even when asked twice at the same moment', async (t) => {
+test('a phrase search costs 1 search + 2 units per channel + 2, once in 24 hours, even when asked twice at the same moment', async (t) => {
   const vids = [fakeVideo(steady, hoursBefore(9), { views: 10 }), fakeVideo(tiny, hoursBefore(9), { views: 10 })];
   const { h, search, used } = await setup([...vids, ...usual(steady)], { videos: vids });
   t.after(h.close);
   await Promise.all([search('q=ai&kind=video'), search('q=AI&kind=video&minViews=5')]);
-  // 100 search, 1 videos.list, 1 channels.list, 2 uploads lists, 1 videos.list for the other uploads of both channels together.
-  assert.deepEqual(await used(), [105, 1]);
+  // 1 search, 1 videos.list, 1 channels.list, 2 uploads lists, 1 videos.list for the other uploads of both channels together.
+  assert.deepEqual(await used(), [6, 1]);
   h.clock.advance(10 * HOUR);
   await search('q=ai&kind=video');
-  assert.deepEqual(await used(), [105, 1]);
+  assert.deepEqual(await used(), [6, 1]);
   h.clock.advance(15 * HOUR);
   await search('q=ai&kind=video');
   assert.equal((await used())[1], 1); // a new search, on the new day's count
@@ -103,8 +103,8 @@ test('an older result is compared with the videos just before it, however many c
   const { h, search, used } = await setup([...newer, hit, ...before, ...shorts], { videos: [hit] });
   t.after(h.close);
   assert.equal((await search('q=ai&kind=video')).body.videos[0].outlierScore, 20);
-  // 100 search + 1 video + 1 channel + 2 pages of its long videos + 1 for the 9 videos before the hit.
-  assert.deepEqual(await used(), [105, 1]);
+  // 1 search + 1 video + 1 channel + 2 pages of its long videos + 1 for the 9 videos before the hit.
+  assert.deepEqual(await used(), [6, 1]);
 });
 
 test('a channel whose list breaks off halfway gets no scores, rather than wrong ones', async (t) => {
@@ -134,7 +134,7 @@ test('one channel whose uploads can\'t be read only loses its scores', async (t)
   assert.deepEqual(body.videos.map((v: any) => v.outlierScore), [8, null]);
 });
 
-test('all searches share the 50 a day; a search YouTube fails is given back', async (t) => {
+test('all searches share the 100 a day; a search YouTube fails is given back', async (t) => {
   let down = true;
   const { h, search, used } = await setup([], { videos: [] }, { down: () => down });
   t.after(h.close);
@@ -142,12 +142,12 @@ test('all searches share the 50 a day; a search YouTube fails is given back', as
   assert.equal((await h.get('/api/channels/search?q=ai')).status, 502);
   assert.equal((await used())[1], 0);
   down = false;
-  for (let i = 0; i < 49; i++) await h.get(`/api/rank?video=AAAAAAAAAAA&keyword=term${i}`);
+  for (let i = 0; i < 99; i++) await h.get(`/api/rank?video=AAAAAAAAAAA&keyword=term${i}`);
   assert.equal((await h.get('/api/channels/search?q=ai')).status, 200);
   for (const path of ['/api/outliers/search?q=ai&kind=video', '/api/channels/search?q=more']) {
     const over = await h.get(path);
     assert.equal(over.status, 429);
-    assert.match(over.body.error, /All 50 .*searches/);
+    assert.match(over.body.error, /All 100 .*searches/);
   }
   assert.equal((await h.get('/api/channels/search?q=ai')).status, 200); // searched today already
 });
@@ -160,10 +160,10 @@ test('finding a channel by name lists matches with their numbers; adding one mar
   assert.deepEqual(first.channels.map((c: any) => [c.id, c.title, c.handle, c.subscribers, c.views, c.videoCount, c.tracked]), [
     [tiny.id, 'Tiny', '@tiny', 2_000, 100_000, 20, false], [steady.id, 'Steady', '@steady', 1_000, 50_000, 10, false],
   ]);
-  assert.deepEqual([first.updatedAt, first.searchesLeft, await used()], [NOW, 49, [101, 1]]);
+  assert.deepEqual([first.updatedAt, first.searchesLeft, await used()], [NOW, 99, [2, 1]]);
   assert.equal((await h.send('POST', '/api/channels', { input: tiny.id })).status, 201);
   assert.deepEqual((await find()).channels.map((c: any) => c.tracked), [true, false]);
-  assert.deepEqual(await used(), [102, 1]); // only the add cost a unit
+  assert.deepEqual(await used(), [3, 1]); // only the add cost a unit
   assert.equal((await h.get('/api/channels/search?q=%20')).status, 400);
 });
 

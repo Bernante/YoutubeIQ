@@ -1,55 +1,59 @@
-/** The Competitors page's numbers, calculated the way vidIQ's page does it (read from its code and checked against the page, 2026-12-20). */
+/** What the Competitors page and the channel cards show, from our own daily counts (kept 30 days, DECISIONS #7). */
 const DAY = 86_400_000;
-const NEAR = 7 * DAY; // growth needs a count within a week of each end
-const POINTS = 12; // per period: the line shows the previous period and this one
-export const PERIODS = { '30days': 30, '60days': 60, year: 365 } as const;
+/** The periods to pick. Growth compares with the same time before, so with 30 days of counts only 7 days can have it. */
+export const PERIODS = { '7days': 7, '30days': 30 } as const;
+/** How many parts the line of a period has: one a day, or one per 3 days. */
+const PARTS: Record<Period, number> = { '7days': 7, '30days': 10 };
 export const METRICS = ['views', 'subscribers', 'videos'] as const;
 export type Period = keyof typeof PERIODS;
 export type Metric = (typeof METRICS)[number];
 /** A channel's totals at the end of one day; subscribers can be hidden. */
 export type DayTotals = { day: string; views: number; videos: number; subscribers: number | null };
 export type Compared = { value: number; perDay: number; growthPct: number | null; series: (number | null)[] };
+type Point = { t: number; total: number };
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
+/** How far from the day asked for a count may be: a day for a week, five for a month. */
+const tolerance = (days: number) => Math.ceil(days / 7) * DAY;
+const nearest = (points: Point[], t: number) => points.reduce((best, p) => (Math.abs(p.t - t) < Math.abs(best.t - t) ? p : best));
+const pointsOf = (totals: DayTotals[], metric: Metric): Point[] =>
+  totals.flatMap((d) => (d[metric] === null ? [] : [{ t: Date.parse(d.day), total: d[metric] }]));
 
-function compareOne(points: { t: number; total: number }[], today: number, days: number): Compared {
-  if (!points.length) return { value: 0, perDay: 0, growthPct: null, series: Array(POINTS * 2).fill(null) };
-  const nearest = (t: number) => points.reduce((best, p, i) => (Math.abs(p.t - t) < Math.abs(points[best].t - t) ? i : best), 0);
-  const total = (t: number) => points[nearest(t)].total;
-  const start = today - days * DAY, before = start - days * DAY;
+function compareOne(points: Point[], end: number, days: number, parts: number): Compared {
+  if (!points.length) return { value: 0, perDay: 0, growthPct: null, series: Array(parts * 2).fill(null) };
+  const start = end - days * DAY, before = start - days * DAY;
+  const first = points[0], last = points.at(-1)!, from = nearest(points, start), previous = nearest(points, before);
+  /** Gain per day between two counts; null when they are the same one. */
+  const rate = (a: Point, b: Point) => (b.t > a.t ? ((b.total - a.total) * DAY) / (b.t - a.t) : null);
+  const now = rate(from, last), then = rate(previous, from);
+  const known = Math.abs(from.t - start) <= tolerance(days) && Math.abs(previous.t - before) <= tolerance(days);
 
-  function gain(from: number, to: number) {
-    const a = nearest(from), b = nearest(to);
-    const far = Math.abs(points[a].t - from) > NEAR || Math.abs(points[b].t - to) > NEAR;
-    return far || a === b ? null : points[b].total - points[a].total;
-  }
-  const now = gain(start, today), previous = gain(before, start);
-
-  const first = points[0], last = points.at(-1)!;
   function totalAt(t: number) {
-    if (t < first.t - NEAR || t > last.t + NEAR) return null;
-    if (t <= first.t) return first.total;
+    if (t < first.t || t > last.t) return null;
     const i = points.findIndex((p) => p.t >= t);
-    if (i < 0) return last.total;
-    const a = points[i - 1], b = points[i];
-    return a.total + ((b.total - a.total) * (t - a.t)) / (b.t - a.t);
+    const b = points[i], a = points[i - 1] ?? b;
+    return a === b ? b.total : a.total + ((b.total - a.total) * (t - a.t)) / (b.t - a.t);
   }
-  const marks = Array.from({ length: POINTS * 2 + 1 }, (_, i) => totalAt(before + (i * days * DAY) / POINTS));
+  const marks = Array.from({ length: parts * 2 + 1 }, (_, i) => totalAt(before + (i * days * DAY) / parts));
 
   return {
-    // vidIQ counts up to the start of yesterday here, and up to now in the growth and the averages.
-    value: total(today - 2 * DAY) - total(start),
-    perDay: round1((last.total - total(start)) / (days === PERIODS.year ? Math.min(Math.max(points.length - 1, 1), days) : days)),
-    growthPct: now === null || previous === null || now < 0 || previous <= 0 ? null : round1(((now - previous) / previous) * 100),
+    value: last.total - from.total,
+    perDay: round1(now ?? 0),
+    growthPct: !known || now === null || then === null || now < 0 || then <= 0 ? null : round1(((now - then) / then) * 100),
     series: marks.slice(1).map((m, i) => (m === null || marks[i] === null ? null : m - marks[i]!)),
   };
 }
 
-/** `totals`: one row per day, oldest first. */
-export function compare(totals: DayTotals[], today: string) {
-  const at = Date.parse(today);
-  const one = (metric: Metric, days: number) =>
-    compareOne(totals.flatMap((d) => (d[metric] === null ? [] : [{ t: Date.parse(d.day), total: d[metric] }])), at, days);
-  return Object.fromEntries(Object.entries(PERIODS).map(([period, days]) =>
-    [period, Object.fromEntries(METRICS.map((m) => [m, one(m, days)]))])) as Record<Period, Record<Metric, Compared>>;
+/** `totals`: one row per day, oldest first; the periods end on `until`, the last day counted. */
+export function compare(totals: DayTotals[], until: string) {
+  return Object.fromEntries((Object.keys(PERIODS) as Period[]).map((p) => [p, Object.fromEntries(METRICS.map((m) =>
+    [m, compareOne(pointsOf(totals, m), Date.parse(until), PERIODS[p], PARTS[p])]))])) as Record<Period, Record<Metric, Compared>>;
+}
+
+/** How much bigger a total got over the last `days` counted, in percent; null without a count from that long ago. */
+export function gainPct(totals: DayTotals[], metric: Metric, days: number): number | null {
+  const points = pointsOf(totals, metric);
+  if (!points.length) return null;
+  const last = points.at(-1)!, start = last.t - days * DAY, from = nearest(points, start);
+  return Math.abs(from.t - start) > tolerance(days) || from.total <= 0 ? null : round1(((last.total - from.total) / from.total) * 100);
 }

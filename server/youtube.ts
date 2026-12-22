@@ -178,15 +178,16 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     return body?.items?.[0]?.brandingSettings?.channel?.keywords ?? '';
   }
 
-  /** search.list (100 units, however many are asked): the top 50 videos YouTube shows for a phrase, and its total result estimate. */
-  async function searchVideos(q: string, narrow: VideoSearch = {}): Promise<{ total: number; ids: string[] }> {
-    const body = await call('search', { part: 'id', type: 'video', maxResults: '50', q, ...narrow }, 100);
-    return { total: Number(body?.pageInfo?.totalResults ?? 0), ids: (body?.items ?? []).map((i: any) => i.id?.videoId).filter(Boolean) };
+  /** search.list (1 unit, and 1 of the day's 100 searches, however many are asked): the top 50 videos YouTube shows for a phrase, each one's channel, and its total result estimate. */
+  async function searchVideos(q: string, narrow: VideoSearch = {}): Promise<{ total: number; ids: string[]; channelIds: string[] }> {
+    const body = await call('search', { part: 'snippet', type: 'video', maxResults: '50', q, ...narrow }, 1);
+    const items = (body?.items ?? []).filter((i: any) => i.id?.videoId);
+    return { total: Number(body?.pageInfo?.totalResults ?? 0), ids: items.map((i: any) => i.id.videoId), channelIds: items.map((i: any) => i.snippet?.channelId).filter(Boolean) };
   }
 
-  /** search.list (100 units): the top 50 channels YouTube shows for a name. */
+  /** search.list (1 unit, and 1 of the day's 100 searches): the top 50 channels YouTube shows for a name. */
   async function searchChannels(q: string): Promise<{ ids: string[] }> {
-    const body = await call('search', { part: 'id', type: 'channel', maxResults: '50', q }, 100);
+    const body = await call('search', { part: 'id', type: 'channel', maxResults: '50', q }, 1);
     return { ids: (body?.items ?? []).map((i: any) => i.id?.channelId).filter(Boolean) };
   }
 

@@ -115,7 +115,7 @@ export function fakeKeywords(opts: FakeKeywords): Responder {
     }
     if (url.pathname === '/youtube/v3/search') {
       const found = opts.results?.[url.searchParams.get('q')!] ?? [];
-      return { pageInfo: { totalResults: found.length * 1000 }, items: found.map((v) => ({ id: { kind: 'youtube#video', videoId: v.id } })) };
+      return { pageInfo: { totalResults: found.length * 1000 }, items: found.map((v) => ({ id: { kind: 'youtube#video', videoId: v.id }, snippet: { channelId: v.channelId } })) };
     }
     return youtube(url, init);
   };
