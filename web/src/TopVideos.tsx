@@ -7,7 +7,7 @@ const SORTS = [['views', 'Views'], ['vph', 'Views per hour'], ['newest', 'Date p
 const PERIODS = [['2', 'Past 48 hours'], ['7', 'This week'], ['30', 'This month'], ['', 'All time']];
 const LIST = 10, SHOWN = 8;
 
-/** The compared channels' best videos as vidIQ's cards; `channels` are the selected competitors. */
+/** The compared channels' best videos as cards; `channels` are the selected competitors. */
 export function TopVideos({ channels, mine, colors, anyTracked, onTrack }: {
   channels: string[]; mine: string | undefined; colors: Map<string, string>; anyTracked: boolean; onTrack: () => void;
 }) {

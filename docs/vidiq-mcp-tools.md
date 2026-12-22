@@ -1,5 +1,7 @@
 # vidIQ MCP tools (real list)
 
+> **History.** youtubeIQ has been independent of vidIQ since 2026-12-22 (`DECISIONS.md` #31) and its vidIQ code is gone since own-data 02. Nothing here is used any more.
+
 Read from `tools/list` on `https://mcp.vidiq.com/mcp` with the owner's vidIQ account (Free plan) on 2026-12-19, vidiq-data ticket 01. 137 tools. This list wins over the one in `docs/vidiq-access.md`. Credits come from each tool's own "Cost:" line; regenerate with `node scripts/vidiq-tools-doc.mjs <saved tools/list JSON>`.
 
 | Tool | Title | Credits | Read-only |

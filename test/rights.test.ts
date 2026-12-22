@@ -106,8 +106,8 @@ test('only the owner can connect or disconnect the channel; members can read top
   const { h, signIn, as } = await teamApp();
   t.after(h.close);
   const member = await signIn('member@gmail.com');
-  for (const [method, path] of [['GET', '/api/analytics/connect'], ['GET', '/api/analytics/callback'], ['DELETE', '/api/analytics/connection'], ['POST', '/api/vidiq/connect-channel']]) {
-    const res = await as(member, method, path, method === 'POST' ? {} : undefined);
+  for (const [method, path] of [['GET', '/api/analytics/connect'], ['GET', '/api/analytics/callback'], ['DELETE', '/api/analytics/connection']]) {
+    const res = await as(member, method, path);
     assert.equal(res.status, 403, `${method} ${path}`);
   }
   assert.deepEqual((await as(member, 'GET', '/api/keywords/top-search-terms')).body, { connected: false });
@@ -134,21 +134,11 @@ test('only the owner sets the For you topics or starts its run; a member sees th
   assert.equal((await as(member, 'GET', '/api/keywords/for-you')).status, 200);
 });
 
-test('only the owner can connect or disconnect vidIQ; members see whether it is connected', async (t) => {
+test("the owner sees who has access; a member doesn't get the other people's email addresses", async (t) => {
   const { h, signIn, as } = await teamApp();
   t.after(h.close);
   const member = await signIn('member@gmail.com');
-  for (const [method, path] of [['GET', '/api/vidiq/connect'], ['GET', '/api/vidiq/callback'], ['DELETE', '/api/vidiq/connection']]) {
-    assert.equal((await as(member, method, path)).status, 403, `${method} ${path}`);
-  }
-  assert.deepEqual((await as(member, 'GET', '/api/vidiq')).body, { connected: false });
-});
-
-test('a member cannot see or change the owner\'s vidIQ account: its sign-ins, addresses and emails', async (t) => {
-  const { h, signIn, as } = await teamApp();
-  t.after(h.close);
-  const member = await signIn('member@gmail.com');
-  for (const [method, path] of [['GET', '/api/account'], ['GET', '/api/account/emails'], ['POST', '/api/account/emails']]) {
-    assert.equal((await as(member, method, path, method === 'POST' ? { changes: [] } : undefined)).status, 403, `${method} ${path}`);
-  }
+  const owner = await signIn('owner@gmail.com');
+  assert.equal((await as(member, 'GET', '/api/team')).status, 403);
+  assert.deepEqual((await as(owner, 'GET', '/api/team')).body, { owners: ['owner@gmail.com'], members: ['member@gmail.com', 'second@gmail.com'] });
 });

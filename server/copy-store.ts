@@ -7,13 +7,14 @@ import type { Params, Store } from './store.ts';
 const TABLES = [
   'quota_ledger', 'quota_warnings', 'channels', 'videos', 'video_snapshots', 'channel_snapshots', 'job_runs', 'alerts',
   'alert_history', 'keyword_cache', 'keyword_searches', 'saved_keywords', 'settings', 'chart_videos', 'chart_entries',
-  'chart_channels', 'for_you_ideas', 'rising_keywords', 'rising_views', 'vidiq_cache', 'vidiq_spend',
+  'chart_channels', 'for_you_ideas', 'rising_keywords', 'rising_views',
 ];
 /**
  * Not copied: the Google sign-in for Top Search Terms (encrypted with a laptop key: connect again online), sign-in
- * sessions and email sign-in accounts (the laptop has no sign-in), job locks (a copied lock would hold up the next run) and the migration list.
+ * sessions and email sign-in accounts (the laptop has no sign-in), job locks (a copied lock would hold up the next run),
+ * the migration list, and the unused tables of the old vidIQ connection (DECISIONS #31).
  */
-const SKIPPED = ['analytics_connection', 'vidiq_connection', 'sessions', 'password_accounts', 'email_links', 'job_locks', 'schema_migrations'];
+const SKIPPED = ['analytics_connection', 'sessions', 'password_accounts', 'email_links', 'job_locks', 'schema_migrations', 'vidiq_connection', 'vidiq_cache', 'vidiq_spend'];
 /** Auto-numbered columns: after copying ids in, the next new row must be numbered past them. */
 const IDENTITY: Record<string, string> = { job_runs: 'id', saved_keywords: 'added' };
 const MAX_VALUES = 10_000; // Postgres takes at most 65,535 values per statement

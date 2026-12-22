@@ -1,25 +1,22 @@
-# vidIQ parity checklist
+# Feature checklist
 
-Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the same as possible. Source: the REA reports of 2026-12-14/15 (`VIDIQ_FEATURES_FULL.md`, `VIDIQ_EXTENSION_FULL.md`). Every feature in both reports is listed once. The ratings are a planning estimate; each ticket confirms its own against the report before building.
+What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's data and our own formulas, no credits, no plans, nothing read from vidIQ (DECISIONS #31). The list itself started as the features of vidIQ, read in the reports of 2026-12-14/15 (`VIDIQ_FEATURES_FULL.md`, `VIDIQ_EXTENSION_FULL.md`), so the names of the rows are still theirs. Each ticket confirms its own rows before building.
 
 | Rating | Meaning | Web app | Extension |
 |---|---|---|---|
-| **Same** | Same job, same layout, same result | 42 | 180 |
-| **Own data** | Same job and layout, but the numbers or AI text come from our sources, so they differ from vidIQ's | 58 | 82 |
-| **Copied via vidIQ** | Was "Can't" (needs people, courses or data only vidIQ has); same layout, content read from vidIQ (vidiq-data 11, user 2026-12-19) | 14 | 1 |
-| **Can't** | | 0 | 0 |
-| **Not copied** | Nothing a user sees (trackers that report to vidIQ, inner steps), Firefox only, or no longer shown; the reason is in the row (was part of "Skip", vidiq-data 12) | 0 | 34 |
+| **Same** | Same job, same layout | 27 | 167 |
+| **Own data** | Same job, with numbers or AI text from our own sources | 65 | 87 |
+| **Dropped** | Only made sense at vidIQ (plans, credits, courses, coaches), or needs data nobody else has | 22 | 9 |
+| **Not copied** | Nothing a user sees (trackers, inner steps), Firefox only, or no longer shown; the reason is in the row | 0 | 34 |
 | **Total** | | 114 | 297 |
 
-**2026-12-22 (DECISIONS #31):** youtubeIQ is independent of vidIQ. No Research or Competitors number comes from vidIQ since own-data 01; rows below that still name a vidiq-data ticket move to our own sources, or go, in own-data 02 to 05.
+## What our numbers can't be
 
-## Why some numbers can never match
-
-- **Search volume:** vidIQ's own estimate. YouTube gives it to nobody; ours is demand from views (`docs/keywords-rea.md`).
+- **Search volume:** YouTube gives it to nobody; ours is demand from views (`docs/keywords-rea.md`).
 - **Outlier scores:** our copy of the rule (`docs/calibration.md`, typically within a few percent).
-- **Outliers and Most Viewed across all of YouTube:** vidIQ has collected millions of videos for years. We see our tracked channels, YouTube's charts and what a search returns.
+- **Outliers and Most Viewed across all of YouTube:** we see our tracked channels, YouTube's charts and what a search returns.
 - **History from before we started, and over 30 days:** not available, or against YouTube's storage rule (DECISIONS #7).
-- **AI scores and texts:** vidIQ's prompts and models run on its servers. Ours does the same job with its own wording and scores.
+- **AI scores and texts:** our own prompts, wording and scores.
 - **Looks:** layout is copied; vidIQ's name, logo, graphics and code are not (DECISIONS #13).
 
 ## Web app (114)
@@ -57,22 +54,22 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Competitors page | Own data | own-data 01: our own daily counts, 7 or 30 days (30-day storage rule); growth against the previous period only for 7 days. No "video idea" button on the cards yet (ai-tools 08) |
 | Add competitor deep link | Same | your-channel 11 |
 | Setup keywords / setup competitors | Same | your-channel 11 |
-| Subscribers page | Copied via vidIQ (was Can't: who else your viewers watch is not in any public API); built (Free version) | vidiq-data 11 |
+| Subscribers page | Dropped | own-data 02: page removed. No public source says who else your viewers watch |
 | Compare views | Same | your-channel 11 |
-| Optimize video list | Same (vidIQ data) | data: vidiq-data 07 (`/api/my-channel/videos`, private and scheduled too); page: your-channel 02 |
-| Unlock video (credits) | Same | your-channel 02: "Unlock video" with its credit price on a locked card |
+| Optimize video list | Own data | data: public videos we follow (`/api/my-channel/videos`); private and scheduled ones need a wider Google permission (own-data 03); page: your-channel 02 |
+| Unlock video (credits) | Dropped | no credits (DECISIONS #31) |
 | Video detail drawer | Same | your-channel 03 |
-| Title score and title suggestions | Own data | vidIQ's scores and titles: vidiq-data 08 (`/api/ai/title-score`, `/api/ai/titles`); page: ai-tools 02 |
-| Thumbnail score, feedback and AI thumbnails | Own data | vidIQ's score, feedback (Free: one fix) and pictures: vidiq-data 08; page: thumbnails-video 01 |
+| Title score and title suggestions | Own data | own-data 05 (`/api/ai/title-score`, `/api/ai/titles` answer "not available yet"); page: ai-tools 02 |
+| Thumbnail score, feedback and AI thumbnails | Own data | score and feedback: own-data 05; page: thumbnails-video 01. No AI-made pictures (DECISIONS #31) |
 | Description, tags, chapters, ad-risk note (SEO) | Own data | your-channel 03 |
 | AI Video Review | Own data | ai-tools 13 |
 | Drafts and upload | Same | your-channel 04 |
 | Video audit | Own data | your-channel 06 |
 | Reviews | Same | ai-tools 14 |
-| Thumbnails page | Own data | vidIQ's pictures: vidiq-data 08 (`/api/ai/thumbnails`, `/api/ai/thumbnail-edit`); page: thumbnails-video 03 |
+| Thumbnails page | Own data | page: thumbnails-video 03; no free source of AI-made pictures (DECISIONS #31) |
 | YT preview | Same | thumbnails-video 02 |
-| Channel settings (and Connect channel, once, like vidIQ) | Same | vidiq-data 10 (built: Channel Settings page, Add Channel dialog, current channel in the account menu, vidIQ's gate on Top Search Terms; Instagram block shown, connect in other-sites) |
-| Shared sidebar (every page in this section) | Same | built |
+| Channel settings (connect the channel once) | Own data | built (own-data 02): the channel and its one Google connection: connect, re-authenticate, remove; also a card in Account Settings. One channel (DECISIONS #5), so no Add Channel. Wider permission: your-channel 01 |
+| Shared sidebar (every page in this section) | Own data | built; since own-data 02 without Upgrade, Learn and Subscribers, and the foot shows who is signed in |
 | AI Coach chat | Own data | ai-tools 08 |
 | AI Coach modes (Regular, Deep thinking, MAX) | Own data | ai-tools 08 |
 | AI Coach starter prompts and tool chips | Same | ai-tools 08 |
@@ -88,58 +85,58 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Generate canvas | Own data | ai-tools 07 |
 | Create (daily idea hub) | Own data | ai-tools 07 |
 | Blueprints | Own data | ai-tools 07 |
-| AI Title Generator | Own data | vidIQ's titles: vidiq-data 08; page: ai-tools 04 |
-| Script Writer | Own data | vidIQ's web API answers our server (vidiq-data 09); page: ai-tools 05 |
+| AI Title Generator | Own data | titles: own-data 05; page: ai-tools 04 |
+| Script Writer | Own data | AI: own-data 04; page: ai-tools 05 |
 | Clips | Own data | thumbnails-video 06 |
 | Custom captions | Same | thumbnails-video 07 |
 | Clips editor | Own data | thumbnails-video 08 |
 | AI video generator | Own data | thumbnails-video 09 |
 | Voiceover, voice clone, music, compose video, B-roll | Own data | thumbnails-video 09 |
-| Credit meter (shared by all tools) | Same | built (vidiq-data 02): credit ring and popover; checked live 2026-12-20 |
-| Credits system (global balance, meter, costs) | Same | built (vidiq-data 02): balance, monthly reset, cost per tool |
-| AI apps (MCP) usage summary | Same | built (vidiq-data 12): Account Settings > MCP, Usage and Recent Activity; checked live 2026-12-20 |
-| Plans page | Copied via vidIQ | built (vidiq-data 11) |
-| Credit top-ups | Copied via vidIQ | vidIQ sends Free accounts to Plans (live 2026-12-20), as ours does; the paid version was never seen |
-| Checkout and subscription management | Copied via vidIQ | built (vidiq-data 12): Manage Plan tab (Free version, live 2026-12-20); paying, invoices and cancelling open vidIQ's own page |
-| Auto upsells and upgrade routing | Same | locked parts lead to Plans (built); the upgrade window that opens by itself on the Feed: your-channel 10 (no such window came up live 2026-12-20) |
-| My Account | Copied via vidIQ | built (vidiq-data 12): live 2026-12-20; owner only; changes open vidIQ's page |
-| Apps & Extras | Copied via vidIQ | built (vidiq-data 12): live 2026-12-20; links instead of "Already installed", which only vidIQ's page can know |
-| Email Preferences | Copied via vidIQ | built (vidiq-data 12): live 2026-12-20; owner only; saved at vidIQ |
+| Credit meter (shared by all tools) | Dropped | no credits. Instead: "N searches left today" in the top bar, and Daily limits in Account Settings (own-data 02) |
+| Credits system (global balance, meter, costs) | Dropped | no credits (DECISIONS #31) |
+| AI apps (MCP) usage summary | Dropped | own-data 02: page removed. Our own MCP server: ai-tools 15 |
+| Plans page | Dropped | own-data 02: page removed |
+| Credit top-ups | Dropped | no credits |
+| Checkout and subscription management | Dropped | own-data 02: nothing to pay for |
+| Auto upsells and upgrade routing | Dropped | no plans, no locked rows |
+| My Account | Own data | built (own-data 02): Account Settings, one page: who is signed in, the team (owner only), YouTube channel, topics, daily limits. No phone, devices or password change |
+| Apps & Extras | Dropped | own-data 02: tab removed. Our extension: extension-youtube 01 |
+| Email Preferences | Dropped | own-data 02: tab removed. Alerts go to Telegram |
 | MCP settings | Same | ai-tools 15 |
 | Slack integration | Own data | built (Telegram), rest ai-tools 15 |
-| Team settings and Teams setup | Same | built (owner + members) |
-| Admin settings and MCN dashboard | Same | built: leads to My Account and Feed, as on vidIQ (live 2026-12-20); the pages themselves are for team admins only |
-| Coaching plans and checkout | Copied via vidIQ (was Can't: real people); built (leads to Plans, as on Free) | vidiq-data 11 |
-| 1-on-1 human coaching | Copied via vidIQ (was Can't: real people); built (leads to Plans, as on Free) | vidiq-data 11 |
-| Coach matching quiz and directory | Copied via vidIQ (was Can't: real people); built | vidiq-data 11 |
-| Affiliate program | Copied via vidIQ | built (vidiq-data 12): live 2026-12-20; joining opens vidIQ's page |
-| Refer a friend | Same | built: leads to Feed, as on vidIQ (live 2026-12-20) |
-| Learn (Masterclasses) | Copied via vidIQ (was Can't: their own course videos); built | vidiq-data 11 |
+| Team settings and Teams setup | Own data | built (owner + members); the owner sees the list in Account Settings (own-data 02) |
+| Admin settings and MCN dashboard | Dropped | own-data 02: old links open Account Settings |
+| Coaching plans and checkout | Dropped | own-data 02: page removed |
+| 1-on-1 human coaching | Dropped | own-data 02: page removed |
+| Coach matching quiz and directory | Dropped | own-data 02: page removed |
+| Affiliate program | Dropped | own-data 02: page removed |
+| Refer a friend | Dropped | own-data 02: old links open Research > For you |
+| Learn (Masterclasses) | Dropped | own-data 02: page removed |
 | MCP welcome / Claude or ChatGPT sign-in | Same | ai-tools 15 |
-| Sign-in page: Google, email + password, forgot password, Claude | Same | vidiq-data 16 (ChatGPT button: partners only at OpenAI) |
-| Boost page | Same | built: leads to Feed, as on vidIQ (live 2026-12-20) |
-| Dashboard (legacy) | Same | built: leads to Feed, as on vidIQ (live 2026-12-20) |
-| Onboarding flow (legacy) | Same | built: `/onboarding` and `/welcome` lead to Feed, as on vidIQ (live 2026-12-20); the "How did you discover vidIQ?" question: ai-tools 16 |
+| Sign-in page: Google, email + password, forgot password, Claude | Same | built; in our own colours and fonts since own-data 02 (DECISIONS #13) |
+| Boost page | Dropped | own-data 02: old links open Research > For you |
+| Dashboard (legacy) | Dropped | own-data 02: old links open Research > For you |
+| Onboarding flow (legacy) | Dropped | own-data 02: old links open Research > For you; our own first run: ai-tools 16 |
 | Onboarding v2 AI channel analysis | Own data | ai-tools 16 |
-| Instagram onboarding and insights | Copied via vidIQ (was Can't: needs Instagram data); onboarding built (leads to Feed); insights wait for Instagram | vidiq-data 11 |
-| Instagram Daily Reels (AI Coach) | Copied via vidIQ (was Can't: needs Instagram data); waits for Instagram | vidiq-data 11 |
+| Instagram onboarding and insights | Dropped | own-data 02: no Instagram connection |
+| Instagram Daily Reels (AI Coach) | Own data | other-sites 04, waits for the owner |
 | Idea validation | Own data | ai-tools 06 |
-| AI comment replies (comment responder) | Own data | vidIQ's drafts: vidiq-data 08 (`/api/ai/comment-replies`); page: ai-tools 12 |
+| AI comment replies (comment responder) | Own data | drafts: own-data 05; page: ai-tools 12 |
 | Shorts pre-publish forecast | Own data | ai-tools 13 |
 | Video packages (title + thumbnail sets) | Own data | thumbnails-video 05 |
 | Channel insights via the extension (YouTube Studio data) | Own data | extension-studio 05 |
-| Transcript pipeline for chapters | Own data | transcript: vidiq-data 07 (`/api/videos/:id/transcript`); chapters: vidiq-data 08 (`/api/ai/chapters`); page: ai-tools 03 |
+| Transcript pipeline for chapters | Own data | own captions: own-data 03; chapters: own-data 05; page: ai-tools 03 |
 | Likeness photo, subject images, face enhancer | Own data | thumbnails-video 04 |
 | Background AI audit trigger | Own data | ai-tools 13 |
 | Video metadata snapshots | Same | your-channel 03 |
 | Video file analysis helper (frames + Groq transcription) | Own data | ai-tools 13 |
 | Feed auto-thumbnails setting and telemetry | Same | the switch: your-channel 10; its tracking is not copied |
-| Audience activity histogram (best time to post) | Same (vidIQ data) | data: vidiq-data 07 (`/api/my-channel/audience`); page: your-channel 08 |
+| Audience activity histogram (best time to post) | Own data | our own estimate from hourly view gains: own-data 03; page: your-channel 08 |
 | YouTube Data API proxy and trending videos per keyword | Same | built (quota-counted YouTube client, ticket 01) |
 | Video type reclassification and direct thumbnail upload | Own data | your-channel 02 |
 | Daily ideas language and custom ideas config | Own data | ai-tools 06 |
 | Remix quota modal | Same | extension-youtube 12 (not shown to this account; 2026-12-14 report only) |
-| Plumbing | Same | sign-in, password reset: built (vidiq-data 16); two-step codes, team invites and the support chat run only on vidIQ's side |
+| Plumbing | Same | sign-in, password reset: built; two-step codes, team invites and the support chat are not copied |
 
 ## Browser extension (297)
 
@@ -148,7 +145,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | Feature | Rating | Status |
 |---|---|---|
 | PO-01 Toolbar popup shell | Same | extension-youtube 01 |
-| PO-02 Popup plan badge (upsell click) | Same | extension-youtube 17; live 2026-12-20 |
+| PO-02 Popup plan badge (upsell click) | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | PO-03 Popup language switcher | Same | extension-youtube 16; live 2026-12-20 (26 languages) |
 | PO-04 Auto-switched language coachmark | Same | extension-youtube 16 (not shown to this account; 2026-12-14 report only) |
 | PO-05 Translation feedback dialog (popup + options) | Same | extension-youtube 16 (not shown to this account; 2026-12-14 report only) |
@@ -160,7 +157,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | PO-11 Popup user block + Log Out | Same | extension-youtube 01 |
 | PO-12 Popup footer links | Same | extension-youtube 01 |
 | PO-38 In-extension billing checkout popup (billing-popup.html) | Not copied | an invisible helper page for vidIQ's checkout; paying happens on vidIQ's site |
-| PO-39 Upsell routing (billing modal vs /plans tab) | Same | extension-youtube 17: upgrade buttons open our Plans page |
+| PO-39 Upsell routing (billing modal vs /plans tab) | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | PO-13 Options page: legacy vs redesign | Same | extension-youtube 01; live 2026-12-20 |
 | PO-14 Settings storage model (vidiq_options) | Same | extension-youtube 01 |
 | PO-15 Options redesign: category sidebar | Same | extension-youtube 01 |
@@ -190,7 +187,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-02 Toolbar stats settings modal | Same | your-channel 07 |
 | YT-03 Monetization progress card | Own data | your-channel 09 |
 | YT-04 vidIQ toolbar menu (logo button) | Same | extension-youtube 08 |
-| YT-05 Credits balance in toolbar menu | Same | extension-youtube 17 |
+| YT-05 Credits balance in toolbar menu | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | YT-06 UI language switcher + translation issue report (YouTube menu) | Same | extension-youtube 16 |
 | YT-07 Channel switcher / connect-channel gate | Same | extension-youtube 17 |
 | YT-08 Notifications feed (Your feed / For You) | Own data | your-channel 10 |
@@ -201,7 +198,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-13 Keyword Inspector | Own data | page built, rest keyword-extras 01 |
 | YT-14 Competitors tool | Same | page built, rest your-channel 11 |
 | YT-15 Most Viewed (trending videos) tool | Own data | own-data 01: YouTube's US charts; Trending videos and Trending Shorts score the 60 fastest with our outlier rule |
-| YT-16 Channel Audit | Own data | numbers: vidiq-data 07 (`/api/my-channel/analytics`, `/traffic`, `/curve`); score and page: your-channel 06 |
+| YT-16 Channel Audit | Own data | numbers: `/api/my-channel/analytics` and `/traffic` (own-data 02), the retention curve own-data 03; score and page: your-channel 06 |
 | YT-17 AI Coach chat panel | Own data | ai-tools 08 |
 | YT-18 AI Coach limit / upgrade / connect-channel banners | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |
 | YT-19 AI Coach agent actions and artifacts (thumbnail, clip, script, composed video) | Own data | ai-tools 08 |
@@ -224,12 +221,12 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-81 Logged-out teasers | Same | extension-youtube 18 (needs a signed-out browser) |
 | YT-82 Experience feedback / store rating prompt | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only) |
 | YT-83 Sale promo popup (YouTube + Studio) | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only) |
-| YT-84 In-page Boost checkout iframe (YouTube) | Same | extension-youtube 17: opens our Plans page; paying stays at vidIQ |
-| YT-85 Upgrade / Max upsell modal | Same | extension-youtube 17 |
+| YT-84 In-page Boost checkout iframe (YouTube) | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
+| YT-85 Upgrade / Max upsell modal | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | YT-86 Pin-extension popup | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only) |
 | YT-87 Firefox storage-blocked notice | Not copied | Firefox only; youtubeIQ's extension is for Chrome |
-| YT-26 Thumbnail Gallery (thumbnail history) | Same (vidIQ data) | data: vidiq-data 06 (`/api/videos/:id/changes`); window: extension-youtube 04 |
-| YT-48 Title & thumbnail change history | Same (vidIQ data) | data: vidiq-data 06 (`/api/videos/:id/changes`), VPH effect by the extension's own rule (up 44% on the checked video, as vidIQ's panel); list: extension-youtube 04 |
+| YT-26 Thumbnail Gallery (thumbnail history) | Own data | data: our own snapshots, own-data 03 (`/api/videos/:id/changes`); window: extension-youtube 04 |
+| YT-48 Title & thumbnail change history | Own data | data: our own snapshots, own-data 03 (`/api/videos/:id/changes`); list: extension-youtube 04 |
 | YT-57 Video insights panel (new watch-page scorecard) | Own data | extension-youtube 03 |
 | YT-58 Legacy watch-page scorecard (Views / Overview / AI Coach) with SEO checklist | Own data | extension-youtube 03 |
 | YT-59 Video tags viewer + copy/export | Same | page built (ticket 09), rest extension-youtube 03 |
@@ -240,8 +237,8 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-64 Remix button + watch dropdown | Own data | extension-youtube 12 |
 | YT-66 Advanced Embed generator | Same | extension-youtube 09 |
 | YT-67 Analyze dropdown (watch owner row) | Same | extension-youtube 12 |
-| YT-68 Comment insights (watch page) | Own data | niche-wide insights: vidiq-data 07 (`/api/comment-insights`); one video's: ai-tools 12 |
-| YT-69 Comments filter tool (watch page) | Same (vidIQ data) | data: vidiq-data 07 (`/api/my-channel/comments`); page: your-channel 13 |
+| YT-68 Comment insights (watch page) | Own data | one video's: ai-tools 12; no niche-wide insights |
+| YT-69 Comments filter tool (watch page) | Own data | data: own-data 03 (`/api/my-channel/comments`); page: your-channel 13 |
 | YT-70 Commenter subscriber count badge (watch) | Same | your-channel 13 |
 | YT-71 Comment reply tools (templates + AI Generate Reply) | Own data | extension-youtube 11 |
 | YT-72 Comment action toolbar (save comment) | Same | extension-youtube 11 |
@@ -249,7 +246,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-74 GIF comments (Tenor) | Same | extension-youtube 11 |
 | YT-76 Watch-page connect-channel banner (after web login) | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |
 | YT-25 Thumbnail hover More Tools menu | Same | extension-youtube 09 |
-| YT-28 Inline video badges (VPH, outlier score, subscriber count) | Same (vidIQ data) | data: vidiq-data 06 (`/api/videos/details`, VPH and outlier score; subscriber count comes with the badges); badges: extension-youtube 02 |
+| YT-28 Inline video badges (VPH, outlier score, subscriber count) | Own data | data: `/api/videos/details` for videos we follow (own-data 02); badges: extension-youtube 02 |
 | YT-30 Outlier score onboarding tooltip | Same | extension-youtube 18 |
 | YT-32 Shorts creation date chip | Same | extension-youtube 02 |
 | YT-33 Per-result 'Keywords' chip on search results | Own data | extension-youtube 05 |
@@ -287,7 +284,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-15 Title suggestions (Title ideas / Title Generator) | Own data | extension-studio 03 |
 | ST-16 Description suggestions + preferences | Own data | extension-studio 03 |
 | ST-17 Chapter Generator | Own data | extension-studio 03 |
-| ST-18 Affiliate link section in description + affiliate program | Same | extension-studio 10 (not shown to this account; 2026-12-14 report only) |
+| ST-18 Affiliate link section in description + affiliate program | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | ST-19 Keyword highlighter + controversial words (title/description) | Own data | extension-studio 03 |
 | ST-20 Target keywords / recommended keywords | Own data | extension-studio 03 |
 | ST-21 Metadata version history (restore) | Same | extension-studio 04 |
@@ -298,7 +295,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-26 Copy tags / tag CSV export (Studio) | Same | extension-studio 02 |
 | ST-28 Studio preferences menu (left nav) | Same | extension-studio 01 |
 | ST-29 Auto-expand 'Show more' on edit page | Same | extension-studio 01 |
-| ST-30 Best time to post heatmap | Same (vidIQ data) | data: vidiq-data 07 (`/api/my-channel/audience`); heat map: extension-studio 05 |
+| ST-30 Best time to post heatmap | Own data | data: own-data 03; heat map: extension-studio 05 |
 | ST-35 Forecast check-in (published video) | Own data | extension-studio 09 |
 | ST-37 Logged-out suggestion teasers (title/description) | Same | extension-studio 10 (needs a signed-out browser) |
 | ST-38 Thumbnail studio (AI thumbnail generator) | Own data | thumbnails-video 03 |
@@ -311,7 +308,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-46 Promote on Instagram Story / X | Own data | other-sites 03 |
 | ST-47 Connect channel prompt under title (Studio) | Same | extension-studio 10 (not shown to this account; 2026-12-14 report only) |
 | ST-48 Studio onboarding tour | Same | extension-studio 10 |
-| ST-49 Credits exhausted / upsell modal (Studio) | Same | extension-studio 10 (not shown to this account; 2026-12-14 report only) |
+| ST-49 Credits exhausted / upsell modal (Studio) | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | ST-14 'Applying variants to your A/B test' header progress | Same | extension-studio 06 |
 | ST-31 Schedule time score | Own data | extension-studio 05 |
 | ST-32 Upload schedule helper ('Proceed to schedule') | Same | extension-studio 05 |
@@ -330,7 +327,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-55 vidIQ AI header button (Today's suggestion / Toolkit) | Own data | extension-studio 07 |
 | ST-56 Use vidIQ in ChatGPT and Claude (connect coachmark / MCP card) | Same | extension-studio 07 |
 | ST-57 Optimize your latest video (dashboard panel) | Own data | extension-studio 07 |
-| ST-58 vidIQ YouTube Education video (dashboard) | Copied via vidIQ (was Can't) | extension-studio 07 |
+| ST-58 vidIQ YouTube Education video (dashboard) | Dropped | their own video |
 | ST-59 Channel Audit button on dashboard | Same | your-channel 06 |
 | ST-60 Studio left-nav vidIQ shortcuts | Same | extension-studio 07 |
 | ST-61 Injected vidIQ tabs (Content / Analytics / Community) | Same | extension-studio 07 |
@@ -367,7 +364,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | OS-17 Instagram filter presets (built-in + custom) | Own data | other-sites 02 |
 | OS-18 Instagram reel card stat chooser | Own data | other-sites 02 |
 | OS-19 Instagram reel focus player + new reels pill | Own data | other-sites 02 |
-| OS-20 Instagram filters upsell / login modals | Same | other-sites 06 (needs Instagram) |
+| OS-20 Instagram filters upsell / login modals | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | OS-21 Instagram AI Chat (AI Coach) widget + quick actions + profile Ask | Own data | other-sites 04 |
 | OS-22 Instagram Story composer entry buttons | Same | other-sites 03 |
 | OS-23 Instagram Story editor (desktop story publishing) | Own data | other-sites 03 |

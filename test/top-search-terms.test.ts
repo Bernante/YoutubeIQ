@@ -341,6 +341,11 @@ test('a place with another TOKEN_KEY sees "Reconnect" but leaves the saved conne
   assert.deepEqual((await other.get('/api/keywords/top-search-terms')).body, { connected: false, reconnect: true });
   await other.close();
 
+  const noClient = await startTestApp({ env: { ...env, YOUTUBE_OAUTH_CLIENT_ID: '' }, dataDir, fixtures: fakeAnalytics(fake) });
+  const { body } = await noClient.get('/api/analytics/connection');
+  await noClient.close();
+  assert.deepEqual(body, { connected: false, reconnect: true }, 'the client that made it is not set up here');
+
   const again = await startTestApp({ env, dataDir, now: '2026-12-19T12:00:00Z', fixtures: fakeAnalytics(fake) });
   try {
     assert.equal((await again.get('/api/keywords/top-search-terms')).body.terms[0].term, 'kept'); // not marked revoked

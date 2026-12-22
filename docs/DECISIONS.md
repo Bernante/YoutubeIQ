@@ -61,6 +61,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **30-day rule (#7) stays:** competitor history covers 30 days.
    - **Open point:** YouTube's developer policies (III.E.4.h) ask for approval before making scores from its API data (Section L, audited analytics tools). Told to the owner; not applied for yet.
 32. **How it gets built (2026-12-22):** the user does no approving. A ticket goes live when its tests pass, its review is fixed and its Vercel preview is Ready: the session merges to `main` itself. **One new session per ticket, never `/compact`:** each session ends by updating `docs/HANDOFF.md`, and the next one starts from it. A step only the user can do (password, new account, payment, Google consent, deleting live data) is written under "Waiting for the owner" in the handoff, and work goes on with the next ticket.
+   - **2026-12-23:** the owner said to build everything without asking. The tickets under "Waiting for the owner" in `tickets/ORDER.md` marked "your decision first" are decided by the session that builds them, with a free option. Only payments, new accounts and sign-ins stay with the owner.
 
 ## Order of work from 2026-12-18
 

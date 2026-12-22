@@ -14,7 +14,7 @@ type Jwk = JsonWebKey & { kid?: string };
 const fail = (why: string): never => { throw new ClaudeSignInError(`Claude sign-in failed (${why}). Try again.`); };
 
 /**
- * vidIQ's Continue with Claude: Sign in with Claude (Anthropic's OIDC, platform.claude.com/docs > Sign in with Claude),
+ * Continue with Claude: Sign in with Claude (Anthropic's OIDC, platform.claude.com/docs > Sign in with Claude),
  * authorization code + PKCE, confidential client with a client secret. Off unless CLAUDE_CLIENT_ID and
  * CLAUDE_CLIENT_SECRET are set (Claude Console > OAuth apps). Beta at Anthropic.
  */

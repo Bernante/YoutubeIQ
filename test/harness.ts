@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -11,6 +12,10 @@ import { PGlite, type PGliteInterface } from '@electric-sql/pglite';
 const tempDirs: string[] = [];
 // Registered at load, so it runs after every test in the file: Windows can't delete a folder whose database is still open.
 after(() => { for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true }); });
+
+const vidiqCalls: string[] = [];
+// Checked after every test file, because the server catches many failed requests.
+after(() => assert.deepEqual(vidiqCalls, [], 'youtubeIQ is independent of vidIQ (DECISIONS #31): the server must never ask vidiq.com'));
 
 /** A fresh temp folder, deleted once the whole test file is done. */
 export function tempDir(prefix: string): string {
@@ -38,6 +43,7 @@ export function fakeFetch(fixtures: Record<string, unknown> | Responder = {}) {
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     calls.push({ url, init });
+    if (/(^|\.)vidiq\.com$/i.test(new URL(url).hostname)) vidiqCalls.push(url);
     if (url.startsWith('https://api.telegram.org/')) {
       telegram.push(init?.body ? JSON.parse(String(init.body)) : null);
       // A Responder may answer Telegram too (e.g. to make sends fail); otherwise every send succeeds.

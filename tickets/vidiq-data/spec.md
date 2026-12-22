@@ -1,6 +1,6 @@
 # Spec: vidIQ's own data in youtubeIQ
 
-Status: ready-for-agent
+Status: history. Replaced by `tickets/own-data/` (`docs/DECISIONS.md` #31); its code was removed in own-data 02.
 
 Sources: `docs/DECISIONS.md` #27 and #28 (win on any conflict), `docs/vidiq-access.md` (research), `docs/PARITY.md`.
 
