@@ -5,7 +5,7 @@ import type { Params, Store } from './store.ts';
 
 /** Parents before children (foreign keys). A new table must be added here or to SKIPPED, or the copy refuses to run. */
 const TABLES = [
-  'quota_ledger', 'quota_warnings', 'channels', 'videos', 'video_snapshots', 'channel_snapshots', 'job_runs', 'alerts',
+  'quota_ledger', 'quota_warnings', 'channels', 'videos', 'video_snapshots', 'video_looks', 'channel_snapshots', 'job_runs', 'alerts',
   'alert_history', 'keyword_cache', 'keyword_searches', 'saved_keywords', 'settings', 'chart_videos', 'chart_entries',
   'chart_channels', 'for_you_ideas', 'rising_keywords', 'rising_views',
 ];

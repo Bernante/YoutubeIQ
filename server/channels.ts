@@ -64,6 +64,14 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     return { channels, updatedAt };
   }
 
+  /** My own channel: the followed one, else asked from YouTube by its handle (1 unit). */
+  async function mine(): Promise<{ id: string; uploadsPlaylist: string }> {
+    const own = await store.get<{ id: string; uploadsPlaylist: string }>('SELECT id, uploads_playlist AS "uploadsPlaylist" FROM channels WHERE lower(handle) = $1', ['@' + norm(deps.myHandle)])
+      ?? await deps.youtube.getChannel({ handle: deps.myHandle });
+    if (!own) throw new ChannelNotFoundError(`YouTube has no channel ${deps.myHandle} (AGENT_DESK_HANDLE).`);
+    return own;
+  }
+
   /** Adds one channel. Already tracked: returns it without calling YouTube when we can tell from the input. */
   async function add(input: string) {
     const ref = parseChannelInput(input);
@@ -166,7 +174,7 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     return byChannel;
   }
 
-  return { list, add, addMany, numbers, searchByName, remove, snapshotDaily, dailyTotals };
+  return { list, mine, add, addMany, numbers, searchByName, remove, snapshotDaily, dailyTotals };
 }
 
 export type Channels = ReturnType<typeof createChannels>;

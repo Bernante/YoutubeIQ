@@ -5,9 +5,12 @@ type Quota = Pick<ReturnType<typeof createQuotaLedger>, 'charge'>;
 export class YouTubeError extends Error {
   /** YouTube's HTTP status; undefined when it could not be reached. */
   readonly status?: number;
-  constructor(message: string, status?: number) {
+  /** YouTube's own word for what went wrong, such as commentsDisabled. */
+  readonly reason?: string;
+  constructor(message: string, status?: number, reason?: string) {
     super(message);
     this.status = status;
+    this.reason = reason;
   }
 }
 
@@ -44,6 +47,13 @@ export type VideoInfo = {
   likes: number | null;
   comments: number | null;
 };
+
+export type Comment = {
+  id: string; videoId: string | null; text: string; author: string; authorChannelId: string | null; authorImage: string | null;
+  likes: number; publishedAt: string; edited: boolean;
+};
+/** `replies` holds the first few (YouTube sends 5 at most); `replyCount` counts them all. */
+export type CommentThread = Comment & { replyCount: number; replies: Comment[] };
 
 /** search.list options that narrow a video search. */
 export type VideoSearch = { regionCode?: string; relevanceLanguage?: string; publishedAfter?: string; videoDuration?: string };
@@ -96,6 +106,14 @@ function toVideoInfo(v: any): VideoInfo {
   };
 }
 
+function toComment(c: any): Comment {
+  const s = c.snippet;
+  return {
+    id: c.id, videoId: s.videoId ?? null, text: s.textDisplay ?? '', author: s.authorDisplayName ?? '', authorChannelId: s.authorChannelId?.value ?? null,
+    authorImage: s.authorProfileImageUrl ?? null, likes: Number(s.likeCount ?? 0), publishedAt: s.publishedAt, edited: s.updatedAt !== s.publishedAt,
+  };
+}
+
 /** The only code that calls the YouTube Data API. Every call is charged to the quota ledger first. */
 export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: string; quota: Quota }) {
   let spent = 0;
@@ -112,7 +130,7 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
       throw new YouTubeError(`Can't reach YouTube (${err instanceof Error ? err.message : err}). Check the internet connection.`);
     }
     const body = await res.json().catch(() => null);
-    if (!res.ok) throw new YouTubeError(`YouTube API error: ${body?.error?.message ?? `HTTP ${res.status}`}`, res.status);
+    if (!res.ok) throw new YouTubeError(`YouTube API error: ${body?.error?.message ?? `HTTP ${res.status}`}`, res.status, body?.error?.errors?.[0]?.reason);
     return body;
   }
 
@@ -178,6 +196,20 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     return body?.items?.[0]?.brandingSettings?.channel?.keywords ?? '';
   }
 
+  /** commentThreads.list (1 unit): 100 public comment threads of one video, or of all of a channel's videos (by time only). */
+  async function getComments(about: { videoId: string } | { channelId: string }, order: 'time' | 'relevance', pageToken?: string): Promise<{ comments: CommentThread[]; next?: string }> {
+    const body = await call('commentThreads', {
+      part: 'snippet,replies', ...('videoId' in about ? { videoId: about.videoId } : { allThreadsRelatedToChannelId: about.channelId }),
+      order, maxResults: '100', textFormat: 'plainText', ...(pageToken ? { pageToken } : {}),
+    }, 1);
+    return {
+      comments: (body?.items ?? []).map((t: any) => ({
+        ...toComment(t.snippet.topLevelComment), replyCount: Number(t.snippet.totalReplyCount ?? 0), replies: (t.replies?.comments ?? []).map(toComment),
+      })),
+      next: body?.nextPageToken,
+    };
+  }
+
   /** search.list (1 unit, and 1 of the day's 100 searches, however many are asked): the top 50 videos YouTube shows for a phrase, each one's channel, and its total result estimate. */
   async function searchVideos(q: string, narrow: VideoSearch = {}): Promise<{ total: number; ids: string[]; channelIds: string[] }> {
     const body = await call('search', { part: 'snippet', type: 'video', maxResults: '50', q, ...narrow }, 1);
@@ -191,7 +223,7 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     return { ids: (body?.items ?? []).map((i: any) => i.id?.channelId).filter(Boolean) };
   }
 
-  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getChart, getChannelKeywords, searchVideos, searchChannels, unitsSpent: () => spent };
+  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getChart, getChannelKeywords, getComments, searchVideos, searchChannels, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;

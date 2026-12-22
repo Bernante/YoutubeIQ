@@ -27,7 +27,7 @@ export type TopSearchTerms =
   | { connected: true; days: number; terms: SearchTerm[]; updatedAt: string };
 
 /** A YouTube Analytics report, in the words of Google's API. */
-export type ReportQuery = { startDate: string; endDate: string; metrics: string[]; dimensions: string[]; filters?: string; sort: string; maxResults: number };
+export type ReportQuery = { startDate: string; endDate: string; metrics: string[]; dimensions: string[]; filters?: string; sort?: string; maxResults?: number };
 export type Report = { columnHeaders?: { name: string }[]; rows?: (string | number | null)[][] };
 
 /** YouTube searches that led to my videos, most views first: the last `days` Pacific days, today included. */
@@ -179,10 +179,10 @@ export function createAnalytics(deps: {
     const row = await readRow();
     if (!row) return { connected: false };
     if (row.status === 'revoked') return { connected: false, reconnect: true };
-    const { metrics, dimensions, ...rest } = query;
+    const { metrics, dimensions, maxResults, ...rest } = query;
     const url = new URL(REPORTS);
     url.search = new URLSearchParams({
-      ids: 'channel==MINE', metrics: metrics.join(','), dimensions: dimensions.join(','), ...rest, maxResults: String(query.maxResults),
+      ids: 'channel==MINE', metrics: metrics.join(','), dimensions: dimensions.join(','), ...rest, ...(maxResults ? { maxResults: String(maxResults) } : {}),
     }).toString();
     let res: Response;
     try {
@@ -199,6 +199,8 @@ export function createAnalytics(deps: {
       throw err;
     }
     if (res.status === 403) {
+      const said = (await res.json().catch(() => null) as { error?: { message?: string } } | null)?.error?.message;
+      if (said && !/has not been used|disabled/i.test(said)) throw new YouTubeError(`YouTube Analytics refused: ${said}`);
       throw new YouTubeError('YouTube Analytics refused (403): turn on the YouTube Analytics API in Google Cloud (APIs & Services > Library), then try again.');
     }
     if (!res.ok) throw new YouTubeError(`YouTube Analytics answered ${res.status}. Try again later.`);
