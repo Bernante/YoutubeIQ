@@ -59,3 +59,20 @@ Neither is compared with an outside number, because there is none to compare wit
 - The hours of the check that found the change are left out. Whole days only, or the time of day would look like an effect.
 - No percentage without a full day of checks on both sides, or with fewer than 100 views before the change.
 - It can't tell two changes within 3 days apart, or a change from anything else that happened then.
+
+## Title and thumbnail scores (own-data 05, 2026-12-23)
+
+Both are checklists, not forecasts of views, and every answer says so.
+
+**Title score** (`server/title-score.ts`): length 30, search phrase 25 (left out when none is given), a number 15, clarity 30. The points are our choice, because the data gives little to go on. On the 777 scored videos of the 12 channels we follow, share that got at least twice the usual views:
+
+| | Long videos (369) | Shorts (408) |
+|---|---|---|
+| With a number / without | 19% / 16% | 24% / 13% |
+| 21 to 60 characters / 61 or more | 16-20% / 19% | 15-18% / 7% |
+| One dash, colon or bar / none | 15% / 18% | 11% / 17% |
+| One word in capitals / none | 19% / 18% | 23% / 16% |
+
+Emoji, hashtags and several capital words were too rare to measure (under 10 videos each); they cost points because they make a title harder to read.
+
+**Thumbnail score** (`THUMBNAIL_RULES` in `server/ai-tools.ts`): Claude rates text, subject, contrast, curiosity and fit from 0 to 20; our sum is the score. Asked twice about the same 10 thumbnails, the two scores were 0 to 3 points apart. It does not follow views: the channel's one hit (14 times its usual views) got 66, the others 57 to 72. Whether it picks the better thumbnail more often than chance is thumbnails-video 01's test.

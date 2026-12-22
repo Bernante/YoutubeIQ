@@ -200,6 +200,22 @@ test('with the laptop off Groq answers when a key is set; with it on, the job wa
   assert.equal((await job(on.id)).state, 'done');
 });
 
+test("a question with a picture or a very long one waits for the laptop: Groq can't take it, and answers the others meanwhile", async (t) => {
+  const groq = groqWith(() => ({ reply: 'from groq' }));
+  const { h, ai, job } = await app(t, { env: WITH_GROQ, groq: groq.respond });
+  const picture = 'https://i.ytimg.com/vi/aaaaaaaaaaa/maxresdefault.jpg';
+  const seen = await ai.add('look', { ...QUESTION, picture });
+  const long = await ai.add('reply', { ...QUESTION, data: { comment: 'x'.repeat(30_000) } });
+  const text = await ai.add('reply', QUESTION);
+  await h.app.jobs.run('hourly');
+  assert.equal((await job(long.id)).state, 'waiting');
+  assert.deepEqual([(await job(seen.id)).state, text.state, groq.calls], ['waiting', 'done', 1]);
+  const claude = fakeClaude({ reply: 'nice' });
+  await ai.work(claude.ask);
+  assert.deepEqual([(await job(seen.id)).state, claude.asked[0].picture], ['done', picture]);
+  await assert.rejects(ai.add('look', { ...QUESTION, picture: 'https://example.com/a.jpg' }), /YouTube's own/);
+});
+
 test("Claude's limit: the job waits, one try an hour, one Telegram message, then it goes on", async (t) => {
   const { h, ai, job } = await app(t);
   const { id } = await ai.add('reply', QUESTION);

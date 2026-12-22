@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { LimitError, SleptError, type Ask } from './ai-jobs.ts';
+import { readPicture } from './pictures.ts';
 
 const TIMEOUT_MS = 3 * 60_000; // two tries must fit in the 10 minutes after which another worker takes the job (ai-jobs.ts)
 const SLEPT_MS = 30_000; // stopped this much later than the limit: the laptop was asleep meanwhile
@@ -7,16 +8,18 @@ const SLEPT_MS = 30_000; // stopped this much later than the limit: the laptop w
 const ENV = ['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'COMSPEC', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
   'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'USERNAME', 'USER', 'LANG', 'CLAUDE_CONFIG_DIR'];
 /** No tools, MCP servers, skills, hooks, CLAUDE.md or saved chat. Never --bare: it skips the plan's login (checked 2026-12-23). */
-const FLAGS = ['--output-format', 'json', '--safe-mode', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence'];
+const FLAGS = ['--safe-mode', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence'];
+/** Text goes in as it is. A picture needs Claude Code's message form, which it only takes together with a line of output for every step. */
+const TEXT = ['--output-format', 'json'], WITH_PICTURE = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
 const SIGN_IN = 'Claude on the laptop is not signed in with a Claude plan. Open a terminal, run "claude" and sign in with /login.';
 
-type Result = { is_error?: boolean; result?: string; api_error_status?: number | null; structured_output?: unknown };
+type Result = { type?: string; is_error?: boolean; result?: string; api_error_status?: number | null; structured_output?: unknown };
 
 /**
  * Claude Code on this computer, signed in with the owner's plan. `cwd`: an empty folder, so it finds no project files.
- * `command` and `timeoutMs` are for tests.
+ * `command`, `timeoutMs` and `fetch` are for tests.
  */
-export function createClaude(deps: { env: Record<string, string | undefined>; cwd: string; command?: string[]; timeoutMs?: number }) {
+export function createClaude(deps: { env: Record<string, string | undefined>; cwd: string; command?: string[]; timeoutMs?: number; fetch?: typeof globalThis.fetch }) {
   const [program, ...first] = deps.command ?? ['claude'];
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
   // Windows writes some names in mixed case (Path).
@@ -39,10 +42,21 @@ export function createClaude(deps: { env: Record<string, string | undefined>; cw
     child.stdin.end(input);
   });
 
-  const ask: Ask = async ({ system, user, schema }) => {
-    const out = await run(['-p', ...FLAGS, '--model', deps.env.CLAUDE_MODEL?.trim() || 'sonnet', '--system-prompt', system, '--json-schema', JSON.stringify(schema)], user);
-    let result: Result;
-    try { result = JSON.parse(out); } catch { throw new Error("Claude's answer could not be read."); }
+  /** The question with its picture, as one message. */
+  async function withPicture(user: string, url: string): Promise<string> {
+    const { type, base64 } = await readPicture(deps.fetch ?? globalThis.fetch, url);
+    const content = [{ type: 'image', source: { type: 'base64', media_type: type, data: base64 } }, { type: 'text', text: user }];
+    return JSON.stringify({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }) + '\n';
+  }
+
+  const ask: Ask = async ({ system, user, schema, picture }) => {
+    const input = picture ? await withPicture(user, picture) : user;
+    const out = await run(['-p', ...(picture ? WITH_PICTURE : TEXT), ...FLAGS, '--model', deps.env.CLAUDE_MODEL?.trim() || 'sonnet', '--system-prompt', system, '--json-schema', JSON.stringify(schema)], input);
+    let result: Result | undefined;
+    try {
+      result = picture ? out.trim().split('\n').map((text): Result => JSON.parse(text)).findLast((r) => r.type === 'result') : JSON.parse(out);
+    } catch { /* told below */ }
+    if (!result) throw new Error("Claude's answer could not be read.");
     if (!result.is_error) return result.structured_output;
     const text = result.result ?? '';
     if (result.api_error_status === 429 || /hit your .*limit|usage limit/i.test(text)) throw new LimitError(text);

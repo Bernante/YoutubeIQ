@@ -199,3 +199,5 @@ export function createMyChannel(deps: { analytics: Analytics; channels: Channels
 
   return { analytics, traffic, 'video-numbers': videoNumbers, curve, videos, comments, audience, transcript };
 }
+
+export type MyChannel = ReturnType<typeof createMyChannel>;

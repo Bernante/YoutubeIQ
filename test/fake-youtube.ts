@@ -43,7 +43,7 @@ function videoItem(v: FakeVideo, channels: FakeChannel[]) {
       title: v.title, description: v.description ?? '', publishedAt: v.publishedAt, channelId: v.channelId, tags: v.tags,
       channelTitle: channels.find((c) => c.id === v.channelId)?.title ?? '', categoryId: v.categoryId ?? '22',
       liveBroadcastContent: v.upcoming ? 'upcoming' : 'none', ...(v.language ? { defaultAudioLanguage: v.language } : {}),
-      thumbnails: { medium: { url: `https://i.ytimg.example/${v.id}.jpg` } },
+      thumbnails: { medium: { url: `https://i.ytimg.com/${v.id}.jpg` } },
     },
     contentDetails: { duration: isoDuration(v.durationSec) },
     statistics: { viewCount: String(v.views), ...(v.likes === null ? {} : { likeCount: String(v.likes) }), commentCount: String(v.comments) },

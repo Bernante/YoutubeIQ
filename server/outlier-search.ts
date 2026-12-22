@@ -126,3 +126,5 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
 
   return { search, similar, usualViews };
 }
+
+export type OutlierSearch = ReturnType<typeof createOutlierSearch>;

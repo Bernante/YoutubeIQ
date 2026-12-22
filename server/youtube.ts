@@ -42,6 +42,8 @@ export type VideoInfo = {
   durationSec: number;
   tags: string[];
   thumbnail: string | null;
+  /** The thumbnail at its full size, for the AI. */
+  picture: string | null;
   upcoming: boolean;
   views: number;
   likes: number | null;
@@ -99,6 +101,7 @@ function toVideoInfo(v: any): VideoInfo {
     durationSec: durationSeconds(v.contentDetails?.duration),
     tags: v.snippet.tags ?? [],
     thumbnail: (t.medium ?? t.default)?.url ?? null,
+    picture: (t.maxres ?? t.medium ?? t.default)?.url ?? null, // the sizes between have black bars
     upcoming: v.snippet.liveBroadcastContent === 'upcoming',
     views: Number(v.statistics?.viewCount ?? 0),
     likes: count(v.statistics?.likeCount),
