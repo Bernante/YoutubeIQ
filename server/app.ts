@@ -24,6 +24,7 @@ import { databaseBytes, openStore } from './store.ts';
 import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { createTracker } from './tracker.ts';
 import { createVideoHistory } from './video-history.ts';
+import { createVideoLooks } from './video-looks.ts';
 import { createYouTube, YouTubeError } from './youtube.ts';
 
 export type AppDeps = {
@@ -94,10 +95,8 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['POST', /^\/api\/keywords\/for-you\/run$/],
 ];
 
-/** Rebuilt on our own data by own-data tickets 03 (my channel) and 05 (AI tools). */
+/** Rebuilt on our own AI by own-data ticket 05. */
 const NOT_YET: ReadonlyArray<readonly [method: string, path: RegExp]> = [
-  ['GET', /^\/api\/my-channel\/(comments|curve|audience)$/],
-  ['GET', /^\/api\/videos\/[\w-]{11}\/(changes|transcript)$/],
   ['POST', /^\/api\/ai\/(title-score|thumbnail-score|titles|chapters|comment-replies)$/],
 ];
 
@@ -161,7 +160,8 @@ export function createApp(deps: AppDeps) {
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
   const searches = createSearches({ store, now: deps.now });
   const channels = createChannels({ store, youtube, searches, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
-  const tracker = createTracker({ store, youtube, now: deps.now });
+  const looks = createVideoLooks({ store, fetch: deps.fetch, now: deps.now });
+  const tracker = createTracker({ store, youtube, looks, now: deps.now });
   const outlierSearch = createOutlierSearch({ youtube, searches, tracker, now: deps.now });
   const mostViewed = createMostViewed({ store, youtube, tracker, searches, outlierSearch, now: deps.now });
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
@@ -169,10 +169,10 @@ export function createApp(deps: AppDeps) {
 
   const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
-  const myChannel = createMyChannel({ analytics, channels, tracker, now: deps.now });
+  const myChannel = createMyChannel({ analytics, channels, tracker, youtube, now: deps.now });
   const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const competitors = createCompetitors({ store, channels });
-  const videoHistory = createVideoHistory({ tracker });
+  const videoHistory = createVideoHistory({ tracker, looks });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const jobs = createJobs({
@@ -242,8 +242,11 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/videos/details') return sendJson(res, 200, await videoHistory.details(url.searchParams.get('ids') ?? ''));
     const history = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/history$/);
     if (history) return sendJson(res, 200, await videoHistory.history(history[1], url.searchParams.get('period') ?? 'all'));
-    const aboutMe = req.method === 'GET' && path.match(/^\/api\/my-channel\/(analytics|traffic|videos)$/);
-    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as 'analytics' | 'traffic' | 'videos'](url.searchParams));
+    const changed = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/changes$/);
+    if (changed) return sendJson(res, 200, await videoHistory.changes(changed[1]));
+    const aboutMe = req.method === 'GET' && path.match(/^\/api\/my-channel\/(analytics|traffic|video-numbers|curve|videos|comments|audience)$/);
+    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as Exclude<keyof typeof myChannel, 'transcript'>](url.searchParams));
+    if (req.method === 'GET' && /^\/api\/videos\/[\w-]{11}\/transcript$/.test(path)) return sendJson(res, 200, myChannel.transcript());
     const videoMatch = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]+)$/);
     if (videoMatch) {
       const video = await tracker.getVideo(videoMatch[1]);

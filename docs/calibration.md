@@ -42,3 +42,20 @@ It holds the same on two separate halves of the channels. The badge colour match
 ## Repeating this
 
 Scripts and the captured vidIQ numbers: `Agent_Desk\Research\vidIQ\rea-2026-12-14\calibration\`. The YouTube data is not kept there (30-day rule, DECISIONS #7); the scripts fetch it again for about 1,300 units (outliers) and 4,600 units (46 keywords).
+
+## Our own estimates on my channel (own-data 03, 2026-12-23)
+
+Neither is compared with an outside number, because there is none to compare with. The limits below are our choice.
+
+**Best hour to post** (`server/best-time.ts`): every view gain between two checks at most 90 minutes apart, divided by what the same video got per hour over the 24 hours around it. 1 = an average hour.
+
+- A video's first day is left out: views fall so fast then that early hours look busy whatever the time is. With views falling as 1 / age from the second day on, a flat audience stays within 10% of 1 at every hour (tested).
+- It takes 1,000 views on 3 videos and 3 checks at every hour of the day. Below that: "too little data".
+- The best hour starts the busiest 3 hours in a row. They must bring at least 1.25 times an average hour, else: "no hour stands out".
+
+**Effect of a title or thumbnail change** (`vphChange` in `server/video-looks.ts`): views per hour in up to 3 days after the change against up to 3 days before, in percent.
+
+- A video already slowing down is compared with where it was heading: 0.6 of its own decay, never faster than halving every 24 hours.
+- The hours of the check that found the change are left out. Whole days only, or the time of day would look like an effect.
+- No percentage without a full day of checks on both sides, or with fewer than 100 views before the change.
+- It can't tell two changes within 3 days apart, or a change from anything else that happened then.

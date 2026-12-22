@@ -56,7 +56,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Setup keywords / setup competitors | Same | your-channel 11 |
 | Subscribers page | Dropped | own-data 02: page removed. No public source says who else your viewers watch |
 | Compare views | Same | your-channel 11 |
-| Optimize video list | Own data | data: public videos we follow (`/api/my-channel/videos`); private and scheduled ones need a wider Google permission (own-data 03); page: your-channel 02 |
+| Optimize video list | Own data | data: own-data 03: public videos straight from YouTube (`/api/my-channel/videos`), and each one's Analytics numbers (`/api/my-channel/video-numbers`); private, unlisted and scheduled ones need the wider Google permission of your-channel 01; page: your-channel 02 |
 | Unlock video (credits) | Dropped | no credits (DECISIONS #31) |
 | Video detail drawer | Same | your-channel 03 |
 | Title score and title suggestions | Own data | own-data 05 (`/api/ai/title-score`, `/api/ai/titles` answer "not available yet"); page: ai-tools 02 |
@@ -125,13 +125,13 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Shorts pre-publish forecast | Own data | ai-tools 13 |
 | Video packages (title + thumbnail sets) | Own data | thumbnails-video 05 |
 | Channel insights via the extension (YouTube Studio data) | Own data | extension-studio 05 |
-| Transcript pipeline for chapters | Own data | own captions: own-data 03; chapters: own-data 05; page: ai-tools 03 |
+| Transcript pipeline for chapters | Own data | own captions need the wider Google permission of your-channel 01; until then `/api/videos/:id/transcript` says so (own-data 03); chapters: own-data 05; page: ai-tools 03 |
 | Likeness photo, subject images, face enhancer | Own data | thumbnails-video 04 |
 | Background AI audit trigger | Own data | ai-tools 13 |
 | Video metadata snapshots | Same | your-channel 03 |
 | Video file analysis helper (frames + Groq transcription) | Own data | ai-tools 13 |
 | Feed auto-thumbnails setting and telemetry | Same | the switch: your-channel 10; its tracking is not copied |
-| Audience activity histogram (best time to post) | Own data | our own estimate from hourly view gains: own-data 03; page: your-channel 08 |
+| Audience activity histogram (best time to post) | Own data | own-data 03 (`/api/my-channel/audience`): our own estimate of the best hour of the day from hourly view gains; no days of the week; says when there is too little data; page: your-channel 08 |
 | YouTube Data API proxy and trending videos per keyword | Same | built (quota-counted YouTube client, ticket 01) |
 | Video type reclassification and direct thumbnail upload | Own data | your-channel 02 |
 | Daily ideas language and custom ideas config | Own data | ai-tools 06 |
@@ -198,7 +198,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-13 Keyword Inspector | Own data | page built, rest keyword-extras 01 |
 | YT-14 Competitors tool | Same | page built, rest your-channel 11 |
 | YT-15 Most Viewed (trending videos) tool | Own data | own-data 01: YouTube's US charts; Trending videos and Trending Shorts score the 60 fastest with our outlier rule |
-| YT-16 Channel Audit | Own data | numbers: `/api/my-channel/analytics` and `/traffic` (own-data 02), the retention curve own-data 03; score and page: your-channel 06 |
+| YT-16 Channel Audit | Own data | numbers: `/api/my-channel/analytics` and `/traffic` (own-data 02), `/video-numbers` and the retention curve `/curve` (own-data 03); score and page: your-channel 06 |
 | YT-17 AI Coach chat panel | Own data | ai-tools 08 |
 | YT-18 AI Coach limit / upgrade / connect-channel banners | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |
 | YT-19 AI Coach agent actions and artifacts (thumbnail, clip, script, composed video) | Own data | ai-tools 08 |
@@ -225,8 +225,8 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-85 Upgrade / Max upsell modal | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | YT-86 Pin-extension popup | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only) |
 | YT-87 Firefox storage-blocked notice | Not copied | Firefox only; youtubeIQ's extension is for Chrome |
-| YT-26 Thumbnail Gallery (thumbnail history) | Own data | data: our own snapshots, own-data 03 (`/api/videos/:id/changes`); window: extension-youtube 04 |
-| YT-48 Title & thumbnail change history | Own data | data: our own snapshots, own-data 03 (`/api/videos/:id/changes`); list: extension-youtube 04 |
+| YT-26 Thumbnail Gallery (thumbnail history) | Own data | data: own-data 03 (`/api/videos/:id/changes`): the small pictures our view checks found on a followed video, 30 days; no A/B tests (YouTube doesn't show them); window: extension-youtube 04 |
+| YT-48 Title & thumbnail change history | Own data | data: own-data 03 (`/api/videos/:id/changes`): changes our view checks found on a followed video, 30 days, with the change in views per hour; list: extension-youtube 04 |
 | YT-57 Video insights panel (new watch-page scorecard) | Own data | extension-youtube 03 |
 | YT-58 Legacy watch-page scorecard (Views / Overview / AI Coach) with SEO checklist | Own data | extension-youtube 03 |
 | YT-59 Video tags viewer + copy/export | Same | page built (ticket 09), rest extension-youtube 03 |
@@ -238,7 +238,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-66 Advanced Embed generator | Same | extension-youtube 09 |
 | YT-67 Analyze dropdown (watch owner row) | Same | extension-youtube 12 |
 | YT-68 Comment insights (watch page) | Own data | one video's: ai-tools 12; no niche-wide insights |
-| YT-69 Comments filter tool (watch page) | Own data | data: own-data 03 (`/api/my-channel/comments`); page: your-channel 13 |
+| YT-69 Comments filter tool (watch page) | Own data | data: own-data 03 (`/api/my-channel/comments`): public comments, 100 a page, with the first 5 replies; page: your-channel 13 |
 | YT-70 Commenter subscriber count badge (watch) | Same | your-channel 13 |
 | YT-71 Comment reply tools (templates + AI Generate Reply) | Own data | extension-youtube 11 |
 | YT-72 Comment action toolbar (save comment) | Same | extension-youtube 11 |
@@ -295,7 +295,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-26 Copy tags / tag CSV export (Studio) | Same | extension-studio 02 |
 | ST-28 Studio preferences menu (left nav) | Same | extension-studio 01 |
 | ST-29 Auto-expand 'Show more' on edit page | Same | extension-studio 01 |
-| ST-30 Best time to post heatmap | Own data | data: own-data 03; heat map: extension-studio 05 |
+| ST-30 Best time to post heatmap | Own data | hours of the day: own-data 03; days of the week: your-channel 08; heat map: extension-studio 05 |
 | ST-35 Forecast check-in (published video) | Own data | extension-studio 09 |
 | ST-37 Logged-out suggestion teasers (title/description) | Same | extension-studio 10 (needs a signed-out browser) |
 | ST-38 Thumbnail studio (AI thumbnail generator) | Own data | thumbnails-video 03 |

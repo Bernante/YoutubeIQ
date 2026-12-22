@@ -1,6 +1,7 @@
 import { adTagged, likelyAd, outlierScores } from './outliers.ts';
 import { QuotaExceededError } from './quota.ts';
 import type { Store } from './store.ts';
+import type { VideoLooks } from './video-looks.ts';
 import type { VideoInfo, YouTube } from './youtube.ts';
 
 const HOUR = 3_600_000;
@@ -55,7 +56,7 @@ const LATEST = `
   JOIN ranked s1 ON s1.video_id = v.id AND s1.rn = 1
   LEFT JOIN ranked s2 ON s2.video_id = v.id AND s2.rn = 2`;
 
-export function createTracker(deps: { store: Store; youtube: YouTube; now: () => Date }) {
+export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pick<VideoLooks, 'record'>; now: () => Date }) {
   const { store, youtube } = deps;
 
   async function save(videos: VideoInfo[], takenAt: string) {
@@ -72,6 +73,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; now: () =>
         INSERT INTO video_snapshots (video_id, taken_at, views, likes, comments) VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT DO NOTHING`, [v.id, takenAt, v.views, v.likes, v.comments]);
     }
+    await deps.looks.record(videos.filter((v) => !v.upcoming), takenAt); // last: the counts are saved even if this fails
   }
 
   /** New uploads of every tracked channel (1 unit per channel + 1 per 50 new videos). Errors are per channel. */
@@ -144,6 +146,14 @@ export function createTracker(deps: { store: Store; youtube: YouTube; now: () =>
     return { ...row, snapshots };
   }
 
+  /** Every view check of a channel's videos (30 days at most), oldest first, by video. */
+  async function viewChecks(channelId: string) {
+    const rows = await store.all<{ id: string; takenAt: string; views: number }>(`
+      SELECT s.video_id AS id, s.taken_at AS "takenAt", s.views FROM video_snapshots s JOIN videos v ON v.id = s.video_id
+      WHERE v.channel_id = $1 ORDER BY s.taken_at`, [channelId]);
+    return Map.groupBy(rows, (r) => r.id);
+  }
+
   /** Every tag used by a channel's stored videos, with how many videos use it, most used first. */
   async function channelTags(channelId: string) {
     const counts = new Map<string, number>();
@@ -153,7 +163,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; now: () =>
     return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => ({ tag, videos: count }));
   }
 
-  return { pollUploads, snapshotDue, videos, storedIds, listVideos, getVideo, channelTags };
+  return { pollUploads, snapshotDue, videos, storedIds, listVideos, getVideo, viewChecks, channelTags };
 }
 
 export type Tracker = ReturnType<typeof createTracker>;

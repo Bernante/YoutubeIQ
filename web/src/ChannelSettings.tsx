@@ -17,7 +17,7 @@ export function ChannelConnection({ role }: { role: Me['role'] | null }) {
   const owner = role === 'owner';
 
   const remove = () => {
-    if (!confirm('Remove the Google connection? Top Search Terms stops working until you connect again. Your videos and channel stay as they are.')) return;
+    if (!confirm('Remove the Google connection? Top Search Terms and the numbers of your channel stop working until you connect again. Your videos and channel stay as they are.')) return;
     api('DELETE', '/api/analytics/connection').then(() => setRemoved(true), (e: Error) => setFailed(e.message));
   };
 
@@ -43,7 +43,7 @@ export function ChannelConnection({ role }: { role: Me['role'] | null }) {
           ) : role && <p className="hint">Only the owner can connect the channel.</p>}
         </div>
       )}
-      <p className="hint">Read-only: youtubeIQ reads your channel's YouTube Analytics and changes nothing. Google ends the connection after 7 days; Telegram reminds you the day before.</p>
+      <p className="hint">Read-only: youtubeIQ reads your channel's YouTube Analytics and changes nothing. It can't see your private, unlisted and scheduled videos or your captions: those need a wider Google permission, which it doesn't ask for yet. Google ends the connection after 7 days; Telegram reminds you the day before.</p>
     </section>
   );
 }

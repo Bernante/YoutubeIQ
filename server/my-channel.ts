@@ -1,15 +1,20 @@
 import { type Analytics, type Report } from './analytics.ts';
 import { PERIODS } from './analytics-periods.ts';
 import { InputError, type Channels } from './channels.ts';
+import { estimateBestHour } from './best-time.ts';
 import { pacificDay } from './pacific.ts';
-import type { Tracker } from './tracker.ts';
-import { YouTubeError } from './youtube.ts';
+import { QuotaExceededError } from './quota.ts';
+import { parseVideoInput, VideoNotFoundError } from './tags.ts';
+import { isShort, type Tracker } from './tracker.ts';
+import { YouTubeError, type YouTube } from './youtube.ts';
 
 const DAY = 86_400_000;
 /** YouTube counts the last days late: reports end at the last day it has counted, at most this many days ago. */
 const LATE_DAYS = 3;
 /** Since this day YouTube counts a view from the first frame, so `views` runs higher; `engagedViews` did not change. */
 const VIEWS_CHANGED = '2026-08-27';
+const BEFORE_YOUTUBE = '2005-01-01'; // a report from here on covers a video's whole life
+const NEEDS_MORE = 'need a wider Google permission than youtubeIQ asks for today';
 
 /** A day's numbers that can be added up: our name, and YouTube's. */
 const SUMS = {
@@ -48,12 +53,18 @@ function changes(now: Totals, before: Totals, viewsFrom: 'views' | 'engagedViews
 }
 
 /** My own channel's numbers: YouTube Analytics through the Google connection, and the videos we follow. */
-export function createMyChannel(deps: { analytics: Analytics; channels: Channels; tracker: Tracker; now: () => Date }) {
+export function createMyChannel(deps: { analytics: Analytics; channels: Channels; tracker: Tracker; youtube: YouTube; now: () => Date }) {
   function period(q: URLSearchParams): number {
     const days = Number(q.get('days') ?? 28);
     if (!(PERIODS as readonly number[]).includes(days)) throw new InputError('days must be 7, 28 or 90');
     return days;
   }
+
+  /** The last `days` Pacific days, today included. */
+  const lastDays = (days: number) => ({ startDate: pacificDay(new Date(deps.now().getTime() - (days - 1) * DAY)), endDate: pacificDay(deps.now()) });
+
+  /** My channel's row on Competitors; undefined when it isn't followed. */
+  const followedMine = async () => (await deps.channels.list()).channels.find((c) => c.isMine);
 
   /** The last 7, 28 or 90 days day by day, their totals, and the change against as many days before: one call for all of it. */
   async function analytics(q: URLSearchParams) {
@@ -82,9 +93,8 @@ export function createMyChannel(deps: { analytics: Analytics; channels: Channels
 
   /** Where the views of the last 7, 28 or 90 days came from, most views first. */
   async function traffic(q: URLSearchParams) {
-    const days = period(q), now = deps.now();
     const answer = await deps.analytics.report({
-      startDate: pacificDay(new Date(now.getTime() - (days - 1) * DAY)), endDate: pacificDay(now),
+      ...lastDays(period(q)),
       metrics: ['views', 'engagedViews', 'estimatedMinutesWatched'], dimensions: ['insightTrafficSourceType'], sort: '-views', maxResults: 50,
     });
     if (!answer.connected) return answer;
@@ -95,17 +105,97 @@ export function createMyChannel(deps: { analytics: Analytics; channels: Channels
     };
   }
 
-  /** My channel's public videos, newest first: the ones we follow. */
-  async function videos() {
-    const mine = (await deps.channels.list()).channels.find((c) => c.isMine);
-    const own = mine ? (await deps.tracker.videos(mine.id)).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)) : [];
+  /** Every video watched in the last 7, 28 or 90 days with its own numbers, most views first (YouTube gives 200 at most). */
+  async function videoNumbers(q: URLSearchParams) {
+    const answer = await deps.analytics.report({
+      ...lastDays(period(q)),
+      metrics: ['views', 'engagedViews', 'estimatedMinutesWatched', 'averageViewDuration', 'averageViewPercentage', 'subscribersGained', 'subscribersLost', 'likes', 'comments', 'shares'],
+      dimensions: ['video'], sort: '-views', maxResults: 200,
+    });
+    if (!answer.connected) return answer;
+    const rows = table(answer.report), mine = await followedMine();
+    const known = new Map<string, { title: string; thumbnail: string | null; publishedAt: string }>(mine ? (await deps.tracker.videos(mine.id)).map((v) => [v.id, v]) : []);
+    const unknown = rows.map((r) => String(r.video)).filter((id) => !known.has(id));
+    let missing: string | null = null;
+    try {
+      const found = unknown.length ? await deps.youtube.getVideos(unknown) : []; // 1 unit per 50
+      for (const v of found) known.set(v.id, v);
+      if (found.length < unknown.length) missing = `Videos without a title are private or deleted. The titles of private ones ${NEEDS_MORE}.`;
+    } catch (err) {
+      if (!(err instanceof YouTubeError || err instanceof QuotaExceededError)) throw err;
+      missing = err instanceof QuotaExceededError ? "Some titles are missing: today's YouTube units are used up." : 'Some titles are missing: YouTube could not be asked just now.';
+    }
     return {
-      videos: own.map((v) => ({
-        id: v.id, title: v.title, publishedAt: v.publishedAt, type: v.isShort ? 'short' as const : 'long' as const,
-        thumbnail: v.thumbnail, views: v.views, likes: v.likes, comments: v.comments,
-      })),
+      connected: true as const, missing, videos: rows.map((r) => {
+        const v = known.get(String(r.video)), num = (name: string) => Number(r[name] ?? 0);
+        return {
+          id: String(r.video), title: v?.title ?? null, thumbnail: v?.thumbnail ?? null, publishedAt: v?.publishedAt ?? null,
+          views: num('views'), engagedViews: num('engagedViews'), minutes: num('estimatedMinutesWatched'),
+          averageViewDuration: num('averageViewDuration'), averageViewPercentage: num('averageViewPercentage'), // seconds, percent
+          subscribersGained: num('subscribersGained'), subscribersLost: num('subscribersLost'), likes: num('likes'), comments: num('comments'), shares: num('shares'),
+        };
+      }).sort((a, b) => b.views - a.views),
     };
   }
 
-  return { analytics, traffic, videos };
+  /**
+   * Audience retention of one of my videos over its whole life: at each part of the video (0 to 1) how many are watching
+   * (1 = every view; more when parts are watched again), and how that compares to videos of the same length (0.5 = as most).
+   */
+  async function curve(q: URLSearchParams) {
+    const video = parseVideoInput(q.get('video') ?? '');
+    const answer = await deps.analytics.report({
+      startDate: BEFORE_YOUTUBE, endDate: pacificDay(deps.now()), dimensions: ['elapsedVideoTimeRatio'],
+      metrics: ['audienceWatchRatio', 'relativeRetentionPerformance'], filters: 'video==' + video,
+    });
+    if (!answer.connected) return answer;
+    const points = table(answer.report).map((r) => ({
+      at: Number(r.elapsedVideoTimeRatio), watching: Number(r.audienceWatchRatio), comparedToOthers: r.relativeRetentionPerformance === null ? null : Number(r.relativeRetentionPerformance),
+    })).sort((a, b) => a.at - b.at);
+    if (points.length) return { connected: true as const, points };
+    return { connected: true as const, points, notice: "YouTube has no retention curve for this video: it has too few views so far, or it isn't on your channel." };
+  }
+
+  /** My channel's public videos, newest first, 50 a page (2 units). */
+  async function videos(q: URLSearchParams) {
+    const { uploads, next } = await deps.youtube.getUploadsPage((await deps.channels.mine()).uploadsPlaylist, q.get('pageToken') || undefined);
+    const found = uploads.length ? await deps.youtube.getVideos(uploads.map((u) => u.videoId)) : [];
+    return {
+      videos: found.filter((v) => !v.upcoming).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).map((v) => ({
+        id: v.id, title: v.title, description: v.description, tags: v.tags, publishedAt: v.publishedAt, durationSec: v.durationSec,
+        type: isShort(v.durationSec) ? 'short' as const : 'long' as const, thumbnail: v.thumbnail, views: v.views, likes: v.likes, comments: v.comments,
+      })),
+      nextPageToken: next ?? null, missing: `Private, unlisted and scheduled videos are not in this list: they ${NEEDS_MORE}.`,
+    };
+  }
+
+  /** Public comment threads with their first replies, 100 a page (1 unit): of all my videos, or of one video. */
+  async function comments(q: URLSearchParams) {
+    const order = q.get('order') ?? 'time';
+    if (order !== 'time' && order !== 'relevance') throw new InputError('order must be time or relevance');
+    const video = q.get('video') ? parseVideoInput(q.get('video')!) : null;
+    if (order === 'relevance' && !video) throw new InputError('YouTube sorts by relevance for one video only (?video=...)');
+    try {
+      const { comments, next } = await deps.youtube.getComments(video ? { videoId: video } : { channelId: (await deps.channels.mine()).id }, order, q.get('pageToken') || undefined);
+      return { comments, nextPageToken: next ?? null };
+    } catch (err) {
+      const reason = err instanceof YouTubeError ? err.reason : undefined;
+      if (reason === 'commentsDisabled') return { comments: [], nextPageToken: null, notice: 'Comments are turned off here.' };
+      if (reason === 'videoNotFound') throw new VideoNotFoundError();
+      throw err;
+    }
+  }
+
+  /** The best hour to post: our own estimate from how my videos' views grew hour by hour. */
+  async function audience(q: URLSearchParams) {
+    const timezone = q.get('timezone') || 'UTC';
+    try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }); } catch { throw new InputError('timezone must be a name like Asia/Manila'); }
+    const mine = await followedMine();
+    return estimateBestHour(mine ? [...(await deps.tracker.viewChecks(mine.id)).values()] : null, timezone);
+  }
+
+  /** A video's own captions: nothing without the wider permission (your-channel 01), and the page is told so. */
+  const transcript = () => ({ lines: null, missing: `Captions of your own videos ${NEEDS_MORE}.` });
+
+  return { analytics, traffic, 'video-numbers': videoNumbers, curve, videos, comments, audience, transcript };
 }

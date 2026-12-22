@@ -12,7 +12,7 @@ const VIDEO = video.id;
 
 /** An app whose database still has what the old vidIQ connection left there. */
 async function app(t: { after: (fn: () => unknown) => void }) {
-  const youtube = fakeYouTube([rival], [video], { all: [video], 28: [], 24: [] });
+  const youtube = fakeYouTube([rival, fakeChannel(1, '@agentdesk')], [video], { all: [video], 28: [], 24: [] });
   const h = await startTestApp({ now: NOW, env: { ...TEST_ENV, TOKEN_KEY: 'a-test-token-key-that-is-long-enough-123' }, fixtures: (url, init) => (url.pathname === '/youtube/v3/search'
     ? { items: [{ id: { videoId: video.id, channelId: rival.id }, snippet: { channelId: rival.id } }] } : youtube(url, init)) });
   t.after(h.close);
@@ -32,7 +32,8 @@ test('an old vidIQ connection left in the database is never used, and its stored
     '/api/keywords?q=claude', '/api/keywords/list?q=claude&tab=matching', '/api/keywords/for-you', '/api/keywords/rising?scope=niche', '/api/keywords/top-search-terms',
     '/api/outliers', '/api/outliers/search?kind=video', '/api/outliers/search?kind=video&q=claude', '/api/outliers/similar?video=' + VIDEO, '/api/trending?kind=video', '/api/most-viewed',
     '/api/channels/discover?q=claude', '/api/channels/discover', '/api/channels/suggested', `/api/competitors?ids=${rival.id}`, '/api/videos', '/api/tags?video=' + VIDEO,
-    '/api/videos/details?ids=' + VIDEO, `/api/videos/${VIDEO}/history`, '/api/my-channel/analytics', '/api/my-channel/traffic', '/api/my-channel/videos']) {
+    '/api/videos/details?ids=' + VIDEO, `/api/videos/${VIDEO}/history`, '/api/my-channel/analytics', '/api/my-channel/traffic', '/api/my-channel/videos',
+    '/api/my-channel/video-numbers', '/api/my-channel/curve?video=' + VIDEO, '/api/my-channel/audience', `/api/videos/${VIDEO}/changes`, `/api/videos/${VIDEO}/transcript`]) {
     const { status, body } = await h.get(path);
     assert.equal(status, 200, path);
     assert.doesNotMatch(JSON.stringify(body), /vidiq/i, path);
@@ -54,10 +55,6 @@ test("vidIQ's own routes are gone", async (t) => {
 
 test('what is being rebuilt on our own data says so', async (t) => {
   const h = await app(t);
-  for (const path of ['my-channel/comments', 'my-channel/curve', 'my-channel/audience', `videos/${VIDEO}/changes`, `videos/${VIDEO}/transcript`]) {
-    const { status, body } = await h.get('/api/' + path);
-    assert.deepEqual([status, body.error], [501, 'Not available yet.'], path);
-  }
   for (const tool of ['title-score', 'thumbnail-score', 'titles', 'chapters', 'comment-replies']) {
     const { status, body } = await h.send('POST', '/api/ai/' + tool, {});
     assert.deepEqual([status, body.error], [501, 'Not available yet.'], tool);
