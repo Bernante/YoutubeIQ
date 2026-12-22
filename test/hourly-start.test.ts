@@ -119,6 +119,21 @@ test('3 hours without an hourly run send one Telegram message, and the next only
   assert.equal((await start(4 * HOUR)).length, 2); // a new outage
 });
 
+test('a message about missed runs that Telegram did not take is sent at the next late start', async (t) => {
+  let down = true;
+  const yt = fakeYouTube([]);
+  const h = await startTestApp({ now: NOW, fixtures: (url, init) => (url.hostname !== 'api.telegram.org' ? yt(url, init) : down ? Response.json({ ok: false }, { status: 500 }) : undefined) });
+  t.after(h.close);
+  await h.app.jobs.startHourly();
+  h.clock.advance(4 * HOUR);
+  assert.equal((await h.app.jobs.startHourly()).status, 'ok');
+  down = false;
+  h.clock.advance(5 * HOUR);
+  await h.app.jobs.startHourly();
+  assert.match(texts(h.telegram).at(-1)!, /no hourly run for 5 hours/);
+  assert.equal(h.telegram.length, 2); // the refused one and this one
+});
+
 test('a run that Vercel cut off does not block the next start, does not count as a run, and is reported once', async (t) => {
   const ch = fakeChannel(1, '@a');
   const yt = fakeYouTube([ch], [fakeVideo(ch, hoursBefore(5))]);

@@ -113,10 +113,11 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
       : [];
   }
 
-  /** A Telegram message that never fails the job: a send that fails is only printed. */
-  async function tell(text: string) {
-    await deps.telegram.send(text).catch((err) => console.error(`Telegram message not sent: ${reason(err)}`));
-  }
+  /** A Telegram message that never fails the job: a send that fails is only printed. True: it was sent. */
+  const tell = (text: string) => deps.telegram.send(text).then(() => true, (err) => {
+    console.error(`Telegram message not sent: ${reason(err)}`);
+    return false;
+  });
 
   /**
    * Online nobody watches the job log, so a failed run says so on Telegram, but only when it is news: the run before
@@ -176,8 +177,9 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     }
     // The insert is the claim: of two starts at once, only one sends the message.
     if (gap !== null && gap >= MISSED_MS && await store.run('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT DO NOTHING', [MISSED_TOLD, JSON.stringify(iso())])) {
-      await tell(`youtubeIQ: no hourly run for ${Math.floor(gap / (60 * MINUTE))} hours (the last one started ${last!.startedAt.slice(0, 16).replace('T', ' ')} UTC). `
+      const sent = await tell(`youtubeIQ: no hourly run for ${Math.floor(gap / (60 * MINUTE))} hours (the last one started ${last!.startedAt.slice(0, 16).replace('T', ' ')} UTC). `
         + `${ifLate ? "GitHub's backup" : 'Vercel'} is starting one now; views per hour are rough for that time.`);
+      if (!sent) await store.run('DELETE FROM settings WHERE key = $1', [MISSED_TOLD]); // the next late start tries again
     }
     return run('hourly');
   }
