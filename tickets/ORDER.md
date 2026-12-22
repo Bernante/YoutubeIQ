@@ -1,6 +1,6 @@
 # Build order
 
-One new session per ticket (DECISIONS #32). Take the first row that says "to do". When it is live, change its state to "done" and update `docs/HANDOFF.md`. States: to do, done, blocked (reason in the handoff).
+One new session per ticket (DECISIONS #32), built as `docs/agents/build-one-ticket.md` says. Take the first row that says "to do". When it is live, change its state to "done" and update `docs/HANDOFF.md`. States: to do, done, blocked (reason in the handoff).
 
 Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where one asks for vidIQ's data, credits, locked rows, a live vidIQ check or Groq as the main AI, #31 wins: use our own data and the AI queue of own-data 04. If nothing is left to build after that, mark it done and say why.
 
@@ -13,6 +13,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 3 | [My channel straight from Google](own-data/issues/03-my-channel-straight-from-google.md) | done |
 | 4 | [AI on the laptop: queue and worker](own-data/issues/04-ai-on-the-laptop-queue-and-worker.md) | to do |
 | 5 | [Titles, scores, chapters and replies from our AI](own-data/issues/05-titles-scores-chapters-and-replies.md) | to do |
+| 5b | [The hourly job really runs every hour](own-data/issues/06-hourly-job-every-hour.md) | to do |
 
 ## 2. The other features
 
