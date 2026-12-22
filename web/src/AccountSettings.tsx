@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import type { WorkerStatus } from '../../server/ai-jobs.ts';
 import { api, type Me } from './api.ts';
 import { ChannelConnection } from './ChannelSettings.tsx';
 import { ManageTopics, type ForYouList } from './ForYouKeywords.tsx';
 import { useApi } from './use-api.ts';
+import { ago } from './video.tsx';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
@@ -19,6 +21,7 @@ export function AccountSettings({ me }: { me: Me | null }) {
       {me.role === 'owner' && <Team />}
       <ChannelConnection role={me.role} />
       <Topics owner={me.role === 'owner'} />
+      {me.role === 'owner' && <LaptopAi />}
       <Limits />
     </div>
   );
@@ -52,6 +55,22 @@ function Topics({ owner }: { owner: boolean }) {
         </>
       )}
       {managing && list && <ManageTopics list={list} onSaved={setList} onClose={() => setManaging(false)} />}
+    </section>
+  );
+}
+
+/** Whether the AI worker on the owner's laptop is running (`npm run ai-worker`). */
+function LaptopAi() {
+  const { data, error } = useApi<WorkerStatus>('/api/ai/worker');
+  return (
+    <section className="card">
+      <div className="card-head"><h2>AI on your laptop</h2>{data && <span className="role">{data.on ? 'On' : 'Off'}</span>}</div>
+      {error ? <p className="notice notice--error">{error}</p> : !data ? <p className="hint">Loading…</p> : (
+        <p className="hint">
+          {data.on ? 'Claude on your laptop answers the AI tools, on your own Claude plan.'
+            : `Your laptop's AI is off${data.seenAt ? ` (last seen ${ago(data.seenAt)})` : ''}. Questions wait until it is on again.`}
+        </p>
+      )}
     </section>
   );
 }

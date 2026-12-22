@@ -1,3 +1,4 @@
+import { LimitError } from './ai-jobs.ts';
 import { reason } from './alerts.ts';
 
 const URL_CHAT = 'https://api.groq.com/openai/v1/chat/completions';
@@ -6,8 +7,6 @@ const DEFAULT_SMALL = 'openai/gpt-oss-20b';
 const TIMEOUT_MS = 20_000; // "Run now" has 60 s on Vercel for this and the keyword scores
 
 export class GroqError extends Error {}
-/** Groq's free limit is used up for now (DECISIONS #9: wait and try again every hour). */
-export class GroqLimitError extends GroqError {}
 
 /** The only code that calls Groq. */
 export function createGroq(deps: { env: Record<string, string | undefined>; fetch: typeof globalThis.fetch }) {
@@ -32,7 +31,7 @@ export function createGroq(deps: { env: Record<string, string | undefined>; fetc
     } catch (err) {
       throw new GroqError(`Can't reach Groq (${reason(err)}).`);
     }
-    if (res.status === 429) throw new GroqLimitError("Groq's free limit is used up for now.");
+    if (res.status === 429) throw new LimitError("Groq's free limit is used up for now.");
     const body = await res.json().catch(() => null);
     if (!res.ok) throw new GroqError(`Groq error: ${body?.error?.message ?? `HTTP ${res.status}`}`);
     try {

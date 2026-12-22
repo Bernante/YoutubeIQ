@@ -277,6 +277,7 @@ export function pruneYouTubeData(store: Store, now: Date) {
     await tx.run('INSERT INTO alert_history SELECT video_id FROM alerts WHERE at < $1 ON CONFLICT DO NOTHING', [cutoff]);
     await tx.run('DELETE FROM alerts WHERE at < $1', [cutoff]);
     await tx.run('DELETE FROM keyword_cache WHERE fetched_at < $1', [cutoff]);
+    await tx.run('DELETE FROM ai_jobs WHERE created_at < $1', [cutoff]); // titles and comments are YouTube data
     await tx.run('DELETE FROM for_you_ideas WHERE updated_at < $1', [cutoff]);
     await tx.run('DELETE FROM rising_views WHERE day < $1', [pacificDay(new Date(cutoff))]);
     await tx.run('DELETE FROM rising_keywords WHERE ids_at < $1', [cutoff]); // a top 10 is YouTube data too

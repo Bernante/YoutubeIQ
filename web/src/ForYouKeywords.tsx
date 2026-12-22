@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Download, Gem, Search, X } from 'lucide-react';
+import type { JobView } from '../../server/ai-jobs.ts';
 import { toCsv } from '../../server/csv.ts';
 import { SEARCH_LIMIT } from '../../server/searches.ts';
+import { AiJobStatus, isOpen } from './AiJob.tsx';
 import { api, quotaChanged, type Me } from './api.ts';
 import { NO_FILTERS, type KeywordFilters } from './keyword-filters.ts';
 import type { KeywordScore } from './Keywords.tsx';
@@ -9,7 +11,7 @@ import { Chip } from './Outliers.tsx';
 import { n } from './video.tsx';
 
 export type Idea = { keyword: string; words: number; score: KeywordScore | null; topic?: string };
-export type ForYouList = { topics: string[]; custom: boolean; ideas: Idea[]; updatedAt: string | null; searchesUsed: number; outdated: boolean; waiting: boolean };
+export type ForYouList = { topics: string[]; custom: boolean; ideas: Idea[]; updatedAt: string | null; searchesUsed: number; outdated: boolean; job: JobView | null };
 type RunResult = ForYouList & { status: 'ok' | 'error' | 'skipped'; detail: string | null };
 
 const MAX_TOPICS = 5;
@@ -24,13 +26,15 @@ export const demandText = (s: KeywordScore) => (s.rare ? 'Rarely searched' : n(s
 export function ForYouStatus({ list, role, onChange }: { list: ForYouList; role: Me['role'] | null; onChange: (list: ForYouList) => void }) {
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  async function run() {
+  /** `again`: the AI failed to find the topics, so ask it once more. */
+  async function run(again = false) {
     setRunning(true);
     setNotice(null);
     try {
+      if (again) await api('POST', '/api/ai/topics', {});
       const { status, detail, ...next } = await api<RunResult>('POST', '/api/keywords/for-you/run', {});
       onChange(next);
-      setNotice(detail ?? (status === 'ok' && !next.ideas.length ? 'YouTube has no ideas for these topics. Try other topics with Manage.' : null));
+      setNotice(next.job && status !== 'skipped' ? null : detail ?? (status === 'ok' && !next.ideas.length ? 'YouTube has no ideas for these topics. Try other topics with Manage.' : null));
     } catch (err) {
       setNotice((err as Error).message);
     } finally {
@@ -38,20 +42,26 @@ export function ForYouStatus({ list, role, onChange }: { list: ForYouList; role:
       quotaChanged();
     }
   }
-  const runNow = role === 'owner' && (
+  /** The AI's topics are there: score their ideas. */
+  const jobEnded = (job: JobView) => {
+    if (job.state === 'done') run();
+    else onChange({ ...list, job }); // failed: "Run now" asks again
+  };
+  const asking = isOpen(list.job);
+  const runNow = role === 'owner' && !asking && (
     <>
-      <button className="btn btn--primary" onClick={run} disabled={running}>{running ? 'Finding ideas…' : 'Run now'}</button>
+      <button className="btn btn--primary" onClick={() => run(list.job?.state === 'failed')} disabled={running}>{running ? 'Finding ideas…' : 'Run now'}</button>
       <span className="hint">{running ? 'This takes about 20 seconds.' : RUN_COST}</span>
     </>
   );
   return (
     <>
       {notice && <p className="notice kw-status" role="status">{notice}</p>}
+      {list.job && role === 'owner' && <AiJobStatus job={list.job} onEnd={jobEnded} />}
       {!list.ideas.length ? (
         <div className="empty">
           <Search size={32} aria-hidden />
-          <strong>{list.waiting ? "Waiting for Groq's free limit" : "Ideas appear after tonight's run"}</strong>
-          {list.waiting && <p>It tries again every hour.</p>}
+          <strong>{running ? 'Finding and scoring keyword ideas…' : asking ? "The AI looks for your channel's topics first" : "Ideas appear after tonight's run"}</strong>
           <p>{list.custom ? `Keyword ideas for your topics: ${list.topics.join(', ')}.` : 'It finds 5 topics of your channel and scores 2 keyword ideas for each.'}</p>
           {runNow}
         </div>
