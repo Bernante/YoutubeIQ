@@ -11,10 +11,11 @@ const a = fakeChannel(1, '@a', 'A'), b = fakeChannel(200, '@b', 'B');
 const usual = (ch: FakeChannel, views: number, extra: Partial<FakeVideo> = {}) =>
   Array.from({ length: 6 }, (_, i) => fakeVideo(ch, hoursBefore(1_000 + i), { views, likes: views / 50, ...extra }));
 
-async function setup(uploads: FakeVideo[], opts: { charts?: Record<string, FakeVideo[]>; found?: FakeVideo[] } = {}) {
+async function setup(uploads: FakeVideo[], opts: { charts?: Record<string, FakeVideo[]>; found?: FakeVideo[]; down?: (url: URL) => boolean } = {}) {
   const youtube = fakeYouTube([a, b], uploads, { all: [], 28: [], 24: [], ...opts.charts });
   const asked: string[] = [];
   const h = await startTestApp({ now: NOW, fixtures: (url, init) => {
+    if (opts.down?.(url)) return new Response('{}', { status: 503 });
     if (url.pathname !== '/youtube/v3/search') return youtube(url, init);
     asked.push(url.searchParams.get('q')!);
     return { items: (opts.found ?? []).map((v) => ({ id: { videoId: v.id }, snippet: { channelId: v.channelId } })) };
@@ -58,6 +59,17 @@ test('Trending spends no search, scores each video once a day, and the score fol
   assert.deepEqual(scores((await h.get('/api/trending?kind=video')).body), [[hit.id, 12]]);
 });
 
+test('a channel YouTube could not answer for goes without a score only until the next look', async (t) => {
+  const hit = fakeVideo(a, hoursBefore(20), { views: 9_000, likes: 200 });
+  let down = true;
+  const { h } = await setup([hit, ...usual(a, 1_000)], { charts: { all: [hit] }, down: (url) => down && url.searchParams.get('playlistId')?.startsWith('UULF') === true });
+  t.after(h.close);
+  await h.app.jobs.run('hourly');
+  assert.deepEqual(scores((await h.get('/api/trending?kind=video')).body), [[hit.id, null]]);
+  down = false;
+  assert.deepEqual(scores((await h.get('/api/trending?kind=video')).body), [[hit.id, 9]]);
+});
+
 test('Trending scores the 60 fastest videos and leaves the rest out', async (t) => {
   const many = Array.from({ length: 70 }, (_, i) => fakeVideo(a, hoursBefore(10), { views: 1_000 + i * 100, likes: 100 }));
   const { h } = await setup(many, { charts: { all: many } });
@@ -79,6 +91,16 @@ test('Similar searches a video\'s title words and first tags, and leaves the vid
   const before = await used();
   await h.get('/api/outliers/similar?video=https://youtu.be/' + video.id);
   assert.deepEqual(await used(), before);
+});
+
+test('Similar uses the hashtags of a title that has nothing else; a video without any words says so', async (t) => {
+  const tagged = fakeVideo(a, hoursBefore(100), { title: '#ai #shorts', tags: [], durationSec: 30 }), wordless = fakeVideo(a, hoursBefore(90), { title: '🔥🔥', tags: [] });
+  const { h, asked } = await setup([tagged, wordless]);
+  t.after(h.close);
+  assert.equal((await h.get('/api/outliers/similar?video=' + tagged.id)).status, 200);
+  assert.deepEqual(asked, ['ai shorts']);
+  const { status, body } = await h.get('/api/outliers/similar?video=' + wordless.id);
+  assert.deepEqual([status, body.error], [400, 'This video has no words in its title or tags to search for.']);
 });
 
 test('Similar on a Short looks for Shorts; an unknown video or link is refused without a search', async (t) => {

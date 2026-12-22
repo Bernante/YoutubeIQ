@@ -26,7 +26,7 @@ function compareOne(points: Point[], end: number, days: number, parts: number): 
   /** Gain per day between two counts; null when they are the same one. */
   const rate = (a: Point, b: Point) => (b.t > a.t ? ((b.total - a.total) * DAY) / (b.t - a.t) : null);
   const now = rate(from, last), then = rate(previous, from);
-  const known = Math.abs(from.t - start) <= tolerance(days) && Math.abs(previous.t - before) <= tolerance(days);
+  const known = end - last.t <= DAY && Math.abs(from.t - start) <= tolerance(days) && Math.abs(previous.t - before) <= tolerance(days);
 
   function totalAt(t: number) {
     if (t < first.t || t > last.t) return null;

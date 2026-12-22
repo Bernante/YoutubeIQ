@@ -34,8 +34,8 @@ export function CompareBoard({ data, colors, anyTracked, onTrack }: {
   const pick = (m: Metric, avg: boolean) => { setMetric(m); setAverage(avg); };
 
   const rows = data?.channels ?? [], until = data?.until ?? null;
-  /** Channels counted for less than the period: their numbers cover only the days since then. */
-  const late = rows.filter((r) => until && (!r.since || Date.parse(until) - Date.parse(r.since) < DAYS[period] * DAY));
+  /** Channels counted for less than the period (a day less is fine: the 30th day is being deleted): their numbers cover only the days since then. */
+  const late = rows.filter((r) => until && (!r.since || Date.parse(until) - Date.parse(r.since) < (DAYS[period] - 1) * DAY));
   const empty = !rows.some((r) => !r.isMine);
   const byAmount = ranked(rows, amount), byGrowth = ranked(rows, growth);
   const most = Math.max(0, ...rows.map(amount));

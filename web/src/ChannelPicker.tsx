@@ -86,7 +86,7 @@ export function ChannelPicker({ mine, others, selected, select, reload, isOwner 
       {name && <div className="found-channels"><ChannelResults path={'/api/channels/search?q=' + encodeURIComponent(name)} canTrack={isOwner} onTracked={reload}
         hint={(d) => `${d.channels.length} channels for "${name}"`} empty="YouTube found no channels for this name." /></div>}
       {suggest && <div className="found-channels"><ChannelResults path="/api/channels/suggested" canTrack={isOwner} onTracked={reload}
-        hint={() => 'Found most often for your Saved and For you keywords'} empty="Nothing to suggest yet. Suggestions come from searches of your Saved and For you keywords, so run For you or search a saved keyword first." /></div>}
+        hint={() => 'Found most often in your keyword searches of the last 30 days'} empty="Nothing to suggest yet. Suggestions come from your keyword searches of the last 30 days, so search a keyword or run For you first." /></div>}
       <div className="picker-head">
         <strong>Comparing {selected.length + 1} {selected.length ? 'channels' : 'channel'}</strong>
         <button className="link-btn" disabled={selected.length === others.length} onClick={() => select(others.map((c) => c.id))}>Select all</button>

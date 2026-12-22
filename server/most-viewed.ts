@@ -16,7 +16,7 @@ export type ChartCategory = 'all' | (typeof CATEGORIES)[number];
 /** Our niche (AI agents and Claude tools for non-coders) until the owner changes it in settings. */
 const DEFAULT_NICHE = ['ai', 'ai agent', 'ai agents', 'claude', 'chatgpt', 'gpt', 'gemini', 'openai', 'anthropic', 'automation'];
 const MAX_NICHE = 50;
-export const PERIOD_DAYS = { '48h': 2, '7d': 7, '30d': 30 } as const;
+const PERIOD_DAYS = { '48h': 2, '7d': 7, '30d': 30 } as const;
 const SORTS = ['vph', 'views', 'score'] as const;
 const TRENDING = 60; // videos scored per list: 1 to 4 units per channel, and the charts hold about 600 channels
 
@@ -199,7 +199,7 @@ export function createMostViewed(deps: {
     const missing = ids.filter((id) => !known.has(key(id)));
     const made = missing.length ? await deps.outlierSearch.usualViews(missing, kind) : new Map<string, number | null>();
     const updatedAt = deps.now().toISOString();
-    await deps.searches.keepAll(new Map(missing.map((id) => [key(id), { views: made.get(id) ?? null, updatedAt }])));
+    await deps.searches.keepAll(new Map([...made].map(([id, views]) => [key(id), { views, updatedAt }])));
     return new Map(ids.map((id) => [id, known.get(key(id))?.views ?? made.get(id) ?? null]));
   }
 

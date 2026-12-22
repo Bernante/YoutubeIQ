@@ -7,7 +7,7 @@ import { isShort, newVideo, type Tracker } from './tracker.ts';
 import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
 
 /** How far back a search looks, in months. */
-export const WINDOW_MONTHS = { video: 6, short: 3 } as const;
+const WINDOW_MONTHS = { video: 6, short: 3 } as const;
 type Kind = keyof typeof WINDOW_MONTHS;
 /** YouTube's own list of a channel's long videos or Shorts: this + the channel ID without its UC. */
 const UPLOADS_LIST = { video: 'UULF', short: 'UUSH' } as const;
@@ -24,8 +24,9 @@ function monthsAgo(now: Date, months: number): string {
 
 /** What finds videos like this one: its title's words, or one of its first tags (`|` is "or" in YouTube's search). */
 function similarPhrase(video: VideoInfo): string {
-  const words = (text: string) => normalize(text.replace(/#\S+/g, ' ').replace(/[^\p{L}\p{N}']+/gu, ' ')); // a "-" would leave the next word out
-  return [...new Set([video.title, ...video.tags.slice(0, SIMILAR_TAGS)].map(words).filter(Boolean))].join('|');
+  const words = (text: string) => normalize(text.replace(/[^\p{L}\p{N}']+/gu, ' ')); // a "-" would leave the next word out
+  const texts = [video.title.replace(/#\S+/g, ' '), ...video.tags.slice(0, SIMILAR_TAGS)];
+  return [...new Set(texts.map(words).filter(Boolean))].join('|') || words(video.title); // a title of hashtags only
 }
 
 /** Outliers across all of YouTube for a phrase, each video scored against its own channel. */
@@ -34,10 +35,10 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
 
   /**
    * The videos each of `wanted` is scored against: the ones just before it in its channel's list. Reads pages until
-   * they are all there; one further back than MAX_PAGES is compared with the 10 oldest read. Empty when a page can't be
-   * read, so only that channel's videos go without a score.
+   * they are all there; one further back than MAX_PAGES is compared with the 10 oldest read. Null when a page can't be
+   * read, so only that channel's videos go without a score; empty when the channel has no such list.
    */
-  async function comparedWith(channelId: string, wanted: string[], kind: Kind): Promise<string[]> {
+  async function comparedWith(channelId: string, wanted: string[], kind: Kind): Promise<string[] | null> {
     const list: string[] = [];
     try {
       let next: string | undefined;
@@ -49,7 +50,7 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
       }
     } catch (err) {
       if (!(err instanceof YouTubeError)) throw err;
-      return [];
+      return err.status === 404 ? [] : null;
     }
     return wanted.flatMap((id) => {
       const oldestStart = Math.max(list.length - MEDIAN_OF, 0); // near the end, or not reached: the 10 oldest we have
@@ -59,21 +60,24 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
     });
   }
 
-  /** Costs 1 unit per 50 channels, 1 to 4 per channel for its uploads list, and 1 per 50 videos compared with. */
+  /** `unread`: channels YouTube did not answer for just now. Costs 1 unit per 50 channels, 1 to 4 per channel for its uploads list, and 1 per 50 videos compared with. */
   async function scoreAll(found: VideoInfo[], kind: Kind, takenAt: string) {
     const channelIds = [...new Set(found.map((v) => v.channelId))];
     const subscribers = new Map((await youtube.getChannels(channelIds)).map((c) => [c.id, c.subscribers]));
-    const ids = new Set<string>();
+    const ids = new Set<string>(), unread = new Set<string>();
     for (let i = 0; i < channelIds.length; i += AT_ONCE) {
-      for (const list of await Promise.all(channelIds.slice(i, i + AT_ONCE)
-        .map((id) => comparedWith(id, found.filter((v) => v.channelId === id).map((v) => v.id), kind)))) list.forEach((id) => ids.add(id));
+      await Promise.all(channelIds.slice(i, i + AT_ONCE).map(async (channelId) => {
+        const list = await comparedWith(channelId, found.filter((v) => v.channelId === channelId).map((v) => v.id), kind);
+        if (list) list.forEach((id) => ids.add(id));
+        else unread.add(channelId);
+      }));
     }
     found.forEach((v) => ids.delete(v.id));
     const others = (await youtube.getVideos([...ids])).filter((v) => !v.upcoming);
     const toVideo = (v: VideoInfo) => newVideo(v, subscribers.get(v.channelId) ?? null, takenAt);
     const videos = found.map(toVideo);
     const scores = outlierScores([...videos, ...others.map(toVideo)]);
-    return videos.map((v) => ({ ...v, outlierScore: scores.get(v.id) ?? null }));
+    return { videos: videos.map((v) => ({ ...v, outlierScore: scores.get(v.id) ?? null })), unread };
   }
 
   /** Every result for a phrase, scored; kept 24 hours. `match` is YouTube's own order ("Best match"). */
@@ -85,7 +89,7 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
     return searches.once(`outliers-scored:${kind}:${phrase}`, async () => {
       const found = new Map((await youtube.getVideos(ids)).filter((v) => !v.upcoming).map((v) => [v.id, v]));
       const ordered = [...new Set(ids)].flatMap((id) => found.get(id) ?? []).filter((v) => isShort(v.durationSec) === (kind === 'short'));
-      const videos = (await scoreAll(ordered, kind, updatedAt)).map((v, i) => ({ ...v, match: i + 1 }));
+      const videos = (await scoreAll(ordered, kind, updatedAt)).videos.map((v, i) => ({ ...v, match: i + 1 }));
       return { videos, updatedAt };
     });
   }
@@ -110,13 +114,14 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
       if (!video) throw new VideoNotFoundError();
       return { title: video.title, phrase: similarPhrase(video), kind: isShort(video.durationSec) ? 'short' as const : 'video' as const, updatedAt: deps.now().toISOString() };
     });
+    if (!phrase) throw new InputError('This video has no words in its title or tags to search for.');
     return { title, ...await search(phrase, { kind }, false, videoId) };
   }
 
-  /** The usual views of each video's channel (what its score divides by); null without a score. Videos YouTube no longer gives are missing. */
+  /** The usual views of each video's channel (what its score divides by); null without a score. Missing: videos YouTube no longer gives, and those of a channel it did not answer for. */
   async function usualViews(ids: string[], kind: Kind): Promise<Map<string, number | null>> {
-    const scored = await scoreAll(await youtube.getVideos(ids), kind, deps.now().toISOString());
-    return new Map(scored.map((v) => [v.id, v.outlierScore ? v.views / v.outlierScore : null]));
+    const { videos, unread } = await scoreAll(await youtube.getVideos(ids), kind, deps.now().toISOString());
+    return new Map(videos.filter((v) => !unread.has(v.channelId)).map((v) => [v.id, v.outlierScore ? v.views / v.outlierScore : null]));
   }
 
   return { search, similar, usualViews };

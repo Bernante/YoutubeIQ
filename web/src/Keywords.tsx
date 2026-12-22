@@ -104,7 +104,7 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
           <div className="subtabs" role="group" aria-label="Keyword ideas">
             {(Object.keys(LISTS) as ListName[]).map((k) => <button key={k} className={'subtab' + (k === kind ? ' on' : '')} aria-pressed={k === kind} onClick={() => setKind(k)}>{LISTS[k]}</button>)}
           </div>
-          {list?.incomplete && <p className="hint" role="status">YouTube's autocomplete did not answer every question, so some ideas are missing. Open the list again to retry.</p>}
+          {list?.incomplete && <p className="hint" role="status">YouTube's autocomplete did not answer every question, so some ideas are missing. Reload the page to try again.</p>}
         </>
       )}
       {error && sub !== 'rank' && sub !== 'tags' && <p className="notice notice--error">{error}</p>}

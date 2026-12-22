@@ -26,12 +26,11 @@ export function createCompetitors(deps: { store: Store; channels: Channels }) {
   }
 
   /**
-   * Channels that come up in the kept search results of the most of my keywords (Saved and For you), then with the most
-   * videos, and aren't tracked. No search: 1 unit for their numbers, free again for 24 hours.
+   * Channels that come up in the kept search results of the most niche keywords (Saved, For you and searched in the last
+   * 30 days, DECISIONS #25), then with the most videos, and aren't tracked. No search: 1 unit for their numbers, free again for 24 hours.
    */
   async function suggested() {
-    const searches = await store.all<{ payload: string }>(`SELECT payload FROM keyword_cache WHERE cache_key LIKE 'search:%'
-      AND substr(cache_key, 8) IN (SELECT keyword FROM saved_keywords UNION SELECT keyword FROM for_you_ideas)`);
+    const searches = await store.all<{ payload: string }>("SELECT payload FROM keyword_cache WHERE cache_key LIKE 'search:%'");
     const tracked = new Set((await channels.list()).channels.map((c) => c.id));
     const seen = new Map<string, { keywords: number; videos: number }>();
     for (const { payload } of searches) {

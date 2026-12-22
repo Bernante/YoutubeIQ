@@ -4,25 +4,25 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 
 | Rating | Meaning | Web app | Extension |
 |---|---|---|---|
-| **Same** | Same job, same layout, same result | 43 | 176 |
-| **Own data** | Same job and layout, but the numbers or AI text come from our sources, so they differ from vidIQ's | 56 | 86 |
+| **Same** | Same job, same layout, same result | 42 | 180 |
+| **Own data** | Same job and layout, but the numbers or AI text come from our sources, so they differ from vidIQ's | 58 | 82 |
 | **Copied via vidIQ** | Was "Can't" (needs people, courses or data only vidIQ has); same layout, content read from vidIQ (vidiq-data 11, user 2026-12-19) | 14 | 1 |
 | **Can't** | | 0 | 0 |
 | **Not copied** | Nothing a user sees (trackers that report to vidIQ, inner steps), Firefox only, or no longer shown; the reason is in the row (was part of "Skip", vidiq-data 12) | 0 | 34 |
-| **Total** | | 113 | 297 |
+| **Total** | | 114 | 297 |
 
-**2026-12-19 (DECISIONS #27, #28):** "Own data" rows move to vidIQ's own numbers through `tickets/vidiq-data/`; each of those tickets updates its rows here. The reasons below hold only while vidIQ is not connected.
+**2026-12-22 (DECISIONS #31):** youtubeIQ is independent of vidIQ. No Research or Competitors number comes from vidIQ since own-data 01; rows below that still name a vidiq-data ticket move to our own sources, or go, in own-data 02 to 05.
 
 ## Why some numbers can never match
 
 - **Search volume:** vidIQ's own estimate. YouTube gives it to nobody; ours is demand from views (`docs/keywords-rea.md`).
-- **Outlier scores are vidIQ's own** on the Videos, Shorts and Thumbnails tabs (vidiq-data 04). Tracked channels, the For You rows and Telegram alerts use our copy of its rule (`docs/calibration.md`, typically within a few percent); the lists show vidIQ's score while a vidIQ reply from the last 24 hours holds the video.
+- **Outlier scores:** our copy of the rule (`docs/calibration.md`, typically within a few percent).
 - **Outliers and Most Viewed across all of YouTube:** vidIQ has collected millions of videos for years. We see our tracked channels, YouTube's charts and what a search returns.
-- **History from before we started, and over 30 days:** from vidIQ for channels (vidiq-data 05) and videos (vidiq-data 06); without vidIQ, not available or against YouTube's storage rule (DECISIONS #7).
+- **History from before we started, and over 30 days:** not available, or against YouTube's storage rule (DECISIONS #7).
 - **AI scores and texts:** vidIQ's prompts and models run on its servers. Ours does the same job with its own wording and scores.
 - **Looks:** layout is copied; vidIQ's name, logo, graphics and code are not (DECISIONS #13).
 
-## Web app (113)
+## Web app (114)
 
 | Feature | Rating | Status |
 |---|---|---|
@@ -30,7 +30,7 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | Channel stats header with milestone progress | Same | your-channel 09 |
 | Milestones / achievements cards | Same | your-channel 09 |
 | Latest Video (launch window) card | Same | your-channel 10 |
-| Suggested Competitors card | Same (vidIQ data) | data: vidiq-data 05 (`/api/channels/suggested`); card: your-channel 10 |
+| Suggested Competitors card | Own data | data: own-data 01 (`/api/channels/suggested`: channels that come up most in the keyword searches of the last 30 days, not tracked yet); in the channel picker on Competitors; card: your-channel 10 |
 | Trending Keyword card | Own data | keyword-extras 03 |
 | Other feed card types | Own data | your-channel 10 |
 | Race to 4K | Own data (progress bar yes; the contest is theirs) | your-channel 09 |
@@ -42,19 +42,19 @@ Goal (user, 2026-12-17): every vidIQ feature in youtubeIQ, as close to 100% the 
 | My Assets | Same | thumbnails-video 03 |
 | Research hub: routes, tabs and redirects | Same | built |
 | For You dashboard | Own data | keywords, outliers and top search terms built (ticket 12); Rising card (data from ticket 14) and Breakout channels left |
-| Keywords tab: For you list, topics, Gems, filters | Own data (no search-growth filter: that number is vidIQ's own) | built (ticket 12); topics are vidIQ's own since vidiq-data 09; the keyword list is ours (vidIQ's address is blocked for servers) |
-| Top Search Terms (my channel) | Same (vidIQ data) | vidiq-data 09: vidIQ's own list, all 25 rows in its order, 0 credits (checked against vidIQ's page 2026-12-20); Google's list when vidIQ is not connected or fails. The 28 and 90 day buttons are ours |
-| Rising keywords (volume and VPH) | Own data | built (ticket 14): vidIQ's layout, pickers, filters, columns and x100 display; keywords from trending-chart tags (All) or the ones we follow (Niche), growth from daily view counts, not search volume; Monthly can't be picked (30-day rule); vidIQ's numbers: vidiq-data 17 |
-| Saved keywords | Same (vidIQ data) | built; with vidIQ connected, shows vidIQ's numbers of keywords searched (cached, never a paid call) (vidiq-data 03) |
-| Keyword search overview | Same (vidIQ data) | vidiq-data 03: overall, monthly searches ("<750" below vidIQ's threshold), competition from `vidiq_keyword_research`; top markets and views per hour not shown yet (keyword-extras 03) |
-| Related keywords, Matching terms, Questions | Matching, Questions: Same (vidIQ data); Related: Close | vidiq-data 03 (`/api/keywords/list`, Free: 3 rows + vidIQ's upsell line); buttons: keyword-extras 01. Related: vidIQ's page uses `xwords/hottersearch`, which Cloudflare blocks for servers, so the rows come from the MCP research reply (other keywords, no related score). The "N more" count is exact up to 100 rows; a full list shows 297 as vidIQ's 300-row list does |
+| Keywords tab: For you list, topics, Gems, filters | Own data | built (ticket 12, own-data 01); topics are the ones picked with Manage, or detected by Groq when a key is set (the laptop's Claude: own-data 04) |
+| Top Search Terms (my channel) | Own data | own-data 01: YouTube Analytics, 7, 28 or 90 days; needs the channel connected to Google |
+| Rising keywords (volume and VPH) | Own data | built (ticket 14, own-data 01): keywords from trending-chart tags (All) or the ones we follow (Niche); growth in real percent from daily view counts, not search volume; Monthly can't be picked (30-day rule) |
+| Saved keywords | Own data | built; our own scores; ones stored from vidIQ are not shown (own-data 01) |
+| Keyword search overview | Own data | own-data 01: our own score, competition and "Views per month" (views of the top 10 results, not search volume); 1 search, kept 24 hours; views per hour over time: keyword-extras 03 |
+| Related keywords, Matching terms, Questions | Own data | own-data 01 (`/api/keywords/list`): YouTube's autocomplete for the phrase, the phrase with a-z after it, and question words before it; free. An idea shows a score only once searched. Related score, Copy and the rest: keyword-extras 01 |
 | Bulk keyword search | Own data | keyword-extras 02 |
-| Outlier videos (Videos tab) | Same (vidIQ data) | vidiq-data 04: same videos, order and scores as vidIQ's page for "claude code" (12 of 12, 2026-12-19). Without a phrase: vidIQ's own topic text (vidiq-data 09). Paid plans: no Gems, AI label and Country chips yet |
-| Outlier Shorts (Shorts tab) | Same (vidIQ data) | vidiq-data 04: the same 15 Shorts as vidIQ's page, 4 of them in swapped places |
-| Thumbnail search and similar thumbnails | Close (vidIQ data) | vidiq-data 04: vidIQ's `vidiq_similar_thumbnails`; its web page uses another search (4 of 50 the same for one video). No picture upload (the tool takes none) |
-| Breakout channels (Channels tab) | Same (vidIQ data) | vidiq-data 05: `vidiq_channel_search`, vidIQ's order, locks and blurred cards. Without a phrase: vidIQ's own topic text (vidiq-data 09). For You row: keyword-extras 04 |
-| Trending outlier mode (hidden) | Same (vidIQ data) | vidiq-data 04: hidden on vidIQ too, so it has no button on Outliers; its data is Most Viewed > Trending |
-| Competitors page | Same (vidIQ data) | vidiq-data 05: vidIQ's 2026-12 layout; 30 days, 60 days and 12 months from `vidiq_channel_stats`. Gains can differ in the last digit (daily totals). No "video idea" button on the cards yet (ai-tools 08) |
+| Outlier videos (Videos tab) | Own data | own-data 01: 1 YouTube search per phrase, scored with our copy of the outlier rule; without a phrase, the tracked channels. Filters: views, outlier, views per hour, subscribers, published, length, exact match. No Gems, AI label or Country filter (no data for them) |
+| Outlier Shorts (Shorts tab) | Own data | own-data 01: as the Videos tab |
+| Thumbnail search and similar thumbnails | Own data | own-data 01: "Similar" searches the video's title words and tags (1 search, kept 24 hours); it compares words, not pictures. No picture upload |
+| Breakout channels (Channels tab) | Own data | own-data 01: YouTube channel search by name or topic, the owner's topics without a phrase; subscribers, views, average views; growth only for channels we count daily. Breakout and the filters: keyword-extras 04 |
+| Trending outlier mode (hidden) | Own data | own-data 01: no button on Outliers; it is Most Viewed > Trending |
+| Competitors page | Own data | own-data 01: our own daily counts, 7 or 30 days (30-day storage rule); growth against the previous period only for 7 days. No "video idea" button on the cards yet (ai-tools 08) |
 | Add competitor deep link | Same | your-channel 11 |
 | Setup keywords / setup competitors | Same | your-channel 11 |
 | Subscribers page | Copied via vidIQ (was Can't: who else your viewers watch is not in any public API); built (Free version) | vidiq-data 11 |
@@ -200,7 +200,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-12 Tools modal (full-screen vidIQ tools) | Same | extension-youtube 08 |
 | YT-13 Keyword Inspector | Own data | page built, rest keyword-extras 01 |
 | YT-14 Competitors tool | Same | page built, rest your-channel 11 |
-| YT-15 Most Viewed (trending videos) tool | Same (vidIQ data) | vidiq-data 04: Trending videos / Trending Shorts from vidIQ (50 rows per call; search and filters locked on Free, as on vidIQ), next to YouTube's US charts |
+| YT-15 Most Viewed (trending videos) tool | Own data | own-data 01: YouTube's US charts; Trending videos and Trending Shorts score the 60 fastest with our outlier rule |
 | YT-16 Channel Audit | Own data | numbers: vidiq-data 07 (`/api/my-channel/analytics`, `/traffic`, `/curve`); score and page: your-channel 06 |
 | YT-17 AI Coach chat panel | Own data | ai-tools 08 |
 | YT-18 AI Coach limit / upgrade / connect-channel banners | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |

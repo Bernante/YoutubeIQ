@@ -154,7 +154,7 @@ test('All keywords are tags shared by 2+ videos on the trending charts, with sco
 
   const body = await all();
   assert.deepEqual(body.keywords.map((r: any) => [r.keyword, r.growth, r.words]), [
-    ['claude code', 300, 2], // (2,800 - 700) / 700 * 100, the real percent; the page shows it x 100 like vidIQ
+    ['claude code', 300, 2], // (2,800 - 700) / 700 * 100, the real percent
     ['ai', 100, 1], // v1 + v3: 700 + 700 the week before, 2,100 + 700 now
   ]);
   assert.ok(body.keywords[0].score.demand > 0);

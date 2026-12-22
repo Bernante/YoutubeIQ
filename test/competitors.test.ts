@@ -57,6 +57,17 @@ test('a channel counted for less than two weeks has no growth yet, rather than a
   assert.deepEqual([views.value, views.growthPct], [700, null]);
 });
 
+test('a channel YouTube stopped giving counts for has no growth, as its last week is not this one', async (t) => {
+  const [gone, rival] = [fakeChannel(2, '@gone'), fakeChannel(3, '@rival')];
+  const { h, track, nextDay } = await setup([gone, rival]);
+  t.after(h.close);
+  await track(gone, rival);
+  for (let i = 0; i < 16; i++) await nextDay(100);
+  await h.app.store.run("DELETE FROM channel_snapshots WHERE channel_id = $1 AND taken_at > '2026-12-30'", [gone.id]);
+  const { body } = await h.get(`/api/competitors?ids=${gone.id},${rival.id}`);
+  assert.deepEqual(body.channels.map((c: any) => c.periods['7days'].views.growthPct), [null, 0]);
+});
+
 test('Compare lists my channel first', async (t) => {
   const [mine, rival] = [fakeChannel(1, '@agentdesk', 'Agent Desk'), fakeChannel(2, '@rival', 'A Rival')];
   const { h, track } = await setup([mine, rival]);
@@ -95,20 +106,19 @@ test('without a phrase the Channels tab searches my own topics, once; without to
 });
 
 test('suggested competitors come up most in the searches of my niche keywords and are not tracked yet', async (t) => {
-  const [mine, tracked, often, once, stranger] = [fakeChannel(1, '@agentdesk'), fakeChannel(2, '@tracked'), fakeChannel(3, '@often', 'Often'), fakeChannel(4, '@once', 'Once'), fakeChannel(5, '@stranger')];
+  const [mine, tracked, often, once, searched] = [fakeChannel(1, '@agentdesk'), fakeChannel(2, '@tracked'), fakeChannel(3, '@often', 'Often'), fakeChannel(4, '@once', 'Once'), fakeChannel(5, '@searched', 'Searched')];
   const v = (c: FakeChannel) => fakeVideo(c, '2026-12-10T00:00:00Z', { views: 1_000 });
   const results: Record<string, FakeVideo[]> = {
-    'ai agents': [v(mine), v(tracked), v(once), v(once), v(often)], 'claude code': [v(mine), v(tracked), v(often)], cooking: [v(stranger), v(stranger), v(stranger)],
+    'ai agents': [v(mine), v(tracked), v(once), v(once), v(often)], 'claude code': [v(mine), v(tracked), v(often)], cooking: [v(searched), v(searched), v(searched)],
   };
-  const { h, track, used } = await setup([mine, tracked, often, once, stranger], { videos: Object.values(results).flat(), search: (q) => results[q] ?? [] });
+  const { h, track, used } = await setup([mine, tracked, often, once, searched], { videos: Object.values(results).flat(), search: (q) => results[q] ?? [] });
   t.after(h.close);
   assert.deepEqual((await h.get('/api/channels/suggested')).body, { channels: [] });
   await track(tracked);
-  for (const keyword of ['ai agents', 'claude code']) await h.send('POST', '/api/keywords/saved', { keyword }); // "cooking" is searched, but not one of my keywords
   for (const q of Object.keys(results)) await h.get('/api/keywords?q=' + encodeURIComponent(q));
   const before = await used();
   const { body } = await h.get('/api/channels/suggested');
-  assert.deepEqual(body.channels.map((c: any) => [c.title, c.keywords, c.subscribers, c.avgViews]), [['Often', 2, 3_000, 5_000], ['Once', 1, 4_000, 5_000]]);
+  assert.deepEqual(body.channels.map((c: any) => [c.title, c.keywords, c.subscribers, c.avgViews]), [['Often', 2, 3_000, 5_000], ['Searched', 1, 5_000, 5_000], ['Once', 1, 4_000, 5_000]]);
   assert.equal(await used(), before);
 });
 
