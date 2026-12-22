@@ -131,7 +131,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Video metadata snapshots | Same | your-channel 03 |
 | Video file analysis helper (frames + Groq transcription) | Own data | ai-tools 13 |
 | Feed auto-thumbnails setting and telemetry | Same | the switch: your-channel 10; its tracking is not copied |
-| Audience activity histogram (best time to post) | Own data | own-data 03 (`/api/my-channel/audience`): our own estimate of the best hour of the day from hourly view gains; no days of the week; says when there is too little data; page: your-channel 08 |
+| Audience activity histogram (best time to post) | Own data | own-data 03 (`/api/my-channel/audience`): our own estimate of the best hour of the day from hourly view gains (checked every hour since own-data 06); no days of the week; says when there is too little data; page: your-channel 08 |
 | YouTube Data API proxy and trending videos per keyword | Same | built (quota-counted YouTube client, ticket 01) |
 | Video type reclassification and direct thumbnail upload | Own data | your-channel 02 |
 | Daily ideas language and custom ideas config | Own data | ai-tools 06 |

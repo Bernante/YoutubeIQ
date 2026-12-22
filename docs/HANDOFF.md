@@ -4,11 +4,13 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
+- 2026-12-23: own-data 06 is live: Vercel starts the hourly job every hour, GitHub is only the backup (DECISIONS #34). Views are checked hourly from now on; the best hour to post needs some days of that before it can say anything. **To confirm by the own-data 05 session:** only one scheduled run was seen (2026-12-22 23:13 UTC). Run `vercel schedules executions list hourly`: there must be a `scheduled` run for every hour after it. If so, tick the open box in `tickets/own-data/issues/06-hourly-job-every-hour.md`; if not, look at the Vercel log first.
+- An hourly run may take 300 seconds (32 now). A ticket that adds slow work to the hourly job must keep it well under that; the free plan has 4 CPU hours a month for the whole project.
+- The laptop's old Windows tasks (`\youtubeIQ\hourly` and `daily`) still run on the laptop's own old database, with the same YouTube key and Telegram chat. DECISIONS #8 wanted them removed at the switch to online; `npm run tasks:remove` does it. Not done here: outside this ticket.
 - 2026-12-23: own-data 04 is live: AI jobs in the database, answered by Claude on the laptop; For you topics are the first tool. Details and how to add a tool: "Built" in `tickets/own-data/issues/04-ai-on-the-laptop-queue-and-worker.md`.
 - The worker is not installed on the laptop (see "Waiting for the owner"), so on the live site AI jobs wait. For a test, run it by hand against the preview database: `DATABASE_URL=<preview address> npm run ai-worker`.
 - Not checked yet: a job on the live database. Look at one once the worker is installed.
 - Next: the first "to do" row in `tickets/ORDER.md` (own-data 05, titles, scores, chapters and replies).
-- **The hourly job is not hourly.** Since 2026-12-18 GitHub starts it only every 4 to 9 hours (before, the laptop ran it every hour). So fresh videos get 3 to 4 view checks a day, views per hour are rougher, and the best hour to post (it needs checks at most 90 minutes apart) will say "too little data". Not fixed here: it needs another free way to start the job every hour. Worth its own ticket before your-channel 07 and 08.
 - For own-data 05: the thumbnail score needs pictures in the question; `server/claude.ts` sends text only. The AI routes still answer 501 from the `NOT_YET` list in `server/app.ts`. Chapters can't use the video's captions until your-channel 01.
 - For the channel pages (your-channel): answers carry `connected: false` (and `reconnect: true` when Google ended the connection), `missing` (needs the wider permission) or `notice` (why there is nothing). Show that text, never empty numbers.
 - The answers of the Research routes still carry `searchesLeft`; no page reads it (the top bar asks `/api/keywords/limit`). It can go, with the test lines that check it.
