@@ -4,11 +4,11 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
-- 2026-12-23: own-data 02 is live. The app has no vidIQ code, pages, credits or plans any more. Details: "Built" in `tickets/own-data/issues/02-remove-vidiq.md`.
-- Next: the first "to do" row in `tickets/ORDER.md` (own-data 03, My channel straight from Google).
-- For own-data 03:
-  - `server/my-channel.ts` and `server/video-history.ts` are the files to extend. The routes to build answer 501 "Not available yet." from the `NOT_YET` list in `server/app.ts`; take each out of the list when it works. The same list holds the AI routes of own-data 05.
-  - Two old rules worth reading are in git: `git show 877be19:server/vidiq-history.ts` (`pairChanges`, `vphChange`) and `git show 877be19:server/vidiq-my-channel.ts` (`timedLines`).
+- 2026-12-23: own-data 03 is live: the routes behind the channel pages. Details: "Built" in `tickets/own-data/issues/03-my-channel-straight-from-google.md`.
+- Next: the first "to do" row in `tickets/ORDER.md` (own-data 04, AI on the laptop).
+- **The hourly job is not hourly.** Since 2026-12-18 GitHub starts it only every 4 to 9 hours (before, the laptop ran it every hour). So fresh videos get 3 to 4 view checks a day, views per hour are rougher, and the best hour to post will say "too little data" once the hourly checks of before 12-18 are older than 30 days. Not fixed here: it needs another free way to start the job every hour. Worth its own ticket before your-channel 07 and 08.
+- For own-data 05: the AI routes still answer 501 from the `NOT_YET` list in `server/app.ts`. Chapters can't use the video's captions until your-channel 01.
+- For the channel pages (your-channel): answers carry `connected: false` (and `reconnect: true` when Google ended the connection), `missing` (needs the wider permission) or `notice` (why there is nothing). Show that text, never empty numbers.
 - The answers of the Research routes still carry `searchesLeft`; no page reads it (the top bar asks `/api/keywords/limit`). It can go, with the test lines that check it.
 - On a branch preview, or without `TOKEN_KEY`, the "Connect your YouTube channel" link shows its error as plain text instead of a page (as before own-data 02).
 - For keyword-extras 01: the Related, Matching terms and Questions buttons are already on the page.
@@ -28,6 +28,9 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 Nothing blocks the next ticket.
 
 - **Top Search Terms** needs the channel connected to Google. If the page asks for it, click **Connect your YouTube channel** and sign in. While the Google app is in "Testing", Google ends this connection after 7 days.
+- **Private, unlisted and scheduled videos, and own captions** need a wider Google permission. Step 1 can be done now; step 2 only after your-channel 01 is live (the app doesn't ask for the permission before that):
+  1. Open https://console.cloud.google.com/auth/scopes and pick the youtubeIQ project at the top. Click **Add or remove scopes**. In the box **Manually add scopes** paste `https://www.googleapis.com/auth/youtube.force-ssl`, click **Add to table**, then **Update**, then **Save**.
+  2. Open the live site > account menu (bottom left) > **Channel Settings** > **Re-authenticate**. Sign in with the account that owns Agent Desk, leave every box ticked, click **Continue**.
 - **Topics** (For you, Channels tab): no Groq key is set, so new topics are not detected. Pick them on Keywords > For you > **Manage** if the ones shown are wrong. The laptop's Claude takes this over in own-data 04.
 
 Not built, and why (DECISIONS #32, 2026-12-23):

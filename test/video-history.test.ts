@@ -80,14 +80,23 @@ test('title and thumbnail changes come from our own checks, newest first, with w
   assert.equal((await h.get('/api/videos/bbbbbbbbbbb/changes')).status, 404);
 });
 
-test('a change shows how views per hour moved, once there are checks on both sides', async (t) => {
+test('a change shows how views per hour moved, once there is a full day of checks on both sides', async (t) => {
   const { video, hours, changes } = await changing(t);
-  await hours(3, 100);
+  await hours(24, 100);
   video.title = 'Second title';
   await hours(1, 500); // this hour is part old title, part new
-  assert.equal((await changes()).changes[0].vphChange, null);
-  await hours(3, 150);
+  await hours(23, 150);
+  assert.equal((await changes()).changes[0].vphChange, null, 'less than a day after: the time of day would decide');
+  await hours(1, 150);
   assert.equal((await changes()).changes[0].vphChange, 50);
+});
+
+test('a handful of views gives no percentage', async (t) => {
+  const { video, hours, changes } = await changing(t);
+  await hours(24, 1);
+  video.title = 'Second title';
+  await hours(25, 5);
+  assert.equal((await changes()).changes[0].vphChange, null);
 });
 
 test('a video already slowing down is compared with where it was heading', async (t) => {
@@ -118,14 +127,39 @@ test('changes are kept 30 days; the current title and thumbnail stay as the star
   assert.deepEqual((await changes()).changes.map((c: any) => [c.before, c.after]), [['Second title', 'Third title']]);
 });
 
-test('when no thumbnail can be read, the view checks are saved and the job says so', async (t) => {
+test('the title and thumbnail of a video YouTube no longer shows are gone after 30 days', async (t) => {
+  const { h, video, check } = await changing(t);
+  const looks = async () => Number((await h.app.store.get<{ n: number }>('SELECT count(*) AS n FROM video_looks'))!.n);
+  assert.equal(await looks(), 2);
+  video.id = 'other-video'; // the one we follow was deleted or made private
+  h.clock.advance(31 * DAY);
+  await h.app.jobs.run('daily');
+  assert.equal(await looks(), 0);
+  await check();
+});
+
+test('a thumbnail that cannot be read is tried again at the next check and does not fail the job', async (t) => {
   const { h, video, thumb, changes } = await changing(t);
-  thumb.down = true;
-  video.title = 'Second title';
+  Object.assign(thumb, { down: true, body: 'two', etag: '"2"' });
   video.views = 900;
   h.clock.advance(HOUR);
-  const run = await h.app.jobs.run('hourly');
-  assert.deepEqual([run.status, run.detail], ['error', 'View checks: No thumbnail could be read (HTTP 503).']);
-  assert.equal((await changes()).changes.length, 1);
+  assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
   assert.equal((await h.get(`/api/videos/${ID}/history`)).body.points.at(-1).views, 900);
+  thumb.down = false;
+  h.clock.advance(HOUR);
+  await h.app.jobs.run('hourly');
+  assert.deepEqual((await changes()).changes.map((c: any) => c.kind), ['thumbnail']);
+});
+
+test('when ten thumbnails in a row cannot be read, the job says so, stops asking, and keeps the counts', async (t) => {
+  const channel = fakeChannel(1, '@rival'), videos = Array.from({ length: 25 }, () => fakeVideo(channel, '2026-12-20T04:20:00Z', { views: 700 }));
+  const youtube = fakeYouTube([channel], videos);
+  const h = await startTestApp({ now: NOW, fixtures: (url, init) => (url.hostname === 'i.ytimg.example' ? new Response('busy', { status: 503 }) : youtube(url, init)) });
+  t.after(h.close);
+  await h.send('POST', '/api/channels', { input: '@rival' });
+  const run = await h.app.jobs.run('hourly');
+  assert.deepEqual([run.status, run.detail], ['error', 'Channel 1: Thumbnails could not be read (HTTP 503).']);
+  assert.equal(h.calls.filter((c) => c.url.includes('i.ytimg.example')).length, 10);
+  assert.equal((await h.get('/api/videos')).body.videos.length, 25);
+  assert.equal((await h.get(`/api/videos/${videos[24].id}/changes`)).body.since.title, NOW);
 });

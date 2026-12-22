@@ -1,24 +1,26 @@
+import { reason } from './alerts.ts';
 import type { Store } from './store.ts';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const KEPT_MS = 30 * DAY; // YouTube's storage rule (DECISIONS #7)
-const EFFECT_MS = 3 * DAY;
+const EFFECT_DAYS = 3;
+const MIN_VIEWS = 100; // with fewer views before a change, chance decides the percentage
 const AT_ONCE = 10, TIMEOUT_MS = 10_000, MAX_PICTURE = 200 * 1024;
 const PER_INSERT = 50; // a picture is about 16 KB as text
 
 type Kind = 'title' | 'thumbnail';
 type Look = { video_id: string; kind: Kind; value: string; mark: string | null };
-type Check = { takenAt: string; views: number };
+export type Check = { takenAt: string; views: number };
 type Rate = { middle: number; hours: number; perHour: number };
 
 /** Mean of `value`, each rate counting for as long as it lasted. */
 const mean = (rates: Rate[], value: (r: Rate) => number) => rates.reduce((sum, r) => sum + value(r) * r.hours, 0) / rates.reduce((sum, r) => sum + r.hours, 0);
 
 /**
- * How many percent views per hour moved after a change: the 3 days after against the 3 days before. A video already
- * slowing down is compared with where it was heading: 0.6 of its own decay (never faster than halving every 24 hours)
+ * How many percent views per hour moved after a change: up to 3 days after against up to 3 days before, whole days
+ * only, so the time of day doesn't count as an effect. A video already slowing down is compared with where it was heading: 0.6 of its own decay (never faster than halving every 24 hours)
  * over the time between the two. The check that found the change is left out, because its hours are part old, part new.
- * Null without view checks on both sides.
+ * Null without a full day of view checks on both sides, or with too few views (docs/calibration.md).
  */
 function vphChange(changedAt: string, checks: Check[]): number | null {
   const changed = Date.parse(changedAt);
@@ -28,9 +30,12 @@ function vphChange(changedAt: string, checks: Check[]): number | null {
   });
   const lastBefore = checks.findLast((c) => Date.parse(c.takenAt) < changed);
   if (!lastBefore) return null;
-  const before = rates.filter((r) => r.middle < changed && r.middle > Date.parse(lastBefore.takenAt) - EFFECT_MS);
-  const after = rates.filter((r) => r.middle > changed && r.middle < changed + EFFECT_MS);
-  if (!before.length || !after.length) return null;
+  const until = Date.parse(lastBefore.takenAt);
+  const wholeDays = (ms: number) => Math.min(EFFECT_DAYS, Math.floor(ms / DAY)) * DAY;
+  const back = wholeDays(until - Date.parse(checks[0].takenAt)), ahead = wholeDays(Date.parse(checks.at(-1)!.takenAt) - changed);
+  const before = rates.filter((r) => r.middle < until && r.middle > until - back);
+  const after = rates.filter((r) => r.middle > changed && r.middle < changed + ahead);
+  if (!before.length || !after.length || before.reduce((sum, r) => sum + r.perHour * r.hours, 0) < MIN_VIEWS) return null;
 
   let baseline = mean(before, (r) => r.perHour);
   const viewed = before.filter((r) => r.perHour > 0);
@@ -61,7 +66,7 @@ export function createVideoLooks(deps: { store: Store; fetch: typeof globalThis.
 
   /**
    * Stores each video's title and thumbnail when it differs from the last one stored. A thumbnail that can't be read is
-   * tried again at the next check; it is an error only when none could be read.
+   * tried again at the next check; when a whole group fails, the rest is not asked and the job is told.
    */
   async function record(videos: { id: string; title: string; thumbnail: string | null }[], seenAt: string) {
     if (!videos.length) return;
@@ -74,15 +79,14 @@ export function createVideoLooks(deps: { store: Store; fetch: typeof globalThis.
 
     const fresh: Look[] = videos.filter((v) => last.get('title' + v.id)?.title !== v.title)
       .map((v) => ({ video_id: v.id, kind: 'title', value: v.title, mark: null }));
-    const failed: string[] = [];
+    let down: string | null = null;
     const pictured = videos.filter((v) => v.thumbnail);
-    for (let i = 0; i < pictured.length; i += AT_ONCE) {
+    for (let i = 0; i < pictured.length && !down; i += AT_ONCE) {
       const group = pictured.slice(i, i + AT_ONCE);
       const found = await Promise.allSettled(group.map((v) => picture(v.thumbnail!, last.get('thumbnail' + v.id)?.mark ?? null)));
       for (const [n, result] of found.entries()) {
         const id = group[n].id;
-        if (result.status === 'rejected') failed.push(result.reason instanceof Error ? result.reason.message : String(result.reason));
-        else if (result.value) {
+        if (result.status === 'fulfilled' && result.value) {
           // YouTube sometimes serves the same picture anew: a new mark, no change.
           const same = last.has('thumbnail' + id) && await store.run(`
             UPDATE video_looks SET mark = $1 WHERE video_id = $2 AND kind = 'thumbnail' AND value = $3
@@ -90,6 +94,8 @@ export function createVideoLooks(deps: { store: Store; fetch: typeof globalThis.
           if (!same) fresh.push({ video_id: id, kind: 'thumbnail', ...result.value });
         }
       }
+      const failed = found.filter((r) => r.status === 'rejected');
+      if (failed.length === AT_ONCE) down = reason(failed[0].reason);
     }
     for (let i = 0; i < fresh.length; i += PER_INSERT) {
       await store.run(`
@@ -98,7 +104,7 @@ export function createVideoLooks(deps: { store: Store; fetch: typeof globalThis.
         JOIN videos v ON v.id = r.video_id
         ON CONFLICT DO NOTHING`, [JSON.stringify(fresh.slice(i, i + PER_INSERT)), seenAt]);
     }
-    if (pictured.length && failed.length === pictured.length) throw new Error(`No thumbnail could be read (${failed[0]}).`);
+    if (down) throw new Error(`Thumbnails could not be read (${down}).`);
   }
 
   /**

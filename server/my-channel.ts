@@ -3,6 +3,7 @@ import { PERIODS } from './analytics-periods.ts';
 import { InputError, type Channels } from './channels.ts';
 import { estimateBestHour } from './best-time.ts';
 import { pacificDay } from './pacific.ts';
+import { QuotaExceededError } from './quota.ts';
 import { parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { isShort, type Tracker } from './tracker.ts';
 import { YouTubeError, type YouTube } from './youtube.ts';
@@ -59,6 +60,12 @@ export function createMyChannel(deps: { analytics: Analytics; channels: Channels
     return days;
   }
 
+  /** The last `days` Pacific days, today included. */
+  const lastDays = (days: number) => ({ startDate: pacificDay(new Date(deps.now().getTime() - (days - 1) * DAY)), endDate: pacificDay(deps.now()) });
+
+  /** My channel's row on Competitors; undefined when it isn't followed. */
+  const followedMine = async () => (await deps.channels.list()).channels.find((c) => c.isMine);
+
   /** The last 7, 28 or 90 days day by day, their totals, and the change against as many days before: one call for all of it. */
   async function analytics(q: URLSearchParams) {
     const days = period(q);
@@ -86,9 +93,8 @@ export function createMyChannel(deps: { analytics: Analytics; channels: Channels
 
   /** Where the views of the last 7, 28 or 90 days came from, most views first. */
   async function traffic(q: URLSearchParams) {
-    const days = period(q), now = deps.now();
     const answer = await deps.analytics.report({
-      startDate: pacificDay(new Date(now.getTime() - (days - 1) * DAY)), endDate: pacificDay(now),
+      ...lastDays(period(q)),
       metrics: ['views', 'engagedViews', 'estimatedMinutesWatched'], dimensions: ['insightTrafficSourceType'], sort: '-views', maxResults: 50,
     });
     if (!answer.connected) return answer;
@@ -101,17 +107,27 @@ export function createMyChannel(deps: { analytics: Analytics; channels: Channels
 
   /** Every video watched in the last 7, 28 or 90 days with its own numbers, most views first (YouTube gives 200 at most). */
   async function videoNumbers(q: URLSearchParams) {
-    const days = period(q), now = deps.now();
     const answer = await deps.analytics.report({
-      startDate: pacificDay(new Date(now.getTime() - (days - 1) * DAY)), endDate: pacificDay(now),
+      ...lastDays(period(q)),
       metrics: ['views', 'engagedViews', 'estimatedMinutesWatched', 'averageViewDuration', 'averageViewPercentage', 'subscribersGained', 'subscribersLost', 'likes', 'comments', 'shares'],
       dimensions: ['video'], sort: '-views', maxResults: 200,
     });
     if (!answer.connected) return answer;
-    const followed = new Map((await deps.tracker.videos((await deps.channels.mine()).id)).map((v) => [v.id, v]));
+    const rows = table(answer.report), mine = await followedMine();
+    const known = new Map<string, { title: string; thumbnail: string | null; publishedAt: string }>(mine ? (await deps.tracker.videos(mine.id)).map((v) => [v.id, v]) : []);
+    const unknown = rows.map((r) => String(r.video)).filter((id) => !known.has(id));
+    let missing: string | null = null;
+    try {
+      const found = unknown.length ? await deps.youtube.getVideos(unknown) : []; // 1 unit per 50
+      for (const v of found) known.set(v.id, v);
+      if (found.length < unknown.length) missing = `Videos without a title are private or deleted. The titles of private ones ${NEEDS_MORE}.`;
+    } catch (err) {
+      if (!(err instanceof YouTubeError || err instanceof QuotaExceededError)) throw err;
+      missing = err instanceof QuotaExceededError ? "Some titles are missing: today's YouTube units are used up." : 'Some titles are missing: YouTube could not be asked just now.';
+    }
     return {
-      connected: true as const, videos: table(answer.report).map((r) => {
-        const v = followed.get(String(r.video)), num = (name: string) => Number(r[name] ?? 0);
+      connected: true as const, missing, videos: rows.map((r) => {
+        const v = known.get(String(r.video)), num = (name: string) => Number(r[name] ?? 0);
         return {
           id: String(r.video), title: v?.title ?? null, thumbnail: v?.thumbnail ?? null, publishedAt: v?.publishedAt ?? null,
           views: num('views'), engagedViews: num('engagedViews'), minutes: num('estimatedMinutesWatched'),
@@ -174,7 +190,7 @@ export function createMyChannel(deps: { analytics: Analytics; channels: Channels
   async function audience(q: URLSearchParams) {
     const timezone = q.get('timezone') || 'UTC';
     try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }); } catch { throw new InputError('timezone must be a name like Asia/Manila'); }
-    const mine = (await deps.channels.list()).channels.find((c) => c.isMine);
+    const mine = await followedMine();
     return estimateBestHour(mine ? [...(await deps.tracker.viewChecks(mine.id)).values()] : null, timezone);
   }
 

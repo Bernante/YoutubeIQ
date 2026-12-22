@@ -116,6 +116,7 @@ test('each video has its own YouTube Analytics numbers, most views first, with t
   await h.app.jobs.run('hourly');
   const { status, body } = await h.get('/api/my-channel/video-numbers?days=28');
   assert.deepEqual([status, body.connected, body.videos.map((v: any) => [v.id, v.title])], [200, true, [['mineeeeeeee', (await h.get('/api/videos/mineeeeeeee')).body.title], ['otherrrrrrr', null]]]);
+  assert.match(body.missing, /without a title are private or deleted/);
   const { title, thumbnail, publishedAt, ...numbers } = body.videos[0];
   assert.deepEqual(numbers, {
     id: 'mineeeeeeee', views: 40, engagedViews: 30, minutes: 95.5, averageViewDuration: 143, averageViewPercentage: 23.9,
@@ -124,6 +125,16 @@ test('each video has its own YouTube Analytics numbers, most views first, with t
   assert.deepEqual(Object.fromEntries(asked()), {
     ids: 'channel==MINE', startDate: '2026-11-23', endDate: '2026-12-20', dimensions: 'video', metrics: metrics.join(','), sort: '-views', maxResults: '200',
   });
+});
+
+test("video numbers name my public videos without following the channel, and still come when YouTube's units are used up", async (t) => {
+  const { h } = await app(t, { columnHeaders: headers('video', ['views']), rows: [['mineeeeeeee', 40]] });
+  const named = (await h.get('/api/my-channel/video-numbers')).body;
+  assert.deepEqual([named.videos[0].publishedAt, named.missing], ['2026-12-10T00:00:00Z', null]);
+  await h.app.quota.charge(10_000 - (await h.app.quota.status()).used);
+  const { status, body } = await h.get('/api/my-channel/video-numbers');
+  assert.deepEqual([status, body.videos[0].views, body.videos[0].title], [200, 40, null]);
+  assert.match(body.missing, /units are used up/);
 });
 
 test('the retention curve says how many viewers are left at each point of one video', async (t) => {
@@ -231,6 +242,22 @@ test('the best time to post is our own estimate from hourly view gains, in my ti
   assert.match(ready.note, /Our own estimate/);
   assert.equal((await audience('')).bestHour, 11, 'UTC when no time zone is given');
   assert.equal((await h.get('/api/my-channel/audience?timezone=Mars/Base')).status, 400);
+});
+
+test('an audience that is as busy at every hour gets no best hour, also while the videos slow down with age', async (t) => {
+  const videos = [1, 2, 3].map((n) => fakeVideo(channel, '2026-12-20T19:00:00Z', { id: `mine000000${n}` }));
+  const { h } = await app(t, undefined, { connected: false, videos });
+  await h.send('POST', '/api/channels', { input: '@agentdesk' });
+  await h.app.jobs.run('hourly');
+  for (let age = 1; age <= 96; age++) {
+    h.clock.advance(3_600_000);
+    for (const v of videos) v.views += Math.round(20_000 / age);
+    await h.app.jobs.run('hourly');
+  }
+  const { status, bestHour, hours, note } = (await h.get('/api/my-channel/audience')).body;
+  assert.deepEqual([status, bestHour, hours.length], ['no-clear-hour', null, 24]);
+  assert.ok(hours.every((x: any) => x.activity >= 0.9 && x.activity <= 1.1), JSON.stringify(hours));
+  assert.match(note, /No hour stands out/);
 });
 
 test('checks hours apart are not used for the best time to post', async (t) => {

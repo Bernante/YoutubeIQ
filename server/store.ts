@@ -285,6 +285,8 @@ export function pruneYouTubeData(store: Store, now: Date) {
     // A replaced title or thumbnail goes 30 days after its replacement was found; the current one stays.
     await tx.run(`DELETE FROM video_looks l WHERE EXISTS (SELECT 1 FROM video_looks later
       WHERE later.video_id = l.video_id AND later.kind = l.kind AND later.seen_at > l.seen_at AND later.seen_at < $1)`, [cutoff]);
+    // Deleted or private: no check has found the video for 30 days, so its title and picture are that old too.
+    await tx.run('DELETE FROM video_looks l WHERE NOT EXISTS (SELECT 1 FROM video_snapshots s WHERE s.video_id = l.video_id)');
     // Normally replaced every hour; this is for when the hourly job stopped running.
     await tx.run('DELETE FROM chart_videos WHERE taken_at < $1', [cutoff]);
     await tx.run('DELETE FROM chart_channels WHERE checked_at < $1', [cutoff]);
