@@ -9,7 +9,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | # | Ticket | State |
 |---|---|---|
 | 1 | [Research and Competitors on own numbers](own-data/issues/01-research-and-competitors-on-own-numbers.md) | done |
-| 2 | [Remove vidIQ](own-data/issues/02-remove-vidiq.md) | to do |
+| 2 | [Remove vidIQ](own-data/issues/02-remove-vidiq.md) | done |
 | 3 | [My channel straight from Google](own-data/issues/03-my-channel-straight-from-google.md) | to do |
 | 4 | [AI on the laptop: queue and worker](own-data/issues/04-ai-on-the-laptop-queue-and-worker.md) | to do |
 | 5 | [Titles, scores, chapters and replies from our AI](own-data/issues/05-titles-scores-chapters-and-replies.md) | to do |

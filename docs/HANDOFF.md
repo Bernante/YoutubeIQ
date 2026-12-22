@@ -4,11 +4,13 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
-- 2026-12-22: own-data 01 is live. Research, Most Viewed and Competitors use only our own data; nothing there asks vidIQ, even while the old connection exists. Details: "Built" in `tickets/own-data/issues/01-research-and-competitors-on-own-numbers.md`.
-- Next: the first "to do" row in `tickets/ORDER.md` (own-data 02, Remove vidIQ).
-- For own-data 02:
-  - Still there: the vidIQ code behind the my-channel, AI, Learn, Plans and Subscribers pages, "vidIQ not connected" and Upgrade in the side menu, the daily free-credits claim, and `test/fixtures/vidiq/` (some files have no test any more).
-  - The answers of the Research routes still carry `searchesLeft`; no page reads it now (the top bar asks `/api/keywords/limit`). It can go, with the test lines that check it.
+- 2026-12-23: own-data 02 is live. The app has no vidIQ code, pages, credits or plans any more. Details: "Built" in `tickets/own-data/issues/02-remove-vidiq.md`.
+- Next: the first "to do" row in `tickets/ORDER.md` (own-data 03, My channel straight from Google).
+- For own-data 03:
+  - `server/my-channel.ts` and `server/video-history.ts` are the files to extend. The routes to build answer 501 "Not available yet." from the `NOT_YET` list in `server/app.ts`; take each out of the list when it works. The same list holds the AI routes of own-data 05.
+  - Two old rules worth reading are in git: `git show 877be19:server/vidiq-history.ts` (`pairChanges`, `vphChange`) and `git show 877be19:server/vidiq-my-channel.ts` (`timedLines`).
+- The answers of the Research routes still carry `searchesLeft`; no page reads it (the top bar asks `/api/keywords/limit`). It can go, with the test lines that check it.
+- On a branch preview, or without `TOKEN_KEY`, the "Connect your YouTube channel" link shows its error as plain text instead of a page (as before own-data 02).
 - For keyword-extras 01: the Related, Matching terms and Questions buttons are already on the page.
 - Unfinished "Rising from vidIQ" work is kept on branch `vidiq-data-17-rising` (local only). Don't merge it.
 
