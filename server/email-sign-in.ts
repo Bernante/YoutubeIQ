@@ -14,7 +14,6 @@ const EMAIL_EVERY_MS = MINUTE; // at most one email a minute to one address
 const MIN_PASSWORD = 8;
 const MAX_PASSWORD = 200;
 
-/** vidIQ's own texts (app.vidiq.com/auth/login, read live 2026-12-19) where it has one; ours where it can't be seen without an account. */
 const MESSAGES = {
   badEmail: 'Enter a valid email address.',
   incorrect: 'Incorrect credentials. Try Google sign in instead.',
@@ -60,7 +59,7 @@ type Account = { email: string; password_hash: string; confirmed_at: string | nu
 type Purpose = 'confirm' | 'reset';
 
 /**
- * vidIQ's email + password sign-in for the team: sign up (only listed emails), confirm by email, log in, forgot / reset
+ * Email + password sign-in for the team: sign up (only listed emails), confirm by email, log in, forgot / reset
  * password. Emails go out through Resend (RESEND_API_KEY, EMAIL_FROM); without them the whole feature is off.
  */
 export function createEmailSignIn(deps: {
@@ -75,7 +74,7 @@ export function createEmailSignIn(deps: {
 
   async function send(to: string, subject: string, intro: string, link: string, button: string) {
     const html = `<div style="font:16px/24px Helvetica,Arial,sans-serif;color:#111">`
-      + `<p>${escapeHtml(intro)}</p><p><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 16px;border-radius:999px;background:#0b5ee5;color:#fff;font-weight:700;text-decoration:none">${escapeHtml(button)}</a></p>`
+      + `<p>${escapeHtml(intro)}</p><p><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 16px;border-radius:999px;background:#2fe0a0;color:#0b0f14;font-weight:700;text-decoration:none">${escapeHtml(button)}</a></p>`
       + `<p style="color:#666;font-size:14px">If you didn't ask for this, ignore this email.</p></div>`;
     let res: Response;
     try {

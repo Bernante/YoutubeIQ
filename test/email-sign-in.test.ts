@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { startTestApp, tempDir, type FetchCall } from './harness.ts';
 import { AUTH_ENV, sessionCookie } from './fake-google.ts';
 
-/** Sign-in settings plus email sending (Resend), so vidIQ's email + password form is on. */
+/** Sign-in settings plus email sending (Resend), so the email + password form is on. */
 const EMAIL_ENV = { ...AUTH_ENV, RESEND_API_KEY: 'test-resend-key', EMAIL_FROM: 'youtubeIQ <signin@yiq.example>' };
 const RESEND = 'https://api.resend.com/emails';
 const fakeResend = (url: URL) => (url.href === RESEND ? { id: 'email-1' } : undefined);
@@ -36,7 +36,7 @@ async function confirmedAccount(h: TestApp, email = 'member@gmail.com', password
   return sessionCookie(confirm)!;
 }
 
-test('the sign-in page has vidIQ\'s email form and Satoshi font when email is set up; without email settings, no dead form', async (t) => {
+test('the sign-in page has the email form when email is set up; without email settings, no dead form', async (t) => {
   const webRoot = tempDir('yiq-web-');
   writeFileSync(join(webRoot, 'index.html'), '<!doctype html><title>app</title>');
   const h = await startTestApp({ env: EMAIL_ENV, webRoot });
@@ -49,7 +49,6 @@ test('the sign-in page has vidIQ\'s email form and Satoshi font when email is se
   assert.match(html, /Already have an account\? Log in/);
   assert.match(html, /aria-label="Show password"/);
   assert.match(html, /href="\/auth\/forgot-password"/);
-  assert.match(html, /url\('\/fonts\/satoshi-variable\.woff2'\)/);
 
   const plain = await startTestApp({ env: AUTH_ENV, webRoot });
   t.after(plain.close);
@@ -219,13 +218,13 @@ test('one address gets at most one email a minute', async (t) => {
   assert.equal(emails(h.calls).length, 3);
 });
 
-test('without a sign-in only the font file is public, not the app behind a /fonts/ path', async (t) => {
+test('without a sign-in only the font files are public, not the app behind a /fonts/ path', async (t) => {
   const webRoot = tempDir('yiq-web-');
   mkdirSync(join(webRoot, 'fonts'));
-  writeFileSync(join(webRoot, 'fonts', 'satoshi-variable.woff2'), 'font');
+  writeFileSync(join(webRoot, 'fonts', 'Inter-wght.ttf'), 'font');
   writeFileSync(join(webRoot, 'app.js'), 'console.log(1)');
   const h = await startTestApp({ env: EMAIL_ENV, webRoot });
   t.after(h.close);
-  assert.equal((await h.raw('/fonts/satoshi-variable.woff2')).status, 200);
+  assert.equal((await h.raw('/fonts/Inter-wght.ttf')).status, 200);
   assert.equal((await h.raw('/fonts/..%2fapp.js')).status, 401);
 });

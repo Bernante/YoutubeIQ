@@ -1,24 +1,24 @@
 export type Tone = 'grey' | 'mint' | 'amber' | 'red';
 
-/** Outlier badge colour (LAYOUT.md 5d): vidIQ's grey / blue / purple / red cuts, in our palette. */
+/** Outlier badge colour (LAYOUT.md 5d): grey / mint / amber / red. */
 export function badgeTone(score: number): Tone {
   return score < 2 ? 'grey' : score < 5 ? 'mint' : score < 13 ? 'amber' : 'red';
 }
 
-// The formats below are vidIQ's, read from its cards on 2026-12-19 (test/badge.test.ts).
+// Checked in test/badge.test.ts.
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact' });
 /** "10K", "2.9K", "378K": one decimal only under 10. */
 export const shortNumber = (x: number) => compact.format(x);
 export const outlierText = (score: number) => (score > 100 ? '>100x' : compact.format(score) + 'x');
-/** "5.3 VPH"; null under 1, where vidIQ shows no pill. */
+/** "5.3 VPH"; null under 1: too little to show. */
 export const vphText = (vph: number | null) => (vph === null || vph < 1 ? null : compact.format(vph) + ' VPH');
 
 const rel = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
-/** Unit, its seconds, and the count from which vidIQ uses it (1 day from 22 hours, 1 month from 26 days, 1 year from 11 months). */
+/** Unit, its seconds, and the count from which it is used (1 day from 22 hours, 1 month from 26 days, 1 year from 11 months). */
 const STEPS: [Intl.RelativeTimeFormatUnit, number, number][] = [
   ['year', 31_557_600, 10.5 / 12], ['month', 2_629_746, 25.5 / 30.436875], ['day', 86_400, 21.5 / 24], ['hour', 3_600, 44.5 / 60], ['minute', 60, 0],
 ];
-/** "3 months ago", rounded as on vidIQ. */
+/** "3 months ago", rounded. */
 export function agoFrom(iso: string, now: number) {
   const sec = (now - Date.parse(iso)) / 1000;
   const [unit, size] = STEPS.find(([, s, from]) => sec >= s * from) ?? ['minute', 60];

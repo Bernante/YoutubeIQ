@@ -7,7 +7,7 @@ test('old Outliers and Keywords links redirect to their Research tabs', () => {
   assert.deepEqual(parseRoute('#/keywords'), { route: { page: 'research', tab: 'keywords' }, redirect: '#/research/keywords' });
 });
 
-test('an empty, bare or unknown link opens Research on the For You tab, as vidIQ does (it costs no credits)', () => {
+test('an empty, bare or unknown link opens Research on the For You tab', () => {
   for (const hash of ['', '#', '#/', '#/research', '#/nope', '#/research/nope', '#/constructor', '#/__proto__', '#/research/toString']) {
     assert.deepEqual(parseRoute(hash), { route: { page: 'research', tab: 'for-you' }, redirect: '#/research/for-you' }, hash);
   }
@@ -34,27 +34,15 @@ test('a Research link can carry the search term', () => {
   assert.deepEqual(parseRoute('#/research/keywords?q='), { route: { page: 'research', tab: 'keywords' } });
 });
 
-test("vidIQ's Learn, Subscribers, Plans and coach pages have their own links", () => {
-  for (const page of ['subscribers', 'plans', 'learn', 'coach-matching']) assert.deepEqual(parseRoute('#/' + page + (page === 'coach-matching' ? '/directory' : '')), { route: { page } }, page);
-  assert.deepEqual(parseRoute('#/plans?step=plans'), { route: { page: 'plans', step: 'plans' } });
-  assert.deepEqual(parseRoute('#/learn/c1'), { route: { page: 'learn', course: 'c1' } });
-  assert.deepEqual(parseRoute('#/learn/c1/l1'), { route: { page: 'learn', course: 'c1', lesson: 'l1' } });
-  assert.deepEqual(parseRoute('#/coach-matching/results/x1'), { route: { page: 'coach-matching', coach: 'x1' } });
+test('links to pages that are gone open Research > For You', () => {
+  for (const path of ['plans', 'plans?step=plans', 'learn', 'learn/c1', 'learn/c1/l1', 'subscribers', 'affiliates', 'coaching', '1on1-coaching', 'coach-matching', 'coach-matching/directory', 'coach-matching/results/x1',
+    'settings/mcp', 'settings/plans', 'boost', 'refer-a-friend', 'dashboard', 'onboarding', 'welcome']) {
+    assert.deepEqual(parseRoute('#/' + path), { route: { page: 'research', tab: 'for-you' }, redirect: '#/research/for-you' }, path);
+  }
 });
 
-test('pages vidIQ closes on the Free plan lead to Plans, and Instagram onboarding to Feed, as on vidIQ', () => {
-  for (const path of ['coaching', '1on1-coaching', 'coach-matching', 'coach-matching/landing']) assert.deepEqual(parseRoute('#/' + path), { route: { page: 'plans' }, redirect: '#/plans' }, path);
-  for (const path of ['onboarding/instagram-connect', 'onboarding/instagram-analyzing']) assert.deepEqual(parseRoute('#/' + path), { route: { page: 'feed' }, redirect: '#/feed' }, path);
-});
-
-test("Account Settings has vidIQ's five tabs; the bare link is My Account", () => {
-  assert.deepEqual(parseRoute('#/settings'), { route: { page: 'settings' } });
-  for (const tab of ['my-account', 'plans', 'apps-extras', 'email-preferences', 'mcp']) assert.deepEqual(parseRoute('#/settings/' + tab), { route: { page: 'settings', tab } }, tab);
-  // vidIQ sends accounts without a team or admin rights to My Account (admin seen live 2026-12-20).
-  for (const gone of ['admin', 'team', 'nope', 'toString']) assert.deepEqual(parseRoute('#/settings/' + gone), { route: { page: 'settings' }, redirect: '#/settings' }, gone);
-});
-
-test('vidIQ pages that only lead to the Feed do so here too', () => {
-  for (const path of ['boost', 'refer-a-friend', 'dashboard', 'mcn', 'onboarding', 'welcome']) assert.deepEqual(parseRoute('#/' + path), { route: { page: 'feed' }, redirect: '#/feed' }, path);
-  assert.deepEqual(parseRoute('#/affiliates'), { route: { page: 'affiliates' } });
+test('Account Settings is one page; links to its old tabs open it', () => {
+  for (const tab of ['my-account', 'apps-extras', 'email-preferences', 'team', 'nope', 'toString']) {
+    assert.deepEqual(parseRoute('#/settings/' + tab), { route: { page: 'settings' }, redirect: '#/settings' }, tab);
+  }
 });

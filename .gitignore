@@ -15,6 +15,3 @@ deploy_key.pub
 .vercel/
 .vercel
 .env*
-
-# Satoshi (ITF Free Font License): self-hosting OK, handing out the file is not. Fetched at build time by scripts/get-satoshi.mjs.
-web/public/fonts/satoshi-variable.woff2

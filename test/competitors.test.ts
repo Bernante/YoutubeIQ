@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp, TEST_ENV } from './harness.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeChannel, type FakeVideo } from './fake-youtube.ts';
-import { connect, ENV as VIDIQ_ENV, fakeVidiq, vidiqFixture } from './fake-vidiq.ts';
 
 const NOW = '2026-12-18T12:00:00.000Z';
 const DAY = 86_400_000;
@@ -135,34 +134,4 @@ test('Top videos: the compared channels\' videos of the period, by views, speed 
   assert.deepEqual(await list('days=30'), [big.id, fresh.id]);
   assert.deepEqual(await list('days=2'), [fresh.id]);
   assert.deepEqual(await list('sort=newest'), [fresh.id, big.id, old.id]);
-});
-
-test('while the old vidIQ connection still exists, Research, Most Viewed and Competitors never ask vidIQ, and its stored scores stay hidden', async (t) => {
-  const rival = fakeChannel(2, '@rival');
-  const video = fakeVideo(rival, '2026-12-16T00:00:00Z', { views: 9_000, likes: 200 });
-  const vidiq = fakeVidiq({ tools: { vidiq_balance: vidiqFixture('vidiq_balance') } });
-  const youtube = fakeYouTube([rival], [video], { all: [video], 28: [], 24: [] });
-  const h = await startTestApp({ now: NOW, env: { ...TEST_ENV, ...VIDIQ_ENV }, fixtures: async (url, init) => (await vidiq.responder(url, init))
-    ?? (url.pathname === '/youtube/v3/search' ? { items: [{ id: { videoId: video.id, channelId: rival.id }, snippet: { channelId: rival.id } }] } : youtube(url, init)) });
-  t.after(h.close);
-  await connect(h, vidiq);
-  const calls = vidiq.state.calls.length, web = vidiq.state.webCalls.length;
-  await h.app.jobs.run('hourly');
-  await h.send('POST', '/api/channels', { input: rival.id });
-  await h.send('POST', '/api/settings/topics', { topics: ['AI'] });
-  await h.app.jobs.run('for-you');
-  await h.send('POST', '/api/keywords/saved', { keyword: 'old one' });
-  await h.app.store.run('UPDATE saved_keywords SET score = $1', [JSON.stringify({ keyword: 'old one', source: 'vidiq', overall: 70.8, rare: false, demand: 5, updatedAt: NOW })]);
-  for (const path of ['/api/keywords?q=claude', '/api/keywords/list?q=claude&tab=matching', '/api/keywords/for-you', '/api/keywords/rising?scope=niche', '/api/keywords/top-search-terms',
-    '/api/outliers', '/api/outliers/search?kind=video', '/api/outliers/search?kind=video&q=claude', '/api/outliers/similar?video=' + video.id, '/api/trending?kind=video', '/api/most-viewed',
-    '/api/channels/discover?q=claude', '/api/channels/discover', '/api/channels/suggested', `/api/competitors?ids=${rival.id}`, '/api/videos', '/api/tags?video=' + video.id]) {
-    const { status, body } = await h.get(path);
-    assert.equal(status, 200, path);
-    assert.doesNotMatch(JSON.stringify(body), /vidiq/i, path);
-  }
-  const { score, ...saved } = (await h.get('/api/keywords/saved')).body.keywords[0];
-  assert.deepEqual([saved, score], [{ keyword: 'old one', words: 2 }, null]);
-  assert.equal((await h.get('/api/keywords/rising?scope=niche')).body.keywords.find((k: any) => k.keyword === 'old one').score, null);
-  assert.equal((await h.send('DELETE', '/api/channels/' + rival.id)).status, 204);
-  assert.deepEqual([vidiq.state.calls.length, vidiq.state.webCalls.length], [calls, web]);
 });

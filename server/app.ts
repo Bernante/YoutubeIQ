@@ -5,7 +5,7 @@ import { ChannelNotFoundError, createChannels, InputError } from './channels.ts'
 import { createAlerts, createTelegram } from './alerts.ts';
 import { createAnalytics } from './analytics.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
-import { createAuth, sendPage } from './auth.ts';
+import { createAuth } from './auth.ts';
 import { createCompetitors } from './competitors.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { toCsv } from './csv.ts';
@@ -13,6 +13,7 @@ import { createForYou } from './for-you.ts';
 import { createGroq } from './groq.ts';
 import { createJobs } from './jobs.ts';
 import { createKeywords } from './keywords.ts';
+import { createMyChannel } from './my-channel.ts';
 import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createOutlierSearch } from './outlier-search.ts';
@@ -22,12 +23,7 @@ import { createSearches, SearchLimitError } from './searches.ts';
 import { databaseBytes, openStore } from './store.ts';
 import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { createTracker } from './tracker.ts';
-import { createVidiq, VidiqError } from './vidiq.ts';
-import { createVidiqHistory } from './vidiq-history.ts';
-import { createMyChannel } from './vidiq-my-channel.ts';
-import { createVidiqAi } from './vidiq-ai.ts';
-import { createVidiqAccount } from './vidiq-account.ts';
-import { createVidiqPages } from './vidiq-pages.ts';
+import { createVideoHistory } from './video-history.ts';
 import { createYouTube, YouTubeError } from './youtube.ts';
 
 export type AppDeps = {
@@ -85,7 +81,7 @@ class UnsupportedMediaError extends Error {}
 
 /**
  * Routes that change what the whole team tracks. Only OWNER_EMAIL may call them; members view and search
- * (vidIQ's team model: an admin plus members). Later settings routes belong in this list too.
+ * (one admin plus members). Later settings routes belong in this list too.
  */
 const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['POST', /^\/api\/channels$/],
@@ -93,13 +89,16 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['DELETE', /^\/api\/channels\/[^/]+$/],
   ['GET', /^\/api\/analytics\/(connect|callback)$/],
   ['DELETE', /^\/api\/analytics\/connection$/],
-  ['GET', /^\/api\/vidiq\/(connect|callback)$/],
-  ['DELETE', /^\/api\/vidiq\/connection$/],
-  ['POST', /^\/api\/vidiq\/connect-channel$/],
   ['POST', /^\/api\/settings\//],
-  ['GET', /^\/api\/account(\/|$)/], // the vidIQ account belongs to the owner: its sign-ins and addresses are not the team's
-  ['POST', /^\/api\/account\//],
+  ['GET', /^\/api\/team$/], // people's email addresses
   ['POST', /^\/api\/keywords\/for-you\/run$/],
+];
+
+/** Rebuilt on our own data by own-data tickets 03 (my channel) and 05 (AI tools). */
+const NOT_YET: ReadonlyArray<readonly [method: string, path: RegExp]> = [
+  ['GET', /^\/api\/my-channel\/(comments|curve|audience)$/],
+  ['GET', /^\/api\/videos\/[\w-]{11}\/(changes|transcript)$/],
+  ['POST', /^\/api\/ai\/(title-score|thumbnail-score|titles|chapters|comment-replies)$/],
 ];
 
 /**
@@ -138,7 +137,7 @@ function sendError(res: http.ServerResponse, err: unknown) {
   if (err instanceof UnsupportedMediaError) return sendJson(res, 415, { error: message });
   if (err instanceof ChannelNotFoundError || err instanceof VideoNotFoundError) return sendJson(res, 404, { error: message });
   if (err instanceof QuotaExceededError || err instanceof SearchLimitError) return sendJson(res, 429, { error: message });
-  if (err instanceof YouTubeError || err instanceof VidiqError) return sendJson(res, 502, { error: message });
+  if (err instanceof YouTubeError) return sendJson(res, 502, { error: message });
   console.error(err);
   sendJson(res, 500, { error: 'Something went wrong. See the server log.' });
 }
@@ -168,20 +167,16 @@ export function createApp(deps: AppDeps) {
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
   const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
 
-  const vidiq = createVidiq({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
   const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
-  const myChannel = createMyChannel({ vidiq, analytics, channels, tracker, now: deps.now });
+  const myChannel = createMyChannel({ analytics, channels, tracker, now: deps.now });
   const forYou = createForYou({ store, youtube, keywords, groq: createGroq(deps), now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
   const competitors = createCompetitors({ store, channels });
-  const vidiqHistory = createVidiqHistory({ vidiq, tracker, youtube, store, now: deps.now });
+  const videoHistory = createVideoHistory({ tracker });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
-  const ai = createVidiqAi({ vidiq, myChannelId: myChannel.channelId });
-  const pages = createVidiqPages({ vidiq, now: deps.now });
-  const account = createVidiqAccount({ vidiq });
   const jobs = createJobs({
-    store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, vidiq, telegram, now: deps.now,
+    store, youtube, channels, tracker, mostViewed, forYou, rising, alerts, analytics, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -205,6 +200,8 @@ export function createApp(deps: AppDeps) {
       throw new ForbiddenError('Only the owner can do this.');
     }
     if (req.method === 'GET' && path === '/api/me') return sendJson(res, 200, user);
+    if (req.method === 'GET' && path === '/api/team') return sendJson(res, 200, auth.team);
+    if (NOT_YET.some(([method, route]) => method === req.method && route.test(path))) return sendJson(res, 501, { error: 'Not available yet.' });
     if (req.method === 'POST' && path === '/api/logout') {
       await auth.logout(req, res);
       res.writeHead(204).end();
@@ -242,35 +239,11 @@ export function createApp(deps: AppDeps) {
     if (path === '/api/settings/niche-keywords' && req.method === 'POST') {
       return sendJson(res, 200, { keywords: await mostViewed.setNicheKeywords((await readJson(req)).keywords) });
     }
-    if (req.method === 'GET' && path === '/api/videos/details') return sendJson(res, 200, await vidiqHistory.details(url.searchParams.get('ids') ?? ''));
-    const aboutVideo = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/(history|changes|earnings|transcript)$/);
-    if (aboutVideo) {
-      const [, id, what] = aboutVideo;
-      if (what === 'history') return sendJson(res, 200, await vidiqHistory.history(id, url.searchParams.get('period') ?? 'all'));
-      if (what === 'transcript') return sendJson(res, 200, await myChannel.transcript(id));
-      return sendJson(res, 200, await (what === 'changes' ? vidiqHistory.changes(id) : vidiqHistory.earnings(id)));
-    }
-    const aboutMe = req.method === 'GET' && path.match(/^\/api\/my-channel\/(analytics|traffic|videos|comments|curve|audience)$/);
-    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as 'analytics' | 'traffic' | 'videos' | 'comments' | 'curve' | 'audience'](url.searchParams));
-    if (req.method === 'GET' && path === '/api/comment-insights') return sendJson(res, 200, await myChannel.commentInsights(url.searchParams));
-    const aiTool = req.method === 'POST' && path.match(/^\/api\/ai\/([\w-]+)$/);
-    if (aiTool && Object.hasOwn(ai.tools, aiTool[1])) return sendJson(res, 200, await ai.tools[aiTool[1]].run(await readJson(req)));
-    if (req.method === 'GET' && path === '/api/ai/costs') return sendJson(res, 200, { costs: ai.costs });
-    const aiJob = req.method === 'GET' && path.match(/^\/api\/ai\/jobs\/([\w.:-]+)$/);
-    if (aiJob) return sendJson(res, 200, await vidiq.pollJob(aiJob[1]));
-    if (req.method === 'GET' && path === '/api/learn') return sendJson(res, 200, await pages.courses());
-    if (req.method === 'GET' && path === '/api/coaches') return sendJson(res, 200, await pages.coaches());
-    if (req.method === 'GET' && path === '/api/account') return sendJson(res, 200, await account.account());
-    if (req.method === 'GET' && path === '/api/account/emails') return sendJson(res, 200, await account.emails());
-    if (req.method === 'POST' && path === '/api/account/emails') return sendJson(res, 200, await account.saveEmails((await readJson(req)).changes));
-    if (req.method === 'GET' && path === '/api/plans') return sendJson(res, 200, await pages.plans());
-    const learn = path.match(/^\/api\/learn\/([\da-f-]{36})(?:\/lessons\/([\da-f-]{36}))?$/);
-    if (learn && req.method === 'GET') return sendJson(res, 200, await (learn[2] ? pages.lesson(learn[1], learn[2]) : pages.course(learn[1])));
-    if (learn?.[2] && req.method === 'POST') {
-      await pages.saveProgress(learn[1], learn[2], (await readJson(req)).progress);
-      res.writeHead(204).end();
-      return;
-    }
+    if (req.method === 'GET' && path === '/api/videos/details') return sendJson(res, 200, await videoHistory.details(url.searchParams.get('ids') ?? ''));
+    const history = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/history$/);
+    if (history) return sendJson(res, 200, await videoHistory.history(history[1], url.searchParams.get('period') ?? 'all'));
+    const aboutMe = req.method === 'GET' && path.match(/^\/api\/my-channel\/(analytics|traffic|videos)$/);
+    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as 'analytics' | 'traffic' | 'videos'](url.searchParams));
     const videoMatch = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]+)$/);
     if (videoMatch) {
       const video = await tracker.getVideo(videoMatch[1]);
@@ -321,20 +294,9 @@ export function createApp(deps: AppDeps) {
     }
     if (req.method === 'GET' && path === '/api/analytics/connect') return analytics.connect(res);
     if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url);
+    if (req.method === 'GET' && path === '/api/analytics/connection') return sendJson(res, 200, await analytics.connection());
     if (req.method === 'DELETE' && path === '/api/analytics/connection') {
       await analytics.disconnect();
-      res.writeHead(204).end();
-      return;
-    }
-    if (req.method === 'GET' && path === '/api/vidiq') return sendJson(res, 200, await vidiq.status());
-    if (req.method === 'GET' && path === '/api/vidiq/credits') return sendJson(res, 200, await vidiq.credits());
-    if (req.method === 'GET' && path === '/api/vidiq/activity') return sendJson(res, 200, await account.activity(url.searchParams.get('cursor')));
-    if (req.method === 'POST' && path === '/api/settings/vidiq-limit') return sendJson(res, 200, await vidiq.setDailyLimit((await readJson(req)).limit));
-    if (req.method === 'GET' && path === '/api/vidiq/connect') return vidiq.connect(res);
-    if (req.method === 'POST' && path === '/api/vidiq/connect-channel') return sendJson(res, 200, await vidiq.connectChannel());
-    if (req.method === 'GET' && path === '/api/vidiq/callback') return vidiq.callback(req, res, url, user.email);
-    if (req.method === 'DELETE' && path === '/api/vidiq/connection') {
-      await vidiq.disconnect();
       res.writeHead(204).end();
       return;
     }
@@ -386,8 +348,8 @@ export function createApp(deps: AppDeps) {
     const webRoot = deps.webRoot;
     if (req.method === 'GET' && webRoot) {
       return void (async () => {
-        // The sign-in page's font is public, like every static file on Vercel.
-        if (auth.enabled && path !== '/fonts/satoshi-variable.woff2' && !(await auth.user(req, res))) {
+        // The sign-in page's fonts are public, like every static file on Vercel.
+        if (auth.enabled && !/^\/fonts\/[\w-]+\.ttf$/.test(path) && !(await auth.user(req, res))) {
           if (path === '/' || path === '/index.html') return auth.signInPage(res);
           return sendJson(res, 401, { error: 'Sign in first.' });
         }
@@ -404,7 +366,6 @@ export function createApp(deps: AppDeps) {
     quota,
     jobs,
     store,
-    vidiq,
     close: () => new Promise<void>((resolve) => server.close(() => resolve(store.close()))),
   };
 }

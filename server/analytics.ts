@@ -18,14 +18,14 @@ const CACHE_MS = 6 * 3_600_000;
 const DAY = 86_400_000;
 // While the Google sign-in app is in Testing mode, Google ends the access after 7 days (DECISIONS.md #16).
 const REMIND_AFTER_MS = 6 * DAY;
-const BACK = '/#/channel-settings'; // the channel is connected once, in Channel Settings (vidiq-data 10)
+const BACK = '/#/channel-settings'; // the channel is connected once, in Channel Settings
 
 export type SearchTerm = { term: string; views: number; minutes: number };
 export type TopSearchTerms =
   | { connected: false; reconnect?: true }
   | { connected: true; days: number; terms: SearchTerm[]; updatedAt: string };
 
-/** A YouTube Analytics report, in the words Google's API and vidIQ's `vidiq_channel_analytics` share. */
+/** A YouTube Analytics report, in the words of Google's API. */
 export type ReportQuery = { startDate: string; endDate: string; metrics: string[]; dimensions: string[]; filters?: string; sort: string; maxResults: number };
 export type Report = { columnHeaders?: { name: string }[]; rows?: (string | number | null)[][] };
 
@@ -222,6 +222,15 @@ export function createAnalytics(deps: {
     return result;
   }
 
+  /** Whether the channel is connected, without asking Google. */
+  async function connection(): Promise<{ connected: false; reconnect?: true } | { connected: true; connectedAt: string }> {
+    const row = await readRow();
+    if (!row) return { connected: false };
+    if (row.status === 'revoked') return { connected: false, reconnect: true };
+    try { decrypt(row.refresh_token); } catch { return { connected: false, reconnect: true }; }
+    return { connected: true, connectedAt: row.connected_at };
+  }
+
   /** Forgets the channel here and asks Google to end the access (best effort: forgetting it here is what matters). */
   async function disconnect() {
     const row = await readRow();
@@ -244,6 +253,6 @@ export function createAnalytics(deps: {
     await store.run('UPDATE analytics_connection SET reminded_at = $1 WHERE id = 1', [deps.now().toISOString()]);
   }
 
-  return { connect, callback, report, topSearchTerms, disconnect, remindReconnect };
+  return { connect, callback, connection, report, topSearchTerms, disconnect, remindReconnect };
 }
 export type Analytics = ReturnType<typeof createAnalytics>;

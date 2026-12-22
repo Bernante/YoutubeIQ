@@ -4,8 +4,8 @@ import { ConfigError, isVercelLive, isVercelPreview, LOCAL_HOSTS, serverSettings
 import type { Store } from './store.ts';
 import { createEmailSignIn, SignInRefused } from './email-sign-in.ts';
 import { ClaudeSignInError, createClaudeSignIn } from './claude-sign-in.ts';
-import { escapeHtml, hashToken, randomToken } from './sign-in-tools.ts';
-import { sendForgotPassword, sendResetPassword, sendSignIn } from './sign-in-page.ts';
+import { hashToken, randomToken } from './sign-in-tools.ts';
+import { sendForgotPassword, sendPage, sendResetPassword, sendSignIn } from './sign-in-page.ts';
 
 export type User = { email: string; role: 'owner' | 'member' };
 
@@ -26,7 +26,7 @@ export function cookie(name: string, value: string, maxAgeSeconds: number): stri
   return `${name}=${value}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-export { randomToken };
+export { randomToken, sendPage };
 
 /** Google could not be reached or answered with an error. */
 export class SignInError extends Error {}
@@ -46,19 +46,6 @@ export function sameText(a: string, b: string): boolean {
 }
 
 const emailList = (raw: string | undefined) => (raw ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
-
-
-/** A small page of our own (sign-in, no access): plain HTML in the app's dark look, no scripts. */
-export function sendPage(res: http.ServerResponse, status: number, title: string, message: string, cookies: string[] = [], action = { href: '/auth/login', label: 'Sign in with Google' }) {
-  res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': cookies, 'cache-control': 'no-store' });
-  res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(title)} · youtubeIQ</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0B0F14;color:#E8EDF2;font:16px/1.5 system-ui,sans-serif}
-main{max-width:420px;padding:32px;border:1px solid #232C38;border-radius:16px;background:#141A22;text-align:center}
-h1{margin:0 0 8px;font-size:22px}p{margin:0 0 24px;color:#9AA6B2}
-a{display:inline-block;padding:10px 20px;border-radius:999px;background:#2FE0A0;color:#0B0F14;font-weight:600;text-decoration:none}</style></head>
-<body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><a href="${action.href}">${escapeHtml(action.label)}</a></main></body></html>`);
-}
 
 export function createAuth(deps: { store: Store; env: Record<string, string | undefined>; now: () => Date; fetch: typeof globalThis.fetch }) {
   const { publicUrl } = serverSettings(deps.env);
@@ -97,7 +84,7 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
     res.end(JSON.stringify(body));
   }
 
-  /** The email + password routes (vidIQ's form); false when the path is not one of them. */
+  /** The email + password routes; false when the path is not one of them. */
   async function handleEmail(req: http.IncomingMessage, res: http.ServerResponse, url: URL, readBody: () => Promise<Record<string, unknown>>): Promise<boolean> {
     const path = url.pathname;
     if (req.method === 'GET') {
@@ -248,6 +235,9 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
     redirect(res, '/', [clear, await newSession(email)]);
   }
 
-  return { enabled, user, handle, logout, signInPage };
+  /** Who may sign in, for the owner's Account Settings. */
+  const team = { owners, members: [...allowed].filter((email) => !owners.includes(email)) };
+
+  return { enabled, user, handle, logout, signInPage, team };
 }
 export type Auth = ReturnType<typeof createAuth>;
