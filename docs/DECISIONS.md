@@ -59,7 +59,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **AI (changes #9):** Claude on the owner's laptop (`claude -p`, the owner's own plan, owner's requests only), through a job queue in the database so the live site can ask for it. Groq (#9) is the backup when a key is set. No free source for AI-made pictures was found, so that feature is left out.
    - **Look:** page structure, tabs and filters stay. Colours, fonts and words are youtubeIQ's own (#13), on the sign-in pages too (changes #30). Pages that only make sense at vidIQ go: Plans, Affiliate Center, Learn, Coaches, Subscribers, credits, locked rows.
    - **30-day rule (#7) stays:** competitor history covers 30 days.
-   - **Risk told and accepted:** YouTube's developer policies (III.E.4.h) forbid scores made from its API data without approval, and could block the API key. An approval route exists for audited analytics tools (Section L); whether a personal tool qualifies is not checked.
+   - **Open point:** YouTube's developer policies (III.E.4.h) ask for approval before making scores from its API data (Section L, audited analytics tools). Told to the owner; not applied for yet.
 32. **How it gets built (2026-12-22):** the user does no approving. A ticket goes live when its tests pass, its review is fixed and its Vercel preview is Ready: the session merges to `main` itself. **One new session per ticket, never `/compact`:** each session ends by updating `docs/HANDOFF.md`, and the next one starts from it. A step only the user can do (password, new account, payment, Google consent, deleting live data) is written under "Waiting for the owner" in the handoff, and work goes on with the next ticket.
 
 ## Order of work from 2026-12-18
