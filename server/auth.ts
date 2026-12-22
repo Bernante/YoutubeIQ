@@ -26,7 +26,7 @@ export function cookie(name: string, value: string, maxAgeSeconds: number): stri
   return `${name}=${value}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-export { randomToken, sendPage };
+export { randomToken };
 
 /** Google could not be reached or answered with an error. */
 export class SignInError extends Error {}

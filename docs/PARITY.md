@@ -4,9 +4,9 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 
 | Rating | Meaning | Web app | Extension |
 |---|---|---|---|
-| **Same** | Same job, same layout | 27 | 175 |
+| **Same** | Same job, same layout | 27 | 167 |
 | **Own data** | Same job, with numbers or AI text from our own sources | 65 | 87 |
-| **Dropped** | Only made sense at vidIQ (plans, credits, courses, coaches), or needs data nobody else has | 22 | 1 |
+| **Dropped** | Only made sense at vidIQ (plans, credits, courses, coaches), or needs data nobody else has | 22 | 9 |
 | **Not copied** | Nothing a user sees (trackers, inner steps), Firefox only, or no longer shown; the reason is in the row | 0 | 34 |
 | **Total** | | 114 | 297 |
 
@@ -105,7 +105,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | MCP settings | Same | ai-tools 15 |
 | Slack integration | Own data | built (Telegram), rest ai-tools 15 |
 | Team settings and Teams setup | Own data | built (owner + members); the owner sees the list in Account Settings (own-data 02) |
-| Admin settings and MCN dashboard | Dropped | own-data 02: old links open Research > For you |
+| Admin settings and MCN dashboard | Dropped | own-data 02: old links open Account Settings |
 | Coaching plans and checkout | Dropped | own-data 02: page removed |
 | 1-on-1 human coaching | Dropped | own-data 02: page removed |
 | Coach matching quiz and directory | Dropped | own-data 02: page removed |
@@ -145,7 +145,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | Feature | Rating | Status |
 |---|---|---|
 | PO-01 Toolbar popup shell | Same | extension-youtube 01 |
-| PO-02 Popup plan badge (upsell click) | Same | extension-youtube 17; live 2026-12-20 |
+| PO-02 Popup plan badge (upsell click) | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | PO-03 Popup language switcher | Same | extension-youtube 16; live 2026-12-20 (26 languages) |
 | PO-04 Auto-switched language coachmark | Same | extension-youtube 16 (not shown to this account; 2026-12-14 report only) |
 | PO-05 Translation feedback dialog (popup + options) | Same | extension-youtube 16 (not shown to this account; 2026-12-14 report only) |
@@ -157,7 +157,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | PO-11 Popup user block + Log Out | Same | extension-youtube 01 |
 | PO-12 Popup footer links | Same | extension-youtube 01 |
 | PO-38 In-extension billing checkout popup (billing-popup.html) | Not copied | an invisible helper page for vidIQ's checkout; paying happens on vidIQ's site |
-| PO-39 Upsell routing (billing modal vs /plans tab) | Same | extension-youtube 17: upgrade buttons open our Plans page |
+| PO-39 Upsell routing (billing modal vs /plans tab) | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | PO-13 Options page: legacy vs redesign | Same | extension-youtube 01; live 2026-12-20 |
 | PO-14 Settings storage model (vidiq_options) | Same | extension-youtube 01 |
 | PO-15 Options redesign: category sidebar | Same | extension-youtube 01 |
@@ -187,7 +187,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-02 Toolbar stats settings modal | Same | your-channel 07 |
 | YT-03 Monetization progress card | Own data | your-channel 09 |
 | YT-04 vidIQ toolbar menu (logo button) | Same | extension-youtube 08 |
-| YT-05 Credits balance in toolbar menu | Same | extension-youtube 17 |
+| YT-05 Credits balance in toolbar menu | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | YT-06 UI language switcher + translation issue report (YouTube menu) | Same | extension-youtube 16 |
 | YT-07 Channel switcher / connect-channel gate | Same | extension-youtube 17 |
 | YT-08 Notifications feed (Your feed / For You) | Own data | your-channel 10 |
@@ -221,8 +221,8 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-81 Logged-out teasers | Same | extension-youtube 18 (needs a signed-out browser) |
 | YT-82 Experience feedback / store rating prompt | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only) |
 | YT-83 Sale promo popup (YouTube + Studio) | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only) |
-| YT-84 In-page Boost checkout iframe (YouTube) | Same | extension-youtube 17: opens our Plans page; paying stays at vidIQ |
-| YT-85 Upgrade / Max upsell modal | Same | extension-youtube 17 |
+| YT-84 In-page Boost checkout iframe (YouTube) | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
+| YT-85 Upgrade / Max upsell modal | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | YT-86 Pin-extension popup | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only) |
 | YT-87 Firefox storage-blocked notice | Not copied | Firefox only; youtubeIQ's extension is for Chrome |
 | YT-26 Thumbnail Gallery (thumbnail history) | Own data | data: our own snapshots, own-data 03 (`/api/videos/:id/changes`); window: extension-youtube 04 |
@@ -284,7 +284,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-15 Title suggestions (Title ideas / Title Generator) | Own data | extension-studio 03 |
 | ST-16 Description suggestions + preferences | Own data | extension-studio 03 |
 | ST-17 Chapter Generator | Own data | extension-studio 03 |
-| ST-18 Affiliate link section in description + affiliate program | Same | extension-studio 10 (not shown to this account; 2026-12-14 report only) |
+| ST-18 Affiliate link section in description + affiliate program | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | ST-19 Keyword highlighter + controversial words (title/description) | Own data | extension-studio 03 |
 | ST-20 Target keywords / recommended keywords | Own data | extension-studio 03 |
 | ST-21 Metadata version history (restore) | Same | extension-studio 04 |
@@ -308,7 +308,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-46 Promote on Instagram Story / X | Own data | other-sites 03 |
 | ST-47 Connect channel prompt under title (Studio) | Same | extension-studio 10 (not shown to this account; 2026-12-14 report only) |
 | ST-48 Studio onboarding tour | Same | extension-studio 10 |
-| ST-49 Credits exhausted / upsell modal (Studio) | Same | extension-studio 10 (not shown to this account; 2026-12-14 report only) |
+| ST-49 Credits exhausted / upsell modal (Studio) | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | ST-14 'Applying variants to your A/B test' header progress | Same | extension-studio 06 |
 | ST-31 Schedule time score | Own data | extension-studio 05 |
 | ST-32 Upload schedule helper ('Proceed to schedule') | Same | extension-studio 05 |
@@ -364,7 +364,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | OS-17 Instagram filter presets (built-in + custom) | Own data | other-sites 02 |
 | OS-18 Instagram reel card stat chooser | Own data | other-sites 02 |
 | OS-19 Instagram reel focus player + new reels pill | Own data | other-sites 02 |
-| OS-20 Instagram filters upsell / login modals | Same | other-sites 06 (needs Instagram) |
+| OS-20 Instagram filters upsell / login modals | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | OS-21 Instagram AI Chat (AI Coach) widget + quick actions + profile Ask | Own data | other-sites 04 |
 | OS-22 Instagram Story composer entry buttons | Same | other-sites 03 |
 | OS-23 Instagram Story editor (desktop story publishing) | Own data | other-sites 03 |

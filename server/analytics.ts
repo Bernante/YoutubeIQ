@@ -1,10 +1,11 @@
 import type http from 'node:http';
 import type { Telegram } from './alerts.ts';
-import { cookie, randomToken, readCookies, sameText, sendPage } from './auth.ts';
+import { cookie, randomToken, readCookies, sameText } from './auth.ts';
 import { InputError } from './channels.ts';
 import { isVercelPreview, LOCAL_HOSTS, serverSettings } from './config.ts';
 import { pacificDay } from './pacific.ts';
 import { decryptText, encryptText, MIN_TOKEN_KEY, tokenKey } from './token-crypt.ts';
+import { sendPage } from './sign-in-page.ts';
 import type { Store } from './store.ts';
 import { YouTubeError } from './youtube.ts';
 
@@ -227,6 +228,8 @@ export function createAnalytics(deps: {
     const row = await readRow();
     if (!row) return { connected: false };
     if (row.status === 'revoked') return { connected: false, reconnect: true };
+    const client = CLIENTS[row.client];
+    if (!client.id || !client.secret) return { connected: false, reconnect: true }; // as report() would find
     try { decrypt(row.refresh_token); } catch { return { connected: false, reconnect: true }; }
     return { connected: true, connectedAt: row.connected_at };
   }

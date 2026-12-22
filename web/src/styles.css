@@ -483,7 +483,7 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .rank-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .rank-row { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 10px; border-radius: 8px; }
 .rank-row--me { background: color-mix(in srgb, var(--accent) 10%, var(--ground)); font-weight: 600; }
-.rank-row.is-dim { opacity: 0.4; }
+.rank-row.is-dim { opacity: 0.6; }
 .rank-no { width: 14px; flex-shrink: 0; color: var(--muted); font-size: 12px; font-weight: 400; }
 .rank-gap { padding-left: 26px; color: var(--muted); letter-spacing: 0.2em; }
 .rank-name, .top-channel { display: flex; align-items: center; gap: 8px; min-width: 0; }

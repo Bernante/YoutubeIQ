@@ -12,9 +12,12 @@ function contrast(a: string, b: string): number {
   return (bright + 0.05) / (dark + 0.05);
 }
 
+const colours = (css: string) => Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[\da-f]{6})\b/gi)].map((m) => [m[1], m[2]]));
+const styles = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+
 /** Every text colour is one of our tokens, and each reads at 4.5:1 or better (WCAG AA) on each of our backgrounds. */
 function checkText(css: string) {
-  const tokens = Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[\da-f]{6})\b/gi)].map((m) => [m[1], m[2]]));
+  const tokens = colours(css);
   const text = ['ink', 'muted', 'accent', 'accent-2', 'danger'], fills = ['accent', 'accent-2'];
   const backgrounds = ['ground', 'surface', 'surface-2', 'surface-3'];
   const weak = [...text.flatMap((t) => backgrounds.map((b) => [t, b])), ...fills.map((f) => ['ground', f])].filter(([t, b]) => !(contrast(tokens[t], tokens[b]) >= 4.5));
@@ -26,7 +29,7 @@ function checkText(css: string) {
 
 test('black on white is 21:1', () => assert.equal(contrast('#000000', '#ffffff'), 21));
 
-test('text on every page passes WCAG AA', () => checkText(readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8')));
+test('text on every page passes WCAG AA', () => checkText(styles));
 
 test('the sign-in pages use our own fonts and colours, and their text passes WCAG AA', async (t) => {
   const h = await startTestApp({ env: { ...AUTH_ENV, RESEND_API_KEY: 'k', EMAIL_FROM: 'youtubeIQ <a@example.com>', CLAUDE_CLIENT_ID: 'id', CLAUDE_CLIENT_SECRET: 's' }, webRoot: 'web/public' });
@@ -35,7 +38,7 @@ test('the sign-in pages use our own fonts and colours, and their text passes WCA
     const html = await (await h.raw(path)).text();
     const css = html.match(/<style>([\s\S]*)<\/style>/)![1];
     checkText(css);
-    assert.match(css, /--accent:#2fe0a0/);
+    assert.deepEqual(colours(css), colours(styles));
     for (const [, font] of css.matchAll(/url\('([^']+)'\)/g)) assert.equal((await h.raw(font)).status, 200, font);
     assert.deepEqual([...css.matchAll(/font-family:"([^"]+)"/g)].map((m) => m[1]).sort(), ['Inter', 'Space Grotesk']);
   }
