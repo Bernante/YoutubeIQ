@@ -67,7 +67,16 @@ export function createOptimize(deps: { store: Store; searches: Searches; channel
     return { id, type };
   }
 
-  return { list, refresh: async () => shown(await read()), refreshDaily, move };
+  /** After publishing: the kept list gets the new title. When it was read anew meanwhile it stays as it is. */
+  async function retitle(id: string, title: string) {
+    const row = await store.get<{ payload: string }>('SELECT payload FROM keyword_cache WHERE cache_key = $1', [LIST]);
+    if (!row) return;
+    const list: Saved = JSON.parse(row.payload);
+    const payload = JSON.stringify({ ...list, videos: list.videos.map((v) => (v.id === id ? { ...v, title } : v)) });
+    await store.run('UPDATE keyword_cache SET payload = $1 WHERE cache_key = $2 AND payload = $3', [payload, LIST, row.payload]);
+  }
+
+  return { list, refresh: async () => shown(await read()), refreshDaily, move, retitle };
 }
 
 export type Optimize = ReturnType<typeof createOptimize>;

@@ -7,7 +7,7 @@ export type Tab = (typeof TABS)[number];
 export const PAGES = ['chat', 'feed', 'optimize', 'race-to-4k', 'competitors', 'most-viewed', 'settings', 'channel-settings'] as const;
 export type OtherPage = (typeof PAGES)[number];
 
-export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage };
+export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string };
 
 const OLD: Record<string, Tab> = { outliers: 'videos', keywords: 'keywords' };
 const HOME: Tab = 'for-you'; // free to open; Feed becomes home later (LAYOUT.md section 4)
@@ -24,6 +24,12 @@ export const keywordsLink = (keywords: string[]) => '#/research/keywords' + (key
 export const channelsLink = (q: string | undefined, breakout: boolean) =>
   '#/research/channels' + (breakout ? '?view=breakout' : '') + (q ? (breakout ? '&' : '?') + 'q=' + encodeURIComponent(q) : '');
 
+/** Optimize with one of my videos open. */
+export const videoLink = (id: string) => '#/optimize?video=' + id;
+
+/** Asked before another address opens; false stays where we are. Set while something there would be lost. */
+export const leaving: { allowed: (() => boolean) | null } = { allowed: null };
+
 export function parseRoute(hash: string): { route: Route; redirect?: string } {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
   const [page, tab] = path.split('/');
@@ -32,6 +38,8 @@ export function parseRoute(hash: string): { route: Route; redirect?: string } {
   const terms = tab === 'keywords' && !q ? tidy(params.getAll('terms')).slice(0, MAX_KEYWORDS) : [];
   const similar = tab === 'thumbnails' ? params.get('similar') : null;
   const breakout = tab === 'channels' && params.get('view') === 'breakout';
+  const video = params.get('video') ?? '';
+  if (page === 'optimize' && tab === undefined && /^[\w-]{11}$/.test(video)) return { route: { page, video } };
   if ((PAGES as readonly string[]).includes(page) && tab === undefined) return { route: { page: page as OtherPage } };
   if (page === 'research' && (TABS as readonly string[]).includes(tab)) return { route: { page, tab: tab as Tab, ...(q ? { q } : {}), ...(terms.length ? { terms } : {}), ...(similar ? { similar } : {}), ...(breakout ? { breakout } : {}) } };
   if (page === 'settings' && !GONE_SETTINGS.includes(tab)) return { route: { page }, redirect: '#/settings' };

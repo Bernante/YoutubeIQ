@@ -27,9 +27,10 @@ import { createSearches, SearchLimitError } from './searches.ts';
 import { databaseBytes, openStore } from './store.ts';
 import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { createTracker } from './tracker.ts';
+import { createVideoEditor } from './video-editor.ts';
 import { createVideoHistory } from './video-history.ts';
 import { createVideoLooks } from './video-looks.ts';
-import { createYouTube, YouTubeError } from './youtube.ts';
+import { createYouTube, NoAccessError, YouTubeError } from './youtube.ts';
 
 export type AppDeps = {
   env: Record<string, string | undefined>;
@@ -78,6 +79,7 @@ async function sendStatic(res: http.ServerResponse, webRoot: string, urlPath: st
 
 const MAX_BODY = 64 * 1024;
 const MAX_AI_BODY = 1024 * 1024; // a long video's transcript
+const MAX_PICTURE_BODY = 4_300_000; // a thumbnail of 3 MB as text, under Vercel's 4.5 MB
 
 class BadRequestError extends Error {}
 
@@ -98,7 +100,7 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['POST', /^\/api\/settings\//],
   ['GET', /^\/api\/team$/], // people's email addresses
   ['POST', /^\/api\/keywords\/for-you\/run$/],
-  ['POST', /^\/api\/optimize\/videos\/[^/]+\/type$/],
+  ['POST', /^\/api\/optimize\/videos\/[^/]+\/(type|publish|thumbnail)$/], // the last two change my videos on YouTube
   // The Claude plan is personal.
   ['POST', /^\/api\/ai\//],
   ['GET', /^\/api\/ai\//],
@@ -135,6 +137,7 @@ async function readJson(req: http.IncomingMessage, max = MAX_BODY): Promise<Reco
 function sendError(res: http.ServerResponse, err: unknown) {
   const message = err instanceof Error ? err.message : String(err);
   if (err instanceof InputError || err instanceof BadRequestError) return sendJson(res, 400, { error: message });
+  if (err instanceof NoAccessError) return sendJson(res, 403, { error: message || 'The Google connection of your channel is needed: see Channel Settings.' });
   if (err instanceof UnauthorizedError) return sendJson(res, 401, { error: message });
   if (err instanceof ForbiddenError) return sendJson(res, 403, { error: message });
   if (err instanceof UnsupportedMediaError) return sendJson(res, 415, { error: message });
@@ -177,6 +180,7 @@ export function createApp(deps: AppDeps) {
   const myYoutube = createYouTube({ fetch: analytics.fetchAsMe, quota });
   const myChannel = createMyChannel({ analytics, channels, tracker, searches, youtube, myYoutube, now: deps.now });
   const optimize = createOptimize({ store, searches, channels, analytics, myChannel, now: deps.now });
+  const videoEditor = createVideoEditor({ store, analytics, myChannel, myYoutube, optimize, fetch: deps.fetch, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
   const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
@@ -265,11 +269,23 @@ export function createApp(deps: AppDeps) {
     const changed = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/changes$/);
     if (changed) return sendJson(res, 200, await videoHistory.changes(changed[1]));
     const aboutMe = req.method === 'GET' && path.match(/^\/api\/my-channel\/(analytics|traffic|video-numbers|curve|videos|comments|audience)$/);
-    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as Exclude<keyof typeof myChannel, 'transcript' | 'publicVideos' | 'allVideos'>](url.searchParams));
+    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as Exclude<keyof typeof myChannel, 'transcript' | 'publicVideos' | 'allVideos' | 'forEdit'>](url.searchParams));
     if (req.method === 'GET' && path === '/api/optimize/videos') return sendJson(res, 200, await optimize.list());
     if (req.method === 'POST' && path === '/api/optimize/videos/refresh') return sendJson(res, 200, await optimize.refresh());
     const movedVideo = req.method === 'POST' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/type$/);
     if (movedVideo) return sendJson(res, 200, await optimize.move(movedVideo[1], (await readJson(req)).type));
+    const myVideo = path.match(/^\/api\/optimize\/videos\/([\w-]{11})(\/publish|\/thumbnail|\/history)?$/);
+    if (req.method === 'GET' && myVideo && !myVideo[2]) return sendJson(res, 200, await videoEditor.open(myVideo[1]));
+    if (req.method === 'GET' && myVideo?.[2] === '/history') return sendJson(res, 200, await videoEditor.history(myVideo[1]));
+    if (req.method === 'POST' && myVideo?.[2] === '/publish') return sendJson(res, 200, await videoEditor.publish(myVideo[1], await readJson(req)));
+    if (req.method === 'POST' && myVideo?.[2] === '/thumbnail') return sendJson(res, 200, await videoEditor.publishThumbnail(myVideo[1], await readJson(req, MAX_PICTURE_BODY)));
+    const oldPicture = req.method === 'GET' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/history\/(\d{1,15})\/picture$/);
+    if (oldPicture) {
+      const { type, bytes } = await videoEditor.oldPicture(oldPicture[1], Number(oldPicture[2]));
+      res.writeHead(200, { 'content-type': type, 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-cache' });
+      res.end(bytes);
+      return;
+    }
     const captionsOf = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/transcript$/);
     if (captionsOf) return sendJson(res, 200, await myChannel.transcript(captionsOf[1]));
     const videoMatch = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]+)$/);
@@ -332,7 +348,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url);
     if (req.method === 'GET' && path === '/api/analytics/connection') return sendJson(res, 200, await analytics.connection());
     if (req.method === 'DELETE' && path === '/api/analytics/connection') {
-      await analytics.disconnect(ai.forgetPrivate);
+      await analytics.disconnect(async (tx) => { await ai.forgetPrivate(tx); await videoEditor.forgetPrivate(tx); });
       res.writeHead(204).end();
       return;
     }

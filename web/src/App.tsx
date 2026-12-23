@@ -10,7 +10,7 @@ import { KeywordBox } from './KeywordBox.tsx';
 import { MostViewed } from './MostViewed.tsx';
 import { Optimize } from './Optimize.tsx';
 import { Research } from './Research.tsx';
-import { parseRoute, type Route, type Tab } from './route.ts';
+import { leaving, parseRoute, type Route, type Tab } from './route.ts';
 import { useApi } from './use-api.ts';
 import { ComingSoon } from './video.tsx';
 
@@ -47,7 +47,12 @@ function useRoute(): Route {
   };
   const [route, setRoute] = useState(read);
   useEffect(() => {
-    const onHash = () => setRoute(read());
+    let here = location.hash;
+    const onHash = () => {
+      if (leaving.allowed && !leaving.allowed()) return history.pushState(null, '', here);
+      setRoute(read());
+      here = location.hash;
+    };
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);
@@ -201,7 +206,7 @@ export function App() {
           {route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} breakout={route.breakout} role={me?.role ?? null} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
-            : route.page === 'optimize' ? <Optimize role={me?.role ?? null} />
+            : route.page === 'optimize' ? <Optimize role={me?.role ?? null} video={route.video} />
             : route.page === 'settings' ? <AccountSettings me={me} />
             : route.page === 'channel-settings' ? <ChannelSettings role={me?.role ?? null} />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}

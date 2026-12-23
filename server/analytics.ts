@@ -209,8 +209,8 @@ export function createAnalytics(deps: {
   }
 
   /** `url` with the access of `row`, and a fresh one when it died early. Throws NoAccessError when that doesn't work any more. */
-  async function fetchWith(row: Row, url: URL): Promise<Response> {
-    const ask = async () => deps.fetch(url, { headers: { authorization: `Bearer ${await accessToken(row)}` } });
+  async function fetchWith(row: Row, url: URL, init: RequestInit = {}): Promise<Response> {
+    const ask = async () => deps.fetch(url, { ...init, headers: { ...init.headers, authorization: `Bearer ${await accessToken(row)}` } });
     try {
       let res = await ask();
       if (res.status === 401) {
@@ -226,10 +226,10 @@ export function createAnalytics(deps: {
   }
 
   /** `url` with my connection's access. Throws NoAccessError when there is none. */
-  async function fetchAsMe(url: URL): Promise<Response> {
+  async function fetchAsMe(url: URL, init?: RequestInit): Promise<Response> {
     const row = await readRow();
     if (!row || row.status === 'revoked') throw new NoAccessError();
-    return fetchWith(row, url);
+    return fetchWith(row, url, init);
   }
 
   /** One YouTube Analytics report of my channel; not connected (or no longer accepted) says so instead of failing. */

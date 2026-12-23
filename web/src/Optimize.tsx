@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { ArrowUpDown, RefreshCw, Search, Sparkles } from 'lucide-react';
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import type { MyVideos } from '../../server/optimize.ts';
-import { TITLE_RULES } from '../../server/title-score.ts';
+import { scoreTitle, TITLE_RULES } from '../../server/title-score.ts';
 import { api, quotaChanged, type Me } from './api.ts';
 import { firstTab, pickVideos, type Picked } from './my-videos.ts';
+import { videoLink } from './route.ts';
 import { shortNumber } from './score.ts';
 import { useApi } from './use-api.ts';
 import { ago, length, Skeletons } from './video.tsx';
+import { VideoDrawer } from './VideoDrawer.tsx';
 
 type MyVideo = MyVideos['videos'][number];
 
@@ -19,8 +21,8 @@ const LIST = '/api/optimize/videos';
 /** Without a search phrase: this list doesn't know which one a title aims for. */
 const RULES = TITLE_RULES.filter((r) => r.rule !== 'phrase');
 
-/** Optimize: every video of my channel with its scores, to see which to fix first. */
-export function Optimize({ role }: { role: Me['role'] | null }) {
+/** Optimize: every video of my channel with its scores, to see which to fix first. `video`: the one open in the drawer. */
+export function Optimize({ role, video: openId }: { role: Me['role'] | null; video?: string }) {
   const first = useApi<MyVideos>(LIST);
   const [list, setList] = useState<MyVideos | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,9 +50,13 @@ export function Optimize({ role }: { role: Me['role'] | null }) {
     setList((l) => l && { ...l, videos: l.videos.map((v) => (v.id === id ? { ...v, type } : v)) });
   });
 
-  if (first.error) return <p className="notice notice--error" role="alert">Couldn't load your videos: {first.error}</p>;
+  const retitle = (id: string, title: string) => setList((l) => l && { ...l, videos: l.videos.map((v) => (v.id === id ? { ...v, title, titleScore: scoreTitle(title) } : v)) });
+  const drawer = openId && <VideoDrawer key={openId} id={openId} role={role} onTitle={(title) => retitle(openId, title)} onClose={() => { location.hash = '#/optimize'; }} />;
+
+  if (first.error) return <>{drawer}<p className="notice notice--error" role="alert">Couldn't load your videos: {first.error}</p></>;
   return (
     <div className="optimize">
+      {drawer}
       <div className="optimize-bar">
         <div className="segmented" role="group" aria-label="Kind of video">
           {TABS.map(([k, label]) => <button key={k} className={picked.tab === k ? 'on' : ''} aria-pressed={picked.tab === k} onClick={() => setTab(k)}>{label}{list && ` ${list.videos.filter((v) => v.type === k).length}`}</button>)}
@@ -74,7 +80,7 @@ export function Optimize({ role }: { role: Me['role'] | null }) {
       </div>
       {list && (
         <p className="hint optimize-cost" role="status">
-          Updated {ago(list.updatedAt)}, and once a day by itself. Refresh costs {list.units} of today's {DAILY_LIMIT.toLocaleString('en-US')} YouTube units (2 for every 50 videos).
+          Updated {ago(list.updatedAt)}, and once a day by itself. Refresh costs {list.units} of today's {DAILY_LIMIT.toLocaleString('en-US')} YouTube units (2 for every 50 videos), opening a video 1.
         </p>
       )}
       {failed && <p className="notice notice--error" role="alert">{failed}</p>}
@@ -101,13 +107,13 @@ function emptyText(list: MyVideos, { tab, show, q }: Picked): string {
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 function MyCard({ video: v, onMove, busy }: { video: MyVideo; onMove: (() => void) | null; busy: boolean }) {
-  const link = { href: 'https://www.youtube.com/watch?v=' + v.id, target: '_blank', rel: 'noreferrer' };
+  const href = videoLink(v.id);
   const { score, rules } = v.titleScore;
   const other = v.type === 'long' ? 'Shorts' : 'Videos';
   return (
     <li>
       <span className="top-thumb">
-        <a {...link} aria-hidden tabIndex={-1}>{v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" />}</a>
+        <a href={href} aria-hidden tabIndex={-1}>{v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" />}</a>
         {VISIBILITY[v.visibility] && <span className="vcard-corner"><span className="kind-chip">{VISIBILITY[v.visibility]}</span></span>}
         {v.durationSec > 0 && <span className="vcard-len">{length(v.durationSec)}</span>}
       </span>
@@ -118,7 +124,7 @@ function MyCard({ video: v, onMove, busy }: { video: MyVideo; onMove: (() => voi
         </summary>
         <ul className="score-rules">{rules.map((r) => <li key={r.rule}><strong>{r.points} of {r.of}</strong> {r.why}</li>)}</ul>
       </details>
-      <a {...link} className="my-title">{v.title}</a>
+      <a href={href} className="my-title">{v.title}</a>
       <span className="my-line">
         <span>{v.visibility === 'scheduled' && v.publishAt ? `Scheduled for ${when(v.publishAt)}` : `${shortNumber(v.views)} views · ${ago(v.publishedAt)}`}</span>
         {onMove && <button className="link-btn" disabled={busy} onClick={onMove} aria-label={`Move to ${other}: ${v.title}`}>Move to {other}</button>}
