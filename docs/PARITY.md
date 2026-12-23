@@ -56,7 +56,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Setup keywords / setup competitors | Same | your-channel 11 |
 | Subscribers page | Dropped | own-data 02: page removed. No public source says who else your viewers watch |
 | Compare views | Same | your-channel 11 |
-| Optimize video list | Own data | data: own-data 03: my videos straight from YouTube (`/api/my-channel/videos`), and each one's Analytics numbers (`/api/my-channel/video-numbers`); private, unlisted and scheduled ones too once the owner allows it at Google (your-channel 01); page: your-channel 02 |
+| Optimize video list | Own data | built (your-channel 02): every video straight from YouTube, Videos / Shorts, All / Public / Drafts, sort, search, title score with its points; private, unlisted and scheduled ones once the owner allows it at Google (your-channel 01); no CTR on the cards; thumbnail score: thumbnails-video 01 |
 | Unlock video (credits) | Dropped | no credits (DECISIONS #31) |
 | Video detail drawer | Same | your-channel 03 |
 | Title score and title suggestions | Own data | data: own-data 05: score from fixed rules at once, the AI's reasons after it (`/api/ai/title-score`); 5 to 10 ideas with scores from my best titles and the topic's outliers, 1 search (`/api/ai/titles`); page: ai-tools 02 |
@@ -133,7 +133,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Feed auto-thumbnails setting and telemetry | Same | the switch: your-channel 10; its tracking is not copied |
 | Audience activity histogram (best time to post) | Own data | own-data 03 (`/api/my-channel/audience`): our own estimate of the best hour of the day from hourly view gains (checked every hour since own-data 06); no days of the week; says when there is too little data; page: your-channel 08 |
 | YouTube Data API proxy and trending videos per keyword | Same | built (quota-counted YouTube client, ticket 01) |
-| Video type reclassification and direct thumbnail upload | Own data | your-channel 02 |
+| Video type reclassification and direct thumbnail upload | Own data | reclassification built (your-channel 02, "Move to Shorts"); thumbnail upload: your-channel 03 |
 | Daily ideas language and custom ideas config | Own data | ai-tools 06 |
 | Remix quota modal | Same | extension-youtube 12 (not shown to this account; 2026-12-14 report only) |
 | Plumbing | Same | sign-in, password reset: built; two-step codes, team invites and the support chat are not copied |

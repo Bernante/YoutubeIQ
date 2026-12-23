@@ -24,7 +24,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 8 | Keyword extras | [Keyword trend: views per hour over time](keyword-extras/issues/03-keyword-trend-views-per-hour-over-time.md) | done |
 | 9 | Keyword extras | [Breakout channels and channel filters](keyword-extras/issues/04-breakout-channels-and-channel-filters.md) | done |
 | 10 | Your channel | [Connect my channel for reading and publishing](your-channel/issues/01-connect-my-channel-for-reading-and-publishing.md) | done |
-| 11 | Your channel | [Optimize: list of my videos](your-channel/issues/02-optimize-list-of-my-videos.md) | to do |
+| 11 | Your channel | [Optimize: list of my videos](your-channel/issues/02-optimize-list-of-my-videos.md) | done |
 | 12 | Your channel | [Optimize: video details and publishing](your-channel/issues/03-optimize-video-details-and-publishing.md) | to do |
 | 13 | Your channel | [Drafts and scheduling](your-channel/issues/04-drafts-and-scheduling.md) | to do |
 | 14 | Your channel | [Calendar](your-channel/issues/05-calendar.md) | to do |
