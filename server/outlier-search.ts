@@ -4,7 +4,7 @@ import { matches, MEDIAN_OF, outlierScores, type OutlierFilters } from './outlie
 import type { Searches } from './searches.ts';
 import { VideoNotFoundError } from './tags.ts';
 import { isShort, newVideo, type Tracker } from './tracker.ts';
-import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
+import { YouTubeError, type ChannelInfo, type VideoInfo, type YouTube } from './youtube.ts';
 
 /** How far back a search looks, in months. */
 const WINDOW_MONTHS = { video: 6, short: 3 } as const;
@@ -12,6 +12,8 @@ type Kind = keyof typeof WINDOW_MONTHS;
 /** YouTube's own list of a channel's long videos or Shorts: this + the channel ID without its UC. */
 const UPLOADS_LIST = { video: 'UULF', short: 'UUSH' } as const;
 const MAX_PAGES = 4; // 200 uploads back: enough for 93% of 253 scored vidIQ results (docs/calibration.md)
+/** A phrase's scored results as they are kept for 24 hours, with the channels they are from. */
+export type Scored = { videos: (ReturnType<typeof newVideo> & { outlierScore: number | null; match: number })[]; channels?: ChannelInfo[]; updatedAt: string };
 const AT_ONCE = 10; // channels read side by side
 const SIMILAR_TAGS = 3;
 
@@ -63,7 +65,8 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
   /** `unread`: channels YouTube did not answer for just now. Costs 1 unit per 50 channels, 1 to 4 per channel for its uploads list, and 1 per 50 videos compared with. */
   async function scoreAll(found: VideoInfo[], kind: Kind, takenAt: string) {
     const channelIds = [...new Set(found.map((v) => v.channelId))];
-    const subscribers = new Map((await youtube.getChannels(channelIds)).map((c) => [c.id, c.subscribers]));
+    const channels = await youtube.getChannels(channelIds);
+    const subscribers = new Map(channels.map((c) => [c.id, c.subscribers]));
     const ids = new Set<string>(), unread = new Set<string>();
     for (let i = 0; i < channelIds.length; i += AT_ONCE) {
       await Promise.all(channelIds.slice(i, i + AT_ONCE).map(async (channelId) => {
@@ -77,7 +80,7 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
     const toVideo = (v: VideoInfo) => newVideo(v, subscribers.get(v.channelId) ?? null, takenAt);
     const videos = found.map(toVideo);
     const scores = outlierScores([...videos, ...others.map(toVideo)]);
-    return { videos: videos.map((v) => ({ ...v, outlierScore: scores.get(v.id) ?? null })), unread };
+    return { videos: videos.map((v) => ({ ...v, outlierScore: scores.get(v.id) ?? null })), channels, unread };
   }
 
   /** Every result for a phrase, scored; kept 24 hours. `match` is YouTube's own order ("Best match"). */
@@ -86,11 +89,11 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
       regionCode: 'US', relevanceLanguage: 'en', publishedAfter: monthsAgo(deps.now(), WINDOW_MONTHS[kind]),
       ...(kind === 'short' ? { videoDuration: 'short' } : {}),
     }));
-    return searches.once(`outliers-scored:${kind}:${phrase}`, async () => {
+    return searches.once<Scored>(`outliers-scored:${kind}:${phrase}`, async () => {
       const found = new Map((await youtube.getVideos(ids)).filter((v) => !v.upcoming).map((v) => [v.id, v]));
       const ordered = [...new Set(ids)].flatMap((id) => found.get(id) ?? []).filter((v) => isShort(v.durationSec) === (kind === 'short'));
-      const videos = (await scoreAll(ordered, kind, updatedAt)).videos.map((v, i) => ({ ...v, match: i + 1 }));
-      return { videos, updatedAt };
+      const { videos, channels } = await scoreAll(ordered, kind, updatedAt);
+      return { videos: videos.map((v, i) => ({ ...v, match: i + 1 })), channels, updatedAt };
     });
   }
 
