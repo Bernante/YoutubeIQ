@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keywordsLink, parseRoute } from '../web/src/route.ts';
+import { channelsLink, keywordsLink, parseRoute } from '../web/src/route.ts';
 
 test('old Outliers and Keywords links redirect to their Research tabs', () => {
   assert.deepEqual(parseRoute('#/outliers'), { route: { page: 'research', tab: 'videos' }, redirect: '#/research/videos' });
@@ -41,6 +41,14 @@ test('a Keywords link can carry several keywords, so a reload keeps them', () =>
   assert.deepEqual(parseRoute('#/research/videos?terms=a'), { route: { page: 'research', tab: 'videos' } }); // the other tabs take one phrase
   assert.equal(keywordsLink(['claude code', 'c & a']), '#/research/keywords?terms=claude%20code&terms=c%20%26%20a');
   assert.equal(keywordsLink([]), '#/research/keywords');
+});
+
+test('Breakout channels have their own link, which keeps the phrase and only works on Channels', () => {
+  assert.deepEqual(parseRoute('#/research/channels?view=breakout'), { route: { page: 'research', tab: 'channels', breakout: true } });
+  assert.deepEqual(parseRoute('#/research/channels?view=breakout&q=ai%20agents'), { route: { page: 'research', tab: 'channels', q: 'ai agents', breakout: true } });
+  assert.deepEqual(parseRoute('#/research/videos?view=breakout'), { route: { page: 'research', tab: 'videos' } });
+  assert.deepEqual([channelsLink(undefined, true), channelsLink('c & a', true), channelsLink('c & a', false), channelsLink(undefined, false)],
+    ['#/research/channels?view=breakout', '#/research/channels?view=breakout&q=c%20%26%20a', '#/research/channels?q=c%20%26%20a', '#/research/channels']);
 });
 
 test('links to pages that are gone open Research > For You', () => {

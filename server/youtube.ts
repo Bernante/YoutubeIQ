@@ -25,6 +25,10 @@ export type ChannelInfo = {
   subscribers: number | null;
   views: number;
   videoCount: number;
+  /** Two letters, such as US; null when the channel doesn't say. */
+  country: string | null;
+  /** When the channel was made. */
+  createdAt: string;
 };
 
 export type Upload = { videoId: string; publishedAt: string | null };
@@ -84,6 +88,8 @@ function toChannelInfo(c: any): ChannelInfo {
     subscribers: c.statistics.hiddenSubscriberCount ? null : Number(c.statistics.subscriberCount),
     views: Number(c.statistics.viewCount),
     videoCount: Number(c.statistics.videoCount),
+    country: c.snippet.country ?? null,
+    createdAt: c.snippet.publishedAt,
   };
 }
 

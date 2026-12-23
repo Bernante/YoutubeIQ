@@ -49,7 +49,7 @@ Each ticket's acceptance list adds the details.
 | 01 | Related, Matching terms and Questions | None (can start immediately) | done |
 | 02 | Bulk keyword search and Compare | 01 (Related, Matching terms and Questions) | done |
 | 03 | Keyword trend: views per hour over time | v1-data-core 14 (Rising keywords) | done |
-| 04 | Breakout channels and channel filters | None (can start immediately) | ready-for-agent |
+| 04 | Breakout channels and channel filters | None (can start immediately) | done |
 | 05 | Similar thumbnails | None (can start immediately) | needs-info |
 
 When a ticket is done, its rows in `docs/PARITY.md` are updated.

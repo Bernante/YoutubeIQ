@@ -8,6 +8,7 @@ import { createAlerts, createTelegram } from './alerts.ts';
 import { createAnalytics } from './analytics.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
 import { createAuth } from './auth.ts';
+import { createBreakout } from './breakout.ts';
 import { createCompetitors } from './competitors.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { toCsv } from './csv.ts';
@@ -164,6 +165,7 @@ export function createApp(deps: AppDeps) {
   const looks = createVideoLooks({ store, fetch: deps.fetch, now: deps.now });
   const tracker = createTracker({ store, youtube, looks, now: deps.now });
   const outlierSearch = createOutlierSearch({ youtube, searches, tracker, now: deps.now });
+  const breakout = createBreakout({ outlierSearch, channels });
   const mostViewed = createMostViewed({ store, youtube, tracker, searches, outlierSearch, now: deps.now });
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
   const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
@@ -225,6 +227,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/competitors') return sendJson(res, 200, await competitors.compared((url.searchParams.get('ids') ?? '').split(',').filter(Boolean)));
     if (req.method === 'GET' && path === '/api/channels/search') return sendJson(res, 200, await channels.searchByName(url.searchParams.get('q') ?? ''));
     if (req.method === 'GET' && path === '/api/channels/discover') return sendJson(res, 200, await discoverChannels(url.searchParams.get('q') ?? ''));
+    if (req.method === 'GET' && path === '/api/channels/breakout') return sendJson(res, 200, await breakout());
     if (req.method === 'GET' && path === '/api/channels/suggested') return sendJson(res, 200, await competitors.suggested());
     if (req.method === 'GET' && path === '/api/videos') {
       const sort = url.searchParams.get('sort') ?? 'views';

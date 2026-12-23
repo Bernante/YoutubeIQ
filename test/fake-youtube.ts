@@ -1,6 +1,6 @@
 import type { Responder } from './harness.ts';
 
-export type FakeChannel = { id: string; handle: string; title: string; subs: number; views: number; videos: number; keywords?: string };
+export type FakeChannel = { id: string; handle: string; title: string; subs: number; views: number; videos: number; keywords?: string; country?: string; created?: string };
 
 export function fakeChannel(n: number, handle: string, title = `Channel ${n}`): FakeChannel {
   return { id: `UC${String(n).padStart(22, '0')}`, handle, title, subs: n * 1000, views: n * 50_000, videos: n * 10 };
@@ -24,7 +24,7 @@ export function fakeVideo(channel: FakeChannel, publishedAt: string, extra: Part
 function channelItem(c: FakeChannel) {
   return {
     id: c.id,
-    snippet: { title: c.title, customUrl: c.handle.toLowerCase(), thumbnails: { default: { url: `https://yt3.example/${c.id}.jpg` } } },
+    snippet: { title: c.title, customUrl: c.handle.toLowerCase(), ...(c.country ? { country: c.country } : {}), publishedAt: c.created ?? '2020-01-01T00:00:00Z', thumbnails: { default: { url: `https://yt3.example/${c.id}.jpg` } } },
     statistics: { subscriberCount: String(c.subs), viewCount: String(c.views), videoCount: String(c.videos) },
     contentDetails: { relatedPlaylists: { uploads: 'UU' + c.id.slice(2) } },
     brandingSettings: { channel: { title: c.title, ...(c.keywords ? { keywords: c.keywords } : {}) } },

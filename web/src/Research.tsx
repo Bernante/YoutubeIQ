@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, SEARCH_COST, type Me } from './api.ts';
 import { DEFAULT_PERIOD } from '../../server/analytics-periods.ts';
-import { ChannelsTab } from './ChannelCards.tsx';
+import { BreakoutRow, ChannelsTab } from './ChannelCards.tsx';
 import { demandText, type ForYouList } from './ForYouKeywords.tsx';
 import { DEMAND_LABEL } from './keyword-filters.ts';
 import { Keywords } from './Keywords.tsx';
@@ -15,7 +15,7 @@ const LABELS: Record<Tab, string> = {
 };
 
 /** Research page (LAYOUT.md 5): tab row with a 2 px accent line under the active tab. */
-export function Research({ tab, q, terms, similar, role }: { tab: Tab; q?: string; terms?: string[]; similar?: string; role: Me['role'] | null }) {
+export function Research({ tab, q, terms, similar, breakout, role }: { tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: boolean; role: Me['role'] | null }) {
   if (similar) return <div className="research"><Outliers key={similar} variant="thumbnails" similar={similar} /></div>;
   return (
     <div className="research">
@@ -24,9 +24,9 @@ export function Research({ tab, q, terms, similar, role }: { tab: Tab; q?: strin
           <a key={t} href={'#/research/' + t} className={'tab' + (t === tab ? ' on' : '')} aria-current={t === tab ? 'page' : undefined}>{LABELS[t]}</a>
         ))}
       </nav>
-      {tab === 'for-you' ? <ForYou />
+      {tab === 'for-you' ? <ForYou canTrack={role === 'owner'} />
         : tab === 'keywords' ? <Keywords q={q} terms={terms} role={role} />
-        : tab === 'channels' ? <ChannelsTab key={q} q={q} canTrack={role === 'owner'} />
+        : tab === 'channels' ? <ChannelsTab q={q} breakout={breakout} canTrack={role === 'owner'} />
         : <Outliers key={tab + q} variant={tab} q={q} />}
     </div>
   );
@@ -66,7 +66,7 @@ const ideaCells = (d: ForYouList): Cells => d.ideas.map((i) => ({ key: i.keyword
 const termCells = (d: { terms?: { term: string; views: number; minutes: number }[] }): Cells =>
   (d.terms ?? []).map((x) => ({ key: x.term, cells: [n(x.views), `${n(Math.round(x.minutes))} min`] }));
 
-function ForYou() {
+function ForYou({ canTrack }: { canTrack: boolean }) {
   return (
     <div className="stack">
       <TopThree title="Keywords for you" href="#/research/keywords" columns={['Keyword', DEMAND_LABEL, 'Overall']}
@@ -75,6 +75,7 @@ function ForYou() {
       <OutlierRow kind="short" title="Outlier Shorts for you" href="#/research/shorts" />
       <TopThree title="Top search terms" href="#/research/keywords?sub=top" columns={['Keyword', 'Views', 'Watch time']}
         path={'/api/keywords/top-search-terms?days=' + DEFAULT_PERIOD} rows={termCells} empty="No search terms yet. Open Top Search Terms to check the channel connection." />
+      <BreakoutRow canTrack={canTrack} />
     </div>
   );
 }

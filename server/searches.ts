@@ -38,6 +38,13 @@ export function createSearches(deps: { store: Store; now: () => Date }) {
     return new Map(rows.map((r) => [r.cache_key, JSON.parse(r.payload)]));
   }
 
+  /** Everything stored in the last 24 hours under a key that starts with `prefix`, oldest first. */
+  async function recent<T extends Dated>(prefix: string): Promise<T[]> {
+    const rows = await store.all<{ payload: string }>('SELECT payload FROM keyword_cache WHERE starts_with(cache_key, $1) AND fetched_at > $2 ORDER BY fetched_at',
+      [prefix, new Date(deps.now().getTime() - CACHE_MS).toISOString()]);
+    return rows.map((r) => JSON.parse(r.payload));
+  }
+
   /** Keeps many entries at once, for `cachedAll`. */
   async function keepAll(entries: Map<string, Dated>) {
     if (!entries.size) return;
@@ -82,7 +89,7 @@ export function createSearches(deps: { store: Store; now: () => Date }) {
     });
   }
 
-  return { limit, cached, cachedAll, keepAll, once, search };
+  return { limit, cached, cachedAll, recent, keepAll, once, search };
 }
 
 export type Searches = ReturnType<typeof createSearches>;

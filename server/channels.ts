@@ -94,15 +94,20 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
 
   /**
    * Channels in the order of `ids` with YouTube's numbers (1 unit per 50, kept 24 hours; `updatedAt`: when `ids` were
-   * found). Growth only for tracked channels: YouTube gives no history, so it needs our own daily counts.
+   * found).
    */
   async function numbers(ids: string[], updatedAt = deps.now().toISOString()) {
     if (!ids.length) return [];
-    const { found } = await deps.searches.once('channels-stats:' + ids.join(','), async () => ({ found: await deps.youtube.getChannels(ids), updatedAt }));
+    const { found } = await deps.searches.once('channels-numbers:' + ids.join(','), async () => ({ found: await deps.youtube.getChannels(ids), updatedAt }));
     const byId = new Map(found.map((c) => [c.id, c]));
+    return withGrowth(ids.flatMap((id) => byId.get(id) ?? []));
+  }
+
+  /** `found` as our lists show channels. Growth only for tracked ones: YouTube gives no history, so it needs our own daily counts. */
+  async function withGrowth(found: ChannelInfo[]) {
     const tracked = new Set((await store.all<{ id: string }>('SELECT id FROM channels')).map((r) => r.id));
     const totals = await dailyTotals();
-    return ids.flatMap((id) => byId.get(id) ?? []).map(({ uploadsPlaylist, ...c }) => {
+    return found.map(({ uploadsPlaylist, ...c }) => {
       const days = totals.get(c.id) ?? [];
       return {
         ...c, avgViews: c.videoCount ? Math.round(c.views / c.videoCount) : null,
@@ -174,7 +179,7 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     return byChannel;
   }
 
-  return { list, mine, add, addMany, numbers, searchByName, remove, snapshotDaily, dailyTotals };
+  return { list, mine, add, addMany, numbers, withGrowth, searchByName, remove, snapshotDaily, dailyTotals };
 }
 
 export type Channels = ReturnType<typeof createChannels>;

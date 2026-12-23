@@ -38,7 +38,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Content Calendar | Same | your-channel 05 |
 | My Assets | Same | thumbnails-video 03 |
 | Research hub: routes, tabs and redirects | Same | built |
-| For You dashboard | Own data | keywords, outliers and top search terms built (ticket 12); Rising card (data from ticket 14) and Breakout channels left |
+| For You dashboard | Own data | keywords, outliers and top search terms built (ticket 12); Breakout channels row built (keyword-extras 04); Rising card (data from ticket 14) left |
 | Keywords tab: For you list, topics, Gems, filters | Own data | built (ticket 12, own-data 01); topics are the ones picked with Manage, or found once a week by Claude on the laptop (own-data 04; Groq when the laptop is off and a key is set) |
 | Top Search Terms (my channel) | Own data | own-data 01: YouTube Analytics, 7, 28 or 90 days; needs the channel connected to Google |
 | Rising keywords (volume and VPH) | Own data | built (ticket 14, own-data 01): keywords from trending-chart tags (All) or the ones we follow (Niche); growth in real percent from daily view counts, not search volume; Monthly can't be picked (30-day rule) |
@@ -49,7 +49,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Outlier videos (Videos tab) | Own data | own-data 01: 1 YouTube search per phrase, scored with our copy of the outlier rule; without a phrase, the tracked channels. Filters: views, outlier, views per hour, subscribers, published, length, exact match. No Gems, AI label or Country filter (no data for them) |
 | Outlier Shorts (Shorts tab) | Own data | own-data 01: as the Videos tab |
 | Thumbnail search and similar thumbnails | Own data | own-data 01: "Similar" searches the video's title words and tags (1 search, kept 24 hours); it compares words, not pictures. No picture upload |
-| Breakout channels (Channels tab) | Own data | own-data 01: YouTube channel search by name or topic, the owner's topics without a phrase; subscribers, views, average views; growth only for channels we count daily. Breakout and the filters: keyword-extras 04 |
+| Breakout channels (Channels tab) | Own data | own-data 01: YouTube channel search by name or topic, the owner's topics without a phrase; subscribers, views, average views; growth only for channels we count daily. keyword-extras 04: Breakout (under 100,000 subscribers with a video at 5x or more in the outlier searches of the last 24 hours; free) and filters for subscribers, views, average views, country and channel age. No faceless, type, language or growth filter |
 | Trending outlier mode (hidden) | Own data | own-data 01: no button on Outliers; it is Most Viewed > Trending |
 | Competitors page | Own data | own-data 01: our own daily counts, 7 or 30 days (30-day storage rule); growth against the previous period only for 7 days. No "video idea" button on the cards yet (ai-tools 08) |
 | Add competitor deep link | Same | your-channel 11 |
