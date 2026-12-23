@@ -4,6 +4,10 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
+- 2026-12-23: keyword-extras 03 is live (merge `a90d360`): a searched keyword's page shows Views per hour, its change against 7 days ago and a line of up to 30 days, or "collecting since <date>". It reads the nightly counts, so it costs no search. Details: "Built" in `tickets/keyword-extras/issues/03-keyword-trend-views-per-hour-over-time.md`. Not looked at: the page on the live site itself, because it needs a sign-in (checked locally with a fake YouTube, and its routes on the Vercel preview).
+- For the Feed (your-channel 10): `GET /api/keywords/trending` gives the Trending Keyword card's data; `trending: null` means no card. It needs 9 nightly counts (counting began around 2026-12-18), so it can be null for some more days on the live site.
+- Views per hour (`hourly` in `server/rising.ts`) uses the real time between two counts at least 12 hours apart (`taken_at`, migrations 012 and 013), and only videos both counts saw. Rising's VPH is the same number.
+- **Next: row 9 of `tickets/ORDER.md`, keyword-extras 04** (Breakout channels and channel filters): `tickets/keyword-extras/issues/04-breakout-channels-and-channel-filters.md`. Its data part is `/api/channels/...` from own-data 01 (the Breakout channels row in `docs/PARITY.md` says what is there); growth is only known for channels we count daily.
 - 2026-12-23: keyword-extras 02 is live (merge `501a350`): the keyword box takes up to 10 keywords as chips, the page shows what they cost before anything is searched, then results and Compare side by side, with Copy and Export. How it works and what was checked: "Built" in `tickets/keyword-extras/issues/02-bulk-keyword-search-and-compare.md`. Not looked at: the page on the live site itself, because it needs a sign-in (the same build was checked locally, and its routes on the Vercel preview).
 - A typed keyword now takes two Enters: the first makes a chip (free), the second searches it. `#/research/keywords?terms=a&terms=b` is free to open; `?q=a` searches when it opens, so a link to it must say "1 search". `keywordLink` and `keywordsLink` in `web/src/route.ts` make them.
 - 2026-12-23: keyword-extras 01 is live (merge `d033992`): Related, Matching terms and Questions under a searched keyword. Details: "Built" in its ticket.
@@ -16,7 +20,6 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 - 2026-12-23: own-data 04 is live: AI jobs in the database, answered by Claude on the laptop; For you topics are the first tool. Details and how to add a tool: "Built" in `tickets/own-data/issues/04-ai-on-the-laptop-queue-and-worker.md`.
 - The worker is not installed on the laptop (see "Waiting for the owner"), so on the live site AI jobs wait. For a test, run it by hand against the preview database: `node -e "process.loadEnvFile('server.env'); process.env.DATABASE_URL = process.env.DATABASE_URL_PREVIEW; import('./server/ai-worker.ts')"`.
 - Not checked yet: a job on the live database (own-data 05 was tried through a Vercel preview, with `ai-worker` on the laptop). Look at one once the worker is installed.
-- **Next: row 8 of `tickets/ORDER.md`, keyword-extras 03** (Keyword trend: views per hour over time): `tickets/keyword-extras/issues/03-keyword-trend-views-per-hour-over-time.md`. The daily views per hour of a keyword's top 10 are already worked out for Rising (`vph` and `history` in `server/rising.ts`, small line `Sparkline` in `web/src/RisingKeywords.tsx`): use those, no new searches.
 - For the channel pages (your-channel): answers carry `connected: false` (and `reconnect: true` when Google ended the connection), `missing` (needs the wider permission) or `notice` (why there is nothing). Show that text, never empty numbers.
 - The answers of the Research routes still carry `searchesLeft`; no page reads it (the top bar asks `/api/keywords/limit`). It can go, with the test lines that check it.
 - On a branch preview, or without `TOKEN_KEY`, the "Connect your YouTube channel" link shows its error as plain text instead of a page (as before own-data 02).
@@ -25,8 +28,8 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 ## Facts the next session needs
 
 - Live site: https://youtube-iq-azure.vercel.app (Vercel project `youtube-iq`). A push to `main` goes live after the GitHub check `check`. Every pushed branch gets a preview.
-- `gh` is at `C:\Program Files\GitHub CLI`. Settings are in the gitignored `server.env`; never print them.
-- Next database migration number: 012. Run it on the preview database first, then on the live one before merging. Migrations only add.
+- `gh` is at `C:\Program Files\GitHub CLI`. Settings are in the gitignored `server.env`; never print them. The live database is `DATABASE_URL_PRODUCTION` there, the preview one `DATABASE_URL_PREVIEW`; `npm run migrate` reads `DATABASE_URL`. In Git Bash put `MSYS_NO_PATHCONV=1` before `vercel curl "/api/..."`, or the path gets rewritten.
+- Next database migration number: 014. Run it on the preview database first, then on the live one before merging. Migrations only add.
 - Tests: 4 shards with `--test-concurrency=1`. More at once runs the laptop out of memory and gives false failures.
 - YouTube searches: 100 a day, counted apart from the 10,000 units (1 each). The live site and a local app with the same key share Google's real limit but not our counter.
 - The databases are reached through Supabase's pooler, which shares connections: a plain `SET` stays on for the next program. For a read-only look use `BEGIN READ ONLY` ... `COMMIT`, never `SET default_transaction_read_only`: on 2026-12-23 that made the live daily job fail once (run again the same hour, see the Jobs log on GitHub).
