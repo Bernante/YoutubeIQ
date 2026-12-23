@@ -592,7 +592,7 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .my-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; color: var(--muted); font-size: 12px; line-height: 18px; }
 .my-line .link-btn { padding: 0; color: inherit; font-size: 12px; text-decoration: underline; }
 .my-line .link-btn:hover { color: var(--ink); }
-.my-grid .vcard-len { color: var(--ink); }
+.my-grid .top-thumb a { display: block; height: 100%; }
 .my-scores summary { display: flex; gap: 6px; list-style: none; cursor: pointer; }
 .my-scores summary::-webkit-details-marker { display: none; }
 .score-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 8px; border-radius: 6px; background: var(--surface-3); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }

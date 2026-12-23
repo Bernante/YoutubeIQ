@@ -8,7 +8,6 @@ import type { Optimize } from './optimize.ts';
 import type { Rising } from './rising.ts';
 import { pruneYouTubeData, type Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
-import type { YouTube } from './youtube.ts';
 
 export const JOB_NAMES = ['hourly', 'daily', 'for-you'] as const;
 export type JobName = (typeof JOB_NAMES)[number];
@@ -31,7 +30,7 @@ const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, 
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; alerts: Alerts; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; alerts: Alerts; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -147,7 +146,7 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     }
     const { id } = (await store.get<{ id: number }>(`INSERT INTO job_runs (name, started_at, status) VALUES ($1, $2, 'running') RETURNING id`,
       [name, startedAt]))!;
-    const unitsBefore = deps.youtube.unitsSpent();
+    const unitsBefore = deps.unitsSpent();
     let result: JobResult;
     try {
       const { errors, notes = [] } = await work[name](askedBy);
@@ -157,7 +156,7 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
     } finally {
       await unlock(name, startedAt);
     }
-    result.units = deps.youtube.unitsSpent() - unitsBefore;
+    result.units = deps.unitsSpent() - unitsBefore;
     await store.run('UPDATE job_runs SET finished_at = $1, status = $2, units = $3, detail = $4 WHERE id = $5',
       [iso(), result.status, result.units, result.detail, id]);
     if (result.status === 'error') await reportFailure(name, id, result.detail);

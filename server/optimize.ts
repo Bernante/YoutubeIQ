@@ -1,6 +1,7 @@
-import { PRIVATE_CACHE } from './analytics.ts';
-import { InputError } from './channels.ts';
+import { PRIVATE_CACHE, type Analytics } from './analytics.ts';
+import { InputError, type Channels } from './channels.ts';
 import type { MyChannel, MyVideo } from './my-channel.ts';
+import type { Searches } from './searches.ts';
 import { writeSetting } from './settings.ts';
 import type { Store } from './store.ts';
 import { VideoNotFoundError } from './tags.ts';
@@ -11,8 +12,8 @@ const LIST = PRIVATE_CACHE + 'videos';
 /** Settings: the tab I moved a video to, one key per video. */
 const MOVED = 'video_type:';
 
-/** The Optimize page's list of my videos. It is kept, so opening the page asks YouTube nothing. */
-export function createOptimize(deps: { store: Store; myChannel: Pick<MyChannel, 'allVideos'>; now: () => Date }) {
+/** The Optimize page's list of my videos. It is kept, so opening the page normally asks YouTube nothing. */
+export function createOptimize(deps: { store: Store; searches: Searches; channels: Channels; analytics: Analytics; myChannel: MyChannel; now: () => Date }) {
   const { store } = deps;
   type Saved = { videos: Omit<MyVideo, 'description' | 'tags'>[]; missing: string | null; units: number; updatedAt: string };
 
@@ -26,9 +27,25 @@ export function createOptimize(deps: { store: Store; myChannel: Pick<MyChannel, 
   async function read(): Promise<Saved> {
     const { videos, ...rest } = await deps.myChannel.allVideos();
     const list = { videos: videos.map(({ description, tags, ...v }) => v), ...rest, updatedAt: deps.now().toISOString() };
-    await store.run(`INSERT INTO keyword_cache (cache_key, payload, fetched_at) VALUES ($1, $2, $3)
-      ON CONFLICT (cache_key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at`, [LIST, JSON.stringify(list), list.updatedAt]);
+    await deps.searches.keepAll(new Map([[LIST, list]]));
     return list;
+  }
+
+  /** Whether `list` shows what it shouldn't any more: private videos without the connection, or a scheduled video whose day has come. */
+  async function outdated(list: Saved): Promise<boolean> {
+    if (!list.missing && await deps.analytics.missing()) return true;
+    const from = Date.parse(list.updatedAt), to = deps.now().getTime();
+    return list.videos.some((v) => v.publishAt && Date.parse(v.publishAt) > from && Date.parse(v.publishAt) <= to);
+  }
+
+  async function list() {
+    const kept = await saved();
+    return shown(kept && !await outdated(kept) ? kept : await read());
+  }
+
+  /** The daily job's part; nothing to do while my channel isn't followed. */
+  async function refreshDaily() {
+    if ((await deps.channels.list()).channels.some((c) => c.isMine)) await read();
   }
 
   /** `list` as the page shows it: on the tabs I chose, with the scores. */
@@ -50,13 +67,7 @@ export function createOptimize(deps: { store: Store; myChannel: Pick<MyChannel, 
     return { id, type };
   }
 
-  return {
-    move,
-    list: async () => shown(await saved() ?? await read()),
-    refresh: async () => shown(await read()),
-    /** The daily job's part: nothing until the page has been opened once. */
-    refreshDaily: async () => { if (await saved()) await read(); },
-  };
+  return { list, refresh: async () => shown(await read()), refreshDaily, move };
 }
 
 export type Optimize = ReturnType<typeof createOptimize>;

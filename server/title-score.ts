@@ -46,7 +46,7 @@ export const TITLE_RULES: { rule: Rule['rule']; of: number; text: string }[] = [
   { rule: 'length', of: 30, text: '30 to 60 characters. 20 to 29, or 61 to 70, gives 20 points; shorter or longer gives 10.' },
   { rule: 'phrase', of: 25, text: 'The search phrase you aim for is in the title. Its words, but not together, give 15 points.' },
   { rule: 'number', of: 15, text: 'Has a number.' },
-  { rule: 'clarity', of: 30, text: 'Easy to read. 10 points off for each of these: more than one word in capitals, more than two parts, more than one ! or ?, an emoji, a hashtag, more than 12 words.' },
+  { rule: 'clarity', of: 30, text: 'Easy to read. 10 points off for each of these: more than one word of 4 or more letters in capitals, more than two parts, more than one ! or ?, an emoji, a hashtag, more than 12 words.' },
 ];
 
 /**

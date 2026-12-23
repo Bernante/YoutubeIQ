@@ -94,7 +94,7 @@ export function Optimize({ role }: { role: Me['role'] | null }) {
 function emptyText(list: MyVideos, { tab, show, q }: Picked): string {
   const kind = tab === 'short' ? 'Shorts' : 'videos';
   if (q.trim()) return `None of these ${kind} has "${q.trim()}" in its title.`;
-  if (show === 'drafts') return list.missing ? 'Drafts need the wider Google permission.' : `All your ${kind} are public.`;
+  if (show === 'drafts') return list.missing ? 'Drafts need the wider Google permission.' : `No private, unlisted or scheduled ${kind}.`;
   return show === 'public' ? `No public ${kind} yet.` : `No ${kind} on your channel yet.`;
 }
 
@@ -103,13 +103,14 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: '
 function MyCard({ video: v, onMove, busy }: { video: MyVideo; onMove: (() => void) | null; busy: boolean }) {
   const link = { href: 'https://www.youtube.com/watch?v=' + v.id, target: '_blank', rel: 'noreferrer' };
   const { score, rules } = v.titleScore;
+  const other = v.type === 'long' ? 'Shorts' : 'Videos';
   return (
     <li>
-      <a {...link} className="top-thumb" aria-hidden tabIndex={-1}>
-        {v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" />}
+      <span className="top-thumb">
+        <a {...link} aria-hidden tabIndex={-1}>{v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" />}</a>
         {VISIBILITY[v.visibility] && <span className="vcard-corner"><span className="kind-chip">{VISIBILITY[v.visibility]}</span></span>}
         {v.durationSec > 0 && <span className="vcard-len">{length(v.durationSec)}</span>}
-      </a>
+      </span>
       <details className="my-scores">
         <summary title="Show the points">
           <span className="score-chip">Title {score}</span>
@@ -120,7 +121,7 @@ function MyCard({ video: v, onMove, busy }: { video: MyVideo; onMove: (() => voi
       <a {...link} className="my-title">{v.title}</a>
       <span className="my-line">
         <span>{v.visibility === 'scheduled' && v.publishAt ? `Scheduled for ${when(v.publishAt)}` : `${shortNumber(v.views)} views · ${ago(v.publishedAt)}`}</span>
-        {onMove && <button className="link-btn" disabled={busy} onClick={onMove}>Move to {v.type === 'long' ? 'Shorts' : 'Videos'}</button>}
+        {onMove && <button className="link-btn" disabled={busy} onClick={onMove} aria-label={`Move to ${other}: ${v.title}`}>Move to {other}</button>}
       </span>
     </li>
   );

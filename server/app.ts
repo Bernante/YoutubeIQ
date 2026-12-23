@@ -176,7 +176,7 @@ export function createApp(deps: AppDeps) {
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram, channels, quota });
   const myYoutube = createYouTube({ fetch: analytics.fetchAsMe, quota });
   const myChannel = createMyChannel({ analytics, channels, tracker, searches, youtube, myYoutube, now: deps.now });
-  const optimize = createOptimize({ store, myChannel, now: deps.now });
+  const optimize = createOptimize({ store, searches, channels, analytics, myChannel, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
   const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
@@ -185,7 +185,7 @@ export function createApp(deps: AppDeps) {
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const jobs = createJobs({
-    store, youtube, channels, tracker, mostViewed, forYou, rising, optimize, ai, alerts, analytics, telegram, now: deps.now,
+    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, tracker, mostViewed, forYou, rising, optimize, ai, alerts, analytics, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 

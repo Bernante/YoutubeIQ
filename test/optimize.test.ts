@@ -73,16 +73,47 @@ test('opening the page again costs nothing; Refresh reads the videos again and c
   assert.deepEqual((await h.get(LIST)).body, body);
 });
 
-test('the daily job refreshes the list once the page has been opened', async (t) => {
+test('the daily job reads the list, also after connecting again, and its log counts those units', async (t) => {
   const videos = everyKind(), h = await app(t, videos);
-  await h.app.jobs.run('daily');
-  assert.equal(h.calls.some((c) => c.url.includes('/playlistItems')), false, 'nobody uses the page yet');
   await h.get(LIST);
-  videos[0].views = 80;
+  await connectChannel(h); // forgets the list of before
   h.clock.advance(DAY);
-  assert.equal((await h.app.jobs.run('daily')).status, 'ok');
+  videos[0].views = 80;
+  const before = await used(h);
+  const run = await h.app.jobs.run('daily');
+  assert.deepEqual([run.status, run.units], ['ok', await used(h) - before]);
+  const spent = await used(h), { body } = await h.get(LIST);
+  assert.deepEqual([body.videos.length, body.videos[4].views, body.updatedAt], [5, 80, '2026-12-21T20:00:00.000Z']);
+  assert.equal(await used(h), spent, 'the page finds it ready');
+});
+
+test('once Google ended the access, the page shows only the public videos and says to reconnect', async (t) => {
+  const google: { ended?: boolean } = {}, h = await app(t, everyKind(), google);
+  await connectChannel(h);
+  await h.get(LIST);
+  google.ended = true;
+  h.clock.advance(2 * 3_600_000);
+  await h.get('/api/my-channel/videos'); // finds out
   const { body } = await h.get(LIST);
-  assert.deepEqual([body.videos[1].views, body.updatedAt], [80, '2026-12-21T20:00:00.000Z']);
+  assert.deepEqual(ids(body), ['shortttttt1', 'publiccccc1']);
+  assert.match(body.missing, /no longer works.*Re-authenticate/);
+  const spent = await used(h);
+  await h.get(LIST);
+  assert.equal(await used(h), spent);
+});
+
+test('a scheduled video whose day has come is read again, once', async (t) => {
+  const videos = everyKind(), h = await app(t, videos);
+  await connectChannel(h);
+  await h.get(LIST);
+  const later = videos.find((v) => v.id === 'scheduleddd')!;
+  later.privacy = later.publishAt = undefined;
+  h.clock.set('2026-12-24T09:30:00Z');
+  const { body } = await h.get(LIST);
+  assert.equal(body.videos.find((v: any) => v.id === 'scheduleddd').visibility, 'public');
+  const spent = await used(h);
+  await h.get(LIST);
+  assert.equal(await used(h), spent);
 });
 
 test('connecting reads the list again; removing the connection forgets the private videos, also those just on their way', async (t) => {
