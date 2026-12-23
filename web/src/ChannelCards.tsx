@@ -45,7 +45,7 @@ export function ChannelsTab({ q, breakout = false, canTrack }: { q?: string; bre
 }
 
 const BREAKOUT_PATH = '/api/channels/breakout';
-const RULE = `A breakout channel has under ${shortNumber(BREAKOUT.underSubscribers)} subscribers and a video with at least ${BREAKOUT.score}x its channel's usual views, among the videos your team's Videos, Shorts and Similar searches found in the last 24 hours. This list is free.`;
+const RULE = `A breakout channel has under ${shortNumber(BREAKOUT.underSubscribers)} subscribers and a video with at least ${BREAKOUT.score}x its channel's usual views, among the videos found by the last 24 hours' outlier searches (Videos, Shorts, Similar and AI titles). Your own channel is left out. This list is free.`;
 
 function NoBreakout({ searches, q }: { searches: number; q?: string }) {
   const videos = <a href={'#/research/videos' + (q ? '?q=' + encodeURIComponent(q) : '')} title={q && SEARCH_COST}>{q ? `Search videos for "${q}" (1 search)` : 'Open Videos'}</a>;

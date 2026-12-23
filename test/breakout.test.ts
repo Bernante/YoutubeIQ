@@ -75,12 +75,32 @@ test('a channel found by several searches is listed once, with its strongest vid
   assert.deepEqual([searches, channels.map((c: any) => [c.title, c.subscribers, c.best.id])], [2, [['Small', 60_000, strong.id]]]);
 });
 
-test('searches that found no breakout channel are counted, and so are ones kept from before channels were kept with them', async (t) => {
-  const { h, search, breakout } = await setup(t, { ai: [hit(calm, 2_000)] });
+test('searches that found no breakout channel are counted', async (t) => {
+  const { search, breakout } = await setup(t, { ai: [hit(calm, 2_000)] });
   await search('ai');
   assert.deepEqual(await breakout(), { channels: [], searches: 1 });
-  await h.app.store.run(`UPDATE keyword_cache SET payload = (payload::jsonb - 'channels')::text WHERE cache_key LIKE 'outliers-scored:%'`);
-  assert.deepEqual(await breakout(), { channels: [], searches: 1 });
+});
+
+test("a later search that couldn't read a channel's uploads doesn't hide the channel; one that shows the video as a likely ad does", async (t) => {
+  const video = hit(small, 6_000);
+  const youtube = fakeYouTube([small], [video, ...usual(small)]);
+  let down = false;
+  const h = await startTestApp({ now: NOW, fixtures: (url, init) => {
+    if (url.pathname === '/youtube/v3/search') return { items: [{ id: { videoId: video.id } }] };
+    return down && url.pathname === '/youtube/v3/playlistItems' ? new Response(null, { status: 500 }) : youtube(url, init);
+  } });
+  t.after(h.close);
+  const titles = async (q: string) => {
+    await h.get('/api/outliers/search?kind=video&q=' + q);
+    h.clock.advance(HOUR);
+    return (await h.get('/api/channels/breakout')).body.channels.map((c: any) => c.title);
+  };
+  assert.deepEqual(await titles('first'), ['Small']);
+  down = true;
+  assert.deepEqual(await titles('second'), ['Small']);
+  down = false;
+  Object.assign(video, { views: 60_000, likes: 10 });
+  assert.deepEqual(await titles('third'), []);
 });
 
 test('a breakout channel carries the numbers of the filters, and Tracked once I track it', async (t) => {

@@ -165,7 +165,7 @@ export function createApp(deps: AppDeps) {
   const looks = createVideoLooks({ store, fetch: deps.fetch, now: deps.now });
   const tracker = createTracker({ store, youtube, looks, now: deps.now });
   const outlierSearch = createOutlierSearch({ youtube, searches, tracker, now: deps.now });
-  const breakout = createBreakout({ searches, channels });
+  const breakout = createBreakout({ outlierSearch, channels });
   const mostViewed = createMostViewed({ store, youtube, tracker, searches, outlierSearch, now: deps.now });
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
   const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
