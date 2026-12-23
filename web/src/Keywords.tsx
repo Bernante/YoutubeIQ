@@ -13,11 +13,12 @@ export type KeywordScore = {
   keyword: string; words: number; results: number; topViews: number;
   demand: number; volume: number; competition: number; overall: number; rare: boolean; updatedAt: string;
 };
-type SearchResult = { keyword: KeywordScore; ideas: Idea[] };
+type SearchResult = { keyword: KeywordScore };
 /** The lists under a searched keyword, all from YouTube's autocomplete; `incomplete`: some answers did not come. */
 const LISTS = { related: 'Related', matching: 'Matching terms', questions: 'Questions' };
 type ListName = keyof typeof LISTS;
 type IdeaList = { rows: Idea[]; incomplete: boolean };
+const RELATED = 'Our own measure, 0 to 100: half for the words it shares with your keyword, half for its place in YouTube\'s autocomplete.';
 
 /** Brackets: Very low 0-19, Low 20-39, Medium 40-59, High 60-79, Very high 80-100. */
 export function level(score: number) {
@@ -34,7 +35,8 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Idea[] | null>(null);
   const [kind, setKind] = useState<ListName>('related');
-  const [list, setList] = useState<IdeaList | null>(null); // Matching terms or Questions; Related comes with the search
+  const [list, setList] = useState<IdeaList | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
   const [forYou, setForYou] = useState<ForYouList | null>(null);
   const [managing, setManaging] = useState(false);
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -48,7 +50,7 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
   useEffect(() => {
     setResult(null);
     setError(null);
-    setKind('related');
+    setFilters(NO_FILTERS);
     if (!q) return;
     setSub('for-you');
     const ctrl = new AbortController();
@@ -60,10 +62,11 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
 
   useEffect(() => {
     setList(null);
-    if (!q || kind === 'related') return;
+    setListError(null);
+    if (!q) return;
     const ctrl = new AbortController();
     api<IdeaList>('GET', `/api/keywords/list?tab=${kind}&q=${encodeURIComponent(q)}`, undefined, ctrl.signal)
-      .then(setList, (e: Error) => { if (e.name !== 'AbortError') setError(`Couldn't load ${LISTS[kind].toLowerCase()}: ${e.message}`); });
+      .then(setList, (e: Error) => { if (e.name !== 'AbortError') setListError(`Couldn't load ${LISTS[kind].toLowerCase()}: ${e.message}`); });
     return () => ctrl.abort();
   }, [q, kind]);
 
@@ -74,13 +77,16 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
       : api('POST', '/api/keywords/saved', { keyword }))
       .then(loadSaved, (e: Error) => setError(`Couldn't save "${keyword}": ${e.message}`));
 
-  /** Lists that are shown without a search: these have the filters. */
   const ideas = sub === 'for-you' && !q;
+  /** A searched keyword: always the first row, whatever the filters; its ideas are free, so they show even without its score. */
+  const searched = sub === 'for-you' && !!q;
+  const related = searched && kind === 'related';
+  const self = searched && (result || list) ? { ...list?.rows[0], ...(result ? { keyword: result.keyword.keyword, words: result.keyword.words, score: result.keyword } : {}) } as Idea : null;
+  const found = list?.rows.slice(1) ?? [];
   const kept = ideas ? forYou?.ideas : saved;
-  const rows: Idea[] = ideas || sub === 'saved' ? filterKeywords(kept ?? [], filters)
-    : result ? [{ keyword: result.keyword.keyword, words: result.keyword.words, score: result.keyword }, ...(kind === 'related' ? result.ideas : list?.rows.slice(1) ?? [])] : [];
-  const loading = ideas || sub === 'saved' ? !kept : !result && !error;
-  const columns = ideas ? 8 : 7;
+  const rows: Idea[] = self ? [self, ...filterKeywords(found, filters)] : searched ? [] : filterKeywords(kept ?? [], filters);
+  const loading = searched ? !result && !error : !kept;
+  const columns = ideas || related ? 8 : 7;
 
   return (
     <>
@@ -98,13 +104,15 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
       {ideas && forYou && <ForYouStatus list={forYou} role={role} onChange={setForYou} />}
       {((ideas && forYou?.ideas.length) || (sub === 'saved' && saved?.length)) ? <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows} filename={ideas ? 'keywords-for-you.csv' : 'saved-keywords.csv'} /> : null}
 
-      {sub === 'for-you' && result && (
+      {searched && result && <Summary score={result.keyword} />}
+      {searched && !loading && (
         <>
-          <Summary score={result.keyword} />
           <div className="subtabs" role="group" aria-label="Keyword ideas">
             {(Object.keys(LISTS) as ListName[]).map((k) => <button key={k} className={'subtab' + (k === kind ? ' on' : '')} aria-pressed={k === kind} onClick={() => setKind(k)}>{LISTS[k]}</button>)}
           </div>
-          {list?.incomplete && <p className="hint" role="status">YouTube's autocomplete did not answer every question, so some ideas are missing. Reload the page to try again.</p>}
+          {self && <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows} filename={`${kind}-${self.keyword.replace(/[^\p{L}\p{N}]+/gu, '-')}.csv`} />}
+          {list?.incomplete && <p className="hint" role="status">YouTube's autocomplete did not answer every time, so some ideas are missing. Reload the page to try again.</p>}
+          {listError && <p className="notice notice--error">{listError}</p>}
         </>
       )}
       {error && sub !== 'rank' && sub !== 'tags' && <p className="notice notice--error">{error}</p>}
@@ -118,13 +126,14 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
       ) : ideas && forYou && !forYou.ideas.length ? null // ForYouStatus shows the empty state
       : sub === 'saved' && saved?.length === 0 ? (
         <ComingSoon icon={Bookmark} title="No saved keywords yet" text="Use the bookmark on any keyword row to save it here. Saved keywords stay until you remove them." />
-      ) : !error || sub === 'saved' ? (
-        <table className={'table table--kw' + (ideas ? ' table--topics' : '')}>
+      ) : (searched ? !!self || loading : !error || sub === 'saved') ? (
+        <table className={'table table--kw' + (ideas ? ' table--topics' : related ? ' table--related' : '')}>
           <thead>
             <tr>
               <th className="col-check" />
               <th>Keyword</th>
               {ideas && <th>Topic</th>}
+              {related && <th title={RELATED}>Related score</th>}
               <th title={DEMAND}>{DEMAND_LABEL}</th>
               <th>Competition</th>
               <th>Overall</th>
@@ -140,6 +149,7 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
                   <td className="col-check" />
                   <td><a href={link(r.keyword)}>{r.keyword}</a></td>
                   {ideas && <td>{r.topic}</td>}
+                  {related && <td>{r.related ?? '-'}</td>}
                   {r.score ? (
                     <>
                       <td title={`Demand score ${r.score.volume} / 100`}>{demandText(r.score)}</td>
@@ -158,11 +168,13 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
                   </td>
                 </tr>
               ))}
-            {!loading && result && !ideas && sub === 'for-you' && kind !== 'related' && !list && !error && <tr><td colSpan={columns}><span className="skeleton skeleton--line" /></td></tr>}
+            {searched && !loading && list && rows.length === 1 && <tr><td colSpan={columns} className="hint">{found.length ? 'No ideas match these filters. A score filter hides ideas without scores.' : list.incomplete ? 'No ideas came back.' : "YouTube's autocomplete has no ideas for this list."}</td></tr>}
+            {searched && !loading && !list && !listError && <tr><td colSpan={columns}><span className="skeleton skeleton--line" /></td></tr>}
           </tbody>
         </table>
       ) : null}
-      {sub === 'for-you' && result && (
+      {related && self && <p className="hint kw-note">Related score: {RELATED}</p>}
+      {searched && result && (
         <p className="hint kw-note">
           Scores updated {ago(result.keyword.updatedAt)} (kept 24 hours, so searching again costs nothing). All scores are our own estimates.
           Overall = 0.6 × demand score + 0.4 × (100 − competition).

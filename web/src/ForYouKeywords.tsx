@@ -9,8 +9,9 @@ import { NO_FILTERS, type KeywordFilters } from './keyword-filters.ts';
 import type { KeywordScore } from './Keywords.tsx';
 import { Chip } from './Outliers.tsx';
 import { n } from './video.tsx';
+import { CopyButton } from './VideoTools.tsx';
 
-export type Idea = { keyword: string; words: number; score: KeywordScore | null; topic?: string };
+export type Idea = { keyword: string; words: number; score: KeywordScore | null; topic?: string; related?: number | null };
 export type ForYouList = { topics: string[]; custom: boolean; ideas: Idea[]; updatedAt: string | null; searchesUsed: number; outdated: boolean; job: JobView | null };
 type RunResult = ForYouList & { status: 'ok' | 'error' | 'skipped'; detail: string | null };
 
@@ -134,7 +135,7 @@ function NumberSelect({ label, options, value, onChange }: { label: string; opti
 }
 
 /**
- * The filter row: Gems, demand, Competition, More filters, Export. For Rising: `lead` (its pickers) before Gems,
+ * The filter row: Gems, demand, Competition, More filters, Copy (one keyword a line), Export. For Rising: `lead` (its pickers) before Gems,
  * `afterGems` (Language, Topic), `growth` in More filters, and its own `csv` rows (header first).
  */
 export function KeywordFilterRow({ filters, onChange, rows, filename, growth, csv, lead, afterGems }: {
@@ -143,9 +144,10 @@ export function KeywordFilterRow({ filters, onChange, rows, filename, growth, cs
 }) {
   const set = (patch: Partial<KeywordFilters>) => onChange({ ...filters, ...patch });
   function exportCsv() {
+    const related = rows.some((r) => r.related !== undefined); // the Related list
     const text = toCsv(csv ?? [
-      ['Keyword', 'Topic', DEMAND_LABEL, 'Competition', 'Overall', 'Number of words'],
-      ...rows.map((r) => [r.keyword, r.topic ?? '', r.score ? String(r.score.rare ? 0 : r.score.demand) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
+      ['Keyword', related ? 'Related score' : 'Topic', DEMAND_LABEL, 'Competition', 'Overall', 'Number of words'],
+      ...rows.map((r) => [r.keyword, related ? String(r.related ?? '') : r.topic ?? '', r.score ? String(r.score.rare ? 0 : r.score.demand) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
     ]);
     const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
     Object.assign(document.createElement('a'), { href: url, download: filename }).click();
@@ -170,6 +172,7 @@ export function KeywordFilterRow({ filters, onChange, rows, filename, growth, cs
       </Chip>
       {JSON.stringify(filters) !== JSON.stringify(NO_FILTERS) && <button className="link-btn" onClick={() => onChange(NO_FILTERS)}>Reset</button>}
       <span className="push" />
+      <CopyButton label="Copy" text={rows.map((r) => r.keyword).join('\n')} className="chip chip--outline" disabled={!rows.length} />
       <button className="chip chip--outline" onClick={exportCsv} disabled={!rows.length}><Download size={14} aria-hidden /> Export</button>
     </div>
   );

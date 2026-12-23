@@ -117,7 +117,7 @@ function TagList({ title, tags, empty, csv }: { title: string; tags: Tag[]; empt
   );
 }
 
-function CopyButton({ label, text }: { label: string; text: string }) {
+export function CopyButton({ label, text, className = 'btn btn--ghost', disabled }: { label: string; text: string; className?: string; disabled?: boolean }) {
   const [note, setNote] = useState<string | null>(null);
   async function copy() {
     try {
@@ -128,5 +128,5 @@ function CopyButton({ label, text }: { label: string; text: string }) {
     }
     setTimeout(() => setNote(null), 2000);
   }
-  return <button type="button" className="btn btn--ghost" onClick={copy}><Copy size={16} aria-hidden /> <span aria-live="polite">{note ?? label}</span></button>;
+  return <button type="button" className={className} onClick={copy} disabled={disabled}><Copy size={16} aria-hidden /> <span aria-live="polite">{note ?? label}</span></button>;
 }

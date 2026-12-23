@@ -23,7 +23,7 @@ const exampleResults = () => [
 /** Autocomplete gives 10 ideas for anything people really search for. */
 const ten = (...ideas: string[]) => [...ideas, ...Array.from({ length: 10 - ideas.length }, (_, i) => `filler ${i}`)];
 
-test('searching a topic scores it from its top results and lists YouTube autocomplete ideas', async (t) => {
+test('searching a topic scores it from its top results', async (t) => {
   const h = await startTestApp({
     now: NOW,
     fixtures: fakeKeywords({
@@ -39,20 +39,14 @@ test('searching a topic scores it from its top results and lists YouTube autocom
     keyword: 'claude code', words: 2, results: 2000, topViews: 1_240_000,
     demand: 544_375, volume: 85.6, competition: 51.8, overall: 70.6, rare: false, updatedAt: NOW,
   });
-  // Ideas are not scored until clicked (each score is one search), like vidIQ's "-".
-  assert.deepEqual(body.ideas.slice(0, 2), [
-    { keyword: 'claude code tutorial', words: 3, score: null },
-    { keyword: 'claude code vs codex', words: 4, score: null },
-  ]);
 });
 
-test('when YouTube autocomplete is down, the typed phrase is still scored, with no ideas', async (t) => {
+test('when YouTube autocomplete is down, the typed phrase is still scored', async (t) => {
   const h = await startTestApp({ now: NOW, fixtures: fakeKeywords({ suggestFails: true, results: { 'claude code': exampleResults() } }) });
   t.after(h.close);
   const { status, body } = await h.get('/api/keywords?q=claude%20code');
   assert.equal(status, 200);
   assert.equal(body.keyword.overall, 70.6);
-  assert.deepEqual(body.ideas, []);
 });
 
 test('competition counts the monthly views of the top 50 results whose title names the keyword', async (t) => {
@@ -111,8 +105,8 @@ test('ideas already scored in the last 24 hours show their score; the rest stay 
   });
   t.after(h.close);
   await h.get('/api/keywords?q=claude%20code%20tutorial'); // clicking an idea searches it
-  const { body } = await h.get('/api/keywords?q=claude%20code');
-  assert.deepEqual(body.ideas.slice(0, 2).map((i: any) => [i.keyword, i.score?.overall ?? null]), [
+  const { body } = await h.get('/api/keywords/list?tab=related&q=claude%20code');
+  assert.deepEqual(body.rows.slice(1, 3).map((i: any) => [i.keyword, i.score?.overall ?? null]), [
     ['claude code tutorial', 70.6],
     ['claude code vs codex', null],
   ]);
