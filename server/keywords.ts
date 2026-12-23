@@ -76,9 +76,18 @@ const LETTERS = [...'abcdefghijklmnopqrstuvwxyz'];
 /** Each list of ideas: what autocomplete is asked for a keyword, and which of its answers belong in the list. */
 const LISTS: Record<string, { ask: (keyword: string) => string[]; keep: (idea: string, keyword: string) => boolean }> = {
   related: { ask: (k) => [k], keep: () => true },
-  matching: { ask: (k) => [k, ...LETTERS.map((l) => `${k} ${l}`)], keep: (idea, k) => k.split(' ').every((w) => idea.includes(w)) },
+  matching: { ask: (k) => [k, ...LETTERS.map((l) => `${k} ${l}`)], keep: (idea, k) => k.split(' ').every((w) => idea.split(' ').includes(w)) },
   questions: { ask: (k) => QUESTION_WORDS.map((w) => `${w} ${k}`), keep: (idea) => QUESTION_WORDS.includes(idea.split(' ')[0]) },
 };
+
+/**
+ * How close an idea is to the keyword, 0-100, our own measure: half for the words they share (of all words in either),
+ * half for its place in YouTube's autocomplete (`place` 0 is the first; each place later costs 5 of the 50 points).
+ */
+function relatedScore(idea: string, keyword: string, place: number): number {
+  const [a, b] = [new Set(idea.split(' ')), new Set(keyword.split(' '))];
+  return Math.round((50 * a.intersection(b).size) / a.union(b).size + Math.max(0, 50 - 5 * place));
+}
 
 export function createKeywords(deps: { store: Store; youtube: YouTube; searches: Searches; fetch: typeof globalThis.fetch; now: () => Date }) {
   const { store, searches } = deps;
@@ -113,12 +122,12 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
   const results = (keyword: string) => searches.search('search:' + keyword, () => deps.youtube.searchVideos(keyword));
 
   /** From the cache when fresh (costs nothing), else the keyword's search results + one videos.list (1 unit). */
-  async function score(keyword: string, ideas: Promise<string[] | null>): Promise<KeywordScore> {
+  async function score(keyword: string): Promise<KeywordScore> {
     const scored = await searches.once(SCORE_KEY + keyword, async () => {
-      const { total, ids, updatedAt } = await results(keyword);
+      const [{ total, ids, updatedAt }, ideas] = await Promise.all([results(keyword), suggestions(keyword)]);
       const byId = new Map((await deps.youtube.getVideos(ids)).map((v) => [v.id, v]));
       // As old as its search: a score from a rank check's search must not stay longer than that search.
-      return { ...scoreKeyword(keyword, total, ids.flatMap((id) => byId.get(id) ?? []), await ideas, deps.now()), updatedAt };
+      return { ...scoreKeyword(keyword, total, ids.flatMap((id) => byId.get(id) ?? []), ideas, deps.now()), updatedAt };
     });
     // A saved keyword keeps its latest score past the cache's cleanup.
     await store.run('UPDATE saved_keywords SET score = $1 WHERE keyword = $2', [JSON.stringify(scored), keyword]);
@@ -128,17 +137,15 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
   /** The answers without the keyword itself, blanks and repeats. */
   const distinct = (answers: string[], keyword: string) => [...new Set(answers.map(normalize))].filter((k) => k && k !== keyword);
 
-  /** The typed keyword scored (one search) and its autocomplete ideas. */
+  /** The typed keyword scored (one search); its ideas come from `list`. */
   async function search(raw: string) {
-    const keyword = normalize(raw);
-    const autocomplete = suggestions(keyword);
-    const [scored, ideas] = await Promise.all([score(keyword, autocomplete), autocomplete]);
-    return { keyword: scored, ideas: await toIdeas(distinct(ideas ?? [], keyword)), searchesLeft: (await searches.limit()).left };
+    return { keyword: await score(normalize(raw)), searchesLeft: (await searches.limit()).left };
   }
 
   /**
    * The Related, Matching or Questions list: the keyword, then what YouTube's autocomplete adds to it. Free, and kept 24
-   * hours once every answer came; `incomplete`: some did not, and the next visit asks again.
+   * hours once every answer came; `incomplete`: some did not, and the next visit asks again. Related is sorted by its
+   * related score; the keyword itself has none.
    */
   async function list(raw: string, tab: string) {
     if (!Object.hasOwn(LISTS, tab)) throw new InputError('The list is related, matching or questions.');
@@ -154,7 +161,10 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
       if (!incomplete) await searches.once(key, async () => ({ ideas, updatedAt: deps.now().toISOString() }));
       found = ideas;
     }
-    return { rows: await toIdeas([keyword, ...found]), incomplete };
+    const rows = await toIdeas([keyword, ...found]);
+    if (tab !== 'related') return { rows, incomplete };
+    const [self, ...ideas] = rows.map((r, i) => ({ ...r, related: i ? relatedScore(r.keyword, keyword, i - 1) : null }));
+    return { rows: [self, ...ideas.sort((a, b) => b.related! - a.related!)], incomplete };
   }
 
   /** Saves a keyword with its latest score, if it has one. Returns the normalized keyword, or null when blank. */
@@ -195,8 +205,7 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
   const isSearched = async (keyword: string) => (await searches.cached('search:' + keyword)) !== null;
 
   return {
-    search, list, save, saved, unsave, rank, scoreTags, suggestions, cachedScores, isSearched,
-    score: (keyword: string) => score(keyword, suggestions(keyword)),
+    search, list, save, saved, unsave, rank, scoreTags, suggestions, cachedScores, isSearched, score,
   };
 }
 

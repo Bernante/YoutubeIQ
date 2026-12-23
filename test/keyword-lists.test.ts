@@ -20,8 +20,36 @@ test('Related is the autocomplete of the phrase, under the phrase itself, withou
   const { h, list } = await setup({ suggestions: { 'claude code': ['claude code', 'Claude Code tutorial', 'claude code  tutorial', 'claude code vs codex'] } });
   t.after(h.close);
   assert.deepEqual(await list('related'), { rows: [
-    { keyword: 'claude code', words: 2, score: null }, { keyword: 'claude code tutorial', words: 3, score: null }, { keyword: 'claude code vs codex', words: 4, score: null },
+    { keyword: 'claude code', words: 2, score: null, related: null },
+    { keyword: 'claude code tutorial', words: 3, score: null, related: 83 }, // shares 2 of 3 words: 33.3; first place: 50
+    { keyword: 'claude code vs codex', words: 4, score: null, related: 70 }, // 2 of 4 words: 25; second place: 45
   ], incomplete: false });
+});
+
+test('Related is sorted by its related score: words shared with the keyword and place in autocomplete', async (t) => {
+  const { h, list } = await setup({ suggestions: { 'claude code': ['anthropic', 'claude code tutorial', 'code'] } });
+  t.after(h.close);
+  assert.deepEqual((await list('related')).rows.map((r: any) => [r.keyword, r.related]), [
+    ['claude code', null],
+    ['claude code tutorial', 78], // 2 of 3 words: 33.3; second place: 45
+    ['code', 65], // 1 of 2 words: 25; third place: 40
+    ['anthropic', 50], // nothing shared; first place: 50
+  ]);
+});
+
+test('Related is asked once in 24 hours, and says so when autocomplete is down', async (t) => {
+  const { h, list, asked } = await setup({ suggestions: { 'claude code': ['claude code tutorial'] } });
+  t.after(h.close);
+  await list('related');
+  await list('related');
+  assert.equal(asked().length, 1);
+  assert.deepEqual(await list('related', 'n8n'), { rows: [{ keyword: 'n8n', words: 1, score: null, related: null }], incomplete: true });
+});
+
+test('Matching terms keep only ideas with every word of the keyword as a whole word', async (t) => {
+  const { h, list } = await setup({ suggestions: { ai: ['ai agents', 'maid cafe', 'air fryer', 'what is ai'], ...letters('ai', {}) } });
+  t.after(h.close);
+  assert.deepEqual((await list('matching', 'ai')).rows.map((r: any) => r.keyword), ['ai', 'ai agents', 'what is ai']);
 });
 
 test('Matching terms ask the phrase with each letter after it and keep ideas that hold every word', async (t) => {
@@ -60,6 +88,7 @@ test('lists use no search and no units, are kept 24 hours, and show a score only
   h.clock.advance(25 * 3_600_000);
   await scored();
   assert.equal(asked().length, requests * 2 - 1); // the first count holds the search's own autocomplete too
+  assert.equal((await list('matching')).rows[0].related, undefined); // only Related has a related score
 });
 
 test('when autocomplete fails for some letters the rest still shows, says so, and is asked again next time', async (t) => {

@@ -222,7 +222,7 @@ button { font: inherit; }
 .table--kw th:nth-child(5) { width: 127px; }
 .table--kw th:nth-child(6) { width: 196px; }
 .table--kw th:nth-child(7) { width: 83px; }
-/* For you: a Topic column after Keyword */
+/* For you: a Topic column after Keyword; Related: a Related score column */
 .table--topics th:nth-child(2) { width: 270px; }
 .table--topics th:nth-child(3) { width: 170px; }
 .table--topics th:nth-child(4) { width: 178px; }
@@ -230,6 +230,13 @@ button { font: inherit; }
 .table--topics th:nth-child(6) { width: 90px; }
 .table--topics th:nth-child(7) { width: 150px; }
 .table--topics th:nth-child(8) { width: 68px; }
+.table--related th:nth-child(2) { width: 270px; }
+.table--related th:nth-child(3) { width: 130px; }
+.table--related th:nth-child(4) { width: 170px; }
+.table--related th:nth-child(5) { width: 130px; }
+.table--related th:nth-child(6) { width: 100px; }
+.table--related th:nth-child(7) { width: 180px; }
+.table--related th:nth-child(8) { width: 76px; }
 .table--top3 { max-width: 1088px; table-layout: fixed; }
 .table--top3 th:first-child { width: 50%; }
 .hint + .chip-row { margin-top: 12px; }
