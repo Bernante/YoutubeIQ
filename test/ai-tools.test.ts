@@ -214,7 +214,7 @@ test('chapters: without a transcript the tool says so', async (t) => {
   const { h, ask } = await app(t, { uploads: [video] });
   const { status, body } = await ask('chapters', { video: video.id });
   assert.equal(status, 400);
-  assert.match(body.error, /^Chapters need a transcript\..*wider Google permission/);
+  assert.match(body.error, /^Chapters need a transcript\..*not connected to Google.*paste a transcript/);
   assert.match((await ask('chapters', { transcript: 'words without times' })).body.error, /times/);
   assert.match((await ask('chapters', { transcript: '0:00 a\n0:09 b\n0:20 c' })).body.error, /30 seconds/);
   assert.equal((await h.app.store.all('SELECT id FROM ai_jobs')).length, 0);

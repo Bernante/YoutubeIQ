@@ -179,7 +179,7 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     return byChannel;
   }
 
-  return { list, mine, add, addMany, numbers, withGrowth, searchByName, remove, snapshotDaily, dailyTotals };
+  return { myHandle: deps.myHandle, list, mine, add, addMany, numbers, withGrowth, searchByName, remove, snapshotDaily, dailyTotals };
 }
 
 export type Channels = ReturnType<typeof createChannels>;

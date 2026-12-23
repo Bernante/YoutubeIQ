@@ -165,7 +165,7 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
 
   /** My videos with the most views among the 50 newest (2 or 3 units), of the same type when there are enough. */
   async function myBest(type: VideoType) {
-    const { videos } = await deps.myChannel.videos(new URLSearchParams());
+    const { videos } = await deps.myChannel.publicVideos();
     const same = videos.filter((v) => v.type === type);
     return (same.length >= 3 ? same : videos).sort((a, b) => b.views - a.views).slice(0, BEST_TITLES).map(({ title, views }) => ({ title, views }));
   }
@@ -218,19 +218,29 @@ Every title must be true to the new video: promise only what its description say
     return { ...job, notice };
   }
 
-  /** Chapters from a transcript with times. */
+  /** The captions of my own video the request is about (251 units; asking again within a day is free). */
+  async function ownCaptions(body: Body) {
+    const input = text(body, 'video', 500);
+    if (!input) throw new InputError('Chapters need a transcript with its times, or a video on your own channel.');
+    const found = await deps.myChannel.transcript(parseVideoInput(input));
+    if (!found.lines) throw new InputError(`Chapters need a transcript. ${found.missing ?? found.notice} You can paste a transcript with its times instead.`);
+    return found;
+  }
+
+  /** Chapters from a pasted transcript with times, or from the captions of my own video. */
   async function chapters(body: Body, askedBy: string | null) {
     const transcript = text(body, 'transcript', MAX_TRANSCRIPT);
-    if (!transcript) throw new InputError(`Chapters need a transcript. ${deps.myChannel.transcript().missing} Until then, paste the transcript with its times.`);
-    const lines = parseTranscript(transcript);
+    const own = transcript ? null : await ownCaptions(body);
+    const lines = own?.lines ?? parseTranscript(transcript!);
     if (!lines.length) throw new InputError('The transcript needs times, such as 0:15 before each line.');
-    const said = text(body, 'title', MAX_TITLE), video = await videoOf(body);
+    const said = text(body, 'title', MAX_TITLE), video = own ?? await videoOf(body);
     if ((video?.durationSec ?? lines.at(-1)!.at) < MIN_CHAPTERS * CHAPTER_SECONDS) throw new InputError(`Chapters need a video of at least ${MIN_CHAPTERS * CHAPTER_SECONDS} seconds.`);
     return ai.add('chapters', {
       instructions: `You divide a YouTube video into chapters from its transcript. "lines" is what is said, "at" is the second when each line starts.
 Give 3 to 12 chapters, in order, where the subject really changes. "at" is the "at" of the line that starts the chapter, exactly as given; the first is 0; at least ${CHAPTER_SECONDS} seconds between two. Titles are 2 to 6 words, say what the part is about, without numbering, times or emoji. Write them in the language the lines are written in: English lines get English titles.`,
       data: { title: said ?? video?.title, language: video?.language ?? undefined, seconds: video?.durationSec, lines },
       schema: object({ chapters: list(object({ at: { type: 'integer', minimum: 0 }, title: line(60) }), MIN_CHAPTERS, 12) }),
+      ...(own ? { private: true as const } : {}),
     }, askedBy);
   }
 

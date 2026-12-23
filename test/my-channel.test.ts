@@ -16,7 +16,7 @@ async function app(t: { after: (fn: () => unknown) => void }, report?: unknown, 
     env: ENV, now: opts.now ?? NOW,
     fixtures: (url, init) => {
       if (url.href === 'https://oauth2.googleapis.com/token') {
-        return google.revoked ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : { access_token: 'access-1', refresh_token: 'refresh-1', expires_in: 3599 };
+        return google.revoked ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : { access_token: 'access-1', refresh_token: 'refresh-1', expires_in: 3599, scope: 'https://www.googleapis.com/auth/yt-analytics.readonly' };
       }
       if (url.pathname === '/youtube/v3/commentThreads') return opts.comments?.(url.searchParams);
       return url.origin + url.pathname === REPORTS ? (typeof report === 'function' ? report() : report) : youtube(url, init);
@@ -98,7 +98,7 @@ test('without a Google connection, or when Google ended it, the reply says so in
   assert.deepEqual((await none.h.get('/api/analytics/connection')).body, { connected: false });
 
   const ended = await app(t);
-  assert.deepEqual((await ended.h.get('/api/analytics/connection')).body, { connected: true, connectedAt: '2026-12-20T20:00:00.000Z' });
+  assert.equal((await ended.h.get('/api/analytics/connection')).body.connected, true);
   ended.google.revoked = true;
   ended.h.clock.advance(2 * 3_600_000); // past the access token's hour
   for (const path of ['analytics', 'traffic', 'video-numbers', 'curve?video=mineeeeeeee']) {
@@ -204,13 +204,6 @@ test('a video with comments turned off says so; an unknown one is not found', as
   assert.deepEqual((await h.get('/api/my-channel/comments?video=mineeeeeeee')).body, { comments: [], nextPageToken: null, notice: 'Comments are turned off here.' });
   Object.assign(refuse, { status: 404, reason: 'videoNotFound' });
   assert.equal((await h.get('/api/my-channel/comments?video=mineeeeeeee')).status, 404);
-});
-
-test("a video's captions say which permission they need", async (t) => {
-  const { h } = await app(t);
-  const { status, body } = await h.get('/api/videos/mineeeeeeee/transcript');
-  assert.deepEqual([status, body.lines], [200, null]);
-  assert.match(body.missing, /wider Google permission/);
 });
 
 test('the best time to post is our own estimate from hourly view gains, in my time zone', async (t) => {

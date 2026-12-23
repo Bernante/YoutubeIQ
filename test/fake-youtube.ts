@@ -9,6 +9,8 @@ export function fakeChannel(n: number, handle: string, title = `Channel ${n}`): 
 export type FakeVideo = {
   id: string; channelId: string; title: string; publishedAt: string; durationSec: number;
   views: number; likes: number | null; comments: number; tags?: string[]; description?: string; upcoming?: boolean; categoryId?: string; language?: string;
+  /** Not public: only a request signed in as the owner sees it (an unlisted one also by its ID). */
+  privacy?: 'private' | 'unlisted'; publishAt?: string;
 };
 
 let videoSeq = 0;
@@ -47,6 +49,7 @@ function videoItem(v: FakeVideo, channels: FakeChannel[]) {
     },
     contentDetails: { duration: isoDuration(v.durationSec) },
     statistics: { viewCount: String(v.views), ...(v.likes === null ? {} : { likeCount: String(v.likes) }), commentCount: String(v.comments) },
+    status: { privacyStatus: v.privacy ?? 'public', ...(v.publishAt ? { publishAt: v.publishAt } : {}) },
   };
 }
 
@@ -55,8 +58,10 @@ export type FakeCharts = Record<string, FakeVideo[]>;
 
 /** A stand-in YouTube Data API: channels.list, playlistItems.list (uploads) and videos.list (by id, and the popular charts). */
 export function fakeYouTube(channels: FakeChannel[], videos: FakeVideo[] = [], charts: FakeCharts = { all: [], 28: [], 24: [] }): Responder {
-  return (url) => {
+  return (url, init) => {
     if (url.origin !== 'https://www.googleapis.com') return undefined;
+    const signedIn = new Headers(init?.headers).has('authorization');
+    if (signedIn === url.searchParams.has('key')) return Response.json({ error: { message: 'Send the API key or a sign-in, not both' } }, { status: 400 });
     const ids = url.searchParams.get('id')?.split(',') ?? [];
     switch (url.pathname) {
       case '/youtube/v3/channels': {
@@ -71,7 +76,7 @@ export function fakeYouTube(channels: FakeChannel[], videos: FakeVideo[] = [], c
         const channelId = 'UC' + rest;
         const from = Number(url.searchParams.get('pageToken') ?? 0);
         const max = Number(url.searchParams.get('maxResults') ?? 5);
-        const all = videos.filter((v) => v.channelId === channelId && (list === 'UU' || (v.durationSec <= 180) === (list === 'UUSH')))
+        const all = videos.filter((v) => v.channelId === channelId && (!v.privacy || signedIn) && (list === 'UU' || (v.durationSec <= 180) === (list === 'UUSH')))
           .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
         const items = all.slice(from, from + max)
           .map((v) => ({ contentDetails: { videoId: v.id, videoPublishedAt: v.upcoming ? undefined : v.publishedAt } }));
@@ -86,7 +91,7 @@ export function fakeYouTube(channels: FakeChannel[], videos: FakeVideo[] = [], c
           return { items: chart.slice(from, next).map((v) => videoItem(v, channels)), ...(next < chart.length ? { nextPageToken: String(next) } : {}) };
         }
         if (ids.length > 50) return Response.json({ error: { message: 'too many ids' } }, { status: 400 });
-        return { items: videos.filter((v) => ids.includes(v.id)).map((v) => videoItem(v, channels)) };
+        return { items: videos.filter((v) => ids.includes(v.id) && (v.privacy !== 'private' || signedIn)).map((v) => videoItem(v, channels)) };
       default:
         return undefined;
     }

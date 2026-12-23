@@ -2,7 +2,7 @@ import { reason, type Telegram } from './alerts.ts';
 import type { Groq } from './groq.ts';
 import { isYouTubePicture, NOT_YOUTUBES } from './pictures.ts';
 import { readSetting, writeSetting } from './settings.ts';
-import type { Store } from './store.ts';
+import type { Queries, Store } from './store.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -26,6 +26,8 @@ export type Question = {
   schema: Schema;
   /** The address of a YouTube picture the AI must see. Only the laptop's worker reads it. */
   picture?: string;
+  /** Holds data only my Google connection gives: only the laptop answers it, and it is deleted with the connection. */
+  private?: true;
 };
 /** The part of JSON Schema the tools use; `fits` checks these and nothing else. */
 export type Schema = {
@@ -120,11 +122,11 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
       .catch((err) => console.error(`Telegram message not sent: ${reason(err)}`));
   }
 
-  /** The next waiting job `ai` can answer (Groq can't see pictures or read a long transcript), now ours, or one a stopped worker left. One statement, so two workers never get the same one. */
+  /** The next waiting job `ai` can answer (Groq can't see pictures or read a long transcript, and gets nothing private), now ours, or one a stopped worker left. One statement, so two workers never get the same one. */
   async function take(ai: AiName): Promise<Row | undefined> {
     await giveUp();
     return store.get<Row>(`UPDATE ai_jobs SET state = 'working', started_at = $1, takes = takes + 1
-      WHERE id = (SELECT id FROM ai_jobs WHERE (state = 'waiting' OR (state = 'working' AND started_at < $2))${ai === 'groq' ? ` AND picture IS NULL AND length(input) < ${GROQ_MAX_INPUT}` : ''} ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+      WHERE id = (SELECT id FROM ai_jobs WHERE (state = 'waiting' OR (state = 'working' AND started_at < $2))${ai === 'groq' ? ` AND picture IS NULL AND private = 0 AND length(input) < ${GROQ_MAX_INPUT}` : ''} ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
       RETURNING *`, [iso(), ago(STALE_MS)]);
   }
 
@@ -207,14 +209,17 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
   }
 
   /** Puts a question in the queue. `askedBy`: the owner's email; null for a scheduled job. */
-  async function add(kind: string, { picture, ...question }: Question, askedBy: string | null = null): Promise<JobView> {
+  async function add(kind: string, { picture, private: isPrivate, ...question }: Question, askedBy: string | null = null): Promise<JobView> {
     if (picture && !isYouTubePicture(picture)) throw new Error(NOT_YOUTUBES);
-    const { id } = (await store.get<{ id: number }>(`INSERT INTO ai_jobs (kind, input, picture, state, asked_by, created_at) VALUES ($1, $2, $3, 'waiting', $4, $5) RETURNING id`,
-      [kind, JSON.stringify(question), picture ?? null, askedBy, iso()]))!;
+    const { id } = (await store.get<{ id: number }>(`INSERT INTO ai_jobs (kind, input, picture, private, state, asked_by, created_at) VALUES ($1, $2, $3, $4, 'waiting', $5, $6) RETURNING id`,
+      [kind, JSON.stringify(question), picture ?? null, isPrivate ? 1 : 0, askedBy, iso()]))!;
     return (await read(id))!;
   }
 
-  return { add, look, read, work, seen, worker, isSetUp, helpOut };
+  /** Deletes the questions, with their answers, that hold data of my Google connection. */
+  const forgetPrivate = (tx: Queries) => tx.run('DELETE FROM ai_jobs WHERE private = 1');
+
+  return { add, forgetPrivate, look, read, work, seen, worker, isSetUp, helpOut };
 }
 
 export type AiJobs = ReturnType<typeof createAiJobs>;

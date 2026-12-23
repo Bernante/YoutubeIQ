@@ -462,6 +462,13 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .auth-channel small { color: var(--muted); font-size: 12px; }
 .auth-channel img, .auth-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--surface-3); flex-shrink: 0; }
 .auth-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.permissions { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid var(--line); }
+.permissions li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.permissions strong { flex-shrink: 0; color: var(--muted); font-weight: 600; }
+.permissions .permission--yes { color: var(--accent); }
+.steps { margin: 12px 0; font-size: 14px; line-height: 21px; }
+.steps summary { cursor: pointer; font-weight: 600; }
+.steps ol { margin: 8px 0 0; padding-left: 20px; }
 .btn--danger { color: var(--danger); }
 .limit { display: block; margin-bottom: 16px; }
 .limit > span { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }

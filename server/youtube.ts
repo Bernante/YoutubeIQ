@@ -14,6 +14,9 @@ export class YouTubeError extends Error {
   }
 }
 
+/** My Google connection is gone, or can't be used here: the owner must connect again. */
+export class NoAccessError extends Error {}
+
 export type ChannelRef = { id: string } | { handle: string };
 
 export type ChannelInfo = {
@@ -49,10 +52,16 @@ export type VideoInfo = {
   /** The thumbnail at its full size, for the AI. */
   picture: string | null;
   upcoming: boolean;
+  /** Only the owner's sign-in finds private and scheduled ones. */
+  visibility: 'public' | 'unlisted' | 'private' | 'scheduled';
+  /** When a scheduled video goes public, or a premiere starts. */
+  publishAt: string | null;
   views: number;
   likes: number | null;
   comments: number | null;
 };
+
+export type CaptionTrack = { id: string; language: string; automatic: boolean };
 
 export type Comment = {
   id: string; videoId: string | null; text: string; author: string; authorChannelId: string | null; authorImage: string | null;
@@ -95,6 +104,8 @@ function toChannelInfo(c: any): ChannelInfo {
 
 function toVideoInfo(v: any): VideoInfo {
   const t = v.snippet.thumbnails ?? {};
+  const upcoming = v.snippet.liveBroadcastContent === 'upcoming';
+  const publishAt = v.status?.publishAt ?? (upcoming ? v.liveStreamingDetails?.scheduledStartTime : null) ?? null;
   return {
     id: v.id,
     channelId: v.snippet.channelId,
@@ -108,7 +119,9 @@ function toVideoInfo(v: any): VideoInfo {
     tags: v.snippet.tags ?? [],
     thumbnail: (t.medium ?? t.default)?.url ?? null,
     picture: (t.maxres ?? t.medium ?? t.default)?.url ?? null, // the sizes between have black bars
-    upcoming: v.snippet.liveBroadcastContent === 'upcoming',
+    upcoming,
+    visibility: upcoming || publishAt ? 'scheduled' : v.status?.privacyStatus ?? 'public', // the charts have public videos only
+    publishAt,
     views: Number(v.statistics?.viewCount ?? 0),
     likes: count(v.statistics?.likeCount),
     comments: count(v.statistics?.commentCount),
@@ -123,29 +136,35 @@ function toComment(c: any): Comment {
   };
 }
 
-/** The only code that calls the YouTube Data API. Every call is charged to the quota ledger first. */
-export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: string; quota: Quota }) {
+/**
+ * The only code that calls the YouTube Data API. Every call is charged to the quota ledger first. Without `apiKey`,
+ * `fetch` adds the owner's sign-in: Google refuses a key and a sign-in of different projects together.
+ */
+export function createYouTube(deps: { fetch: (url: URL) => Promise<Response>; apiKey?: string; quota: Quota }) {
   let spent = 0;
 
-  async function call(endpoint: string, params: Record<string, string>, units: number) {
+  async function ask(endpoint: string, params: Record<string, string>, units: number): Promise<Response> {
     await deps.quota.charge(units);
     spent += units;
     const url = new URL(API + endpoint);
-    for (const [k, v] of Object.entries({ ...params, key: deps.apiKey })) url.searchParams.set(k, v);
+    for (const [k, v] of Object.entries({ ...params, ...(deps.apiKey ? { key: deps.apiKey } : {}) })) url.searchParams.set(k, v);
     let res: Response;
     try {
       res = await deps.fetch(url);
     } catch (err) {
+      if (err instanceof NoAccessError || err instanceof YouTubeError) throw err; // from the sign-in
       throw new YouTubeError(`Can't reach YouTube (${err instanceof Error ? err.message : err}). Check the internet connection.`);
     }
+    if (res.ok) return res;
     const body = await res.json().catch(() => null);
-    if (!res.ok) throw new YouTubeError(`YouTube API error: ${body?.error?.message ?? `HTTP ${res.status}`}`, res.status, body?.error?.errors?.[0]?.reason);
-    return body;
+    throw new YouTubeError(`YouTube API error: ${body?.error?.message ?? `HTTP ${res.status}`}`, res.status, body?.error?.errors?.[0]?.reason);
   }
 
-  /** channels.list (1 unit). Returns null when no channel matches. */
-  async function getChannel(ref: ChannelRef): Promise<ChannelInfo | null> {
-    const by: Record<string, string> = 'id' in ref ? { id: ref.id } : { forHandle: ref.handle };
+  const call = async (endpoint: string, params: Record<string, string>, units: number): Promise<any> => (await ask(endpoint, params, units)).json().catch(() => null);
+
+  /** channels.list (1 unit). Returns null when no channel matches. `mine`: the channel of the sign-in. */
+  async function getChannel(ref: ChannelRef | { mine: true }): Promise<ChannelInfo | null> {
+    const by: Record<string, string> = 'mine' in ref ? { mine: 'true' } : 'id' in ref ? { id: ref.id } : { forHandle: ref.handle };
     const body = await call('channels', { part: 'snippet,statistics,contentDetails', ...by }, 1);
     const c = body?.items?.[0];
     return c ? toChannelInfo(c) : null;
@@ -173,11 +192,11 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     };
   }
 
-  /** videos.list, 1 unit per 50 IDs. Private or deleted videos are simply missing from the result. */
+  /** videos.list, 1 unit per 50 IDs. Deleted videos, and private ones without the owner's sign-in, are simply missing from the result. */
   async function getVideos(ids: string[]): Promise<VideoInfo[]> {
     const out: VideoInfo[] = [];
     for (let i = 0; i < ids.length; i += BATCH) {
-      const body = await call('videos', { part: 'snippet,contentDetails,statistics', id: ids.slice(i, i + BATCH).join(','), maxResults: '50' }, 1);
+      const body = await call('videos', { part: 'snippet,contentDetails,statistics,status,liveStreamingDetails', id: ids.slice(i, i + BATCH).join(','), maxResults: '50' }, 1);
       for (const v of body?.items ?? []) out.push(toVideoInfo(v));
     }
     return out;
@@ -219,6 +238,16 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     };
   }
 
+  /** captions.list (50 units, the owner's sign-in): the caption tracks of a video that are ready and not drafts. */
+  async function getCaptionTracks(videoId: string): Promise<CaptionTrack[]> {
+    const body = await call('captions', { part: 'snippet', videoId }, 50);
+    return (body?.items ?? []).filter(({ snippet: s }: any) => s.status === 'serving' && !s.isDraft && !/^forced$/i.test(s.trackKind))
+      .map(({ id, snippet: s }: any) => ({ id, language: s.language, automatic: /^asr$/i.test(s.trackKind) }));
+  }
+
+  /** captions.download (200 units, the owner's sign-in): one track as an .srt file. */
+  const getCaptions = async (trackId: string): Promise<string> => (await ask('captions/' + encodeURIComponent(trackId), { tfmt: 'srt' }, 200)).text();
+
   /** search.list (1 unit, and 1 of the day's 100 searches, however many are asked): the top 50 videos YouTube shows for a phrase, each one's channel, and its total result estimate. */
   async function searchVideos(q: string, narrow: VideoSearch = {}): Promise<{ total: number; ids: string[]; channelIds: string[] }> {
     const body = await call('search', { part: 'snippet', type: 'video', maxResults: '50', q, ...narrow }, 1);
@@ -232,7 +261,7 @@ export function createYouTube(deps: { fetch: typeof globalThis.fetch; apiKey: st
     return { ids: (body?.items ?? []).map((i: any) => i.id?.channelId).filter(Boolean) };
   }
 
-  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getChart, getChannelKeywords, getComments, searchVideos, searchChannels, unitsSpent: () => spent };
+  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getChart, getChannelKeywords, getComments, getCaptionTracks, getCaptions, searchVideos, searchChannels, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;
