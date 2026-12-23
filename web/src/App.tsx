@@ -6,6 +6,7 @@ import { api, SEARCH_COST, type ChannelList, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
 import { ChannelSettings } from './ChannelSettings.tsx';
 import { Competitors } from './Competitors.tsx';
+import { KeywordBox } from './KeywordBox.tsx';
 import { MostViewed } from './MostViewed.tsx';
 import { Research } from './Research.tsx';
 import { parseRoute, type Route, type Tab } from './route.ts';
@@ -80,14 +81,13 @@ function QuotaCounter() {
   );
 }
 
-/** What the Research box searches for on each tab ; For You searches keywords. */
+/** What the Research box searches for on each tab; For You and Keywords have the keyword box. */
 const SEARCH_BOX: Partial<Record<Tab, { placeholder: string; title: string }>> = {
   videos: { placeholder: 'Find an outlier video...', title: SEARCH_COST },
   shorts: { placeholder: 'Discover a viral short...', title: SEARCH_COST },
   thumbnails: { placeholder: 'Search for a winning thumbnail...', title: SEARCH_COST },
   channels: { placeholder: 'Search for channels by name or topic', title: SEARCH_COST },
 };
-const KEYWORD_BOX = { placeholder: 'Search for a winning keyword', title: SEARCH_COST };
 
 const initials = (title: string) => title.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 
@@ -139,12 +139,13 @@ function AccountRow({ me }: { me: Me | null }) {
   );
 }
 
-function SearchBox({ tab, q }: { tab: Tab; q?: string }) {
-  const box = SEARCH_BOX[tab] ?? KEYWORD_BOX;
+function SearchBox({ tab, q, terms }: { tab: Tab; q?: string; terms?: string[] }) {
+  const box = SEARCH_BOX[tab];
+  if (!box) return <KeywordBox keywords={terms ?? (q ? [q] : [])} />;
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const term = String(new FormData(e.currentTarget).get('q') ?? '').trim();
-    location.hash = `#/research/${SEARCH_BOX[tab] ? tab : 'keywords'}` + (term ? '?q=' + encodeURIComponent(term) : '');
+    location.hash = `#/research/${tab}` + (term ? '?q=' + encodeURIComponent(term) : '');
   };
   return (
     <form className="search" role="search" onSubmit={submit} title={box.title}>
@@ -191,12 +192,12 @@ export function App() {
       <div className="main">
         <header className="topbar">
           <h1>{item.label}</h1>
-          {route.page === 'research' && <SearchBox tab={route.tab} q={route.q} />}
+          {route.page === 'research' && <SearchBox tab={route.tab} q={route.q} terms={route.terms} />}
           <div id="topbar-tools" />
           <QuotaCounter />
         </header>
         <main className="content">
-          {route.page === 'research' ? <Research tab={route.tab} q={route.q} similar={route.similar} role={me?.role ?? null} />
+          {route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} role={me?.role ?? null} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
             : route.page === 'settings' ? <AccountSettings me={me} />

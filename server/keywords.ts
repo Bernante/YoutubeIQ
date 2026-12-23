@@ -1,7 +1,11 @@
-import type { Searches } from './searches.ts';
+import { SearchLimitError, type Searches } from './searches.ts';
 import { InputError } from './channels.ts';
+import { MAX_KEYWORDS, normalize, tidy } from './keyword-list.ts';
+import { QuotaExceededError } from './quota.ts';
 import type { Store } from './store.ts';
-import type { VideoInfo, YouTube } from './youtube.ts';
+import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
+
+export { normalize };
 
 const SUGGEST = 'https://suggestqueries.google.com/complete/search';
 const DAY = 86_400_000;
@@ -40,7 +44,6 @@ export const SCORE_KEY = 'kw2:'; // a new name when the formula changes, so old 
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 const clamp = (x: number) => Math.min(100, Math.max(0, x));
-export const normalize = (q: string) => q.trim().replace(/\s+/g, ' ').toLowerCase();
 export const wordCount = (q: string) => q.split(' ').filter(Boolean).length;
 
 /**
@@ -167,6 +170,45 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
     return { rows: [self, ...ideas.sort((a, b) => b.related! - a.related!)], incomplete };
   }
 
+  /** The keywords of a bulk search: 1 to MAX_KEYWORDS different ones. */
+  function bulkList(raw: unknown): string[] {
+    const keywords = Array.isArray(raw) && raw.every((k) => typeof k === 'string') ? tidy(raw) : [];
+    if (!keywords.length || keywords.length > MAX_KEYWORDS) throw new InputError(`Send 1 to ${MAX_KEYWORDS} keywords.`);
+    return keywords;
+  }
+
+  /** Several keywords side by side, from what the last 24 hours know; costs nothing. `free`: a score would cost no search. */
+  async function bulk(raw: unknown, errors = new Map<string, string>()) {
+    const keywords = bulkList(raw);
+    const [scores, searched, limit] = await Promise.all([cachedScores(keywords), searches.cachedAll(keywords.map((k) => 'search:' + k)), searches.limit()]);
+    return {
+      rows: keywords.map((k) => ({
+        keyword: k, words: wordCount(k), score: scores.get(k) ?? null, free: scores.has(k) || searched.has('search:' + k), error: errors.get(k) ?? null,
+      })),
+      searches: limit,
+    };
+  }
+
+  /**
+   * Scores several keywords, one by one in the given order; one that fails says why and the rest go on. `cost`: the
+   * searches the page showed before the click. When it takes more by now, nothing is spent (`costChanged`).
+   */
+  async function scoreBulk({ keywords, cost }: Record<string, unknown>) {
+    if (!Number.isInteger(cost)) throw new InputError('Send the cost the page showed, in searches.');
+    const before = await bulk(keywords);
+    if (Math.min(before.rows.filter((r) => !r.free).length, before.searches.left) > (cost as number)) return { ...before, costChanged: true };
+    const errors = new Map<string, string>();
+    for (const { keyword } of before.rows) {
+      try {
+        await score(keyword);
+      } catch (err) {
+        if (!(err instanceof SearchLimitError || err instanceof QuotaExceededError || err instanceof YouTubeError)) throw err;
+        errors.set(keyword, err.message);
+      }
+    }
+    return { ...(await bulk(keywords, errors)), costChanged: false };
+  }
+
   /** Saves a keyword with its latest score, if it has one. Returns the normalized keyword, or null when blank. */
   async function save(raw: string): Promise<string | null> {
     const keyword = normalize(raw);
@@ -205,7 +247,7 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
   const isSearched = async (keyword: string) => (await searches.cached('search:' + keyword)) !== null;
 
   return {
-    search, list, save, saved, unsave, rank, scoreTags, suggestions, cachedScores, isSearched, score,
+    search, list, bulk, scoreBulk, save, saved, unsave, rank, scoreTags, suggestions, cachedScores, isSearched, score,
   };
 }
 

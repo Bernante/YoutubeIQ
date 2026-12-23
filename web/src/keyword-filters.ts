@@ -1,3 +1,9 @@
+/** The demand column, named so that nobody reads it as a number of searches. */
+export const DEMAND_LABEL = 'Views per month';
+
+/** Views per month as a number: 0 for a rarely searched keyword. */
+export const demandOf = (score: { demand: number; rare: boolean }) => (score.rare ? 0 : score.demand);
+
 /** The keyword filters. Growth: on Rising only. 0 = off. */
 export type KeywordFilters = { gems: boolean; minDemand: number; maxCompetition: number; maxWords: number; minGrowth: number };
 export const NO_FILTERS: KeywordFilters = { gems: false, minDemand: 0, maxCompetition: 0, maxWords: 0, minGrowth: 0 };
@@ -14,7 +20,7 @@ export function filterKeywords<T extends Row>(rows: T[], f: KeywordFilters): T[]
     if (f.minGrowth && (growth ?? -Infinity) < f.minGrowth) return false;
     if (!f.gems && !f.minDemand && !f.maxCompetition) return true;
     if (!score) return false;
-    const demand = score.rare ? 0 : score.demand; // shown as "Rarely searched"
+    const demand = demandOf(score);
     return (!f.gems || isGem(demand, score.competition)) && demand >= f.minDemand && (!f.maxCompetition || score.competition <= f.maxCompetition);
   });
 }

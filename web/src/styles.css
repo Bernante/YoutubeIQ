@@ -65,6 +65,12 @@ button { font: inherit; }
 .search input { flex: 1; min-width: 0; background: none; border: 0; color: var(--ink); font: 16px Inter, sans-serif; outline: none; }
 .search input::placeholder { color: var(--muted); }
 .search:focus-within { border-color: var(--accent); }
+/* The keyword box: chips, then the input, on one line that scrolls sideways. */
+.search-chips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.search-chips input { flex: 1 0 140px; }
+.search-chips .search-chip { flex: none; gap: 4px; padding-right: 4px; color: var(--ink); white-space: nowrap; }
+.chip-x { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.chip-x:hover { color: var(--ink); }
 .quota { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .quota svg { color: var(--accent-2); }
 .quota--error { color: var(--danger); }
@@ -237,6 +243,17 @@ button { font: inherit; }
 .table--related th:nth-child(6) { width: 100px; }
 .table--related th:nth-child(7) { width: 180px; }
 .table--related th:nth-child(8) { width: 76px; }
+.subtabs-group { display: flex; gap: 8px; }
+.bulk-tools { max-width: 1088px; }
+.bulk-skeleton { max-width: 1088px; margin-bottom: 28px; }
+/* Compare: one column per keyword; the names of the numbers stay in view while it scrolls. */
+.compare-scroll { max-width: 1088px; overflow-x: auto; }
+.table--compare { width: auto; min-width: 60%; }
+.table--compare th, .table--compare td { min-width: 150px; text-align: left; }
+.table--compare th:first-child { position: sticky; left: 0; z-index: 1; min-width: 130px; border-radius: 0; }
+.table--compare td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.compare-reason { position: sticky; left: 0; margin-top: 8px; }
+.compare-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; max-width: 220px; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
 .table--top3 { max-width: 1088px; table-layout: fixed; }
 .table--top3 th:first-child { width: 50%; }
 .hint + .chip-row { margin-top: 12px; }
@@ -379,6 +396,8 @@ button { font: inherit; }
   .grid--videos, .grid--thumbnails, .grid--shorts, .grid--channels { justify-content: center; }
   .grid--channels { grid-template-columns: minmax(0, 1fr); }
   .table--kw { display: block; overflow-x: auto; }
+  .bulk-tools { flex-wrap: wrap; }
+  .table--compare th:first-child { min-width: 0; white-space: normal; }
 }
 @media (max-width: 540px) {
   .content { padding-left: 8px; }

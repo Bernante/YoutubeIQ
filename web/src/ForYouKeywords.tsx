@@ -5,7 +5,7 @@ import { toCsv } from '../../server/csv.ts';
 import { SEARCH_LIMIT } from '../../server/searches.ts';
 import { AiJobStatus, isOpen } from './AiJob.tsx';
 import { api, quotaChanged, type Me } from './api.ts';
-import { NO_FILTERS, type KeywordFilters } from './keyword-filters.ts';
+import { DEMAND_LABEL, demandOf, NO_FILTERS, type KeywordFilters } from './keyword-filters.ts';
 import type { KeywordScore } from './Keywords.tsx';
 import { Chip } from './Outliers.tsx';
 import { n } from './video.tsx';
@@ -18,8 +18,6 @@ type RunResult = ForYouList & { status: 'ok' | 'error' | 'skipped'; detail: stri
 const MAX_TOPICS = 5;
 const RUN_COST = `Uses up to 10 of today's ${SEARCH_LIMIT} searches. Keywords searched in the last 24 hours are free.`;
 
-/** The demand column, named so that nobody reads it as a number of searches. */
-export const DEMAND_LABEL = 'Views per month';
 export const DEMAND = "Views per month of the keyword's top 10 results. Not a number of searches: YouTube shares that with nobody.";
 export const demandText = (s: KeywordScore) => (s.rare ? 'Rarely searched' : n(s.demand));
 
@@ -134,6 +132,21 @@ function NumberSelect({ label, options, value, onChange }: { label: string; opti
   );
 }
 
+/** Copy (one keyword a line) and Export (`csv`, header first) of a keyword list. */
+export function CopyExport({ keywords, csv, filename }: { keywords: string[]; csv: string[][]; filename: string }) {
+  function exportCsv() {
+    const url = URL.createObjectURL(new Blob([toCsv(csv)], { type: 'text/csv' }));
+    Object.assign(document.createElement('a'), { href: url, download: filename }).click();
+    URL.revokeObjectURL(url);
+  }
+  return (
+    <>
+      <CopyButton label="Copy" text={keywords.join('\n')} className="chip chip--outline" disabled={!keywords.length} />
+      <button className="chip chip--outline" onClick={exportCsv} disabled={!keywords.length}><Download size={14} aria-hidden /> Export</button>
+    </>
+  );
+}
+
 /**
  * The filter row: Gems, demand, Competition, More filters, Copy (one keyword a line), Export. For Rising: `lead` (its pickers) before Gems,
  * `afterGems` (Language, Topic), `growth` in More filters, and its own `csv` rows (header first).
@@ -143,16 +156,7 @@ export function KeywordFilterRow({ filters, onChange, rows, filename, growth, cs
   lead?: ReactNode; afterGems?: ReactNode;
 }) {
   const set = (patch: Partial<KeywordFilters>) => onChange({ ...filters, ...patch });
-  function exportCsv() {
-    const related = rows.some((r) => r.related !== undefined); // the Related list
-    const text = toCsv(csv ?? [
-      ['Keyword', related ? 'Related score' : 'Topic', DEMAND_LABEL, 'Competition', 'Overall', 'Number of words'],
-      ...rows.map((r) => [r.keyword, related ? String(r.related ?? '') : r.topic ?? '', r.score ? String(r.score.rare ? 0 : r.score.demand) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
-    ]);
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
-    Object.assign(document.createElement('a'), { href: url, download: filename }).click();
-    URL.revokeObjectURL(url);
-  }
+  const related = rows.some((r) => r.related !== undefined); // the Related list
   return (
     <div className={'chip-row' + (lead ? ' chip-row--scroll' : '')} role="group" aria-label="Filters">
       {lead}
@@ -172,8 +176,10 @@ export function KeywordFilterRow({ filters, onChange, rows, filename, growth, cs
       </Chip>
       {JSON.stringify(filters) !== JSON.stringify(NO_FILTERS) && <button className="link-btn" onClick={() => onChange(NO_FILTERS)}>Reset</button>}
       <span className="push" />
-      <CopyButton label="Copy" text={rows.map((r) => r.keyword).join('\n')} className="chip chip--outline" disabled={!rows.length} />
-      <button className="chip chip--outline" onClick={exportCsv} disabled={!rows.length}><Download size={14} aria-hidden /> Export</button>
+      <CopyExport keywords={rows.map((r) => r.keyword)} filename={filename} csv={csv ?? [
+        ['Keyword', related ? 'Related score' : 'Topic', DEMAND_LABEL, 'Competition', 'Overall', 'Number of words'],
+        ...rows.map((r) => [r.keyword, related ? String(r.related ?? '') : r.topic ?? '', r.score ? String(demandOf(r.score)) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
+      ]} />
     </div>
   );
 }
