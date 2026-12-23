@@ -4,6 +4,8 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
+- 2026-12-23: keyword-extras 01 is live (merge `d033992`): Related (with our own Related score), Matching terms and Questions under a searched keyword, each with Gems, filters, bookmark, Copy and Export. How it works and what was checked: "Built" in `tickets/keyword-extras/issues/01-related-matching-terms-and-questions.md`. Not looked at: the page on the live site itself, because it needs a sign-in (the same build was checked locally, and the list route on the Vercel preview).
+- For keyword-extras 02: `KeywordFilterRow` in `web/src/ForYouKeywords.tsx` has the filters, Copy and Export for any keyword table; `GET /api/keywords` gives only the score, ideas come from `GET /api/keywords/list`.
 - 2026-12-23: own-data 05 is live (merge `f516e92`): title score, thumbnail score, title ideas, chapters and comment replies as `POST /api/ai/<tool>`. What to send, what comes back and the real results: "Built" in `tickets/own-data/issues/05-titles-scores-chapters-and-replies.md`. No page uses them yet: those are ai-tools 02, 03, 04, 12 and thumbnails-video 01.
 - For the pages that will use them: show the answer's `label` and `notice`; a title's score is there at once (`scoreTitle` in `server/title-score.ts` needs no AI job); your-channel 01 can hand the captions to `chapters` in `server/ai-tools.ts`, which asks for a pasted transcript until then.
 - 2026-12-23: own-data 06 is live: Vercel starts the hourly job every hour, GitHub is only the backup (DECISIONS #34). Confirmed: scheduled runs at 23:13 and 00:13 UTC, both ok. The best hour to post needs some days of hourly checks before it can say anything.
@@ -12,7 +14,7 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 - 2026-12-23: own-data 04 is live: AI jobs in the database, answered by Claude on the laptop; For you topics are the first tool. Details and how to add a tool: "Built" in `tickets/own-data/issues/04-ai-on-the-laptop-queue-and-worker.md`.
 - The worker is not installed on the laptop (see "Waiting for the owner"), so on the live site AI jobs wait. For a test, run it by hand against the preview database: `node -e "process.loadEnvFile('server.env'); process.env.DATABASE_URL = process.env.DATABASE_URL_PREVIEW; import('./server/ai-worker.ts')"`.
 - Not checked yet: a job on the live database (own-data 05 was tried through a Vercel preview, with `ai-worker` on the laptop). Look at one once the worker is installed.
-- **Next: row 6 of `tickets/ORDER.md`, keyword-extras 01** (Related, Matching terms and Questions). The buttons are already on the page.
+- **Next: row 7 of `tickets/ORDER.md`, keyword-extras 02** (Bulk keyword search and Compare): `tickets/keyword-extras/issues/02-bulk-keyword-search-and-compare.md`. Every keyword it scores costs 1 of the day's 100 searches unless it was searched in the last 24 hours, so show the cost before the click.
 - For the channel pages (your-channel): answers carry `connected: false` (and `reconnect: true` when Google ended the connection), `missing` (needs the wider permission) or `notice` (why there is nothing). Show that text, never empty numbers.
 - The answers of the Research routes still carry `searchesLeft`; no page reads it (the top bar asks `/api/keywords/limit`). It can go, with the test lines that check it.
 - On a branch preview, or without `TOKEN_KEY`, the "Connect your YouTube channel" link shows its error as plain text instead of a page (as before own-data 02).

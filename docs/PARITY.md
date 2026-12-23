@@ -44,7 +44,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Rising keywords (volume and VPH) | Own data | built (ticket 14, own-data 01): keywords from trending-chart tags (All) or the ones we follow (Niche); growth in real percent from daily view counts, not search volume; Monthly can't be picked (30-day rule) |
 | Saved keywords | Own data | built; our own scores; ones stored from vidIQ are not shown (own-data 01) |
 | Keyword search overview | Own data | own-data 01: our own score, competition and "Views per month" (views of the top 10 results, not search volume); 1 search, kept 24 hours; views per hour over time: keyword-extras 03 |
-| Related keywords, Matching terms, Questions | Own data | own-data 01 (`/api/keywords/list`): YouTube's autocomplete for the phrase, the phrase with a-z after it, and question words before it; free. An idea shows a score only once searched. Related score, Copy and the rest: keyword-extras 01 |
+| Related keywords, Matching terms, Questions | Own data | own-data 01 (`/api/keywords/list`): YouTube's autocomplete for the phrase, the phrase with a-z after it, and question words before it; free. An idea shows a score only once searched. keyword-extras 01: Related score (our own), filters, Gems, bookmark, Copy and Export on each list |
 | Bulk keyword search | Own data | keyword-extras 02 |
 | Outlier videos (Videos tab) | Own data | own-data 01: 1 YouTube search per phrase, scored with our copy of the outlier rule; without a phrase, the tracked channels. Filters: views, outlier, views per hour, subscribers, published, length, exact match. No Gems, AI label or Country filter (no data for them) |
 | Outlier Shorts (Shorts tab) | Own data | own-data 01: as the Videos tab |
@@ -195,7 +195,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-10 Connect-channel prompt (YouTube) | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |
 | YT-11 Achievements | Same | your-channel 09 |
 | YT-12 Tools modal (full-screen vidIQ tools) | Same | extension-youtube 08 |
-| YT-13 Keyword Inspector | Own data | page built, rest keyword-extras 01 |
+| YT-13 Keyword Inspector | Own data | page and its Related, Matching terms and Questions lists built (keyword-extras 01); Compare: keyword-extras 02; views per hour over time: keyword-extras 03 |
 | YT-14 Competitors tool | Same | page built, rest your-channel 11 |
 | YT-15 Most Viewed (trending videos) tool | Own data | own-data 01: YouTube's US charts; Trending videos and Trending Shorts score the 60 fastest with our outlier rule |
 | YT-16 Channel Audit | Own data | numbers: `/api/my-channel/analytics` and `/traffic` (own-data 02), `/video-numbers` and the retention curve `/curve` (own-data 03); score and page: your-channel 06 |
