@@ -20,8 +20,8 @@ const LANGUAGES: Record<RisingQuery['language'], string> = {
   it: 'Italian', ja: 'Japanese', ko: 'Korean', tr: 'Turkish',
 };
 const link = (keyword: string) => '#/research/keywords?q=' + encodeURIComponent(keyword);
-const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-const tone = (x: number | null) => (!x ? '' : x > 0 ? 'gain' : 'loss');
+export const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+export const tone = (x: number | null) => (!x ? '' : x > 0 ? 'gain' : 'loss');
 
 /** What each sortable column sorts by; a missing number sorts last. */
 const SORT_VALUE: Record<SortId, (r: Row) => number | string | null> = {
@@ -154,8 +154,8 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
                 onChange={() => setSelected(allPicked ? new Set() : new Set(rows.map((r) => r.keyword)))} /></th>
               {head('keyword', 'Keyword')}
               {vph ? <>
-                {head('vph', 'VPH', 'Views per hour of its videos over the last day.')}
-                {head('vphGrowth', 'VPH growth', 'Views per hour now, against 7 days before.')}
+                {head('vph', 'VPH', 'Views per hour of its videos between our last two daily counts.')}
+                {head('vphGrowth', 'VPH growth', 'Views per hour now, against 7 days before, for the same videos.')}
                 <th title="Views per hour, day by day.">VPH history</th>
               </> : <>
                 {head('volume', DEMAND_LABEL, DEMAND)}

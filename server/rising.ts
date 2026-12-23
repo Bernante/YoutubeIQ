@@ -4,7 +4,9 @@ import { pacificDay } from './pacific.ts';
 import type { Store } from './store.ts';
 import type { VideoInfo, YouTube } from './youtube.ts';
 
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const MIN_HOURS = 12; // between two counts: YouTube adds views in batches, so a short gap says nothing about an hour
 const TOP = 10; // the top 10 results of a keyword's search, as Demand uses
 const KEEP_DAYS = 30; // YouTube's storage rule; also how long a keyword stays followed after its last search or chart
 const CHART_KEYWORDS = 300; // vidIQ asks keyword_trends for limit=300
@@ -49,7 +51,9 @@ const CATEGORY_NAMES: Record<string, string> = {
   27: 'Education', 28: 'Science & Technology', 29: 'Nonprofits & Activism',
 };
 
-type Snapshot = { video_id: string; day: string; views: number; published_at: string };
+type Snapshot = { video_id: string; day: string; views: number; published_at: string; taken_at: string | null };
+/** One daily count: its Pacific day and when it ran. */
+type Count = { day: string; at: number };
 
 /** `day` minus `n` days, both Pacific YYYY-MM-DD. */
 const daysBefore = (day: string, n: number) => new Date(Date.parse(day) - n * DAY).toISOString().slice(0, 10);
@@ -64,22 +68,35 @@ function viewsOn(snaps: Snapshot[], day: string): number | undefined {
   return pacificDay(new Date(snaps[0].published_at)) > day ? 0 : undefined;
 }
 
-/** Views a keyword's videos gained from `from` to `to`, over the videos known on both days; null if none is. */
-function gained(videos: Snapshot[][], from: string, to: string): number | null {
-  let sum: number | null = null;
-  for (const snaps of videos) {
-    const [a, b] = [viewsOn(snaps, from), viewsOn(snaps, to)];
-    if (a !== undefined && b !== undefined) sum = (sum ?? 0) + b - a;
-  }
-  return sum;
+/** When a day's views were counted; counts from before migration 012 may have no time: noon Pacific. */
+const countedAt = (day: string, takenAt: string | null) => Date.parse(takenAt ?? day + 'T20:00:00Z');
+
+/** A video's views at `count` and when they were read: 0 if it came out later; undefined if that count missed it (it wasn't followed then). */
+function viewsAt(snaps: Snapshot[], count: Count): { views: number; at: number } | undefined {
+  const snap = snaps.find((s) => s.day === count.day);
+  if (snap) return { views: snap.views, at: countedAt(snap.day, snap.taken_at) };
+  return snaps.length && Date.parse(snaps[0].published_at) > count.at ? { views: 0, at: count.at } : undefined;
 }
 
+/** Each video's views per hour up to `counts[i]`, since the last count at least MIN_HOURS before; undefined where one of the two missed it. */
+function hourly(videos: Snapshot[][], counts: Count[], i: number): (number | undefined)[] {
+  const to = counts[i], from = to && counts.findLast((c) => c.at <= to.at - MIN_HOURS * HOUR);
+  return videos.map((snaps) => {
+    const a = from && viewsAt(snaps, from), b = from && viewsAt(snaps, to);
+    return a && b ? ((b.views - a.views) * HOUR) / (b.at - a.at) : undefined;
+  });
+}
+
+const sum = (list: number[]) => list.reduce((s, x) => s + x, 0);
+
 /**
- * A keyword's numbers up to `latest`, the last daily count. Growth %: views gained in the last `days` against the
- * `days` before (only videos known on all three days count); null while it is followed for less than 2 x `days`.
- * VPH: views per hour over the last day; its growth: against 7 days before; history: daily VPH.
+ * A keyword's numbers up to the last of `counts`. Growth %: views gained in the last `days` against the `days` before
+ * (only videos known on all three days count); null while it is followed for less than 2 x `days`.
+ * VPH: views per hour between the last two counts (12 hours apart or more); its growth: against 7 days before, over the videos known both times,
+ * so a changed top 10 is not growth; history: VPH at each count, with how many of the videos it covers.
  */
-export function measure(videos: Snapshot[][], latest: string, since: string, days: number, countDays: string[]) {
+export function measure(videos: Snapshot[][], counts: Count[], since: string, days: number) {
+  const latest = counts.at(-1)?.day ?? since;
   const collecting = since > daysBefore(latest, 2 * days);
   const [end, mid, start] = [0, days, 2 * days].map((n) => daysBefore(latest, n));
   let last = 0, before = 0;
@@ -89,15 +106,19 @@ export function measure(videos: Snapshot[][], latest: string, since: string, day
     last += c - b;
     before += b - a;
   }
-  const vphOn = (day: string) => {
-    const g = gained(videos, daysBefore(day, 1), day);
-    return g === null ? null : Math.round(g / 24);
-  };
-  const history = countDays.filter((d) => d >= since).map((day) => ({ day, vph: vphOn(day) }));
-  const vph = vphOn(latest), weekAgo = vphOn(daysBefore(latest, 7));
+  const history = counts.flatMap(({ day }, i) => {
+    if (day < since) return [];
+    const known = hourly(videos, counts, i).filter((x) => x !== undefined);
+    return [{ day, vph: known.length ? Math.round(sum(known)) : null, videos: known.length }];
+  });
+  const now = hourly(videos, counts, counts.length - 1);
+  const weekAgo = hourly(videos, counts, counts.findLastIndex((c) => c.day <= daysBefore(latest, 7)));
+  const both = now.flatMap((x, i) => (x === undefined || weekAgo[i] === undefined ? [] : [[x, weekAgo[i]]]));
+  const vph = history.at(-1)?.vph ?? null, vphBefore = sum(both.map(([, x]) => x));
   return {
     growth: collecting ? null : change(last, before),
-    collecting, since, vph, vphGrowth: vph === null || weekAgo === null ? null : change(vph, weekAgo), history,
+    collecting, since, vph,
+    vphGrowth: vph === null || vphBefore < 1 ? null : change(sum(both.map(([x]) => x)), vphBefore), history, // from under 1 an hour: noise
   };
 }
 
@@ -118,9 +139,9 @@ function chartKeywords(videos: { id: string; tags: string; views: number }[]): M
       byTag.set(tag, [...(byTag.get(tag) ?? []), { id: v.id, views: v.views }]);
     }
   }
-  const sum = (list: { views: number }[]) => list.reduce((s, v) => s + v.views, 0);
+  const views = (list: { views: number }[]) => sum(list.map((v) => v.views));
   const shared = [...byTag].filter(([, list]) => list.length >= MIN_CHART_VIDEOS)
-    .sort((a, b) => b[1].length - a[1].length || sum(b[1]) - sum(a[1]) || a[0].localeCompare(b[0])).slice(0, CHART_KEYWORDS);
+    .sort((a, b) => b[1].length - a[1].length || views(b[1]) - views(a[1]) || a[0].localeCompare(b[0])).slice(0, CHART_KEYWORDS);
   return new Map(shared.map(([tag, list]) => [tag, list.sort((a, b) => b.views - a.views).slice(0, TOP).map((v) => v.id)]));
 }
 
@@ -195,25 +216,49 @@ export function createRising(deps: { store: Store; youtube: YouTube; now: () => 
     const all = [...new Set([...(await niche()).flatMap((r) => ids(r.video_ids)), ...[...trending.values()].flat(),
       ...(await charted()).flatMap((r) => ids(r.video_ids))])];
     if (!all.length) return;
-    const day = pacificDay(deps.now());
+    const at = deps.now().toISOString(), day = pacificDay(new Date(at));
     const videos = await deps.youtube.getVideos(all);
     await store.transaction(async (tx) => {
       for (const v of videos) {
-        await tx.run(`INSERT INTO rising_views (video_id, day, views, published_at) VALUES ($1, $2, $3, $4)
-          ON CONFLICT (video_id, day) DO UPDATE SET views = excluded.views`, [v.id, day, v.views, v.publishedAt]);
+        await tx.run(`INSERT INTO rising_views (video_id, day, views, published_at, taken_at) VALUES ($1, $2, $3, $4, $5)
+          ON CONFLICT (video_id, day) DO UPDATE SET views = excluded.views, taken_at = excluded.taken_at`, [v.id, day, v.views, v.publishedAt, at]);
       }
     });
-    await followCharts(trending, new Map(videos.map((v) => [v.id, v])), deps.now().toISOString());
+    await followCharts(trending, new Map(videos.map((v) => [v.id, v])), at);
+  }
+
+  /** Every daily count of the last 30 days. */
+  const allCounts = async (): Promise<Count[]> =>
+    (await store.all<{ day: string; at: string | null }>('SELECT day, max(taken_at) AS at FROM rising_views GROUP BY day ORDER BY day'))
+      .map(({ day, at }) => ({ day, at: countedAt(day, at) }));
+
+  /**
+   * A searched keyword's views per hour, now and day by day, from the daily counts (no search). `since`: followed since
+   * that day, null when it isn't followed; `collecting`: two counts of the same videos are still needed.
+   */
+  async function trend(raw: string) {
+    const keyword = normalize(raw);
+    // Searched since the last daily job: followed from tonight's count on.
+    const row = await store.get<{ video_ids: string; first_at: string }>(
+      `SELECT video_ids, first_at FROM rising_keywords WHERE kind = 'niche' AND keyword = $1 AND ids_at >= $2`, [keyword, cutoff()])
+      ?? await store.get<{ video_ids: string; first_at: string }>(
+        `SELECT payload::jsonb ->> 'ids' AS video_ids, fetched_at AS first_at FROM keyword_cache WHERE cache_key = $1 AND fetched_at >= $2`, ['search:' + keyword, cutoff()]);
+    const top = ids(row?.video_ids ?? null).slice(0, TOP);
+    if (!row || !top.length) return { keyword, since: null, collecting: false, vph: null, vphGrowth: null, videos: 0, history: [] };
+    const snaps = await store.all<Snapshot>(`SELECT video_id, day, views, published_at, taken_at FROM rising_views
+      WHERE video_id IN (SELECT jsonb_array_elements_text($1::text::jsonb)) ORDER BY day`, [JSON.stringify(top)]);
+    const byVideo = Map.groupBy(snaps, (s) => s.video_id);
+    const { since, vph, vphGrowth, history } = measure(top.map((id) => byVideo.get(id) ?? []), await allCounts(), pacificDay(new Date(row.first_at)), RISING_PERIODS.week);
+    return { keyword, since, collecting: vph === null, vph, vphGrowth, videos: top.length, history };
   }
 
   /** The Rising list, fastest growing first; keywords still collecting or waiting for a search after those. */
   async function page(q: RisingQuery) {
-    const snaps = await store.all<Snapshot>('SELECT video_id, day, views, published_at FROM rising_views ORDER BY day');
+    const snaps = await store.all<Snapshot>('SELECT video_id, day, views, published_at, taken_at FROM rising_views ORDER BY day');
     const byVideo = Map.groupBy(snaps, (s) => s.video_id);
-    const countDays = [...new Set(snaps.map((s) => s.day))];
-    const latest = countDays.at(-1) ?? pacificDay(deps.now());
+    const counts = await allCounts();
     const numbers = (videoIds: string[], firstAt: string) =>
-      measure(videoIds.map((id) => byVideo.get(id) ?? []), latest, pacificDay(new Date(firstAt)), RISING_PERIODS[q.period], countDays);
+      measure(videoIds.map((id) => byVideo.get(id) ?? []), counts, pacificDay(new Date(firstAt)), RISING_PERIODS[q.period]);
     const waiting = { growth: null, collecting: false, since: null, vph: null, vphGrowth: null, history: [] };
 
     let topics: { id: string; name: string; count: number }[] = [];
@@ -239,10 +284,17 @@ export function createRising(deps: { store: Store; youtube: YouTube; now: () => 
       }));
     }
     rows.sort((a, b) => (b.growth ?? -Infinity) - (a.growth ?? -Infinity) || a.keyword.localeCompare(b.keyword));
-    return { keywords: rows, topics, latest: snaps.length ? latest : null };
+    return { keywords: rows, topics, latest: counts.at(-1)?.day ?? null };
   }
 
-  return { snapshot, page };
+  /** The followed keyword whose views per hour grew most in 7 days, for the Trending Keyword card; null while none grew. */
+  async function trending() {
+    const { keywords } = await page({ scope: 'niche', period: 'week', language: 'all', topic: null });
+    const best = keywords.filter((r) => r.score && (r.vphGrowth ?? 0) > 0).sort((a, b) => b.vphGrowth! - a.vphGrowth!)[0];
+    return { trending: best ? { keyword: best.keyword, score: best.score, vph: best.vph, growth: best.vphGrowth, history: best.history } : null };
+  }
+
+  return { snapshot, page, trend, trending };
 }
 
 export type Rising = ReturnType<typeof createRising>;

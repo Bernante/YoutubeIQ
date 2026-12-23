@@ -179,7 +179,7 @@ test('Daily compares the last day with the day before; VPH is the last day\'s vi
   assert.equal(weekly.growth, 42.9); // 6 x 240 + 960 = 2,400 against 7 x 240 = 1,680
   assert.deepEqual([weekly.vph, weekly.vphGrowth], [40, 300]); // 40 an hour against 10 a week ago
   assert.equal(weekly.history.length, 15);
-  assert.deepEqual(weekly.history[0], { day: '2026-12-18', vph: null }); // no count the day before
+  assert.deepEqual(weekly.history[0], { day: '2026-12-18', vph: null, videos: 0 }); // no count the day before
   assert.deepEqual(weekly.history.slice(-2).map((x: any) => x.vph), [10, 40]);
 });
 
