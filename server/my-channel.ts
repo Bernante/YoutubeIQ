@@ -297,7 +297,7 @@ export function createMyChannel(deps: {
   /** One of my videos as YouTube has it now (1 unit), for the page that changes it. `missing`: why it can't be changed. */
   async function forEdit(id: string) {
     const { got, missing } = await asMe((youtube) => youtube.getForEdit(id));
-    if (!got) throw new VideoNotFoundError(`YouTube shows no video with this ID.${missing ? ` It may be private. ${missing}` : ' It may be deleted.'}`);
+    if (!got || (missing && got.video.visibility !== 'public')) throw new VideoNotFoundError(`YouTube shows no public video with this ID.${missing ? ` It may be private or unlisted. ${missing}` : ' It may be deleted.'}`);
     if (got.video.channelId !== (await deps.channels.mine()).id) throw new VideoNotFoundError('This video is not on your channel.');
     return { ...got, missing };
   }

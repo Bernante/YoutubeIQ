@@ -34,6 +34,12 @@ export function tidyTags(tags: string[]): string[] {
   return tags.map((t) => t.replace(/\s+/g, ' ').trim()).filter((t) => t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()));
 }
 
+/** `draft` as it is published: the changed fields without stray spaces and repeats, the others exactly as `opened`. */
+export function toPublish(opened: Details, draft: Details): Details {
+  const tidy: Details = { title: draft.title.trim(), description: draft.description, tags: tidyTags(draft.tags) };
+  return Object.fromEntries(FIELDS.map((f) => [f, sameField(opened, draft, f) ? opened[f] : tidy[f]])) as Details;
+}
+
 /** What YouTube would refuse, or drop without a word, field by field. Empty: it can be published. */
 export function problems(details: Details): { field: Field; text: string }[] {
   const found: { field: Field; text: string }[] = [];
@@ -67,7 +73,7 @@ export function checks(details: Details, durationSec: number): Record<Field | 'c
   const short = chapters.find((c, i) => (chapters[i + 1]?.at ?? (durationSec || Infinity)) - c.at < CHAPTER_SECONDS);
   const length = used(details, 'title');
   return {
-    title: [{ ok: length >= 20 && length <= 60, text: '20 to 60 characters' }],
+    title: [{ ok: length >= 20 && length <= 60, text: '20 to 60 characters (the score gives full points from 30)' }],
     description: [
       { ok: used(details, 'description') > 300, text: 'More than 300 characters' },
       { ok: Boolean(inStart), text: inStart ? `A keyword in the first 200 characters: "${inStart}"` : tags.length ? 'One of your tags in the first 200 characters' : 'A keyword in the first 200 characters (add tags first: they are your keywords)' },

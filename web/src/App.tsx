@@ -10,7 +10,7 @@ import { KeywordBox } from './KeywordBox.tsx';
 import { MostViewed } from './MostViewed.tsx';
 import { Optimize } from './Optimize.tsx';
 import { Research } from './Research.tsx';
-import { parseRoute, type Route, type Tab } from './route.ts';
+import { leaving, parseRoute, type Route, type Tab } from './route.ts';
 import { useApi } from './use-api.ts';
 import { ComingSoon } from './video.tsx';
 
@@ -47,7 +47,12 @@ function useRoute(): Route {
   };
   const [route, setRoute] = useState(read);
   useEffect(() => {
-    const onHash = () => setRoute(read());
+    let here = location.hash;
+    const onHash = () => {
+      if (leaving.allowed && !leaving.allowed()) return history.pushState(null, '', here);
+      setRoute(read());
+      here = location.hash;
+    };
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);
   }, []);

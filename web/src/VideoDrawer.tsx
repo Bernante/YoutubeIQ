@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { Check as CheckIcon, ExternalLink, RotateCcw, Undo2, Upload, X } from 'lucide-react';
 import { clock } from '../../server/transcript.ts';
 import { scoreTitle } from '../../server/title-score.ts';
-import type { OpenVideo, Published, VideoVersion } from '../../server/video-editor.ts';
-import { changedFields, chaptersIn, checks, LIMITS, LONG_TITLE, problems, tidyTags, used, type Check, type Details, type Field } from '../../server/video-text.ts';
+import type { OpenVideo, Published, PublishedThumbnail, VideoVersion } from '../../server/video-editor.ts';
+import { changedFields, chaptersIn, checks, LIMITS, LONG_TITLE, problems, tidyTags, toPublish, used, type Check, type Details, type Field } from '../../server/video-text.ts';
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import { api, quotaChanged, type Me } from './api.ts';
+import { leaving } from './route.ts';
 import { useApi } from './use-api.ts';
-import { changes, edit, rebase, startEditing, undo, type Draft, type Editing, type NewPicture } from './video-edit.ts';
+import { changes, edit, rebase, restart, startEditing, undo, type Draft, type Editing, type NewPicture } from './video-edit.ts';
 import { ago, length } from './video.tsx';
 import { ViewsChart } from './ViewsChart.tsx';
 
@@ -20,23 +21,27 @@ const MAX_MB = 3;
 const n = (x: number) => x.toLocaleString('en-US');
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+type EditorState = 'clean' | 'unsaved' | 'publishing';
+
 /** One of my videos: change its texts and thumbnail, see what it had before, and publish after a look at old and new. */
 export function VideoDrawer({ id, role, onTitle, onClose }: { id: string; role: Me['role'] | null; onTitle: (title: string) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const unsaved = useRef(false);
+  const state = useRef<EditorState>('clean');
   const { data, error } = useApi<OpenVideo>('/api/optimize/videos/' + id);
   useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => { if (data || error) quotaChanged(); }, [data, error]);
   useEffect(() => {
-    const stay = (e: BeforeUnloadEvent) => { if (unsaved.current) e.preventDefault(); };
+    const stay = (e: BeforeUnloadEvent) => { if (state.current !== 'clean') e.preventDefault(); };
     addEventListener('beforeunload', stay);
-    return () => removeEventListener('beforeunload', stay);
+    leaving.allowed = mayClose;
+    return () => { removeEventListener('beforeunload', stay); leaving.allowed = null; };
   }, []);
-  const mayClose = () => !unsaved.current || confirm('Close without publishing? Your changes to this video are lost.');
+  /** Not while a change is on its way: closing would not stop it. */
+  const mayClose = () => state.current === 'clean' || (state.current === 'unsaved' && confirm('Close without publishing? Your changes to this video are lost.'));
   const close = () => { if (mayClose()) ref.current?.close(); };
 
   return (
-    <dialog ref={ref} className="dialog drawer" aria-labelledby="drawer-title" onClose={onClose}
+    <dialog ref={ref} className="dialog drawer" aria-labelledby="drawer-title" onClose={() => { state.current = 'clean'; onClose(); }}
       onCancel={(e) => { if (e.target === ref.current && !mayClose()) e.preventDefault(); }}
       onMouseDown={(e) => { if (e.target === ref.current) close(); }}>
       <div className="drawer-body">
@@ -46,16 +51,17 @@ export function VideoDrawer({ id, role, onTitle, onClose }: { id: string; role: 
         </header>
         {error ? <p className="notice notice--error" role="alert">Couldn't open this video: {error}</p>
           : !data || !role ? <span className="skeleton drawer-skeleton" aria-label="Loading" />
-          : <Editor video={data} role={role} onTitle={onTitle} onUnsaved={(yes) => { unsaved.current = yes; }} />}
+          : <Editor video={data} role={role} onTitle={onTitle} onState={(now) => { state.current = now; }} />}
       </div>
     </dialog>
   );
 }
 
-function Editor({ video, role, onTitle, onUnsaved }: { video: OpenVideo; role: Me['role']; onTitle: (title: string) => void; onUnsaved: (yes: boolean) => void }) {
+function Editor({ video, role, onTitle, onState }: { video: OpenVideo; role: Me['role']; onTitle: (title: string) => void; onState: (now: EditorState) => void }) {
   const [opened, setOpened] = useState<Details>(video); // what YouTube has, as far as we know
   const [editing, setEditing] = useState<Editing>(() => startEditing(video));
-  const [picture, setPicture] = useState(video.picture);
+  const [picture, setPicture] = useState({ url: video.picture, mark: video.pictureMark }); // the thumbnail YouTube has
+  const [small, setSmall] = useState(false); // YouTube only gives a small copy of it
   const [tab, setTab] = useState<Tab>('Title');
   const [confirming, setConfirming] = useState(false);
   const [theirs, setTheirs] = useState<Details | null>(null); // what YouTube has by now, when somebody changed it
@@ -67,7 +73,8 @@ function Editor({ video, role, onTitle, onUnsaved }: { video: OpenVideo; role: M
   const changed = changes(opened, draft), wrong = problems(draft);
   const canEdit = role === 'owner' && !busy;
   const unsaved = changed.length > 0;
-  useEffect(() => { onUnsaved(unsaved); }, [unsaved]);
+  const state = busy ? 'publishing' : unsaved ? 'unsaved' : 'clean';
+  useEffect(() => { onState(state); }, [state]);
 
   const change = (to: Partial<Draft>, typed = false) => { setDone(null); setEditing((e) => edit(e, to, typed ? Date.now() : undefined)); };
   /** YouTube has `now`; the page goes on from there. */
@@ -78,8 +85,8 @@ function Editor({ video, role, onTitle, onUnsaved }: { video: OpenVideo; role: M
     setFailed(null);
     let text = false;
     try {
-      if (changedFields(opened, draft).length) {
-        const wanted: Details = { title: draft.title.trim(), description: draft.description, tags: draft.tags };
+      const wanted = toPublish(opened, draft);
+      if (changedFields(opened, wanted).length) {
         const answer = await api<Published>('POST', `/api/optimize/videos/${video.id}/publish`, { opened, wanted });
         // The same text already there: an earlier try did arrive, only its answer got lost.
         if (!answer.published && changedFields(answer.now, wanted).length) return setTheirs(answer.now);
@@ -89,11 +96,15 @@ function Editor({ video, role, onTitle, onUnsaved }: { video: OpenVideo; role: M
       }
       if (draft.picture) {
         const { type, base64, url } = draft.picture;
-        await api('POST', `/api/optimize/videos/${video.id}/thumbnail`, { type, base64 });
-        setPicture(url);
-        setEditing((e) => edit(e, { picture: null }));
+        const answer = await api<PublishedThumbnail>('POST', `/api/optimize/videos/${video.id}/thumbnail`, { type, base64, opened: picture.mark });
+        if (!answer.published) {
+          setPicture({ url: answer.picture, mark: answer.pictureMark });
+          throw new Error('The thumbnail changed on YouTube since you opened this video. "Now" shows the one of now: publish again if you still want yours.');
+        }
+        setPicture({ url, mark: null }); // YouTube makes its own copy of it, which we have not seen
+        setEditing((e) => (e.draft.picture === draft.picture ? edit(e, { picture: null }) : e));
       }
-      setEditing((e) => startEditing(e.draft)); // from here on, Undo would take back what is on YouTube; History does that
+      setEditing((e) => restart(e.draft)); // from here on, Undo would take back what is on YouTube; History does that
       setConfirming(false);
       setDone(`Published on YouTube.${draft.picture ? ' YouTube can take some minutes to show the new thumbnail everywhere.' : ''}`);
     } catch (err) {
@@ -107,7 +118,7 @@ function Editor({ video, role, onTitle, onUnsaved }: { video: OpenVideo; role: M
   /** Goes on from what YouTube has now, with my changes on top of it or without them. */
   function settle(keepMine: boolean) {
     const next: Draft = keepMine ? rebase(opened, draft, theirs!) : { ...theirs!, picture: draft.picture };
-    setEditing((e) => edit(e, next));
+    setEditing(restart(next));
     saved(theirs!);
     setTheirs(null);
     setConfirming(changes(theirs!, next).length > 0);
@@ -132,8 +143,10 @@ function Editor({ video, role, onTitle, onUnsaved }: { video: OpenVideo; role: M
         <button className="btn btn--ghost" disabled={busy} onClick={() => { setConfirming(false); setFailed(null); }}>Back to editing</button>
       </>}>
         {changed.map((c) => (c === 'thumbnail'
-          ? <Compare key={c} name={NAMES[c]} left={['Now', picture && <img src={picture} alt="The thumbnail it has now" />]} right={['New', <img src={draft.picture!.url} alt="The new thumbnail" />]} />
+          ? <Compare key={c} name={NAMES[c]} left={['Now', picture.url && <img src={picture.url} alt="The thumbnail it has now" onLoad={(e) => setSmall(e.currentTarget.naturalWidth < 1280)} />]} right={['New', <img src={draft.picture!.url} alt="The new thumbnail" />]} />
           : <Compare key={c} name={NAMES[c]} left={['Now', shown(opened, c)]} right={['New', shown(draft, c)]} />))}
+        {draft.picture && small && <p className="notice">YouTube gives only a small copy of the thumbnail it has now, so History can't put it back in full size. Keep your own file of it.</p>}
+        {!video.language && changed.some((c) => c !== 'thumbnail') && <p className="notice">This video has no spoken language set. With any change to its text, YouTube sets it to English. If it is in another language, set that in YouTube Studio first (Details, Show more, Video language).</p>}
         <p className="hint">Costs {units} of today's {n(DAILY_LIMIT)} YouTube units: 50 for the {units > video.units.details ? 'text, 50 for the thumbnail and 1 before each' : 'change and 1'} to look at the video first. The old version stays in History.</p>
         {failed && <p className="notice notice--error" role="alert">{failed}</p>}
       </Review>
@@ -164,7 +177,7 @@ function Editor({ video, role, onTitle, onUnsaved }: { video: OpenVideo; role: M
             <TitlePoints title={draft.title} />
           </>
         )}
-        {tab === 'Thumbnail' && <Thumbnail now={picture} chosen={draft.picture} canEdit={canEdit} onChoose={(p) => change({ picture: p })} />}
+        {tab === 'Thumbnail' && <Thumbnail now={picture.url} chosen={draft.picture} canEdit={canEdit} onChoose={(p) => change({ picture: p })} />}
         {tab === 'Description' && (
           <>
             <label className="field">Description
@@ -258,7 +271,7 @@ function Thumbnail({ now, chosen, canEdit, onChoose }: { now: string | null; cho
     setError(null);
     if (!/^image\/(jpeg|png)$/.test(file.type)) return setError('A thumbnail must be a JPG or PNG picture.');
     if (file.size > MAX_MB * 1_000_000) return setError(`This picture is bigger than ${MAX_MB} MB. Save it smaller and try again.`);
-    try { onChoose(await readPicture(file)); } catch { setError('This file could not be read.'); }
+    try { onChoose(await readFile(file)); } catch { setError('This file could not be read.'); }
   }
   const measured = chosen && size?.of === chosen.url ? size : null;
   return (
@@ -287,7 +300,7 @@ function Thumbnail({ now, chosen, canEdit, onChoose }: { now: string | null; cho
   );
 }
 
-const readPicture = (file: Blob) => new Promise<NewPicture>((resolve, reject) => {
+const readFile = (file: Blob) => new Promise<NewPicture>((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => { const url = String(reader.result); resolve({ type: file.type, base64: url.slice(url.indexOf(',') + 1), url }); };
   reader.onerror = () => reject(reader.error);
@@ -334,7 +347,7 @@ function History({ id, canEdit, onPutBack }: { id: string; canEdit: boolean; onP
     try {
       const res = await fetch(old(v));
       if (!res.ok) throw new Error();
-      onPutBack({ picture: await readPicture(await res.blob()) });
+      onPutBack({ picture: await readFile(await res.blob()) });
     } catch { setFailed('This thumbnail could not be read just now. Try again.'); }
   }
   if (error) return <p className="notice notice--error" role="alert">Couldn't load the history: {error}</p>;

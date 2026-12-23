@@ -80,7 +80,7 @@ export function Optimize({ role, video: openId }: { role: Me['role'] | null; vid
       </div>
       {list && (
         <p className="hint optimize-cost" role="status">
-          Updated {ago(list.updatedAt)}, and once a day by itself. Refresh costs {list.units} of today's {DAILY_LIMIT.toLocaleString('en-US')} YouTube units (2 for every 50 videos).
+          Updated {ago(list.updatedAt)}, and once a day by itself. Refresh costs {list.units} of today's {DAILY_LIMIT.toLocaleString('en-US')} YouTube units (2 for every 50 videos), opening a video 1.
         </p>
       )}
       {failed && <p className="notice notice--error" role="alert">{failed}</p>}

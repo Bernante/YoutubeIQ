@@ -27,6 +27,9 @@ export const channelsLink = (q: string | undefined, breakout: boolean) =>
 /** Optimize with one of my videos open. */
 export const videoLink = (id: string) => '#/optimize?video=' + id;
 
+/** Asked before another address opens; false stays where we are. Set while something there would be lost. */
+export const leaving: { allowed: (() => boolean) | null } = { allowed: null };
+
 export function parseRoute(hash: string): { route: Route; redirect?: string } {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
   const [page, tab] = path.split('/');

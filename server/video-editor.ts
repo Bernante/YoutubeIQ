@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Analytics } from './analytics.ts';
 import { InputError } from './channels.ts';
 import type { MyChannel } from './my-channel.ts';
@@ -5,11 +6,12 @@ import type { Optimize } from './optimize.ts';
 import { readPicture } from './pictures.ts';
 import type { Queries, Store } from './store.ts';
 import { VideoNotFoundError } from './tags.ts';
-import { changedFields, problems, tidyTags, type Details, type Field } from './video-text.ts';
+import { changedFields, problems, toPublish, type Details, type Field } from './video-text.ts';
 import { NoAccessError, YouTubeError, type Picture, type VideoInfo, type YouTube } from './youtube.ts';
 
 /** YouTube units of one publish: 1 to read the video first, 50 to change it. */
 const UNITS = { details: 51, thumbnail: 51 };
+const CATCH_UP_MS = 10 * 60_000; // YouTube's picture servers can show the old thumbnail for some minutes after a change
 const MAX_PICTURE = 3_000_000; // bytes; Vercel takes requests of 4.5 MB, and this is 4 MB as text
 /** The first bytes of the picture types YouTube takes. */
 const STARTS: Record<string, string> = { 'image/jpeg': 'ffd8ff', 'image/png': '89504e470d0a1a0a' };
@@ -32,6 +34,9 @@ function newPicture({ type, base64 }: Body): Picture {
   return { type, bytes };
 }
 
+/** Tells one picture from another. */
+const markOf = (picture: string) => createHash('sha256').update(picture).digest('hex');
+
 /** YouTube certainly changed nothing: it answered no, or was never asked. A lost answer or a fault at YouTube leaves that open. */
 const refused = (err: unknown) => !(err instanceof YouTubeError) || (err.status !== undefined && err.status < 500);
 
@@ -42,11 +47,26 @@ const refused = (err: unknown) => !(err instanceof YouTubeError) || (err.status 
 export function createVideoEditor(deps: { store: Store; analytics: Analytics; myChannel: MyChannel; myYoutube: YouTube; optimize: Optimize; fetch: typeof globalThis.fetch; now: () => Date }) {
   const { store, analytics, myYoutube, optimize } = deps;
 
-  /** The video as YouTube has it now (1 unit). */
+  /** The thumbnail `video` has now, as a data: URL; past the caches, which can be hours old. Null when it can't be read. */
+  async function currentPicture(video: VideoInfo): Promise<string | null> {
+    if (!video.picture) return null;
+    const url = new URL(video.picture);
+    url.searchParams.set('now', String(deps.now().getTime()));
+    try {
+      const { type, base64 } = await readPicture(deps.fetch, url.href);
+      return `data:${type};base64,${base64}`;
+    } catch (err) {
+      console.error(`Thumbnail of ${video.id}: ${err instanceof Error ? err.message : err}`);
+      return null;
+    }
+  }
+
+  /** The video as YouTube has it now (1 unit). `language`: the spoken one; without it an update makes YouTube set English. */
   async function open(id: string) {
-    const { video: v, snippet: { title, description, tags }, missing } = await deps.myChannel.forEdit(id);
+    const { video: v, snippet: { title, description, tags, defaultAudioLanguage }, missing } = await deps.myChannel.forEdit(id);
+    const picture = await currentPicture(v);
     return {
-      id, title, description, tags, thumbnail: v.thumbnail, picture: v.picture, visibility: v.visibility, publishedAt: v.publishedAt, publishAt: v.publishAt,
+      id, title, description, tags, picture: picture ?? v.picture, pictureMark: picture && markOf(picture), language: defaultAudioLanguage ?? null, visibility: v.visibility, publishedAt: v.publishedAt, publishAt: v.publishAt,
       durationSec: v.durationSec, views: v.views, likes: v.likes, comments: v.comments, missing, units: UNITS,
     };
   }
@@ -82,8 +102,7 @@ export function createVideoEditor(deps: { store: Store; analytics: Analytics; my
    * published and `now` says what.
    */
   async function publish(id: string, body: Body): Promise<{ published: boolean; now: Details }> {
-    const opened = details(body, 'opened'), asked = details(body, 'wanted');
-    const wanted = { title: asked.title.trim(), description: asked.description, tags: tidyTags(asked.tags) };
+    const opened = details(body, 'opened'), wanted = toPublish(opened, details(body, 'wanted'));
     const [problem] = problems(wanted);
     if (problem) throw new InputError(problem.text);
     if (!changedFields(opened, wanted).length) throw new InputError('Nothing was changed.');
@@ -100,17 +119,21 @@ export function createVideoEditor(deps: { store: Store; analytics: Analytics; my
     return { published: true, now: saved };
   }
 
-  /** Puts a new thumbnail on the video (51 units). */
-  async function publishThumbnail(id: string, body: Body) {
+  /**
+   * Puts a new thumbnail on the video (51 units). `opened` is the mark of the one the page showed (null: it can't tell):
+   * when YouTube has another one by now, nothing is published and `picture` is that one.
+   */
+  async function publishThumbnail(id: string, body: Body): Promise<{ published: true } | { published: false; picture: string; pictureMark: string }> {
     const picture = newPicture(body);
     const { video, snippet } = await toChange(id);
-    let old: string;
-    try {
-      const { type, base64 } = await readPicture(deps.fetch, video.picture ?? '');
-      old = `data:${type};base64,${base64}`;
-    } catch (err) {
-      console.error(`Thumbnail of ${id}: ${err instanceof Error ? err.message : err}`);
-      throw new YouTubeError('The thumbnail this video has now could not be saved first, so nothing was changed. Try again.');
+    const old = await currentPicture(video);
+    if (!old) throw new YouTubeError('The thumbnail this video has now could not be saved first, so nothing was changed. Try again.');
+    if (typeof body.opened === 'string' && body.opened !== markOf(old)) return { published: false, picture: old, pictureMark: markOf(old) };
+    // Otherwise History would keep the wrong picture as the old one.
+    const last = await store.get<{ picture: string; replacedAt: string }>(
+      `SELECT picture, replaced_at AS "replacedAt" FROM video_versions WHERE video_id = $1 AND kind = 'thumbnail' ORDER BY id DESC LIMIT 1`, [id]);
+    if (last?.picture === old && deps.now().getTime() - Date.parse(last.replacedAt) < CATCH_UP_MS) {
+      throw new YouTubeError('YouTube still shows the thumbnail from before your last change, so it could not be kept in History. Nothing was changed. Try again in 10 minutes.');
     }
     await replacing(video, snippet, ['thumbnail'], old, () => myYoutube.setThumbnail(id, picture));
     return { published: true };
@@ -144,3 +167,4 @@ type Editor = ReturnType<typeof createVideoEditor>;
 export type OpenVideo = Awaited<ReturnType<Editor['open']>>;
 export type VideoVersion = Version;
 export type Published = Awaited<ReturnType<Editor['publish']>>;
+export type PublishedThumbnail = Awaited<ReturnType<Editor['publishThumbnail']>>;

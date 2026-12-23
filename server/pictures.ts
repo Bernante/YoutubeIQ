@@ -7,14 +7,14 @@ const TIMEOUT_MS = 10_000;
 
 export const NOT_YOUTUBES = "Only pictures at YouTube's own addresses (https://i.ytimg.com/...) can be used.";
 
-/** Whether `url` is a picture at one of YouTube's own picture addresses: the only ones youtubeIQ reads for the AI. */
+/** Whether `url` is a picture at one of YouTube's own picture addresses: the only ones youtubeIQ reads, for the AI and for History. */
 export function isYouTubePicture(url: string): boolean {
   if (!URL.canParse(url)) return false;
   const { protocol, hostname, port } = new URL(url);
   return protocol === 'https:' && port === '' && HOSTS.test(hostname);
 }
 
-/** The picture at `url`, as Claude wants it. */
+/** The picture at `url`, small enough for Claude. */
 export async function readPicture(fetch: typeof globalThis.fetch, url: string): Promise<{ type: string; base64: string }> {
   if (!isYouTubePicture(url)) throw new Error(NOT_YOUTUBES);
   try {

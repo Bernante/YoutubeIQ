@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changes, edit, rebase, startEditing, undo } from '../web/src/video-edit.ts';
+import { changes, edit, rebase, restart, startEditing, undo } from '../web/src/video-edit.ts';
 
 const opened = { title: 'Old', description: 'Words', tags: ['ai'] };
 const picture = { type: 'image/png', base64: 'AA==', url: 'data:image/png;base64,AA==' };
@@ -28,4 +28,6 @@ test('Reset is a step too, so it can be undone', () => {
 test('when YouTube changed meanwhile, my changed fields stay mine and the others follow YouTube', () => {
   const draft = edit(startEditing(opened), { title: 'Mine', picture }).draft;
   assert.deepEqual(rebase(opened, draft, { title: 'Theirs', description: 'From Studio', tags: ['new'] }), { title: 'Mine', description: 'From Studio', tags: ['new'], picture });
+  const after = restart(rebase(opened, draft, { title: 'Theirs', description: 'From Studio', tags: ['new'] }));
+  assert.equal(undo(after).draft.description, 'From Studio', 'Undo never goes back to what was on YouTube before');
 });

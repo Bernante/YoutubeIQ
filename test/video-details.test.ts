@@ -12,13 +12,14 @@ const ANALYTICS = 'https://www.googleapis.com/auth/yt-analytics.readonly', MANAG
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), JPG = Buffer.from('ffd8ffe000104a4649460001', 'hex');
 const picture = (bytes: Buffer, type = 'image/png') => ({ type, base64: bytes.toString('base64') });
 
-type Google = { scope?: string; ended?: boolean; onWrite?: () => unknown; onRead?: () => unknown; noPicture?: boolean };
+type Google = { scope?: string; ended?: boolean; onWrite?: () => unknown; onRead?: () => unknown; noPicture?: boolean; picture?: Buffer };
 
 /** An app with my channel on a stand-in Google and YouTube; no real video can be reached. */
 async function app(t: TestContext, google: Google = {}) {
   const videos: FakeVideo[] = [
     fakeVideo(channel, '2026-12-10T10:00:00Z', { id: ID, title: 'Old title', description: 'Old words', tags: ['ai'], views: 50, categoryId: '28', language: 'fil', titleLanguage: 'en' }),
     fakeVideo(channel, '2026-12-11T10:00:00Z', { id: 'privateeee1', title: 'Rough cut', privacy: 'private' }),
+    fakeVideo(channel, '2026-12-12T10:00:00Z', { id: 'unlisteddd1', privacy: 'unlisted' }),
     fakeVideo(stranger, '2026-12-11T10:00:00Z', { id: 'strangerrr1' }),
   ];
   const youtube = fakeYouTube([channel, stranger], videos);
@@ -28,7 +29,7 @@ async function app(t: TestContext, google: Google = {}) {
       if (url.href === 'https://oauth2.googleapis.com/token') {
         return google.ended ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : { access_token: 'access', refresh_token: 'refresh', expires_in: 3599, scope: google.scope ?? `${ANALYTICS} ${MANAGE}` };
       }
-      if (url.hostname === 'i.ytimg.com') return google.noPicture ? new Response('', { status: 500 }) : new Response(JPG, { headers: { 'content-type': 'image/jpeg' } });
+      if (url.hostname === 'i.ytimg.com') return google.noPicture ? new Response('', { status: 500 }) : new Response(new Uint8Array(google.picture ?? JPG), { headers: { 'content-type': 'image/jpeg' } });
       const write = (init?.method ?? 'GET') !== 'GET';
       if (url.origin === 'https://www.googleapis.com' && write && google.onWrite) {
         const answer = await google.onWrite();
@@ -65,9 +66,11 @@ test('without the wider permission a public video opens and says what is missing
     const { status, body } = await h.get(AT);
     assert.deepEqual([status, body.title], [200, 'Old title']);
     assert.match(body.missing, said);
-    const hidden = await h.get(`${LIST}/privateeee1`);
-    assert.equal(hidden.status, 404);
-    assert.match(hidden.body.error, said);
+    for (const id of ['privateeee1', 'unlisteddd1']) {
+      const hidden = await h.get(`${LIST}/${id}`);
+      assert.equal(hidden.status, 404);
+      assert.match(hidden.body.error, said);
+    }
     for (const refused of [await publish(h, { title: 'New' }), await h.send('POST', AT + '/thumbnail', picture(PNG))]) {
       assert.equal(refused.status, 403);
       assert.match(refused.body.error, said);
@@ -168,6 +171,32 @@ test('a new thumbnail is uploaded for 51 units, and the old one is kept to put b
   const kept = await fetch(`${h.url}${AT}/history/${version.id}/picture`);
   assert.deepEqual([kept.status, kept.headers.get('content-type'), Buffer.from(await kept.arrayBuffer())], [200, 'image/jpeg', JPG]);
   assert.equal((await h.get(`${LIST}/privateeee1/history/${version.id}/picture`)).status, 404, 'only with its own video');
+});
+
+test('when the thumbnail changed on YouTube since the video was opened, nothing is uploaded and the one of now comes back', async (t) => {
+  const google: Google = {}, { h, writes } = await app(t, google);
+  await connectChannel(h);
+  const { pictureMark, picture: shown } = (await h.get(AT)).body;
+  assert.equal(shown, 'data:image/jpeg;base64,' + JPG.toString('base64'));
+  google.picture = Buffer.concat([JPG, Buffer.from('studio')]);
+  const { body } = await h.send('POST', AT + '/thumbnail', { ...picture(PNG), opened: pictureMark });
+  assert.deepEqual([body.published, body.picture, writes().length, await history(h)], [false, 'data:image/jpeg;base64,' + google.picture.toString('base64'), 0, []]);
+  assert.equal((await h.send('POST', AT + '/thumbnail', { ...picture(PNG), opened: body.pictureMark })).body.published, true);
+});
+
+test('while YouTube still shows the thumbnail from before my last change, the next one waits, so History stays right', async (t) => {
+  const google: Google = {}, { h, writes } = await app(t, google);
+  await connectChannel(h);
+  const send = () => h.send('POST', AT + '/thumbnail', picture(PNG));
+  await send();
+  const soon = await send();
+  assert.deepEqual([soon.status, writes().length], [502, 1]);
+  assert.match(soon.body.error, /Try again in 10 minutes/);
+  google.picture = Buffer.concat([JPG, Buffer.from('new')]);
+  assert.equal((await send()).body.published, true);
+  h.clock.advance(11 * 60_000);
+  assert.equal((await send()).body.published, true);
+  assert.equal((await history(h)).length, 3);
 });
 
 test('a file that is no JPG or PNG, or is too big, is refused; so is any upload when the old thumbnail could not be kept', async (t) => {

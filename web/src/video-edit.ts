@@ -1,4 +1,4 @@
-import { changedFields, FIELDS, sameField, type Details, type Field } from '../../server/video-text.ts';
+import { changedFields, FIELDS, sameField, toPublish, type Details, type Field } from '../../server/video-text.ts';
 
 /** A picture chosen as the new thumbnail; `url` shows it. */
 export type NewPicture = { type: string; base64: string; url: string };
@@ -8,7 +8,9 @@ export type Editing = { draft: Draft; past: Draft[]; typing: { field: string; at
 
 const PAUSE_MS = 1000;
 
-export const startEditing = (details: Details): Editing => ({ draft: { ...pick(details), picture: null }, past: [], typing: null });
+/** Editing from `draft` on: Undo never goes back past what YouTube has by now. */
+export const restart = (draft: Draft): Editing => ({ draft, past: [], typing: null });
+export const startEditing = (details: Details): Editing => restart({ ...pick(details), picture: null });
 
 const pick = ({ title, description, tags }: Details): Details => ({ title, description, tags });
 
@@ -23,7 +25,7 @@ export function edit(now: Editing, change: Partial<Draft>, typedAt?: number): Ed
 export const undo = (now: Editing): Editing => (now.past.length ? { draft: now.past.at(-1)!, past: now.past.slice(0, -1), typing: null } : now);
 
 /** What Publish would change against `opened`, what YouTube has. */
-export const changes = (opened: Details, draft: Draft): (Field | 'thumbnail')[] => [...changedFields(opened, draft), ...(draft.picture ? ['thumbnail' as const] : [])];
+export const changes = (opened: Details, draft: Draft): (Field | 'thumbnail')[] => [...changedFields(opened, toPublish(opened, draft)), ...(draft.picture ? ['thumbnail' as const] : [])];
 
 /** The draft on top of what YouTube has by now: fields I changed stay mine, the others follow YouTube. */
 export function rebase(opened: Details, draft: Draft, now: Details): Draft {

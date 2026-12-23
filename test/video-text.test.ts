@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changedFields, chaptersIn, checks, problems, tidyTags, used, type Details } from '../server/video-text.ts';
+import { changedFields, chaptersIn, checks, problems, tidyTags, toPublish, used, type Details } from '../server/video-text.ts';
 
 const video = (over: Partial<Details> = {}): Details => ({ title: 'Claude Skills Explained Simply', description: '', tags: [], ...over });
 const oks = (list: { ok: boolean }[]) => list.map((c) => c.ok);
@@ -24,6 +24,12 @@ test('says what YouTube would refuse, per field, and nothing when it can be publ
 
 test('empty tags and repeats go, as YouTube drops them', () => {
   assert.deepEqual(tidyTags([' AI ', 'ai', '', 'claude  code']), ['AI', 'claude code']);
+});
+
+test('only changed fields are tidied before publishing, so nothing else changes by itself', () => {
+  const opened = video({ title: 'Old ', tags: ['two  spaces'] });
+  assert.deepEqual(toPublish(opened, { ...opened, description: 'New ' }), { ...opened, description: 'New ' });
+  assert.deepEqual(toPublish(opened, { title: ' New ', description: '', tags: ['a ', 'A'] }), { title: 'New', description: '', tags: ['a'] });
 });
 
 test('finds which fields changed', () => {
