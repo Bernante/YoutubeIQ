@@ -71,8 +71,8 @@ function bestTrack(tracks: CaptionTrack[], spoken: string | null): CaptionTrack 
 export function createMyChannel(deps: {
   analytics: Analytics; channels: Channels; tracker: Tracker; searches: Searches; youtube: YouTube; myYoutube: YouTube; now: () => Date;
 }) {
-  /** `ask` YouTube as me; when that isn't allowed, `missing` says why and `otherwise` stands in. */
-  async function asMe<T>(ask: (youtube: YouTube) => Promise<T>, otherwise: () => T | Promise<T>): Promise<{ got: T; missing: string | null }> {
+  /** `ask` YouTube as me; when that isn't allowed, `missing` says why and `otherwise` stands in: without it, what is public. */
+  async function asMe<T>(ask: (youtube: YouTube) => Promise<T>, otherwise: () => T | Promise<T> = () => ask(deps.youtube)): Promise<{ got: T; missing: string | null }> {
     let missing = await deps.analytics.missing();
     if (!missing) {
       try { return { got: await ask(deps.myYoutube), missing }; } catch (err) {
@@ -148,7 +148,7 @@ export function createMyChannel(deps: {
     let missing: string | null = null;
     try {
       if (unknown.length) {
-        const found = await asMe((youtube) => youtube.getVideos(unknown), () => deps.youtube.getVideos(unknown)); // 1 unit per 50
+        const found = await asMe((youtube) => youtube.getVideos(unknown)); // 1 unit per 50
         for (const v of found.got) known.set(v.id, v);
         if (found.got.length < unknown.length) missing = found.missing ? `Videos without a title are private or deleted. ${found.missing}` : 'Videos without a title are deleted.';
       }
@@ -190,11 +190,10 @@ export function createMyChannel(deps: {
   /** My channel's videos, newest first, 50 a page (2 units): all of them, or the public ones when `missing` says why. */
   async function videos(q: URLSearchParams) {
     const { uploadsPlaylist } = await deps.channels.mine();
-    const page = async (youtube: YouTube) => {
+    const { got: { found, next }, missing } = await asMe(async (youtube) => {
       const { uploads, next } = await youtube.getUploadsPage(uploadsPlaylist, q.get('pageToken') || undefined);
       return { found: uploads.length ? await youtube.getVideos(uploads.map((u) => u.videoId)) : [], next };
-    };
-    const { got: { found, next }, missing } = await asMe(page, () => page(deps.youtube));
+    });
     const when = (v: VideoInfo) => v.publishAt ?? v.publishedAt;
     return {
       videos: found.filter((v) => !missing || !v.upcoming).sort((a, b) => when(b).localeCompare(when(a))).map((v) => ({

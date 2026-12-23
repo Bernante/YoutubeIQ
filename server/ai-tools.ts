@@ -166,8 +166,8 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
   /** My videos with the most views among the 50 newest (2 or 3 units), of the same type when there are enough. */
   async function myBest(type: VideoType) {
     const { videos } = await deps.myChannel.videos(new URLSearchParams());
-    const open = videos.filter((v) => v.visibility === 'public'), same = open.filter((v) => v.type === type);
-    return (same.length >= 3 ? same : open).sort((a, b) => b.views - a.views).slice(0, BEST_TITLES).map(({ title, views }) => ({ title, views }));
+    const forAll = videos.filter((v) => v.visibility === 'public'), same = forAll.filter((v) => v.type === type);
+    return (same.length >= 3 ? same : forAll).sort((a, b) => b.views - a.views).slice(0, BEST_TITLES).map(({ title, views }) => ({ title, views }));
   }
 
   /**
@@ -218,7 +218,7 @@ Every title must be true to the new video: promise only what its description say
     return { ...job, notice };
   }
 
-  /** The captions of my own video the request is about (251 units, free again for a day). */
+  /** The captions of my own video the request is about (251 units; asking again within a day is free). */
   async function ownCaptions(body: Body) {
     const input = text(body, 'video', 500);
     if (!input) throw new InputError('Chapters need a transcript with its times, or a video on your own channel.');

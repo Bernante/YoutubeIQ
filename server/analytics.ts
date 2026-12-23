@@ -16,6 +16,7 @@ const GOOGLE_REVOKE = 'https://oauth2.googleapis.com/revoke';
 const REPORTS = 'https://youtubeanalytics.googleapis.com/v2/reports';
 const READ_ANALYTICS = 'https://www.googleapis.com/auth/yt-analytics.readonly';
 const MANAGE_VIDEOS = 'https://www.googleapis.com/auth/youtube.force-ssl'; // private videos, captions, changing videos
+const ASKED_FOR = [READ_ANALYTICS, MANAGE_VIDEOS];
 const STATE_COOKIE = 'yiq_connect';
 const CACHE_MS = 6 * 3_600_000;
 const DAY = 86_400_000;
@@ -133,7 +134,7 @@ export function createAnalytics(deps: {
     const state = randomToken();
     const to = new URL(GOOGLE_AUTH);
     to.search = new URLSearchParams({
-      client_id: client.id, redirect_uri: redirectUri, response_type: 'code', scope: `${READ_ANALYTICS} ${MANAGE_VIDEOS}`, state,
+      client_id: client.id, redirect_uri: redirectUri, response_type: 'code', scope: ASKED_FOR.join(' '), state,
       access_type: 'offline', prompt: 'consent', // consent: Google only hands out a refresh token when asked
     }).toString();
     redirect(res, to.href, [cookie(STATE_COOKIE, state, 10 * 60)]);
@@ -141,9 +142,9 @@ export function createAnalytics(deps: {
 
   /** The title of the channel I picked at Google when it isn't mine; null when it is, or when YouTube can't say now. */
   async function wrongChannel(token: string): Promise<string | null> {
-    const asked = createYouTube({ fetch: (url) => deps.fetch(url, { headers: { authorization: `Bearer ${token}` } }), quota: deps.quota });
+    const asPicked = createYouTube({ fetch: (url) => deps.fetch(url, { headers: { authorization: `Bearer ${token}` } }), quota: deps.quota });
     try {
-      const picked = await asked.getChannel({ mine: true });
+      const picked = await asPicked.getChannel({ mine: true });
       return picked?.id === (await deps.channels.mine()).id ? null : picked?.title ?? 'an account without a channel';
     } catch (err) {
       console.error(`The connected channel was not checked: ${err instanceof Error ? err.message : err}`);
@@ -172,7 +173,7 @@ export function createAnalytics(deps: {
     if (!body.refresh_token) {
       return sendPage(res, 502, 'Connect failed', `Google gave no lasting access (token ${tokenRes.status}). Try again.`, [clearState], back);
     }
-    const scopes = body.scope?.split(' ') ?? [READ_ANALYTICS, MANAGE_VIDEOS]; // left out: all that was asked for (RFC 6749, 5.1)
+    const scopes = body.scope?.split(' ') ?? ASKED_FOR; // left out: all that was asked for (RFC 6749, 5.1)
     if (!scopes.includes(READ_ANALYTICS)) {
       return sendPage(res, 400, 'Nothing was changed', 'youtubeIQ needs at least your YouTube Analytics. Start again and tick every box at Google.', [clearState], back);
     }
