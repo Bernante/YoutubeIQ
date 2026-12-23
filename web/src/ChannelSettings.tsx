@@ -3,9 +3,40 @@ import { api, type ChannelList, type Me } from './api.ts';
 import { useApi } from './use-api.ts';
 import { ago } from './video.tsx';
 
-type Connection = { connected: false; reconnect?: true } | { connected: true; connectedAt: string };
+/** `missing`: why private videos, captions and changing videos don't work; null when they do. */
+type Connection = { connected: false; reconnect?: true } | { connected: true; connectedAt: string; endsAt: string; missing: string | null };
+
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export const ChannelSettings = ({ role }: { role: Me['role'] | null }) => <div className="settings"><ChannelConnection role={role} /></div>;
+
+/** What the connection may do. */
+function Permissions({ manage }: { manage: boolean }) {
+  const list = [
+    { can: 'Read your YouTube Analytics', yes: true },
+    { can: 'See your private, unlisted and scheduled videos', yes: manage },
+    { can: 'Read the captions of your videos', yes: manage },
+    { can: 'Save changes to your videos', yes: manage },
+  ];
+  return (
+    <ul className="permissions" aria-label="What youtubeIQ may do">
+      {list.map(({ can, yes }) => <li key={can}><span>{can}</span><strong className={yes ? 'permission--yes' : undefined}>{yes ? 'Allowed' : 'Not allowed yet'}</strong></li>)}
+    </ul>
+  );
+}
+
+/** The owner's clicks at Google. */
+const Steps = ({ button }: { button: string }) => (
+  <details className="steps">
+    <summary>How to allow everything, click by click</summary>
+    <ol>
+      <li>Click <strong>{button}</strong> above and pick the Google account, then the channel, that youtubeIQ is for.</li>
+      <li>If Google says it hasn't verified this app, click <strong>Continue</strong>. This is your own app, in testing.</li>
+      <li>Tick every box (or <strong>Select all</strong>): your YouTube Analytics, and your videos, ratings, comments and captions. Then click <strong>Continue</strong>.</li>
+      <li>You come back to this page, and every line above says <strong>Allowed</strong>.</li>
+    </ol>
+  </details>
+);
 
 /** My YouTube channel and its Google connection, which Top Search Terms and the channel's own numbers need. */
 export function ChannelConnection({ role }: { role: Me['role'] | null }) {
@@ -15,9 +46,10 @@ export function ChannelConnection({ role }: { role: Me['role'] | null }) {
   const [failed, setFailed] = useState<string | null>(null);
   const connection: Connection | null = removed ? { connected: false } : data;
   const owner = role === 'owner';
+  const button = connection?.connected ? 'Re-authenticate' : 'Connect your YouTube channel';
 
   const remove = () => {
-    if (!confirm('Remove the Google connection? Top Search Terms and the numbers of your channel stop working until you connect again. Your videos and channel stay as they are.')) return;
+    if (!confirm('Remove the Google connection? youtubeIQ deletes the saved sign-in, your captions and the AI chapters made from them. Top Search Terms and the numbers of your channel stop working until you connect again. Nothing changes on YouTube.')) return;
     api('DELETE', '/api/analytics/connection').then(() => setRemoved(true), (e: Error) => setFailed(e.message));
   };
 
@@ -37,13 +69,23 @@ export function ChannelConnection({ role }: { role: Me['role'] | null }) {
           </span>
           {owner ? (
             <span className="auth-actions">
-              <a className={'btn ' + (connection.connected ? 'btn--ghost' : 'btn--primary')} href="/api/analytics/connect">{connection.connected ? 'Re-authenticate' : 'Connect your YouTube channel'}</a>
+              <a className={'btn ' + (connection.connected ? 'btn--ghost' : 'btn--primary')} href="/api/analytics/connect">{button}</a>
               {(connection.connected || connection.reconnect) && <button className="btn btn--ghost btn--danger" onClick={remove}>Remove connection</button>}
             </span>
           ) : role && <p className="hint">Only the owner can connect the channel.</p>}
         </div>
       )}
-      <p className="hint">Read-only: youtubeIQ reads your channel's YouTube Analytics and changes nothing. It can't see your private, unlisted and scheduled videos or your captions: those need a wider Google permission, which it doesn't ask for yet. Google ends the connection after 7 days; Telegram reminds you the day before.</p>
+      {connection?.connected && (
+        <>
+          <Permissions manage={!connection.missing} />
+          <p className="hint">
+            {Date.parse(connection.endsAt) > Date.now() ? `Runs out ${when(connection.endsAt)}. ` : `Its 7 days were over ${when(connection.endsAt)}: click Re-authenticate. `}
+            Google ends a connection after 7 days while the Google app is in testing. Telegram reminds you the day before.
+          </p>
+        </>
+      )}
+      {owner && connection && (!connection.connected || connection.missing) && <Steps button={button} />}
+      <p className="hint">youtubeIQ never deletes anything on YouTube, and changes a video only when you press a button that says so.</p>
     </section>
   );
 }

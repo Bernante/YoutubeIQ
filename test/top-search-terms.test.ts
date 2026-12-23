@@ -46,7 +46,7 @@ async function connect(h: App) {
   return h.raw(`/api/analytics/callback?code=google-code&state=${state}`, { headers: { cookie: stateCookie } });
 }
 
-test('connect sends me to Google asking for read-only YouTube Analytics, offline', async () => {
+test('connect sends me to Google for lasting (offline) access', async () => {
   const h = await startTestApp({ env: ENV, fixtures: fakeAnalytics() });
   try {
     const res = await h.raw('/api/analytics/connect');
@@ -54,7 +54,6 @@ test('connect sends me to Google asking for read-only YouTube Analytics, offline
     const to = new URL(res.headers.get('location')!);
     assert.equal(to.origin + to.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
     assert.equal(to.searchParams.get('client_id'), 'desk-client.apps.googleusercontent.com');
-    assert.equal(to.searchParams.get('scope'), 'https://www.googleapis.com/auth/yt-analytics.readonly');
     assert.equal(to.searchParams.get('access_type'), 'offline');
     assert.equal(to.searchParams.get('redirect_uri'), 'http://localhost:4545/api/analytics/callback');
     assert.ok(to.searchParams.get('state'));
@@ -71,6 +70,7 @@ test('before connecting, top search terms say so; after, they list my YouTube-se
     assert.equal(back.status, 302);
     assert.equal(back.headers.get('location'), '/#/channel-settings');
 
+    const before = (await h.app.quota.status()).used;
     const res = await h.get('/api/keywords/top-search-terms?days=7');
     assert.equal(res.status, 200);
     assert.equal(res.body.connected, true);
@@ -90,7 +90,7 @@ test('before connecting, top search terms say so; after, they list my YouTube-se
     // Test clock: 2026-12-18 12:00 UTC = 04:00 Pacific on the 18th; 7 days = the 12th to the 18th, both included.
     assert.equal(report.searchParams.get('startDate'), '2026-12-12');
     assert.equal(report.searchParams.get('endDate'), '2026-12-18');
-    assert.equal((await h.app.quota.status()).used, 0, 'Analytics is free: no Data API units');
+    assert.equal((await h.app.quota.status()).used, before, 'Analytics is free: no Data API units');
   } finally { await h.close(); }
 });
 

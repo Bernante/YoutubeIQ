@@ -171,8 +171,9 @@ export function createApp(deps: AppDeps) {
   const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
 
   const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
-  const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram });
-  const myChannel = createMyChannel({ analytics, channels, tracker, youtube, now: deps.now });
+  const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram, channels, quota });
+  const myYoutube = createYouTube({ fetch: analytics.fetchAsMe, quota });
+  const myChannel = createMyChannel({ analytics, channels, tracker, searches, youtube, myYoutube, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
   const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
@@ -262,7 +263,8 @@ export function createApp(deps: AppDeps) {
     if (changed) return sendJson(res, 200, await videoHistory.changes(changed[1]));
     const aboutMe = req.method === 'GET' && path.match(/^\/api\/my-channel\/(analytics|traffic|video-numbers|curve|videos|comments|audience)$/);
     if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as Exclude<keyof typeof myChannel, 'transcript'>](url.searchParams));
-    if (req.method === 'GET' && /^\/api\/videos\/[\w-]{11}\/transcript$/.test(path)) return sendJson(res, 200, myChannel.transcript());
+    const captionsOf = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/transcript$/);
+    if (captionsOf) return sendJson(res, 200, await myChannel.transcript(captionsOf[1]));
     const videoMatch = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]+)$/);
     if (videoMatch) {
       const video = await tracker.getVideo(videoMatch[1]);
@@ -323,6 +325,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url);
     if (req.method === 'GET' && path === '/api/analytics/connection') return sendJson(res, 200, await analytics.connection());
     if (req.method === 'DELETE' && path === '/api/analytics/connection') {
+      await ai.forgetPrivate(); // first: when it fails, the page still has its Remove button
       await analytics.disconnect();
       res.writeHead(204).end();
       return;

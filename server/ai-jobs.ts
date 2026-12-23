@@ -26,6 +26,8 @@ export type Question = {
   schema: Schema;
   /** The address of a YouTube picture the AI must see. Only the laptop's worker reads it. */
   picture?: string;
+  /** Holds data only my Google connection gives: it is deleted with the connection. */
+  private?: true;
 };
 /** The part of JSON Schema the tools use; `fits` checks these and nothing else. */
 export type Schema = {
@@ -214,7 +216,10 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
     return (await read(id))!;
   }
 
-  return { add, look, read, work, seen, worker, isSetUp, helpOut };
+  /** Deletes the questions, with their answers, that hold data of my Google connection. */
+  const forgetPrivate = () => store.run(`DELETE FROM ai_jobs WHERE input::json->>'private' = 'true'`);
+
+  return { add, forgetPrivate, look, read, work, seen, worker, isSetUp, helpOut };
 }
 
 export type AiJobs = ReturnType<typeof createAiJobs>;

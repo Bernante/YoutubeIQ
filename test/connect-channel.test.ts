@@ -1,0 +1,237 @@
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { startTestApp, TEST_ENV } from './harness.ts';
+import { AUTH_ENV, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
+import { fakeChannel, fakeVideo, fakeYouTube, type FakeVideo } from './fake-youtube.ts';
+
+const NOW = '2026-12-20T20:00:00Z';
+const ENV = { ...TEST_ENV, YOUTUBE_OAUTH_CLIENT_ID: 'desk-client.apps.googleusercontent.com', YOUTUBE_OAUTH_CLIENT_SECRET: 'desk-secret' };
+const READ = 'https://www.googleapis.com/auth/yt-analytics.readonly';
+const MANAGE = 'https://www.googleapis.com/auth/youtube.force-ssl';
+const channel = fakeChannel(1, '@agentdesk', 'Agent Desk'), other = fakeChannel(2, '@other', 'My Other Channel');
+const SRT = '1\n00:00:00,000 --> 00:00:04,000\nHello there\n\n2\n00:00:20,500 --> 00:00:24,000\nPart one\n\n3\n00:00:45,000 --> 00:00:50,000\nPart two\n';
+
+type Track = { id: string; trackKind: string; language: string; status?: string; isDraft?: boolean };
+type App = Awaited<ReturnType<typeof startTestApp>>;
+
+const open = fakeVideo(channel, '2026-12-10T00:00:00Z', { id: 'publiccccc1', views: 50 });
+const mine = (): FakeVideo[] => [
+  open,
+  fakeVideo(channel, '2026-12-11T00:00:00Z', { id: 'privateeee1', privacy: 'private', language: 'en-US' }),
+  fakeVideo(channel, '2026-12-12T00:00:00Z', { id: 'unlisteddd1', privacy: 'unlisted' }),
+  fakeVideo(channel, '2026-12-13T00:00:00Z', { id: 'scheduleddd', privacy: 'private', publishAt: '2026-12-24T09:00:00Z' }),
+  fakeVideo(other, '2026-12-14T00:00:00Z', { id: 'othervideo1' }),
+];
+
+/** Google's side: what the owner ticks (`scopes`), which channel they pick, and whether the access was ended. */
+function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boolean; tracks?: Track[]; report?: unknown; dataDown?: boolean } = {}) {
+  const youtube = fakeYouTube([channel, other], mine());
+  let codes = 0;
+  const fixtures = (url: URL, init?: RequestInit) => {
+    if (url.href === 'https://oauth2.googleapis.com/token') {
+      const form = new URLSearchParams(String(init?.body));
+      if (form.get('grant_type') === 'authorization_code') return { access_token: 'access-' + ++codes, refresh_token: 'refresh-' + codes, expires_in: 3599, scope: google.scopes ?? `${READ} ${MANAGE}` };
+      return google.ended ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : { access_token: 'fresh-' + form.get('refresh_token'), expires_in: 3599 };
+    }
+    if (url.href === 'https://oauth2.googleapis.com/revoke') return {};
+    if (url.origin === 'https://youtubeanalytics.googleapis.com') return google.report;
+    if (google.dataDown && url.origin === 'https://www.googleapis.com') return new Response('down', { status: 503 });
+    if (url.searchParams.get('mine') === 'true') return youtube(new URL(url.href.replace('mine=true', 'id=' + (google.picked ?? channel).id)), init);
+    if (url.pathname === '/youtube/v3/search') return { items: [] };
+    if (url.pathname === '/youtube/v3/captions') return { items: (google.tracks ?? []).map(({ id, ...snippet }) => ({ id, snippet: { status: 'serving', isDraft: false, ...snippet } })) };
+    if (url.pathname.startsWith('/youtube/v3/captions/')) return new Response(SRT);
+    return youtube(url, init);
+  };
+  return { google, fixtures };
+}
+
+/** Runs "Connect my channel" to the end and gives Google's address and our answer. */
+async function connect(h: App, session = '') {
+  const start = await h.raw('/api/analytics/connect', { headers: { cookie: session } });
+  const to = new URL(start.headers.get('location')!);
+  const cookie = [session, start.setCookies.find((c) => c.startsWith('yiq_connect='))!.split(';')[0]].filter(Boolean).join('; ');
+  return { to, back: await h.raw(`/api/analytics/callback?code=google-code&state=${to.searchParams.get('state')}`, { headers: { cookie } }) };
+}
+
+async function app(t: TestContext, google: Parameters<typeof fakes>[0] = {}) {
+  const fake = fakes(google);
+  const h = await startTestApp({ env: ENV, now: NOW, fixtures: fake.fixtures });
+  t.after(h.close);
+  return { h, google: fake.google };
+}
+const ids = (body: any) => body.videos.map((v: any) => v.id);
+const used = async (h: App) => (await h.app.quota.status()).used;
+
+test('connecting asks for my Analytics and for managing my videos; the settings say what was allowed and when it runs out', async (t) => {
+  const { h } = await app(t);
+  const { to, back } = await connect(h);
+  assert.equal(to.searchParams.get('scope'), `${READ} ${MANAGE}`);
+  assert.equal(back.headers.get('location'), '/#/channel-settings');
+  assert.deepEqual((await h.get('/api/analytics/connection')).body, {
+    connected: true, connectedAt: '2026-12-20T20:00:00.000Z', endsAt: '2026-12-27T20:00:00.000Z', missing: null,
+  });
+});
+
+test('without the box for managing videos, reading still works and the answers name the missing permission', async (t) => {
+  const { h } = await app(t, { scopes: READ, report: { columnHeaders: [{ name: 'video' }, { name: 'views' }], rows: [['publiccccc1', 9], ['privateeee1', 4]] } });
+  await connect(h);
+  const { body } = await h.get('/api/analytics/connection');
+  assert.equal(body.connected, true);
+  assert.match(body.missing, /permission to manage your YouTube videos.*Re-authenticate/);
+  const list = (await h.get('/api/my-channel/videos')).body;
+  assert.deepEqual(ids(list), ['publiccccc1']);
+  assert.match(list.missing, /^Private, unlisted and scheduled videos are not in this list\. .*Re-authenticate/);
+  const numbers = (await h.get('/api/my-channel/video-numbers')).body;
+  assert.deepEqual(numbers.videos.map((v: any) => [v.views, v.title]), [[9, open.title], [4, null]]);
+  assert.match(numbers.missing, /private or deleted.*Re-authenticate/);
+  const said = (await h.get('/api/videos/privateeee1/transcript')).body;
+  assert.equal(said.lines, null);
+  assert.match(said.missing, /Re-authenticate/);
+});
+
+test('without the Analytics box nothing changes: the connection that worked stays', async (t) => {
+  const { h, google } = await app(t, { scopes: READ });
+  await connect(h);
+  h.clock.advance(3_600_000);
+  google.scopes = MANAGE;
+  const { back } = await connect(h);
+  assert.equal(back.status, 400);
+  assert.match(await back.text(), /every box/);
+  assert.equal((await h.get('/api/analytics/connection')).body.connectedAt, '2026-12-20T20:00:00.000Z');
+});
+
+test('another channel picked at Google is not connected; when YouTube cannot say which one it is, the connection is kept', async (t) => {
+  const { h, google } = await app(t, { picked: other });
+  const { back } = await connect(h);
+  assert.equal(back.status, 400);
+  assert.match(await back.text(), /My Other Channel.*@agentdesk/);
+  assert.deepEqual((await h.get('/api/analytics/connection')).body, { connected: false });
+  google.dataDown = true;
+  assert.equal((await connect(h)).back.status, 302);
+  assert.equal((await h.get('/api/analytics/connection')).body.connected, true);
+});
+
+test('with the permission my private, unlisted and scheduled videos are listed too, each with its visibility', async (t) => {
+  const { h } = await app(t, { report: { columnHeaders: [{ name: 'video' }, { name: 'views' }], rows: [['privateeee1', 4], ['goneeeeeee1', 1]] } });
+  await connect(h);
+  const { status, body } = await h.get('/api/my-channel/videos');
+  assert.deepEqual([status, body.missing], [200, null]);
+  assert.deepEqual(body.videos.map((v: any) => [v.id, v.visibility, v.publishAt]), [
+    ['scheduleddd', 'scheduled', '2026-12-24T09:00:00Z'], ['unlisteddd1', 'unlisted', null], ['privateeee1', 'private', null], ['publiccccc1', 'public', null],
+  ]);
+  const numbers = (await h.get('/api/my-channel/video-numbers')).body;
+  assert.deepEqual(numbers.videos.map((v: any) => [v.id, typeof v.title]), [['privateeee1', 'string'], ['goneeeeeee1', 'object']]);
+  assert.match(numbers.missing, /without a title are deleted/);
+});
+
+test('when Google ended the access, the list falls back to the public videos and says to reconnect', async (t) => {
+  const { h, google } = await app(t);
+  await connect(h);
+  google.ended = true;
+  h.clock.advance(2 * 3_600_000);
+  const { status, body } = await h.get('/api/my-channel/videos');
+  assert.deepEqual([status, ids(body)], [200, ['publiccccc1']]);
+  assert.match(body.missing, /Google ended the connection/);
+  assert.deepEqual((await h.get('/api/analytics/connection')).body, { connected: false, reconnect: true });
+});
+
+test('after connecting again in another server process, the old access token is not used any more', async (t) => {
+  const { h, google } = await app(t, { scopes: READ });
+  await connect(h);
+  const old = await h.app.store.get<{ refresh_token: string }>('SELECT refresh_token FROM analytics_connection');
+  google.scopes = undefined;
+  await connect(h);
+  await h.get('/api/my-channel/videos');
+  // Another process saved a connection of its own: this one still holds the access token of the one before.
+  await h.app.store.run('UPDATE analytics_connection SET refresh_token = $1', [old!.refresh_token]);
+  await h.get('/api/my-channel/videos');
+  const last = h.calls.findLast((c) => c.url.includes('/youtube/v3/playlistItems'))!;
+  assert.equal(new Headers(last.init?.headers).get('authorization'), 'Bearer fresh-refresh-1');
+});
+
+const TRACKS: Track[] = [
+  { id: 'draft', trackKind: 'standard', language: 'en', isDraft: true }, { id: 'spanish', trackKind: 'standard', language: 'es' },
+  { id: 'auto', trackKind: 'ASR', language: 'en' }, { id: 'written', trackKind: 'standard', language: 'en' },
+];
+
+test("my own video's captions come as timed lines, in the spoken language, and are kept a day because they cost 251 units", async (t) => {
+  const { h, google } = await app(t, { tracks: TRACKS });
+  await connect(h);
+  await h.send('POST', '/api/channels', { input: '@agentdesk' });
+  const before = await used(h);
+  const { status, body } = await h.get('/api/videos/privateeee1/transcript');
+  assert.deepEqual([status, body.language, body.missing], [200, 'en', null]);
+  assert.deepEqual(body.lines, [{ at: 0, text: 'Hello there' }, { at: 20, text: 'Part one' }, { at: 45, text: 'Part two' }]);
+  assert.equal(await used(h) - before, 251);
+  assert.ok(h.calls.some((c) => c.url.includes('/captions/written?tfmt=srt')));
+  await h.get('/api/videos/privateeee1/transcript');
+  assert.equal(await used(h) - before, 251, 'the second look is free');
+
+  google.tracks = TRACKS.slice(0, 3);
+  h.clock.advance(25 * 3_600_000);
+  await h.get('/api/videos/privateeee1/transcript');
+  assert.ok(h.calls.some((c) => c.url.includes('/captions/auto?')), "YouTube's automatic captions before a translation");
+});
+
+test('a video without captions says so and is looked at again; another channel\'s video is refused before captions are paid for', async (t) => {
+  const { h, google } = await app(t);
+  await connect(h);
+  const none = (await h.get('/api/videos/publiccccc1/transcript')).body;
+  assert.equal(none.lines, null);
+  assert.match(none.notice, /no captions/);
+  google.tracks = TRACKS;
+  assert.equal((await h.get('/api/videos/publiccccc1/transcript')).body.lines.length, 3);
+
+  const listed = () => h.calls.filter((c) => c.url.includes('/captions?')).length, before = listed();
+  assert.equal((await h.get('/api/videos/othervideo1/transcript')).status, 400);
+  assert.equal((await h.get('/api/videos/unknownnnn1/transcript')).status, 404);
+  assert.equal(listed(), before);
+});
+
+test('chapters read the captions of my own video when no transcript is pasted; my private videos never become title examples', async (t) => {
+  const { h } = await app(t, { tracks: TRACKS });
+  await connect(h);
+  assert.equal((await h.send('POST', '/api/ai/chapters', { video: 'privateeee1' })).status, 202);
+  assert.equal((await h.send('POST', '/api/ai/titles', { video: 'publiccccc1' })).status, 202);
+  const asked: any[] = [];
+  while (await h.app.ai.work(async (q) => { asked.push(JSON.parse(q.user)); throw new Error('enough'); }));
+  assert.deepEqual([asked[0].lines.length, asked[0].seconds], [3, 600]);
+  assert.deepEqual(asked[1].myBestTitles.map((x: any) => x.title), [open.title]);
+});
+
+test('removing the connection deletes the saved sign-in, the captions and what the AI was told of them, and nothing else', async (t) => {
+  const { h } = await app(t, { tracks: TRACKS });
+  await connect(h);
+  await h.get('/api/videos/privateeee1/transcript');
+  const own = (await h.send('POST', '/api/ai/chapters', { video: 'privateeee1' })).body.id;
+  const pasted = (await h.send('POST', '/api/ai/chapters', { transcript: '0:00 a\n0:20 b\n0:45 c' })).body.id;
+  assert.deepEqual([typeof own, typeof pasted], ['number', 'number']);
+  assert.equal((await h.send('DELETE', '/api/analytics/connection')).status, 204);
+  const revoked = h.calls.find((c) => c.url === 'https://oauth2.googleapis.com/revoke')!;
+  assert.equal(new URLSearchParams(String(revoked.init?.body)).get('token'), 'refresh-1');
+  assert.deepEqual((await h.app.store.all<{ id: number }>('SELECT id FROM ai_jobs')).map((r) => r.id), [pasted]);
+  assert.equal((await h.get('/api/videos/privateeee1/transcript')).body.lines, null);
+  for (const table of ['analytics_connection', 'keyword_cache', 'ai_jobs']) {
+    const rows = JSON.stringify(await h.app.store.all(`SELECT * FROM ${table}`));
+    assert.ok(!/Hello there|privateeee1/.test(rows), table);
+  }
+  assert.deepEqual(await h.app.store.all('SELECT * FROM analytics_connection'), []);
+});
+
+test('a member sees the connection and the videos, but cannot connect or remove', async (t) => {
+  const who = { email: 'owner@gmail.com' }, google = fakeGoogle(who), fake = fakes();
+  // The app's own sign-in and the channel connection use the same Google address; only the second one asks for my channel.
+  const h = await startTestApp({ env: { ...AUTH_ENV, TOKEN_KEY: 'online-token-key-from-vercel-settings-0123456789' }, now: NOW, fixtures: (url, init) => {
+    const signingIn = String(init?.body).includes(encodeURIComponent('/auth/callback'));
+    return (signingIn ? google(url) : fake.fixtures(url, init)) ?? google(url);
+  } });
+  t.after(h.close);
+  const owner = sessionCookie(await signIn(h))!;
+  assert.equal((await connect(h, owner)).back.status, 302);
+  who.email = 'member@gmail.com';
+  const cookie = sessionCookie(await signIn(h))!;
+  const as = (method: string, path: string) => h.raw(path, { method, headers: { cookie } });
+  assert.equal(JSON.parse(await (await as('GET', '/api/analytics/connection')).text()).connected, true);
+  assert.equal(JSON.parse(await (await as('GET', '/api/my-channel/videos')).text()).videos.length, 4);
+  for (const [method, path] of [['GET', '/api/analytics/connect'], ['DELETE', '/api/analytics/connection']]) assert.equal((await as(method, path)).status, 403, path);
+});

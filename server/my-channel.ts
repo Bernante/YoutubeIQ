@@ -1,12 +1,14 @@
-import { type Analytics, type Report } from './analytics.ts';
+import { PRIVATE_CACHE, type Analytics, type Report } from './analytics.ts';
 import { PERIODS } from './analytics-periods.ts';
 import { InputError, type Channels } from './channels.ts';
 import { estimateBestHour } from './best-time.ts';
 import { pacificDay } from './pacific.ts';
 import { QuotaExceededError } from './quota.ts';
+import type { Searches } from './searches.ts';
 import { parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { isShort, type Tracker } from './tracker.ts';
-import { YouTubeError, type YouTube } from './youtube.ts';
+import { parseTranscript, type Line } from './transcript.ts';
+import { NoAccessError, YouTubeError, type CaptionTrack, type VideoInfo, type YouTube } from './youtube.ts';
 
 const DAY = 86_400_000;
 /** YouTube counts the last days late: reports end at the last day it has counted, at most this many days ago. */
@@ -14,7 +16,9 @@ const LATE_DAYS = 3;
 /** Since this day YouTube counts a view from the first frame, so `views` runs higher; `engagedViews` did not change. */
 const VIEWS_CHANGED = '2026-08-27';
 const BEFORE_YOUTUBE = '2005-01-01'; // a report from here on covers a video's whole life
-const NEEDS_MORE = 'need a wider Google permission than youtubeIQ asks for today';
+
+type Captions = { title: string; durationSec: number; language: string; lines: Line[]; updatedAt: string };
+class NoCaptionsError extends Error {}
 
 /** A day's numbers that can be added up: our name, and YouTube's. */
 const SUMS = {
@@ -52,8 +56,33 @@ function changes(now: Totals, before: Totals, viewsFrom: 'views' | 'engagedViews
   return { ...out, views: out.engagedViews, averageViewDuration: null, averageViewPercentage: null }; // averages are per view, so they moved too
 }
 
-/** My own channel's numbers: YouTube Analytics through the Google connection, and the videos we follow. */
-export function createMyChannel(deps: { analytics: Analytics; channels: Channels; tracker: Tracker; youtube: YouTube; now: () => Date }) {
+/** The captions in the language that is spoken: written ones, else YouTube's automatic ones; else any (a translation). */
+function bestTrack(tracks: CaptionTrack[], spoken: string | null): CaptionTrack | undefined {
+  const base = (language: string) => language.toLowerCase().split('-')[0];
+  const language = spoken ?? tracks.find((t) => t.automatic)?.language; // the automatic ones are in the spoken language
+  const same = tracks.filter((t) => language && base(t.language) === base(language));
+  return same.find((t) => !t.automatic) ?? same[0] ?? tracks[0];
+}
+
+/**
+ * My own channel's numbers: YouTube Analytics through the Google connection, and the videos we follow. `youtube` sees
+ * what is public; `myYoutube` asks as me, so it sees my private videos and captions too.
+ */
+export function createMyChannel(deps: {
+  analytics: Analytics; channels: Channels; tracker: Tracker; searches: Searches; youtube: YouTube; myYoutube: YouTube; now: () => Date;
+}) {
+  /** `ask` YouTube as me; when that isn't allowed, `missing` says why and `otherwise` stands in. */
+  async function asMe<T>(ask: (youtube: YouTube) => Promise<T>, otherwise: () => T | Promise<T>): Promise<{ got: T; missing: string | null }> {
+    let missing = await deps.analytics.missing();
+    if (!missing) {
+      try { return { got: await ask(deps.myYoutube), missing }; } catch (err) {
+        if (!(err instanceof NoAccessError)) throw err;
+        missing = await deps.analytics.missing() ?? 'Google did not accept the connection just now. Try again.'; // it has just ended
+      }
+    }
+    return { got: await otherwise(), missing };
+  }
+
   function period(q: URLSearchParams): number {
     const days = Number(q.get('days') ?? 28);
     if (!(PERIODS as readonly number[]).includes(days)) throw new InputError('days must be 7, 28 or 90');
@@ -118,9 +147,11 @@ export function createMyChannel(deps: { analytics: Analytics; channels: Channels
     const unknown = rows.map((r) => String(r.video)).filter((id) => !known.has(id));
     let missing: string | null = null;
     try {
-      const found = unknown.length ? await deps.youtube.getVideos(unknown) : []; // 1 unit per 50
-      for (const v of found) known.set(v.id, v);
-      if (found.length < unknown.length) missing = `Videos without a title are private or deleted. The titles of private ones ${NEEDS_MORE}.`;
+      if (unknown.length) {
+        const found = await asMe((youtube) => youtube.getVideos(unknown), () => deps.youtube.getVideos(unknown)); // 1 unit per 50
+        for (const v of found.got) known.set(v.id, v);
+        if (found.got.length < unknown.length) missing = found.missing ? `Videos without a title are private or deleted. ${found.missing}` : 'Videos without a title are deleted.';
+      }
     } catch (err) {
       if (!(err instanceof YouTubeError || err instanceof QuotaExceededError)) throw err;
       missing = err instanceof QuotaExceededError ? "Some titles are missing: today's YouTube units are used up." : 'Some titles are missing: YouTube could not be asked just now.';
@@ -156,16 +187,21 @@ export function createMyChannel(deps: { analytics: Analytics; channels: Channels
     return { connected: true as const, points, notice: "YouTube has no retention curve for this video: it has too few views so far, or it isn't on your channel." };
   }
 
-  /** My channel's public videos, newest first, 50 a page (2 units). */
+  /** My channel's videos, newest first, 50 a page (2 units): all of them, or the public ones when `missing` says why. */
   async function videos(q: URLSearchParams) {
-    const { uploads, next } = await deps.youtube.getUploadsPage((await deps.channels.mine()).uploadsPlaylist, q.get('pageToken') || undefined);
-    const found = uploads.length ? await deps.youtube.getVideos(uploads.map((u) => u.videoId)) : [];
+    const { uploadsPlaylist } = await deps.channels.mine();
+    const page = async (youtube: YouTube) => {
+      const { uploads, next } = await youtube.getUploadsPage(uploadsPlaylist, q.get('pageToken') || undefined);
+      return { found: uploads.length ? await youtube.getVideos(uploads.map((u) => u.videoId)) : [], next };
+    };
+    const { got: { found, next }, missing } = await asMe(page, () => page(deps.youtube));
+    const when = (v: VideoInfo) => v.publishAt ?? v.publishedAt;
     return {
-      videos: found.filter((v) => !v.upcoming).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).map((v) => ({
-        id: v.id, title: v.title, description: v.description, tags: v.tags, publishedAt: v.publishedAt, durationSec: v.durationSec,
+      videos: found.filter((v) => !missing || !v.upcoming).sort((a, b) => when(b).localeCompare(when(a))).map((v) => ({
+        id: v.id, title: v.title, description: v.description, tags: v.tags, visibility: v.visibility, publishedAt: v.publishedAt, publishAt: v.publishAt, durationSec: v.durationSec,
         type: isShort(v.durationSec) ? 'short' as const : 'long' as const, thumbnail: v.thumbnail, views: v.views, likes: v.likes, comments: v.comments,
       })),
-      nextPageToken: next ?? null, missing: `Private, unlisted and scheduled videos are not in this list: they ${NEEDS_MORE}.`,
+      nextPageToken: next ?? null, missing: missing && `Private, unlisted and scheduled videos are not in this list. ${missing}`,
     };
   }
 
@@ -194,8 +230,28 @@ export function createMyChannel(deps: { analytics: Analytics; channels: Channels
     return estimateBestHour(mine ? [...(await deps.tracker.viewChecks(mine.id)).values()] : null, timezone);
   }
 
-  /** A video's own captions: nothing without the wider permission (your-channel 01), and the page is told so. */
-  const transcript = () => ({ lines: null, missing: `Captions of your own videos ${NEEDS_MORE}.` });
+  /** Reads one of my videos' captions: 251 units. */
+  async function readCaptions(youtube: YouTube, id: string): Promise<Captions> {
+    const [video] = await youtube.getVideos([id]);
+    if (!video) throw new VideoNotFoundError('YouTube has no video with this ID. It may be deleted, or private on another channel.');
+    if (video.channelId !== (await deps.channels.mine()).id) throw new InputError('YouTube gives captions only for videos on your own channel.');
+    const track = bestTrack(await youtube.getCaptionTracks(id), video.language);
+    const lines = track ? parseTranscript(await youtube.getCaptions(track.id)) : [];
+    if (!track || !lines.length) throw new NoCaptionsError();
+    return { title: video.title, durationSec: video.durationSec, language: track.language, lines, updatedAt: deps.now().toISOString() };
+  }
+
+  /** The captions of one of my videos as timed lines, kept for a day. `lines` is null when `missing` or `notice` says why. */
+  async function transcript(id: string) {
+    try {
+      const { got, missing } = await asMe<Captions | null>((youtube) => deps.searches.once(`${PRIVATE_CACHE}captions:${id}`, () => readCaptions(youtube, id)), () => null);
+      if (got) return { ...got, missing: null };
+      return { lines: null, missing: `The captions of your own videos can't be read. ${missing}` };
+    } catch (err) {
+      if (!(err instanceof NoCaptionsError)) throw err;
+      return { lines: null, missing: null, notice: 'This video has no captions on YouTube yet. YouTube makes automatic ones some time after the upload.' };
+    }
+  }
 
   return { analytics, traffic, 'video-numbers': videoNumbers, curve, videos, comments, audience, transcript };
 }
