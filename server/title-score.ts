@@ -41,6 +41,14 @@ function clarity(title: string): Rule {
   return { rule: 'clarity', points: Math.max(0, 30 - 10 * problems.length), of: 30, why: problems.length ? `Has ${problems.join(', ')}` : 'Easy to read at a glance' };
 }
 
+/** The rules above in words, for the pages. Keep them the same. */
+export const TITLE_RULES: { rule: Rule['rule']; of: number; text: string }[] = [
+  { rule: 'length', of: 30, text: '30 to 60 characters. 20 to 29, or 61 to 70, gives 20 points; shorter or longer gives 10.' },
+  { rule: 'phrase', of: 25, text: 'The search phrase you aim for is in the title. Its words, but not together, give 15 points.' },
+  { rule: 'number', of: 15, text: 'Has a number.' },
+  { rule: 'clarity', of: 30, text: 'Easy to read. 10 points off for each of these: more than one word of 4 or more letters in capitals, more than two parts, more than one ! or ?, an emoji, a hashtag, more than 12 words.' },
+];
+
 /**
  * What can be counted in a title, as 0 to 100: a checklist, not a forecast of views (docs/calibration.md). The same title
  * and phrase always give the same score. Without a phrase that rule is left out and the others make up the 100.

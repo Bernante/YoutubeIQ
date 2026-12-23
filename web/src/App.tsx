@@ -8,6 +8,7 @@ import { ChannelSettings } from './ChannelSettings.tsx';
 import { Competitors } from './Competitors.tsx';
 import { KeywordBox } from './KeywordBox.tsx';
 import { MostViewed } from './MostViewed.tsx';
+import { Optimize } from './Optimize.tsx';
 import { Research } from './Research.tsx';
 import { parseRoute, type Route, type Tab } from './route.ts';
 import { useApi } from './use-api.ts';
@@ -18,7 +19,7 @@ type NavItem = { page: Route['page']; label: string; icon: LucideIcon; soon?: st
 const NAV: NavItem[] = [
   { page: 'chat', label: 'New Chat', icon: MessageSquarePlus, soon: 'The AI coach (A6) comes in a later ticket.' },
   { page: 'feed', label: 'Feed', icon: Rss, soon: 'The Feed arrives in Week 2 and then becomes the home page.' },
-  { page: 'optimize', label: 'Optimize', icon: Sparkles, soon: 'Optimize (A16 + A8) comes in a later ticket.' },
+  { page: 'optimize', label: 'Optimize', icon: Sparkles },
   { page: 'research', label: 'Research', icon: Telescope },
   { page: 'race-to-4k', label: 'Race to 4K', icon: Trophy, soon: 'The YPP progress bar arrives in Week 2.' },
 ];
@@ -200,6 +201,7 @@ export function App() {
           {route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} breakout={route.breakout} role={me?.role ?? null} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
+            : route.page === 'optimize' ? <Optimize role={me?.role ?? null} />
             : route.page === 'settings' ? <AccountSettings me={me} />
             : route.page === 'channel-settings' ? <ChannelSettings role={me?.role ?? null} />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}
