@@ -72,6 +72,8 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 
 35. **AI scores (2026-12-23, own-data 05):** the AI never gives a title a number: fixed rules do, so the same title always gets the same score. A thumbnail's score is our sum of five ratings by Claude, so it can move a few points. Both are called youtubeIQ's own and "not a forecast of views" in every answer. The site never reads pictures for the AI; the laptop does, and only from YouTube's picture addresses. What the AI must follow (chapter times that exist in the transcript, YouTube's chapter rules, no copied titles) is checked by our code, not trusted.
 
+36. **Changing videos on YouTube (2026-12-23, your-channel 03):** straight through Google's own API, never without the owner's click on a page that shows old and new next to each other, and never over a change somebody made meanwhile. The version before each change is kept for good: it is the channel's own text and picture, not a YouTube statistic, so the 30-day rule (#7) doesn't apply. Versions of videos that were not public go with "Remove connection". Every later feature that changes a video uses the same confirm step.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

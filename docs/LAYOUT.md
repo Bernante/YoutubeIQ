@@ -59,7 +59,7 @@ vidIQ uses one font for everything. We use **Space Grotesk** for page titles and
 |---|---|---|---|
 | New Chat | /ai-coach | "coming soon" page | A6, later |
 | Feed (home) | /feed | "coming soon" page (Week 2), becomes home later | Until then `/` opens Research |
-| Optimize | /optimize | **Optimize**: list of my videos (your-channel 02) | Video details: your-channel 03 |
+| Optimize | /optimize | **Optimize**: list of my videos (your-channel 02) | Video details: drawer on the right, 680 px (your-channel 03) |
 | **Research** | /research/explore?tab= | **Research** with tabs: For You, **Keywords**, **Videos**, **Shorts**, **Channels**, Thumbnails | Our Outliers page becomes the Videos and Shorts tabs; our Keywords page becomes the Keywords tab; For You / Channels / Thumbnails start as "coming soon" tabs |
 | Race to 4K | /race-to-4k | "coming soon" (YPP progress bar, Week 2) | |
 | More tools > **Competitors** | /competition | **Competitors** | Moved under More tools |

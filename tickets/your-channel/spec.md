@@ -57,7 +57,7 @@ Each ticket's acceptance list adds the details.
 |---|---|---|---|
 | 01 | Connect my channel for reading and publishing | vercel-supabase 11 (Connect my channel online) | done |
 | 02 | Optimize: list of my videos | 01 (Connect my channel) | done |
-| 03 | Optimize: video details and publishing | 02 (Optimize: list of my videos) | ready-for-agent |
+| 03 | Optimize: video details and publishing | 02 (Optimize: list of my videos) | done |
 | 04 | Drafts and scheduling | 03 (Optimize: video details and publishing) | ready-for-agent |
 | 05 | Calendar | 04 (Drafts and scheduling) | ready-for-agent |
 | 06 | Channel audit | 02 (Optimize: list of my videos) | ready-for-agent |
