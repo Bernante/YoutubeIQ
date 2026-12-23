@@ -142,3 +142,38 @@ test('no trending keyword while none of the followed ones grows', async (t) => {
   for (let d = 0; d < 10; d++) await count(() => { a.views += d < 8 ? 480 : 240; });
   assert.equal(await trending(), null);
 });
+
+test('growth from under 1 view an hour is noise, not a trend', async (t) => {
+  const a = old(1_000);
+  const { h, count, search, trend, trending } = await setup({ 'claude code': [a] });
+  t.after(h.close);
+  await search('claude code');
+  for (let d = 0; d < 9; d++) await count(() => { a.views += d < 8 ? 1 : 24; });
+  const got = await trend('claude code');
+  assert.deepEqual([got.vph, got.vphGrowth], [1, null]);
+  assert.equal(await trending(), null);
+});
+
+test('two counts minutes apart, around midnight, are not compared with each other: a batch of views would look like a flood', async (t) => {
+  const a = old(1_000);
+  const { h, count, search, trend } = await setup({ 'claude code': [a] });
+  t.after(h.close);
+  await search('claude code');
+  await count(() => {}, 35 * HOUR + 50 * 60_000); // next: 23:50 in Pacific time
+  await count(() => { a.views += 358; }, 20 * 60_000); // next: 00:10
+  await count(() => { a.views += 5_000; });
+  assert.deepEqual((await trend('claude code')).history.map((x: any) => [x.day, x.vph]),
+    [['2026-12-18', null], ['2026-12-19', 10], ['2026-12-20', 148]]); // 5,358 views in 36 h 10 min
+});
+
+test('a second run on one day that misses a video keeps that video\'s own count time', async (t) => {
+  const a = old(1_000), b = old(1_000);
+  const { h, count, search, trend } = await setup({ 'claude code': [a, b] });
+  t.after(h.close);
+  await search('claude code');
+  await count(() => {}, 6 * HOUR);
+  const id = a.id;
+  await count(() => { a.id = 'gone0000000'; }, 18 * HOUR);
+  await count(() => { a.id = id; a.views += 240; });
+  assert.equal((await trend('claude code')).vph, 10); // 240 views in 24 hours, not in 18
+});

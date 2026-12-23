@@ -154,8 +154,8 @@ export function RisingKeywords({ savedSet, onSave }: { savedSet: Set<string>; on
                 onChange={() => setSelected(allPicked ? new Set() : new Set(rows.map((r) => r.keyword)))} /></th>
               {head('keyword', 'Keyword')}
               {vph ? <>
-                {head('vph', 'VPH', 'Views per hour of its videos over the last day.')}
-                {head('vphGrowth', 'VPH growth', 'Views per hour now, against 7 days before.')}
+                {head('vph', 'VPH', 'Views per hour of its videos between our last two daily counts.')}
+                {head('vphGrowth', 'VPH growth', 'Views per hour now, against 7 days before, for the same videos.')}
                 <th title="Views per hour, day by day.">VPH history</th>
               </> : <>
                 {head('volume', DEMAND_LABEL, DEMAND)}
