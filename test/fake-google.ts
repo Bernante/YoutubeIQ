@@ -30,3 +30,11 @@ export async function signIn(h: TestApp, opts: { state?: string } = {}) {
 }
 
 export const sessionCookie = (res: { setCookies: string[] }) => res.setCookies.find((c) => c.startsWith('yiq_session='))?.split(';')[0];
+
+/** Runs "Connect my channel" to the end and gives Google's address and our answer. */
+export async function connectChannel(h: TestApp, session = '') {
+  const start = await h.raw('/api/analytics/connect', { headers: { cookie: session } });
+  const to = new URL(start.headers.get('location')!);
+  const cookie = [session, start.setCookies.find((c) => c.startsWith('yiq_connect='))!.split(';')[0]].filter(Boolean).join('; ');
+  return { to, back: await h.raw(`/api/analytics/callback?code=google-code&state=${to.searchParams.get('state')}`, { headers: { cookie } }) };
+}

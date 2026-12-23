@@ -50,7 +50,7 @@ export function ChannelConnection({ role }: { role: Me['role'] | null }) {
   const button = saved ? 'Re-authenticate' : 'Connect your YouTube channel';
 
   const remove = () => {
-    if (!confirm('Remove the Google connection? youtubeIQ deletes the saved sign-in, your captions and the AI chapters made from them. Top Search Terms and the numbers of your channel stop working until you connect again. Nothing changes on YouTube.')) return;
+    if (!confirm('Remove the Google connection? youtubeIQ deletes the saved sign-in, its list of your private videos, your captions and the AI chapters made from them. Top Search Terms and the numbers of your channel stop working until you connect again. Nothing changes on YouTube.')) return;
     api('DELETE', '/api/analytics/connection').then(() => setRemoved(true), (e: Error) => setFailed(e.message));
   };
 

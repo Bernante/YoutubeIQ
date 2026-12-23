@@ -36,6 +36,12 @@ function table(report: Report): Record<string, string | number | null>[] {
   return (report.rows ?? []).map((row) => Object.fromEntries(names.map((name, i) => [name, row[i]])));
 }
 
+/** By the day they go or went public, else were uploaded. */
+const newestFirst = <T extends { publishedAt: string; publishAt: string | null }>(videos: T[]) => {
+  const when = (v: T) => Date.parse(v.publishAt ?? v.publishedAt);
+  return videos.sort((a, b) => when(b) - when(a));
+};
+
 const round = (n: number) => Math.round(n * 10) / 10;
 
 function totals(rows: DayRow[]): Totals {
@@ -195,9 +201,8 @@ export function createMyChannel(deps: {
   async function videoPage(youtube: YouTube, pageToken?: string) {
     const { uploads, next } = await youtube.getUploadsPage((await deps.channels.mine()).uploadsPlaylist, pageToken);
     const found = uploads.length ? await youtube.getVideos(uploads.map((u) => u.videoId)) : [];
-    const when = (v: VideoInfo) => v.publishAt ?? v.publishedAt;
     return {
-      nextPageToken: next ?? null, videos: found.sort((a, b) => when(b).localeCompare(when(a))).map((v) => ({
+      nextPageToken: next ?? null, videos: newestFirst(found).map((v) => ({
         id: v.id, title: v.title, description: v.description, tags: v.tags, visibility: v.visibility, publishedAt: v.publishedAt, publishAt: v.publishAt, durationSec: v.durationSec,
         type: isShort(v.durationSec) ? 'short' as const : 'long' as const, thumbnail: v.thumbnail, views: v.views, likes: v.likes, comments: v.comments,
       })),
@@ -210,11 +215,34 @@ export function createMyChannel(deps: {
     return { ...page, videos: page.videos.filter((v) => v.visibility !== 'scheduled') };
   };
 
+  const publicOnly = (missing: string | null) => missing && `Private, unlisted and scheduled videos are not in this list. ${missing}`;
+
   /** My channel's videos, 50 a page: all of them, or the public ones when `missing` says why. */
   async function videos(q: URLSearchParams) {
     const pageToken = q.get('pageToken') || undefined;
     const { got, missing } = await asMe((youtube) => videoPage(youtube, pageToken), () => publicVideos(pageToken));
-    return { ...got, missing: missing && `Private, unlisted and scheduled videos are not in this list. ${missing}` };
+    return { ...got, missing: publicOnly(missing) };
+  }
+
+  /** Every one of my videos, newest first, or the public ones when `missing` says why; `units`: what reading them costs (2 per 50 videos). */
+  async function allVideos() {
+    async function everyPage(page: (pageToken?: string) => ReturnType<typeof videoPage>) {
+      const found = new Map<string, MyVideo>(); // by ID: an upload in between moves videos to the next page
+      let units = 0, next: string | null = null;
+      do {
+        const { videos, nextPageToken } = await page(next ?? undefined);
+        for (const v of videos) found.set(v.id, v);
+        units += 2;
+        next = nextPageToken;
+      } while (next);
+      return { videos: newestFirst([...found.values()]), units };
+    }
+    const { got, missing } = await asMe(async (youtube) => {
+      const all = await everyPage((pageToken) => videoPage(youtube, pageToken));
+      if (await deps.analytics.missing()) throw new NoAccessError(); // removed meanwhile: keep nothing private
+      return all;
+    }, () => everyPage(publicVideos));
+    return { ...got, missing: publicOnly(missing) };
   }
 
   /** Public comment threads with their first replies, 100 a page (1 unit): of all my videos, or of one video. */
@@ -266,7 +294,8 @@ export function createMyChannel(deps: {
     }
   }
 
-  return { analytics, traffic, 'video-numbers': videoNumbers, curve, videos, publicVideos, comments, audience, transcript };
+  return { analytics, traffic, 'video-numbers': videoNumbers, curve, videos, publicVideos, allVideos, comments, audience, transcript };
 }
 
 export type MyChannel = ReturnType<typeof createMyChannel>;
+export type MyVideo = Awaited<ReturnType<MyChannel['publicVideos']>>['videos'][number];

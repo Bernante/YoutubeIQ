@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp, TEST_ENV } from './harness.ts';
-import { AUTH_ENV, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
+import { AUTH_ENV, connectChannel as connect, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeVideo } from './fake-youtube.ts';
 
 const NOW = '2026-12-20T20:00:00Z';
@@ -43,14 +43,6 @@ function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boole
     return youtube(url, init);
   };
   return { google, fixtures };
-}
-
-/** Runs "Connect my channel" to the end and gives Google's address and our answer. */
-async function connect(h: App, session = '') {
-  const start = await h.raw('/api/analytics/connect', { headers: { cookie: session } });
-  const to = new URL(start.headers.get('location')!);
-  const cookie = [session, start.setCookies.find((c) => c.startsWith('yiq_connect='))!.split(';')[0]].filter(Boolean).join('; ');
-  return { to, back: await h.raw(`/api/analytics/callback?code=google-code&state=${to.searchParams.get('state')}`, { headers: { cookie } }) };
 }
 
 async function app(t: TestContext, google: Parameters<typeof fakes>[0] = {}) {

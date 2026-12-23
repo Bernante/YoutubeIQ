@@ -18,6 +18,7 @@ import { createJobs } from './jobs.ts';
 import { createKeywords } from './keywords.ts';
 import { createMyChannel } from './my-channel.ts';
 import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
+import { createOptimize } from './optimize.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createOutlierSearch } from './outlier-search.ts';
 import { createRising, parseRisingQuery } from './rising.ts';
@@ -97,6 +98,7 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['POST', /^\/api\/settings\//],
   ['GET', /^\/api\/team$/], // people's email addresses
   ['POST', /^\/api\/keywords\/for-you\/run$/],
+  ['POST', /^\/api\/optimize\/videos\/[^/]+\/type$/],
   // The Claude plan is personal.
   ['POST', /^\/api\/ai\//],
   ['GET', /^\/api\/ai\//],
@@ -174,6 +176,7 @@ export function createApp(deps: AppDeps) {
   const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram, channels, quota });
   const myYoutube = createYouTube({ fetch: analytics.fetchAsMe, quota });
   const myChannel = createMyChannel({ analytics, channels, tracker, searches, youtube, myYoutube, now: deps.now });
+  const optimize = createOptimize({ store, myChannel, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
   const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
@@ -182,7 +185,7 @@ export function createApp(deps: AppDeps) {
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const jobs = createJobs({
-    store, youtube, channels, tracker, mostViewed, forYou, rising, ai, alerts, analytics, telegram, now: deps.now,
+    store, youtube, channels, tracker, mostViewed, forYou, rising, optimize, ai, alerts, analytics, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -262,7 +265,11 @@ export function createApp(deps: AppDeps) {
     const changed = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/changes$/);
     if (changed) return sendJson(res, 200, await videoHistory.changes(changed[1]));
     const aboutMe = req.method === 'GET' && path.match(/^\/api\/my-channel\/(analytics|traffic|video-numbers|curve|videos|comments|audience)$/);
-    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as Exclude<keyof typeof myChannel, 'transcript' | 'publicVideos'>](url.searchParams));
+    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as Exclude<keyof typeof myChannel, 'transcript' | 'publicVideos' | 'allVideos'>](url.searchParams));
+    if (req.method === 'GET' && path === '/api/optimize/videos') return sendJson(res, 200, await optimize.list());
+    if (req.method === 'POST' && path === '/api/optimize/videos/refresh') return sendJson(res, 200, await optimize.refresh());
+    const movedVideo = req.method === 'POST' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/type$/);
+    if (movedVideo) return sendJson(res, 200, await optimize.move(movedVideo[1], (await readJson(req)).type));
     const captionsOf = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/transcript$/);
     if (captionsOf) return sendJson(res, 200, await myChannel.transcript(captionsOf[1]));
     const videoMatch = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]+)$/);

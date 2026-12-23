@@ -578,3 +578,27 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
   .board { grid-template-columns: minmax(0, 1fr); }
   .board-headline h2 { font-size: 22px; line-height: 32px; }
 }
+
+/* Optimize: my videos as cards 250 px wide or a bit more. */
+.optimize { padding-right: 16px; }
+.optimize-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
+.optimize-bar .segmented button { cursor: pointer; }
+.optimize-bar .mv-search { flex: 1 1 260px; }
+.optimize .notice, .optimize-cost { margin-bottom: 16px; }
+.my-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 24px 16px; align-items: start; }
+.my-grid > li { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.my-title { color: var(--ink); font: 600 14px/21px Inter, sans-serif; text-decoration: none; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.my-title:hover { text-decoration: underline; }
+.my-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; color: var(--muted); font-size: 12px; line-height: 18px; }
+.my-line .link-btn { padding: 0; color: inherit; font-size: 12px; text-decoration: underline; }
+.my-line .link-btn:hover { color: var(--ink); }
+.my-grid .vcard-len { color: var(--ink); }
+.my-scores summary { display: flex; gap: 6px; list-style: none; cursor: pointer; }
+.my-scores summary::-webkit-details-marker { display: none; }
+.score-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 8px; border-radius: 6px; background: var(--surface-3); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.score-chip--none { color: var(--muted); }
+.score-rules { margin: 8px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 12px; line-height: 18px; }
+.score-rules strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.my-skeleton { height: 230px; }
+.optimize .card { margin-top: 32px; max-width: 760px; }
+.optimize .card .score-rules { margin: 8px 0; font-size: 14px; line-height: 21px; }

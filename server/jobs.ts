@@ -4,6 +4,7 @@ import type { Analytics } from './analytics.ts';
 import type { Channels } from './channels.ts';
 import type { ForYou } from './for-you.ts';
 import type { MostViewed } from './most-viewed.ts';
+import type { Optimize } from './optimize.ts';
 import type { Rising } from './rising.ts';
 import { pruneYouTubeData, type Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
@@ -30,7 +31,7 @@ const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, 
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; ai: AiJobs; alerts: Alerts; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; youtube: YouTube; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; alerts: Alerts; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -67,6 +68,7 @@ export function createJobs(deps: { store: Store; youtube: YouTube; channels: Cha
         ['Channel stats: ', deps.channels.snapshotDaily],
         ['Cleanup: ', () => pruneYouTubeData(store, deps.now())],
         ['Reconnect reminder: ', deps.analytics.remindReconnect],
+        ['My videos: ', deps.optimize.refreshDaily],
         ['For you: ', () => oneForYou(async () => {
           const done = await deps.forYou.run();
           notes.push(...done.notes.map((n) => 'For you: ' + n));

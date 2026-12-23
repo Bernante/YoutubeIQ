@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp, TEST_ENV } from './harness.ts';
+import { connectChannel } from './fake-google.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeVideo } from './fake-youtube.ts';
 
 const NOW = '2026-12-20T20:00:00Z'; // noon Pacific
@@ -23,12 +24,7 @@ async function app(t: { after: (fn: () => unknown) => void }, report?: unknown, 
     },
   });
   t.after(h.close);
-  if (opts.connected !== false) {
-    const start = await h.raw('/api/analytics/connect');
-    const state = new URL(start.headers.get('location')!).searchParams.get('state')!;
-    const cookie = start.setCookies.find((c) => c.startsWith('yiq_connect='))!.split(';')[0];
-    await h.raw(`/api/analytics/callback?code=google-code&state=${state}`, { headers: { cookie } });
-  }
+  if (opts.connected !== false) await connectChannel(h);
   const asked = () => new URL(h.calls.findLast((c) => c.url.startsWith(REPORTS))!.url).searchParams;
   return { h, asked, google };
 }
