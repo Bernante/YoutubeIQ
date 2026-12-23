@@ -11,7 +11,7 @@
 - [x] The job fits the time limit of the place it runs in (measured on live data), or runs in parts that do.
 - [x] GitHub's schedule stays as a backup. Two starts at once never count twice: the job lock already does this; a test shows it.
 - [x] If no hourly run happened for 3 hours, one Telegram message says so, once.
-- [ ] Two real runs an hour apart are seen on the live site and noted here. *(Open: one scheduled run seen, see Built; the own-data 05 session confirms the later ones.)*
+- [x] Two real runs an hour apart are seen on the live site and noted here.
 - [x] Tests at the seam cover the points above; README and the handoff describe the new start.
 
 ## Built
@@ -33,5 +33,5 @@
 - **Backup:** GitHub starts the job at minute 25 with `--if-late`: it does nothing unless no run started for 80 minutes. A cut-off run now frees the job lock after 41 minutes (was 61), so it can't block the next hour.
 - **3 hours without a finished run:** the next start sends one Telegram message, then none until the runs are hourly again. Limit: if Vercel's starts stop completely, that next start is GitHub's, which can take some hours more; if both stop, nobody says so.
 - A run that is cut off every hour is reported once, not every hour.
-- **Real runs in the live job log (UTC, 2026-12-22):** 23:13 started by Vercel's scheduler on its own (ok, 16 seconds, 27 units); 22:42 started by hand through the same scheduler (ok, 32 seconds, 34 units). The second scheduled run, due between 00:00 and 00:15, was not waited for.
+- **Real runs in the live job log (UTC, 2026-12-22):** 23:13 started by Vercel's scheduler on its own (ok, 16 seconds, 27 units); 22:42 started by hand through the same scheduler (ok, 32 seconds, 34 units). 2026-12-23 00:13 started by Vercel's scheduler again, exactly an hour later (ok; seen by the own-data 05 session).
 - **Not tried for real:** the backup taking over, and the Telegram message about 3 missed hours (both only with stand-ins in tests).

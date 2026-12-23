@@ -4,27 +4,29 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
-- 2026-12-23: own-data 06 is live: Vercel starts the hourly job every hour, GitHub is only the backup (DECISIONS #34). Views are checked hourly from now on; the best hour to post needs some days of that before it can say anything. **To confirm by the own-data 05 session:** only one scheduled run was seen (2026-12-22 23:13 UTC). Run `vercel schedules executions list hourly`: there must be a `scheduled` run for every hour after it. If so, tick the open box in `tickets/own-data/issues/06-hourly-job-every-hour.md`; if not, look at the Vercel log first.
+- 2026-12-23: own-data 05 is live (merge `f516e92`): title score, thumbnail score, title ideas, chapters and comment replies as `POST /api/ai/<tool>`. What to send, what comes back and the real results: "Built" in `tickets/own-data/issues/05-titles-scores-chapters-and-replies.md`. No page uses them yet: those are ai-tools 02, 03, 04, 12 and thumbnails-video 01.
+- For the pages that will use them: show the answer's `label` and `notice`; a title's score is there at once (`scoreTitle` in `server/title-score.ts` needs no AI job); your-channel 01 can hand the captions to `chapters` in `server/ai-tools.ts`, which asks for a pasted transcript until then.
+- 2026-12-23: own-data 06 is live: Vercel starts the hourly job every hour, GitHub is only the backup (DECISIONS #34). Confirmed: scheduled runs at 23:13 and 00:13 UTC, both ok. The best hour to post needs some days of hourly checks before it can say anything.
 - An hourly run may take 300 seconds (32 now). A ticket that adds slow work to the hourly job must keep it well under that; the free plan has 4 CPU hours a month for the whole project.
 - The laptop's old Windows tasks (`\youtubeIQ\hourly` and `daily`) still run on the laptop's own old database, with the same YouTube key and Telegram chat. DECISIONS #8 wanted them removed at the switch to online; `npm run tasks:remove` does it. Not done here: outside this ticket.
 - 2026-12-23: own-data 04 is live: AI jobs in the database, answered by Claude on the laptop; For you topics are the first tool. Details and how to add a tool: "Built" in `tickets/own-data/issues/04-ai-on-the-laptop-queue-and-worker.md`.
-- The worker is not installed on the laptop (see "Waiting for the owner"), so on the live site AI jobs wait. For a test, run it by hand against the preview database: `DATABASE_URL=<preview address> npm run ai-worker`.
-- Not checked yet: a job on the live database. Look at one once the worker is installed.
-- Next: the first "to do" row in `tickets/ORDER.md` (own-data 05, titles, scores, chapters and replies).
-- For own-data 05: the thumbnail score needs pictures in the question; `server/claude.ts` sends text only. The AI routes still answer 501 from the `NOT_YET` list in `server/app.ts`. Chapters can't use the video's captions until your-channel 01.
+- The worker is not installed on the laptop (see "Waiting for the owner"), so on the live site AI jobs wait. For a test, run it by hand against the preview database: `node -e "process.loadEnvFile('server.env'); process.env.DATABASE_URL = process.env.DATABASE_URL_PREVIEW; import('./server/ai-worker.ts')"`.
+- Not checked yet: a job on the live database (own-data 05 was tried through a Vercel preview, with `ai-worker` on the laptop). Look at one once the worker is installed.
+- **Next: row 6 of `tickets/ORDER.md`, keyword-extras 01** (Related, Matching terms and Questions). The buttons are already on the page.
 - For the channel pages (your-channel): answers carry `connected: false` (and `reconnect: true` when Google ended the connection), `missing` (needs the wider permission) or `notice` (why there is nothing). Show that text, never empty numbers.
 - The answers of the Research routes still carry `searchesLeft`; no page reads it (the top bar asks `/api/keywords/limit`). It can go, with the test lines that check it.
 - On a branch preview, or without `TOKEN_KEY`, the "Connect your YouTube channel" link shows its error as plain text instead of a page (as before own-data 02).
-- For keyword-extras 01: the Related, Matching terms and Questions buttons are already on the page.
 - Unfinished "Rising from vidIQ" work is kept on branch `vidiq-data-17-rising` (local only). Don't merge it.
 
 ## Facts the next session needs
 
 - Live site: https://youtube-iq-azure.vercel.app (Vercel project `youtube-iq`). A push to `main` goes live after the GitHub check `check`. Every pushed branch gets a preview.
 - `gh` is at `C:\Program Files\GitHub CLI`. Settings are in the gitignored `server.env`; never print them.
-- Next database migration number: 011. Run it on the preview database first, then on the live one before merging. Migrations only add.
+- Next database migration number: 012. Run it on the preview database first, then on the live one before merging. Migrations only add.
 - Tests: 4 shards with `--test-concurrency=1`. More at once runs the laptop out of memory and gives false failures.
 - YouTube searches: 100 a day, counted apart from the 10,000 units (1 each). The live site and a local app with the same key share Google's real limit but not our counter.
+- The databases are reached through Supabase's pooler, which shares connections: a plain `SET` stays on for the next program. For a read-only look use `BEGIN READ ONLY` ... `COMMIT`, never `SET default_transaction_read_only`: on 2026-12-23 that made the live daily job fail once (run again the same hour, see the Jobs log on GitHub).
+- `server.env` has values in quotes: load it with `process.loadEnvFile('server.env')`, not with `grep` or `cut`, or an error message can print them.
 - `server/store.ts` sends database queries one by one on purpose (Supabase's pooler stalls otherwise).
 
 ## Waiting for the owner

@@ -12,7 +12,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 2 | [Remove vidIQ](own-data/issues/02-remove-vidiq.md) | done |
 | 3 | [My channel straight from Google](own-data/issues/03-my-channel-straight-from-google.md) | done |
 | 4 | [AI on the laptop: queue and worker](own-data/issues/04-ai-on-the-laptop-queue-and-worker.md) | done |
-| 5 | [Titles, scores, chapters and replies from our AI](own-data/issues/05-titles-scores-chapters-and-replies.md) | to do |
+| 5 | [Titles, scores, chapters and replies from our AI](own-data/issues/05-titles-scores-chapters-and-replies.md) | done |
 | 5b | [The hourly job really runs every hour](own-data/issues/06-hourly-job-every-hour.md) | done |
 
 ## 2. The other features
