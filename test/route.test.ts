@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { channelsLink, keywordsLink, parseRoute } from '../web/src/route.ts';
+import { channelsLink, keywordsLink, parseRoute, videoLink } from '../web/src/route.ts';
 
 test('old Outliers and Keywords links redirect to their Research tabs', () => {
   assert.deepEqual(parseRoute('#/outliers'), { route: { page: 'research', tab: 'videos' }, redirect: '#/research/videos' });
@@ -23,6 +23,11 @@ test('the other pages open by their own link, with no redirect', () => {
   for (const page of ['chat', 'feed', 'optimize', 'race-to-4k', 'competitors', 'most-viewed', 'settings', 'channel-settings']) {
     assert.deepEqual(parseRoute('#/' + page), { route: { page } }, page);
   }
+});
+
+test('Optimize can open with one of my videos', () => {
+  assert.deepEqual(parseRoute(videoLink('MzwYKfSxToU')), { route: { page: 'optimize', video: 'MzwYKfSxToU' } });
+  assert.deepEqual(parseRoute('#/optimize?video=../x'), { route: { page: 'optimize' } });
 });
 
 test('Similar thumbnails of a video is its own page', () => {

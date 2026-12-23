@@ -201,7 +201,7 @@ export function App() {
           {route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} breakout={route.breakout} role={me?.role ?? null} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
-            : route.page === 'optimize' ? <Optimize role={me?.role ?? null} />
+            : route.page === 'optimize' ? <Optimize role={me?.role ?? null} video={route.video} />
             : route.page === 'settings' ? <AccountSettings me={me} />
             : route.page === 'channel-settings' ? <ChannelSettings role={me?.role ?? null} />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}

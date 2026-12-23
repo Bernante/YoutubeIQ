@@ -8,6 +8,7 @@ import { parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { scoreTitle, words } from './title-score.ts';
 import { isShort, type Tracker } from './tracker.ts';
 import { clock, parseTranscript, type Line } from './transcript.ts';
+import { CHAPTER_SECONDS, MIN_CHAPTERS } from './video-text.ts';
 import type { VideoInfo, YouTube } from './youtube.ts';
 
 const MAX_TITLE = 100; // YouTube's own limit
@@ -15,7 +16,6 @@ const IDEA_LENGTH = 69;
 const MIN_IDEAS = 5, MAX_IDEAS = 10, SPARE_IDEAS = 3; // spare ones stand in for copies
 const BEST_TITLES = 10, OUTLIER_TITLES = 15, MIN_OUTLIERS = 5;
 const OUTLIER_FROM = 2; // times the channel's usual views
-const MIN_CHAPTERS = 3, CHAPTER_SECONDS = 10; // YouTube's own rules for chapters
 const NEAR_SECONDS = 30; // a time further from every spoken line than this is made up
 const MAX_TRANSCRIPT = 400_000; // characters, about 6 hours of talking
 const REPLIES = 3;

@@ -61,6 +61,11 @@ export type VideoInfo = {
   comments: number | null;
 };
 
+/** What of a video I can change here, with what must be sent along: an update clears what is left out. */
+export type Snippet = { title: string; description: string; tags: string[]; categoryId: string; defaultLanguage?: string; defaultAudioLanguage?: string };
+/** A new thumbnail, as bytes. */
+export type Picture = { type: string; bytes: Uint8Array<ArrayBuffer> };
+
 export type CaptionTrack = { id: string; language: string; automatic: boolean };
 
 export type Comment = {
@@ -128,6 +133,13 @@ function toVideoInfo(v: any): VideoInfo {
   };
 }
 
+function toSnippet({ title, description, tags, categoryId, defaultLanguage, defaultAudioLanguage }: any): Snippet {
+  return {
+    title, description: description ?? '', tags: tags ?? [], categoryId,
+    ...(defaultLanguage ? { defaultLanguage } : {}), ...(defaultAudioLanguage ? { defaultAudioLanguage } : {}),
+  };
+}
+
 function toComment(c: any): Comment {
   const s = c.snippet;
   return {
@@ -140,17 +152,17 @@ function toComment(c: any): Comment {
  * The only code that calls the YouTube Data API. Every call is charged to the quota ledger first. Without `apiKey`,
  * `fetch` adds the owner's sign-in: Google refuses a key and a sign-in of different projects together.
  */
-export function createYouTube(deps: { fetch: (url: URL) => Promise<Response>; apiKey?: string; quota: Quota }) {
+export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => Promise<Response>; apiKey?: string; quota: Quota }) {
   let spent = 0;
 
-  async function ask(endpoint: string, params: Record<string, string>, units: number): Promise<Response> {
+  async function ask(endpoint: string, params: Record<string, string>, units: number, send?: RequestInit): Promise<Response> {
     await deps.quota.charge(units);
     spent += units;
-    const url = new URL(API + endpoint);
+    const url = new URL(endpoint, API);
     for (const [k, v] of Object.entries({ ...params, ...(deps.apiKey ? { key: deps.apiKey } : {}) })) url.searchParams.set(k, v);
     let res: Response;
     try {
-      res = await deps.fetch(url);
+      res = await deps.fetch(url, send);
     } catch (err) {
       if (err instanceof NoAccessError || err instanceof YouTubeError) throw err; // from the sign-in
       throw new YouTubeError(`Can't reach YouTube (${err instanceof Error ? err.message : err}). Check the internet connection.`);
@@ -160,7 +172,7 @@ export function createYouTube(deps: { fetch: (url: URL) => Promise<Response>; ap
     throw new YouTubeError(`YouTube API error: ${body?.error?.message ?? `HTTP ${res.status}`}`, res.status, body?.error?.errors?.[0]?.reason);
   }
 
-  const call = async (endpoint: string, params: Record<string, string>, units: number): Promise<any> => (await ask(endpoint, params, units)).json().catch(() => null);
+  const call = async (endpoint: string, params: Record<string, string>, units: number, send?: RequestInit): Promise<any> => (await ask(endpoint, params, units, send)).json().catch(() => null);
 
   /** channels.list (1 unit). Returns null when no channel matches. `mine`: the channel of the sign-in. */
   async function getChannel(ref: ChannelRef | { mine: true }): Promise<ChannelInfo | null> {
@@ -200,6 +212,23 @@ export function createYouTube(deps: { fetch: (url: URL) => Promise<Response>; ap
       for (const v of body?.items ?? []) out.push(toVideoInfo(v));
     }
     return out;
+  }
+
+  /** videos.list (1 unit) for one video of mine, with what `updateVideo` must send back; null when YouTube doesn't show it. */
+  async function getForEdit(id: string): Promise<{ video: VideoInfo; snippet: Snippet } | null> {
+    const v = (await call('videos', { part: 'snippet,contentDetails,statistics,status,liveStreamingDetails', id }, 1))?.items?.[0];
+    return v ? { video: toVideoInfo(v), snippet: toSnippet(v.snippet) } : null;
+  }
+
+  /** videos.update (50 units, the owner's sign-in): replaces the whole snippet and gives it as YouTube saved it. */
+  async function updateVideo(id: string, snippet: Snippet): Promise<Snippet> {
+    const body = await call('videos', { part: 'snippet' }, 50, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, snippet }) });
+    return body?.snippet ? toSnippet(body.snippet) : snippet;
+  }
+
+  /** thumbnails.set (50 units, the owner's sign-in): puts a new thumbnail on a video. */
+  async function setThumbnail(videoId: string, { type, bytes }: Picture): Promise<void> {
+    await ask('/upload/youtube/v3/thumbnails/set', { videoId, uploadType: 'media' }, 50, { method: 'POST', headers: { 'content-type': type }, body: bytes });
   }
 
   /** YouTube's popular chart for the US, all of it or one category: 1 unit per 50 videos, at most 200 videos. */
@@ -261,7 +290,7 @@ export function createYouTube(deps: { fetch: (url: URL) => Promise<Response>; ap
     return { ids: (body?.items ?? []).map((i: any) => i.id?.channelId).filter(Boolean) };
   }
 
-  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getChart, getChannelKeywords, getComments, getCaptionTracks, getCaptions, searchVideos, searchChannels, unitsSpent: () => spent };
+  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getForEdit, updateVideo, setThumbnail, getChart, getChannelKeywords, getComments, getCaptionTracks, getCaptions, searchVideos, searchChannels, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;

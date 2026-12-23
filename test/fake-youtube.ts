@@ -8,7 +8,7 @@ export function fakeChannel(n: number, handle: string, title = `Channel ${n}`): 
 
 export type FakeVideo = {
   id: string; channelId: string; title: string; publishedAt: string; durationSec: number;
-  views: number; likes: number | null; comments: number; tags?: string[]; description?: string; upcoming?: boolean; categoryId?: string; language?: string;
+  views: number; likes: number | null; comments: number; tags?: string[]; description?: string; upcoming?: boolean; categoryId?: string; language?: string; titleLanguage?: string;
   /** Not public: only a request signed in as the owner sees it (an unlisted one also by its ID). */
   privacy?: 'private' | 'unlisted'; publishAt?: string;
 };
@@ -44,7 +44,7 @@ function videoItem(v: FakeVideo, channels: FakeChannel[]) {
     snippet: {
       title: v.title, description: v.description ?? '', publishedAt: v.publishedAt, channelId: v.channelId, tags: v.tags,
       channelTitle: channels.find((c) => c.id === v.channelId)?.title ?? '', categoryId: v.categoryId ?? '22',
-      liveBroadcastContent: v.upcoming ? 'upcoming' : 'none', ...(v.language ? { defaultAudioLanguage: v.language } : {}),
+      liveBroadcastContent: v.upcoming ? 'upcoming' : 'none', ...(v.language ? { defaultAudioLanguage: v.language } : {}), ...(v.titleLanguage ? { defaultLanguage: v.titleLanguage } : {}),
       thumbnails: { medium: { url: `https://i.ytimg.com/${v.id}.jpg` } },
     },
     contentDetails: { duration: isoDuration(v.durationSec) },
@@ -56,7 +56,17 @@ function videoItem(v: FakeVideo, channels: FakeChannel[]) {
 /** US popular charts by category ('all', '28', '24'). A category left out answers 404, as YouTube does without a chart. */
 export type FakeCharts = Record<string, FakeVideo[]>;
 
-/** A stand-in YouTube Data API: channels.list, playlistItems.list (uploads) and videos.list (by id, and the popular charts). */
+/** videos.update for the snippet, as YouTube does it: what is left out is cleared, the spoken language becomes en-US. */
+function updateVideo(videos: FakeVideo[], body: any): FakeVideo | string {
+  const v = videos.find((x) => x.id === body.id), s = body.snippet;
+  if (!v) return 'videoNotFound';
+  if (!s?.title || /[<>]/.test(s.title)) return 'invalidTitle';
+  if (!s.categoryId) return 'invalidCategoryId';
+  Object.assign(v, { title: s.title, description: s.description, tags: s.tags, categoryId: s.categoryId, language: s.defaultAudioLanguage ?? 'en-US', titleLanguage: s.defaultLanguage ?? v.titleLanguage });
+  return v;
+}
+
+/** A stand-in YouTube Data API: channels.list, playlistItems.list (uploads), videos.list (by id, and the popular charts), videos.update and thumbnails.set. */
 export function fakeYouTube(channels: FakeChannel[], videos: FakeVideo[] = [], charts: FakeCharts = { all: [], 28: [], 24: [] }): Responder {
   return (url, init) => {
     if (url.origin !== 'https://www.googleapis.com') return undefined;
@@ -82,7 +92,16 @@ export function fakeYouTube(channels: FakeChannel[], videos: FakeVideo[] = [], c
           .map((v) => ({ contentDetails: { videoId: v.id, videoPublishedAt: v.upcoming ? undefined : v.publishedAt } }));
         return { items, ...(from + max < all.length ? { nextPageToken: String(from + max) } : {}) };
       }
+      case '/upload/youtube/v3/thumbnails/set': {
+        if (!signedIn || init?.method !== 'POST' || !(init.body as Uint8Array)?.length) return Response.json({ error: { message: 'bad upload' } }, { status: 400 });
+        return { kind: 'youtube#thumbnailSetResponse', items: [{}] };
+      }
       case '/youtube/v3/videos':
+        if (init?.method === 'PUT') {
+          if (!signedIn || url.searchParams.get('part') !== 'snippet') return Response.json({ error: { message: 'bad update' } }, { status: 403 });
+          const saved = updateVideo(videos, JSON.parse(String(init.body)));
+          return typeof saved === 'string' ? Response.json({ error: { message: saved, errors: [{ reason: saved }] } }, { status: 400 }) : videoItem(saved, channels);
+        }
         if (url.searchParams.get('chart') === 'mostPopular') {
           if (url.searchParams.get('regionCode') !== 'US') return Response.json({ error: { message: 'wrong region' } }, { status: 400 });
           const chart = charts[url.searchParams.get('videoCategoryId') ?? 'all'];
