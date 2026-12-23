@@ -78,6 +78,16 @@ Not built, and why (DECISIONS #32, 2026-12-23):
 - **AI video, voice and music** (thumbnails-video 09): every good source is paid per second.
 - **Instagram windows and watermark** (other-sites 06): vidIQ's own log-in, Boost and billing windows.
 
+## For the coordinator chat
+
+One chat starts a new session for every row of `tickets/ORDER.md`, checks it, then starts the next one. It hands over to a new chat after 8 tickets.
+
+- 2026-12-23: the second coordinator chat checked rows 5b and 5 to 12: git, the GitHub check, the live site's answer, the row and this handoff. Next: row 13.
+- The app starts a session only on the owner's own words in that chat, or on its own note that a session of that chat finished. After a message from another session it refuses. So never ask a ticket session to message you; end the turn and wait for the app's note.
+- A ticket session that waits for a check in the background ends its turn too early, and its real end may bring no note. Say in every brief: wait in the foreground (`gh run watch <run id> --exit-status`) and end the turn only when everything is done. If it still happens, send that session one message to finish in one turn.
+- Every brief also says: only this ticket, `docs/agents/build-one-ticket.md`, this file, never `/compact`, no other sessions, no questions, the preview database for tests, no change to a real video, nothing from `server.env`.
+- Before starting a session, check that no other chat is starting tickets in this folder.
+
 ## How to end a session
 
 1. Tests pass, review findings fixed, branch pushed, preview Ready, merged to `main`, live site checked.
