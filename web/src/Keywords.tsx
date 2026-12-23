@@ -81,11 +81,12 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
   /** A searched keyword: always the first row, whatever the filters; its ideas are free, so they show even without its score. */
   const searched = sub === 'for-you' && !!q;
   const related = searched && kind === 'related';
-  const self = searched && (result || list) ? { ...list?.rows[0], ...(result ? { keyword: result.keyword.keyword, words: result.keyword.words, score: result.keyword } : {}) } as Idea : null;
   const found = list?.rows.slice(1) ?? [];
   const kept = ideas ? forYou?.ideas : saved;
-  const rows: Idea[] = self ? [self, ...filterKeywords(found, filters)] : searched ? [] : filterKeywords(kept ?? [], filters);
   const loading = searched ? !result && !error : !kept;
+  const self: Idea | null = !searched || loading ? null
+    : { ...(list?.rows[0] ?? { keyword: q, words: q.trim().split(/\s+/).length, score: null }), ...(result && { keyword: result.keyword.keyword, score: result.keyword }) };
+  const rows: Idea[] = self ? [self, ...filterKeywords(found, filters)] : searched ? [] : filterKeywords(kept ?? [], filters);
   const columns = ideas || related ? 8 : 7;
 
   return (
@@ -105,12 +106,12 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
       {((ideas && forYou?.ideas.length) || (sub === 'saved' && saved?.length)) ? <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows} filename={ideas ? 'keywords-for-you.csv' : 'saved-keywords.csv'} /> : null}
 
       {searched && result && <Summary score={result.keyword} />}
-      {searched && !loading && (
+      {self && (
         <>
           <div className="subtabs" role="group" aria-label="Keyword ideas">
             {(Object.keys(LISTS) as ListName[]).map((k) => <button key={k} className={'subtab' + (k === kind ? ' on' : '')} aria-pressed={k === kind} onClick={() => setKind(k)}>{LISTS[k]}</button>)}
           </div>
-          {self && <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows} filename={`${kind}-${self.keyword.replace(/[^\p{L}\p{N}]+/gu, '-')}.csv`} />}
+          <KeywordFilterRow filters={filters} onChange={setFilters} rows={list ? rows : [] /* nothing to copy yet */} filename={`${kind}-${self.keyword.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')}.csv`} />
           {list?.incomplete && <p className="hint" role="status">YouTube's autocomplete did not answer every time, so some ideas are missing. Reload the page to try again.</p>}
           {listError && <p className="notice notice--error">{listError}</p>}
         </>
@@ -126,7 +127,7 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
       ) : ideas && forYou && !forYou.ideas.length ? null // ForYouStatus shows the empty state
       : sub === 'saved' && saved?.length === 0 ? (
         <ComingSoon icon={Bookmark} title="No saved keywords yet" text="Use the bookmark on any keyword row to save it here. Saved keywords stay until you remove them." />
-      ) : (searched ? !!self || loading : !error || sub === 'saved') ? (
+      ) : searched || !error || sub === 'saved' ? (
         <table className={'table table--kw' + (ideas ? ' table--topics' : related ? ' table--related' : '')}>
           <thead>
             <tr>
@@ -156,7 +157,7 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
                       <td title={`${r.score.competition} / 100`}>{level(r.score.competition)}</td>
                       <td><strong>{Math.round(r.score.overall)}</strong></td>
                     </>
-                  ) : (
+                  ) : r === self ? <td colSpan={3} className="hint">No score yet</td> : (
                     <td colSpan={3}><a className="score-link" href={link(r.keyword)} title={SEARCH_COST}>Get scores · 1 search</a></td>
                   )}
                   <td>{r.words}</td>
@@ -168,8 +169,8 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
                   </td>
                 </tr>
               ))}
-            {searched && !loading && list && rows.length === 1 && <tr><td colSpan={columns} className="hint">{found.length ? 'No ideas match these filters. A score filter hides ideas without scores.' : list.incomplete ? 'No ideas came back.' : "YouTube's autocomplete has no ideas for this list."}</td></tr>}
-            {searched && !loading && !list && !listError && <tr><td colSpan={columns}><span className="skeleton skeleton--line" /></td></tr>}
+            {self && list && rows.length === 1 && <tr><td colSpan={columns} className="hint">{found.length ? 'No ideas match these filters. A score filter hides ideas without scores.' : list.incomplete ? 'No ideas came back.' : "YouTube's autocomplete has no ideas for this list."}</td></tr>}
+            {self && !list && !listError && <tr><td colSpan={columns}><span className="skeleton skeleton--line" /></td></tr>}
           </tbody>
         </table>
       ) : null}
