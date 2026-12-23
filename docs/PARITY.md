@@ -56,7 +56,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Setup keywords / setup competitors | Same | your-channel 11 |
 | Subscribers page | Dropped | own-data 02: page removed. No public source says who else your viewers watch |
 | Compare views | Same | your-channel 11 |
-| Optimize video list | Own data | data: own-data 03: public videos straight from YouTube (`/api/my-channel/videos`), and each one's Analytics numbers (`/api/my-channel/video-numbers`); private, unlisted and scheduled ones need the wider Google permission of your-channel 01; page: your-channel 02 |
+| Optimize video list | Own data | data: own-data 03: my videos straight from YouTube (`/api/my-channel/videos`), and each one's Analytics numbers (`/api/my-channel/video-numbers`); private, unlisted and scheduled ones too once the owner allows it at Google (your-channel 01); page: your-channel 02 |
 | Unlock video (credits) | Dropped | no credits (DECISIONS #31) |
 | Video detail drawer | Same | your-channel 03 |
 | Title score and title suggestions | Own data | data: own-data 05: score from fixed rules at once, the AI's reasons after it (`/api/ai/title-score`); 5 to 10 ideas with scores from my best titles and the topic's outliers, 1 search (`/api/ai/titles`); page: ai-tools 02 |
@@ -68,7 +68,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Reviews | Same | ai-tools 14 |
 | Thumbnails page | Own data | page: thumbnails-video 03; no free source of AI-made pictures (DECISIONS #31) |
 | YT preview | Same | thumbnails-video 02 |
-| Channel settings (connect the channel once) | Own data | built (own-data 02): the channel and its one Google connection: connect, re-authenticate, remove; also a card in Account Settings. One channel (DECISIONS #5), so no Add Channel. Wider permission: your-channel 01 |
+| Channel settings (connect the channel once) | Own data | built (own-data 02): the channel and its one Google connection: connect, re-authenticate, remove; also a card in Account Settings. One channel (DECISIONS #5), so no Add Channel. your-channel 01: what the connection may do, when it runs out, and the permission for private videos, captions and publishing |
 | Shared sidebar (every page in this section) | Own data | built; since own-data 02 without Upgrade, Learn and Subscribers, and the foot shows who is signed in |
 | AI Coach chat | Own data | ai-tools 08 |
 | AI Coach modes (Regular, Deep thinking, MAX) | Own data | ai-tools 08 |
@@ -125,7 +125,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Shorts pre-publish forecast | Own data | ai-tools 13 |
 | Video packages (title + thumbnail sets) | Own data | thumbnails-video 05 |
 | Channel insights via the extension (YouTube Studio data) | Own data | extension-studio 05 |
-| Transcript pipeline for chapters | Own data | own captions need the wider Google permission of your-channel 01; until then `/api/videos/:id/transcript` says so (own-data 03); chapters from a pasted transcript with times: own-data 05 (`/api/ai/chapters`); page: ai-tools 03 |
+| Transcript pipeline for chapters | Own data | own captions as timed lines once the owner allows it at Google: your-channel 01 (`/api/videos/:id/transcript`); chapters from them or from a pasted transcript with times: `/api/ai/chapters` (own-data 05); page: ai-tools 03 |
 | Likeness photo, subject images, face enhancer | Own data | thumbnails-video 04 |
 | Background AI audit trigger | Own data | ai-tools 13 |
 | Video metadata snapshots | Same | your-channel 03 |
