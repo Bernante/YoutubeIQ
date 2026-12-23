@@ -4,6 +4,7 @@ import { BulkKeywords } from './BulkKeywords.tsx';
 import { api, quotaChanged, SEARCH_COST, type Me } from './api.ts';
 import { DEMAND, demandText, ForYouStatus, KeywordFilterRow, ManageTopics, type ForYouList, type Idea } from './ForYouKeywords.tsx';
 import { DEMAND_LABEL, filterKeywords, NO_FILTERS } from './keyword-filters.ts';
+import { KeywordTrend } from './KeywordTrend.tsx';
 import { RisingKeywords } from './RisingKeywords.tsx';
 import { keywordLink as link } from './route.ts';
 import { TopSearchTerms } from './TopSearchTerms.tsx';
@@ -115,6 +116,7 @@ export function Keywords({ q, terms, role }: { q?: string; terms?: string[]; rol
       {((ideas && forYou?.ideas.length) || (sub === 'saved' && saved?.length)) ? <KeywordFilterRow filters={filters} onChange={setFilters} rows={rows} filename={ideas ? 'keywords-for-you.csv' : 'saved-keywords.csv'} /> : null}
 
       {searched && result && <Summary score={result.keyword} />}
+      {searched && !loading && <KeywordTrend key={q} keyword={q} />}
       {self && (
         <>
           <div className="subtabs" role="group" aria-label="Keyword ideas">

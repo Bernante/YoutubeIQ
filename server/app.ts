@@ -286,6 +286,12 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/keywords/rising') {
       return sendJson(res, 200, await rising.page(parseRisingQuery(url.searchParams)));
     }
+    if (req.method === 'GET' && path === '/api/keywords/trend') {
+      const q = url.searchParams.get('q') ?? '';
+      if (!q.trim()) throw new BadRequestError('Type a keyword (?q=...)');
+      return sendJson(res, 200, await rising.trend(q));
+    }
+    if (req.method === 'GET' && path === '/api/keywords/trending') return sendJson(res, 200, await rising.trending());
     if (req.method === 'GET' && path === '/api/keywords/list') {
       const q = url.searchParams.get('q') ?? '';
       if (!q.trim()) throw new BadRequestError('Type a keyword (?q=...)');

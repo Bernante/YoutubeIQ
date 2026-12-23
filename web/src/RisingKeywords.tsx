@@ -20,8 +20,8 @@ const LANGUAGES: Record<RisingQuery['language'], string> = {
   it: 'Italian', ja: 'Japanese', ko: 'Korean', tr: 'Turkish',
 };
 const link = (keyword: string) => '#/research/keywords?q=' + encodeURIComponent(keyword);
-const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-const tone = (x: number | null) => (!x ? '' : x > 0 ? 'gain' : 'loss');
+export const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+export const tone = (x: number | null) => (!x ? '' : x > 0 ? 'gain' : 'loss');
 
 /** What each sortable column sorts by; a missing number sorts last. */
 const SORT_VALUE: Record<SortId, (r: Row) => number | string | null> = {

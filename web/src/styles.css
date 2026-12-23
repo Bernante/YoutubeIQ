@@ -333,8 +333,8 @@ button { font: inherit; }
 .chart-table summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 8px; }
 
 .growth-select { max-width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--ink); font: inherit; cursor: pointer; }
-.table--kw .gain { color: var(--accent); }
-.table--kw .loss { color: var(--danger); }
+:is(.table--kw, .kw-trend) .gain { color: var(--accent); }
+:is(.table--kw, .kw-trend) .loss { color: var(--danger); }
 
 /* Most Viewed (search + view switch, count, cards 3 across with the numbers on the thumbnail) */
 .popover--right { left: auto; right: 0; }
@@ -417,6 +417,11 @@ button { font: inherit; }
 .kw-summary { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
 .kw-summary .stat-tile { width: 200px; }
 .kw-summary small { color: var(--muted); font-size: 12px; font-weight: 500; }
+/* Views per hour over time (keyword-extras 03): the number beside its line. */
+.kw-trend { display: flex; flex-wrap: wrap; gap: 16px 24px; margin-bottom: 24px; }
+.kw-trend .stat-tile { width: 200px; }
+.trend-chart { flex: 1 1 280px; min-width: 0; max-width: 640px; }
+.trend-skeleton { width: 200px; height: 109px; }
 .skeleton--line { height: 16px; }
 .score-link { color: var(--muted); font-size: 12px; }
 .score-link:hover { color: var(--accent); }
