@@ -47,7 +47,7 @@ Each ticket's acceptance list adds the details.
 | Ticket | Title | Blocked by | Status |
 |---|---|---|---|
 | 01 | Related, Matching terms and Questions | None (can start immediately) | done |
-| 02 | Bulk keyword search and Compare | 01 (Related, Matching terms and Questions) | ready-for-agent |
+| 02 | Bulk keyword search and Compare | 01 (Related, Matching terms and Questions) | done |
 | 03 | Keyword trend: views per hour over time | v1-data-core 14 (Rising keywords) | ready-for-agent |
 | 04 | Breakout channels and channel filters | None (can start immediately) | ready-for-agent |
 | 05 | Similar thumbnails | None (can start immediately) | needs-info |
