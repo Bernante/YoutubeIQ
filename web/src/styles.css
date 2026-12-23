@@ -68,7 +68,7 @@ button { font: inherit; }
 /* The keyword box: chips, then the input, on one line that scrolls sideways. */
 .search-chips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .search-chips input { flex: 1 0 140px; }
-.search-chip { flex: none; gap: 4px; padding-right: 4px; color: var(--ink); white-space: nowrap; }
+.search-chips .search-chip { flex: none; gap: 4px; padding-right: 4px; color: var(--ink); white-space: nowrap; }
 .chip-x { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .chip-x:hover { color: var(--ink); }
 .quota { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
@@ -252,6 +252,7 @@ button { font: inherit; }
 .table--compare th, .table--compare td { min-width: 150px; text-align: left; }
 .table--compare th:first-child { position: sticky; left: 0; z-index: 1; min-width: 130px; border-radius: 0; }
 .table--compare td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.compare-reason { position: sticky; left: 0; margin-top: 8px; }
 .compare-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; max-width: 220px; color: var(--ink); white-space: normal; overflow-wrap: anywhere; }
 .table--top3 { max-width: 1088px; table-layout: fixed; }
 .table--top3 th:first-child { width: 50%; }

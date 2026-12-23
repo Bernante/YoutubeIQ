@@ -35,7 +35,7 @@ test('opening several keywords says which ones cost a search and spends nothing'
 test('confirming scores every keyword, in the given order; opening them again is free', async (t) => {
   const h = await startTestApp({ now: NOW, fixtures: fakeKeywords({ results: results('claude code', 'ai agents') }) });
   t.after(h.close);
-  const { status, body } = await h.send('POST', '/api/keywords/bulk', { keywords: ['AI agents', 'claude code'] });
+  const { status, body } = await h.send('POST', '/api/keywords/bulk', { keywords: ['AI agents', 'claude code'], cost: 2 });
   assert.equal(status, 200);
   assert.deepEqual(body.rows.map((r: any) => [r.keyword, r.score.demand, r.score.competition, r.free, r.error]), [
     ['ai agents', 240_000, 33.2, true, null],
@@ -53,7 +53,7 @@ test("when the day's searches run out halfway, finished and free keywords have s
   t.after(h.close);
   for (const topic of topics(98)) await h.get('/api/keywords?q=' + encodeURIComponent(topic));
 
-  const { status, body } = await h.send('POST', '/api/keywords/bulk', { keywords: ['one', 'two', 'three', 'four', 'topic 1'] });
+  const { status, body } = await h.send('POST', '/api/keywords/bulk', { keywords: ['one', 'two', 'three', 'four', 'topic 1'], cost: 2 });
   assert.equal(status, 200);
   assert.deepEqual(body.rows.map((r: any) => [r.keyword, r.score !== null]), [['one', true], ['two', true], ['three', false], ['four', false], ['topic 1', true]]);
   assert.match(body.rows[2].error, /All 100 keyword searches for today are used/);
@@ -69,10 +69,28 @@ test('one keyword that YouTube fails does not stop the others, and gives its sea
     fixtures: (url, init) => url.pathname === '/youtube/v3/search' && url.searchParams.get('q') === 'broken' ? new Response('{"error":{"code":500}}', { status: 500 }) : fake(url, init),
   });
   t.after(h.close);
-  const { status, body } = await h.send('POST', '/api/keywords/bulk', { keywords: ['broken', 'good'] });
+  const { status, body } = await h.send('POST', '/api/keywords/bulk', { keywords: ['broken', 'good'], cost: 2 });
   assert.equal(status, 200);
   assert.deepEqual(body.rows.map((r: any) => [r.keyword, r.score !== null, r.error !== null]), [['broken', false, true], ['good', true, false]]);
   assert.equal(body.searches.left, 99);
+});
+
+test('a click never spends more than the page showed: when the cost has grown since, nothing is spent and the new cost comes back', async (t) => {
+  const h = await startTestApp({ now: NOW, fixtures: fakeKeywords({ results: results('claude code', 'ai agents') }) });
+  t.after(h.close);
+  await h.get('/api/rank?video=MzwYKfSxToU&keyword=claude%20code'); // free to score, for 24 hours
+  h.clock.advance(25 * 3_600_000);
+
+  const stale = await h.send('POST', '/api/keywords/bulk', { keywords: ['claude code', 'ai agents'], cost: 1 });
+  assert.equal(stale.status, 200);
+  assert.equal(stale.body.costChanged, true);
+  assert.deepEqual(stale.body.rows.map((r: any) => [r.score, r.free]), [[null, false], [null, false]]);
+  assert.equal(searchCalls(h), 1); // only the rank check's
+
+  const agreed = await h.send('POST', '/api/keywords/bulk', { keywords: ['claude code', 'ai agents'], cost: 2 });
+  assert.equal(agreed.body.costChanged, false);
+  assert.equal(searchCalls(h), 3);
+  assert.equal((await h.send('POST', '/api/keywords/bulk', { keywords: ['n8n'] })).status, 400); // no cost agreed
 });
 
 test('at most 10 keywords, and at least one; a refused list spends nothing', async (t) => {
@@ -80,7 +98,7 @@ test('at most 10 keywords, and at least one; a refused list spends nothing', asy
   t.after(h.close);
   assert.equal((await h.get(bulk(...topics(10), 'Topic 1'))).status, 200); // 10 different ones
   for (const keywords of [topics(11), [], [' '], 'claude', [1], undefined]) {
-    const refused = await h.send('POST', '/api/keywords/bulk', { keywords });
+    const refused = await h.send('POST', '/api/keywords/bulk', { keywords, cost: 10 });
     assert.equal(refused.status, 400, JSON.stringify(keywords));
     assert.match(refused.body.error, /1 to 10 keywords/);
   }

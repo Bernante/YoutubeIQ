@@ -5,7 +5,7 @@ import { toCsv } from '../../server/csv.ts';
 import { SEARCH_LIMIT } from '../../server/searches.ts';
 import { AiJobStatus, isOpen } from './AiJob.tsx';
 import { api, quotaChanged, type Me } from './api.ts';
-import { DEMAND_LABEL, NO_FILTERS, type KeywordFilters } from './keyword-filters.ts';
+import { DEMAND_LABEL, demandOf, NO_FILTERS, type KeywordFilters } from './keyword-filters.ts';
 import type { KeywordScore } from './Keywords.tsx';
 import { Chip } from './Outliers.tsx';
 import { n } from './video.tsx';
@@ -178,7 +178,7 @@ export function KeywordFilterRow({ filters, onChange, rows, filename, growth, cs
       <span className="push" />
       <CopyExport keywords={rows.map((r) => r.keyword)} filename={filename} csv={csv ?? [
         ['Keyword', related ? 'Related score' : 'Topic', DEMAND_LABEL, 'Competition', 'Overall', 'Number of words'],
-        ...rows.map((r) => [r.keyword, related ? String(r.related ?? '') : r.topic ?? '', r.score ? String(r.score.rare ? 0 : r.score.demand) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
+        ...rows.map((r) => [r.keyword, related ? String(r.related ?? '') : r.topic ?? '', r.score ? String(demandOf(r.score)) : '', String(r.score?.competition ?? ''), String(r.score?.overall ?? ''), String(r.words)]),
       ]} />
     </div>
   );

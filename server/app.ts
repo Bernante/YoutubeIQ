@@ -292,7 +292,7 @@ export function createApp(deps: AppDeps) {
       return sendJson(res, 200, await keywords.list(q, url.searchParams.get('tab') ?? ''));
     }
     if (req.method === 'GET' && path === '/api/keywords/bulk') return sendJson(res, 200, await keywords.bulk(url.searchParams.getAll('terms')));
-    if (req.method === 'POST' && path === '/api/keywords/bulk') return sendJson(res, 200, await keywords.scoreBulk((await readJson(req)).keywords));
+    if (req.method === 'POST' && path === '/api/keywords/bulk') return sendJson(res, 200, await keywords.scoreBulk(await readJson(req)));
     if (req.method === 'GET' && path === '/api/keywords/limit') return sendJson(res, 200, await searches.limit());
     if (req.method === 'GET' && path === '/api/keywords') {
       const q = url.searchParams.get('q') ?? '';

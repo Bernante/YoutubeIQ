@@ -3,7 +3,7 @@ import { TrendingUp } from 'lucide-react';
 import type { RisingQuery, RisingSource } from '../../server/rising.ts';
 import { api, SEARCH_COST } from './api.ts';
 import { DEMAND, demandText, KeywordFilterRow } from './ForYouKeywords.tsx';
-import { DEMAND_LABEL, filterKeywords, NO_FILTERS, shownPercent } from './keyword-filters.ts';
+import { DEMAND_LABEL, demandOf, filterKeywords, NO_FILTERS, shownPercent } from './keyword-filters.ts';
 import { level, type KeywordScore } from './Keywords.tsx';
 
 type Row = {
@@ -25,7 +25,7 @@ const tone = (x: number | null) => (!x ? '' : x > 0 ? 'gain' : 'loss');
 
 /** What each sortable column sorts by; a missing number sorts last. */
 const SORT_VALUE: Record<SortId, (r: Row) => number | string | null> = {
-  keyword: (r) => r.keyword, volume: (r) => (r.score ? (r.score.rare ? 0 : r.score.demand) : null),
+  keyword: (r) => r.keyword, volume: (r) => (r.score ? demandOf(r.score) : null),
   competition: (r) => r.score?.competition ?? null, growth: (r) => r.growth, vph: (r) => r.vph, vphGrowth: (r) => r.vphGrowth,
 };
 

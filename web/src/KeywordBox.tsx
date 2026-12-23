@@ -49,7 +49,7 @@ export function KeywordBox({ keywords }: { keywords: string[] }) {
           </span>
         ))}
         <input ref={input} value={draft} placeholder={keywords.length ? 'Add more...' : 'Search for a winning keyword'} aria-label="Add a keyword" enterKeyHint="enter"
-          onChange={(e) => { e.target.setCustomValidity(''); if (e.target.value.includes(',')) add(e.target.value); else setDraft(e.target.value); }}
+          onChange={(e) => { e.target.setCustomValidity(''); if (e.target.value.includes(',') && keywords.length < MAX_KEYWORDS) add(e.target.value); else setDraft(e.target.value); }}
           onKeyDown={backspace} onPaste={paste} />
       </div>
     </form>

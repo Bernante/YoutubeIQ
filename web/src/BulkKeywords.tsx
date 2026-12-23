@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, quotaChanged } from './api.ts';
-import { bestOf, bulkCsv, costText, demandOf, type BulkRow } from './bulk-keywords.ts';
+import { bestOf, bulkCsv, costText, count, type BulkRow } from './bulk-keywords.ts';
 import { CopyExport, DEMAND, demandText } from './ForYouKeywords.tsx';
-import { DEMAND_LABEL } from './keyword-filters.ts';
+import { DEMAND_LABEL, demandOf } from './keyword-filters.ts';
 import { level, ScoreCells, ScoreNote, type KeywordScore } from './Keywords.tsx';
 import { keywordLink } from './route.ts';
 
@@ -11,24 +11,28 @@ type Bulk = { rows: BulkRow[]; searches: { left: number; resetsAt: string } };
 /** Several keywords: what scoring them costs, then their scores as a list or side by side. `saveButton`: a keyword's bookmark. */
 export function BulkKeywords({ terms, saveButton, onScored }: { terms: string[]; saveButton: (keyword: string) => ReactNode; onScored: () => void }) {
   const [view, setView] = useState<'results' | 'compare'>('results');
-  const [data, setData] = useState<Bulk | null>(null);
+  const [loaded, setLoaded] = useState<(Bulk & { path: string }) | null>(null);
+  const [reloads, setReloads] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** How many keywords are being scored now; the chips may change meanwhile. */
+  const [scoring, setScoring] = useState(0);
+  /** Why keywords could not be scored, until they are. */
+  const [reasons, setReasons] = useState(new Map<string, string | null>());
   const path = '/api/keywords/bulk?' + new URLSearchParams(terms.map((k) => ['terms', k]));
 
+  useEffect(() => { setError(null); }, [path]);
   useEffect(() => {
-    setData(null);
-    setError(null);
     const ctrl = new AbortController();
     api<Bulk>('GET', path, undefined, ctrl.signal).then((d) => {
       // One keyword that costs nothing: straight to its own page, with its ideas.
       if (d.rows.length === 1 && d.rows[0].free) location.replace(keywordLink(d.rows[0].keyword));
-      else setData(d);
+      else setLoaded({ ...d, path });
     }, (e: Error) => { if (e.name !== 'AbortError') setError(`Couldn't load your keywords: ${e.message}`); });
     return () => ctrl.abort();
-  }, [path]);
+  }, [path, reloads]);
 
-  const rows = data?.rows ?? [];
+  const data = loaded?.path === path ? loaded : null;
+  const rows = data?.rows.map((r) => ({ ...r, error: r.score ? null : reasons.get(r.keyword) ?? null })) ?? [];
   const missing = rows.filter((r) => !r.score);
   const cost = missing.filter((r) => !r.free).length;
   const left = data?.searches.left ?? 0;
@@ -36,21 +40,17 @@ export function BulkKeywords({ terms, saveButton, onScored }: { terms: string[];
 
   async function getScores() {
     if (rows.length === 1) { location.hash = keywordLink(rows[0].keyword); return; }
-    setBusy(true);
+    setScoring(missing.length);
     setError(null);
-    /** Puts new answers into the list on screen, which may have changed since the click. */
-    const merge = (d: Bulk) => setData((now) => {
-      const fresh = new Map(d.rows.map((r) => [r.keyword, r]));
-      return now && { rows: now.rows.map((r) => fresh.get(r.keyword) ?? r), searches: d.searches };
-    });
     try {
-      // Only the ones without a score: never more than the cost shown.
-      merge(await api<Bulk>('POST', '/api/keywords/bulk', { keywords: missing.map((r) => r.keyword) }));
+      const done = await api<Bulk & { costChanged: boolean }>('POST', '/api/keywords/bulk', { keywords: missing.map((r) => r.keyword), cost: spends });
+      setReasons((old) => new Map([...old, ...done.rows.map((r) => [r.keyword, r.error] as const)]));
+      if (done.costChanged) setError('Nothing was spent: the cost has changed since this page opened. Check the new cost, then click again.');
     } catch (err) {
       setError(`Not every keyword was scored: ${(err as Error).message}`);
-      await api<Bulk>('GET', path).then(merge, () => {}); // the finished ones are kept on the server
     }
-    setBusy(false);
+    setScoring(0);
+    setReloads((n) => n + 1); // the finished ones are kept on the server
     quotaChanged();
     onScored();
   }
@@ -70,11 +70,11 @@ export function BulkKeywords({ terms, saveButton, onScored }: { terms: string[];
       </div>
       {missing.length > 0 && (
         <div className="notice kw-status kw-outdated" role="status">
-          <span>{busy ? `Scoring ${missing.length === 1 ? 'one keyword' : `${missing.length} keywords, one after the other`}…` : costText(rows, left)}
-            {!busy && cost > left && ` Searches reset ${new Date(data!.searches.resetsAt).toLocaleString()}.`}</span>
+          <span>{scoring ? `Scoring ${scoring === 1 ? 'one keyword' : `${scoring} keywords, one after the other`}…` : costText(rows, left)}
+            {!scoring && cost > left && ` Searches reset ${new Date(data!.searches.resetsAt).toLocaleString()}.`}</span>
           {(left > 0 || cost < missing.length || !multiple) && (
-            <button className="btn btn--primary" onClick={getScores} disabled={busy}>
-              {!left && !multiple ? 'Show its ideas · free' : `Get scores · ${spends ? `${spends} search${spends === 1 ? '' : 'es'}` : 'free'}`}
+            <button className="btn btn--primary" onClick={getScores} disabled={scoring > 0}>
+              {scoring ? 'Scoring…' : !left && !multiple ? 'Show its ideas · free' : `Get scores · ${spends ? count(spends, 'search') : 'free'}`}
             </button>
           )}
         </div>
@@ -138,6 +138,7 @@ function Compare({ rows, saveButton }: { rows: BulkRow[]; saveButton: (keyword: 
           <tr><th scope="row">Number of words</th>{rows.map((r) => <td key={r.keyword}>{r.words}</td>)}</tr>
         </tbody>
       </table>
+      {rows.map((r) => r.error && <p key={r.keyword} className="hint compare-reason">{r.keyword}: {r.error}</p>)}
     </div>
   );
 }

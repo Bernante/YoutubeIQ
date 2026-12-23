@@ -1,11 +1,8 @@
 import type { KeywordScore } from '../../server/keywords.ts';
-import { DEMAND_LABEL } from './keyword-filters.ts';
+import { DEMAND_LABEL, demandOf } from './keyword-filters.ts';
 
 /** One keyword of a bulk search. `free`: scoring it costs no search; `error`: why it could not be scored just now. */
 export type BulkRow = { keyword: string; words: number; score: KeywordScore | null; free: boolean; error: string | null };
-
-/** Views per month as a number: 0 for a rarely searched keyword. */
-export const demandOf = (score: KeywordScore) => (score.rare ? 0 : score.demand);
 
 /** The best of each number among the scored keywords; null with fewer than two of them. */
 export function bestOf(rows: BulkRow[]): { demand: number; competition: number; overall: number } | null {
@@ -27,7 +24,8 @@ export const bulkCsv = (rows: BulkRow[]): string[][] => [
   ]),
 ];
 
-const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : what.endsWith('h') ? 'es' : 's'}`;
+/** "1 search", "2 searches". */
+export const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : what.endsWith('h') ? 'es' : 's'}`;
 
 /** What scoring the list costs, said before the click that spends it. `left`: the day's searches left. */
 export function costText(rows: BulkRow[], left: number): string {

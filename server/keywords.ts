@@ -189,10 +189,16 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
     };
   }
 
-  /** Scores several keywords, one by one in the given order; one that fails says why and the rest go on. */
-  async function scoreBulk(raw: unknown) {
+  /**
+   * Scores several keywords, one by one in the given order; one that fails says why and the rest go on. `cost`: the
+   * searches the page showed before the click. When it takes more by now, nothing is spent (`costChanged`).
+   */
+  async function scoreBulk({ keywords, cost }: Record<string, unknown>) {
+    if (!Number.isInteger(cost)) throw new InputError('Send the cost the page showed, in searches.');
+    const before = await bulk(keywords);
+    if (Math.min(before.rows.filter((r) => !r.free).length, before.searches.left) > (cost as number)) return { ...before, costChanged: true };
     const errors = new Map<string, string>();
-    for (const keyword of bulkList(raw)) {
+    for (const { keyword } of before.rows) {
       try {
         await score(keyword);
       } catch (err) {
@@ -200,7 +206,7 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
         errors.set(keyword, err.message);
       }
     }
-    return bulk(raw, errors);
+    return { ...(await bulk(keywords, errors)), costChanged: false };
   }
 
   /** Saves a keyword with its latest score, if it has one. Returns the normalized keyword, or null when blank. */
