@@ -1,3 +1,6 @@
+/** The demand column, named so that nobody reads it as a number of searches. */
+export const DEMAND_LABEL = 'Views per month';
+
 /** The keyword filters. Growth: on Rising only. 0 = off. */
 export type KeywordFilters = { gems: boolean; minDemand: number; maxCompetition: number; maxWords: number; minGrowth: number };
 export const NO_FILTERS: KeywordFilters = { gems: false, minDemand: 0, maxCompetition: 0, maxWords: 0, minGrowth: 0 };

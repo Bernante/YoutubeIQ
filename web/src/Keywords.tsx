@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, BookmarkCheck, Settings2 } from 'lucide-react';
+import { BulkKeywords } from './BulkKeywords.tsx';
 import { api, quotaChanged, SEARCH_COST, type Me } from './api.ts';
-import { DEMAND, DEMAND_LABEL, demandText, ForYouStatus, KeywordFilterRow, ManageTopics, type ForYouList, type Idea } from './ForYouKeywords.tsx';
-import { filterKeywords, NO_FILTERS } from './keyword-filters.ts';
+import { DEMAND, demandText, ForYouStatus, KeywordFilterRow, ManageTopics, type ForYouList, type Idea } from './ForYouKeywords.tsx';
+import { DEMAND_LABEL, filterKeywords, NO_FILTERS } from './keyword-filters.ts';
 import { RisingKeywords } from './RisingKeywords.tsx';
+import { keywordLink as link } from './route.ts';
 import { TopSearchTerms } from './TopSearchTerms.tsx';
 import { ago, ComingSoon, n } from './video.tsx';
 import { RankChecker, TagExtractor } from './VideoTools.tsx';
@@ -25,10 +27,8 @@ export function level(score: number) {
   return score < 20 ? 'Very low' : score < 40 ? 'Low' : score < 60 ? 'Medium' : score < 80 ? 'High' : 'Very high';
 }
 
-const link = (keyword: string) => '#/research/keywords?q=' + encodeURIComponent(keyword);
-
-/** Keywords tab: ideas for my channel until a topic is searched, then its scores and autocomplete ideas; and the team's saved keywords. */
-export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
+/** Keywords tab: ideas for my channel until a topic is searched, then its scores and autocomplete ideas; several keywords (`terms`) side by side; and the team's saved keywords. */
+export function Keywords({ q, terms, role }: { q?: string; terms?: string[]; role: Me['role'] | null }) {
   // ?sub=top: the Top Search Terms tab (links from Research's top three).
   const [sub, setSub] = useState<'for-you' | 'top' | 'rising' | 'saved' | 'rank' | 'tags'>(() => (new URLSearchParams(location.hash.split('?')[1]).get('sub') === 'top' ? 'top' : 'for-you'));
   const [result, setResult] = useState<SearchResult | null>(null);
@@ -44,8 +44,9 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
   const loadSaved = () => api<{ keywords: Idea[] }>('GET', '/api/keywords/saved').then((d) => setSaved(d.keywords), () => setSaved([]));
   useEffect(() => { loadSaved(); }, []);
   useEffect(() => {
-    if (!q) api<ForYouList>('GET', '/api/keywords/for-you').then(setForYou, (e: Error) => setError(`Couldn't load your ideas: ${e.message}`));
-  }, [q]);
+    if (!q && !terms) api<ForYouList>('GET', '/api/keywords/for-you').then(setForYou, (e: Error) => setError(`Couldn't load your ideas: ${e.message}`));
+  }, [q, !terms]);
+  useEffect(() => { if (terms) { setSub('for-you'); setError(null); } }, [terms]);
 
   useEffect(() => {
     setResult(null);
@@ -77,7 +78,15 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
       : api('POST', '/api/keywords/saved', { keyword }))
       .then(loadSaved, (e: Error) => setError(`Couldn't save "${keyword}": ${e.message}`));
 
-  const ideas = sub === 'for-you' && !q;
+  const saveButton = (keyword: string) => (
+    <button className="icon-btn" onClick={() => toggleSave(keyword)} aria-pressed={savedSet.has(keyword)}
+      title={savedSet.has(keyword) ? 'Remove from Saved' : 'Save'} aria-label={(savedSet.has(keyword) ? 'Unsave ' : 'Save ') + keyword}>
+      {savedSet.has(keyword) ? <BookmarkCheck size={16} aria-hidden /> : <Bookmark size={16} aria-hidden />}
+    </button>
+  );
+
+  const bulk = sub === 'for-you' && !!terms;
+  const ideas = sub === 'for-you' && !q && !terms;
   /** A searched keyword: always the first row, whatever the filters; its ideas are free, so they show even without its score. */
   const searched = sub === 'for-you' && !!q;
   const related = searched && kind === 'related';
@@ -92,7 +101,7 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
   return (
     <>
       <div className="subtabs">
-        <button className={'subtab' + (sub === 'for-you' ? ' on' : '')} onClick={() => { setSub('for-you'); if (q) location.hash = '#/research/keywords'; }}>For you</button>
+        <button className={'subtab' + (sub === 'for-you' ? ' on' : '')} onClick={() => { setSub('for-you'); if (q || terms) location.hash = '#/research/keywords'; }}>For you</button>
         <button className={'subtab' + (sub === 'top' ? ' on' : '')} onClick={() => setSub('top')}>Top Search Terms</button>
         <button className={'subtab' + (sub === 'rising' ? ' on' : '')} onClick={() => setSub('rising')}>Rising</button>
         <button className={'subtab' + (sub === 'saved' ? ' on' : '')} onClick={() => setSub('saved')}>Saved{saved?.length ? ` (${saved.length})` : ''}</button>
@@ -118,7 +127,8 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
       )}
       {error && sub !== 'rank' && sub !== 'tags' && <p className="notice notice--error">{error}</p>}
 
-      {sub === 'rank' ? <RankChecker />
+      {bulk ? <BulkKeywords terms={terms} saveButton={saveButton} onScored={loadSaved} />
+      : sub === 'rank' ? <RankChecker />
       : sub === 'tags' ? <TagExtractor />
       : sub === 'rising' ? <RisingKeywords savedSet={savedSet} onSave={(list) => Promise.all(list.map((keyword) => api('POST', '/api/keywords/saved', { keyword })))
         .then(loadSaved, (e: Error) => setError(`Couldn't save: ${e.message}`))} />
@@ -151,22 +161,11 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
                   <td><a href={link(r.keyword)}>{r.keyword}</a></td>
                   {ideas && <td>{r.topic}</td>}
                   {related && <td>{r.related ?? '-'}</td>}
-                  {r.score ? (
-                    <>
-                      <td title={`Demand score ${r.score.volume} / 100`}>{demandText(r.score)}</td>
-                      <td title={`${r.score.competition} / 100`}>{level(r.score.competition)}</td>
-                      <td><strong>{Math.round(r.score.overall)}</strong></td>
-                    </>
-                  ) : r === self ? <td colSpan={3} className="hint">No score yet</td> : (
+                  {r.score ? <ScoreCells score={r.score} /> : r === self ? <td colSpan={3} className="hint">No score yet</td> : (
                     <td colSpan={3}><a className="score-link" href={link(r.keyword)} title={SEARCH_COST}>Get scores · 1 search</a></td>
                   )}
                   <td>{r.words}</td>
-                  <td>
-                    <button className="icon-btn" onClick={() => toggleSave(r.keyword)} aria-pressed={savedSet.has(r.keyword)}
-                      title={savedSet.has(r.keyword) ? 'Remove from Saved' : 'Save'} aria-label={(savedSet.has(r.keyword) ? 'Unsave ' : 'Save ') + r.keyword}>
-                      {savedSet.has(r.keyword) ? <BookmarkCheck size={16} aria-hidden /> : <Bookmark size={16} aria-hidden />}
-                    </button>
-                  </td>
+                  <td>{saveButton(r.keyword)}</td>
                 </tr>
               ))}
             {self && list && rows.length === 1 && <tr><td colSpan={columns} className="hint">{found.length ? 'No ideas match these filters. A score filter hides ideas without scores.' : list.incomplete ? 'No ideas came back.' : "YouTube's autocomplete has no ideas for this list."}</td></tr>}
@@ -177,17 +176,33 @@ export function Keywords({ q, role }: { q?: string; role: Me['role'] | null }) {
       {related && self && <p className="hint kw-note">Related score: {RELATED}</p>}
       {searched && result && (
         <p className="hint kw-note">
-          Scores updated {ago(result.keyword.updatedAt)} (kept 24 hours, so searching again costs nothing). All scores are our own estimates.
-          Overall = 0.6 × demand score + 0.4 × (100 − competition).
-          Demand is the views per month of the top 10 results, not a number of searches: YouTube shares that with nobody. Its score is
-          100 × ln(demand) ÷ ln(5,000,000), capped at 100.
-          A keyword with fewer than 10 YouTube autocomplete ideas counts as rarely searched (demand score 0).
-          Competition rises with the monthly views of results that have the keyword in their title.
+          Scores updated {ago(result.keyword.updatedAt)} (kept 24 hours, so searching again costs nothing). <ScoreNote />
         </p>
       )}
     </>
   );
 }
+
+/** A scored keyword's cells: demand, competition, overall. */
+export const ScoreCells = ({ score }: { score: KeywordScore }) => (
+  <>
+    <td title={`Demand score ${score.volume} / 100`}>{demandText(score)}</td>
+    <td title={`${score.competition} / 100`}>{level(score.competition)}</td>
+    <td><strong>{Math.round(score.overall)}</strong></td>
+  </>
+);
+
+/** How the scores are made. */
+export const ScoreNote = () => (
+  <>
+    All scores are our own estimates.
+    Overall = 0.6 × demand score + 0.4 × (100 − competition).
+    Demand is the views per month of the top 10 results, not a number of searches: YouTube shares that with nobody. Its score is
+    100 × ln(demand) ÷ ln(5,000,000), capped at 100.
+    A keyword with fewer than 10 YouTube autocomplete ideas counts as rarely searched (demand score 0).
+    Competition rises with the monthly views of results that have the keyword in their title.
+  </>
+);
 
 /** Score tiles for the searched keyword. */
 function Summary({ score }: { score: KeywordScore }) {

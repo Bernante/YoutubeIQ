@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { TrendingUp } from 'lucide-react';
 import type { RisingQuery, RisingSource } from '../../server/rising.ts';
 import { api, SEARCH_COST } from './api.ts';
-import { DEMAND, DEMAND_LABEL, demandText, KeywordFilterRow } from './ForYouKeywords.tsx';
-import { filterKeywords, NO_FILTERS, shownPercent } from './keyword-filters.ts';
+import { DEMAND, demandText, KeywordFilterRow } from './ForYouKeywords.tsx';
+import { DEMAND_LABEL, filterKeywords, NO_FILTERS, shownPercent } from './keyword-filters.ts';
 import { level, type KeywordScore } from './Keywords.tsx';
 
 type Row = {

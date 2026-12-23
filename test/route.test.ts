@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoute } from '../web/src/route.ts';
+import { keywordsLink, parseRoute } from '../web/src/route.ts';
 
 test('old Outliers and Keywords links redirect to their Research tabs', () => {
   assert.deepEqual(parseRoute('#/outliers'), { route: { page: 'research', tab: 'videos' }, redirect: '#/research/videos' });
@@ -32,6 +32,15 @@ test('Similar thumbnails of a video is its own page', () => {
 test('a Research link can carry the search term', () => {
   assert.deepEqual(parseRoute('#/research/keywords?q=claude%20code'), { route: { page: 'research', tab: 'keywords', q: 'claude code' } });
   assert.deepEqual(parseRoute('#/research/keywords?q='), { route: { page: 'research', tab: 'keywords' } });
+});
+
+test('a Keywords link can carry several keywords, so a reload keeps them', () => {
+  assert.deepEqual(parseRoute('#/research/keywords?terms=Claude%20code&terms=ai%20agents&terms=claude%20code'),
+    { route: { page: 'research', tab: 'keywords', terms: ['claude code', 'ai agents'] } });
+  assert.deepEqual(parseRoute('#/research/keywords?terms='), { route: { page: 'research', tab: 'keywords' } });
+  assert.deepEqual(parseRoute('#/research/videos?terms=a'), { route: { page: 'research', tab: 'videos' } }); // the other tabs take one phrase
+  assert.equal(keywordsLink(['claude code', 'c & a']), '#/research/keywords?terms=claude%20code&terms=c%20%26%20a');
+  assert.equal(keywordsLink([]), '#/research/keywords');
 });
 
 test('links to pages that are gone open Research > For You', () => {

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { api, SEARCH_COST, type Me } from './api.ts';
 import { DEFAULT_PERIOD } from '../../server/analytics-periods.ts';
 import { ChannelsTab } from './ChannelCards.tsx';
-import { DEMAND_LABEL, demandText, type ForYouList } from './ForYouKeywords.tsx';
+import { demandText, type ForYouList } from './ForYouKeywords.tsx';
+import { DEMAND_LABEL } from './keyword-filters.ts';
 import { Keywords } from './Keywords.tsx';
 import { Outliers } from './Outliers.tsx';
 import { TABS, type Tab } from './route.ts';
@@ -14,7 +15,7 @@ const LABELS: Record<Tab, string> = {
 };
 
 /** Research page (LAYOUT.md 5): tab row with a 2 px accent line under the active tab. */
-export function Research({ tab, q, similar, role }: { tab: Tab; q?: string; similar?: string; role: Me['role'] | null }) {
+export function Research({ tab, q, terms, similar, role }: { tab: Tab; q?: string; terms?: string[]; similar?: string; role: Me['role'] | null }) {
   if (similar) return <div className="research"><Outliers key={similar} variant="thumbnails" similar={similar} /></div>;
   return (
     <div className="research">
@@ -24,7 +25,7 @@ export function Research({ tab, q, similar, role }: { tab: Tab; q?: string; simi
         ))}
       </nav>
       {tab === 'for-you' ? <ForYou />
-        : tab === 'keywords' ? <Keywords q={q} role={role} />
+        : tab === 'keywords' ? <Keywords q={q} terms={terms} role={role} />
         : tab === 'channels' ? <ChannelsTab key={q} q={q} canTrack={role === 'owner'} />
         : <Outliers key={tab + q} variant={tab} q={q} />}
     </div>
