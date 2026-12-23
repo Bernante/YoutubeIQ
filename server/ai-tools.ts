@@ -165,9 +165,9 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
 
   /** My videos with the most views among the 50 newest (2 or 3 units), of the same type when there are enough. */
   async function myBest(type: VideoType) {
-    const { videos } = await deps.myChannel.videos(new URLSearchParams());
-    const forAll = videos.filter((v) => v.visibility === 'public'), same = forAll.filter((v) => v.type === type);
-    return (same.length >= 3 ? same : forAll).sort((a, b) => b.views - a.views).slice(0, BEST_TITLES).map(({ title, views }) => ({ title, views }));
+    const { videos } = await deps.myChannel.publicVideos();
+    const same = videos.filter((v) => v.type === type);
+    return (same.length >= 3 ? same : videos).sort((a, b) => b.views - a.views).slice(0, BEST_TITLES).map(({ title, views }) => ({ title, views }));
   }
 
   /**

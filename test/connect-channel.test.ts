@@ -24,10 +24,10 @@ const mine = (): FakeVideo[] => [
 ];
 
 /** Google's side: what the owner ticks (`scopes`), which channel they pick, and whether the access was ended. */
-function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boolean; tracks?: Track[]; report?: unknown; dataDown?: boolean } = {}) {
+function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boolean; tracks?: Track[]; report?: unknown; dataDown?: boolean; onDownload?: () => Promise<unknown> } = {}) {
   const youtube = fakeYouTube([channel, other], mine());
   let codes = 0;
-  const fixtures = (url: URL, init?: RequestInit) => {
+  const fixtures = async (url: URL, init?: RequestInit) => {
     if (url.href === 'https://oauth2.googleapis.com/token') {
       const form = new URLSearchParams(String(init?.body));
       if (form.get('grant_type') === 'authorization_code') return { access_token: 'access-' + ++codes, refresh_token: 'refresh-' + codes, expires_in: 3599, scope: google.scopes ?? `${READ} ${MANAGE}` };
@@ -39,7 +39,7 @@ function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boole
     if (url.searchParams.get('mine') === 'true') return youtube(new URL(url.href.replace('mine=true', 'id=' + (google.picked ?? channel).id)), init);
     if (url.pathname === '/youtube/v3/search') return { items: [] };
     if (url.pathname === '/youtube/v3/captions') return { items: (google.tracks ?? []).map(({ id, ...snippet }) => ({ id, snippet: { status: 'serving', isDraft: false, ...snippet } })) };
-    if (url.pathname.startsWith('/youtube/v3/captions/')) return new Response(SRT);
+    if (url.pathname.startsWith('/youtube/v3/captions/')) { await google.onDownload?.(); return new Response(SRT); }
     return youtube(url, init);
   };
   return { google, fixtures };
@@ -131,7 +131,7 @@ test('when Google ended the access, the list falls back to the public videos and
   h.clock.advance(2 * 3_600_000);
   const { status, body } = await h.get('/api/my-channel/videos');
   assert.deepEqual([status, ids(body)], [200, ['publiccccc1']]);
-  assert.match(body.missing, /Google ended the connection/);
+  assert.match(body.missing, /no longer works.*Re-authenticate/);
   assert.deepEqual((await h.get('/api/analytics/connection')).body, { connected: false, reconnect: true });
 });
 
@@ -171,6 +171,11 @@ test("my own video's captions come as timed lines, in the spoken language, and a
   h.clock.advance(25 * 3_600_000);
   await h.get('/api/videos/privateeee1/transcript');
   assert.ok(h.calls.some((c) => c.url.includes('/captions/auto?')), "YouTube's automatic captions before a translation");
+
+  // The title is in English, but Tagalog is spoken: the automatic captions know.
+  google.tracks = [TRACKS[1], TRACKS[3], { id: 'tagalog', trackKind: 'asr', language: 'tl' }];
+  h.clock.advance(25 * 3_600_000);
+  assert.equal((await h.get('/api/videos/privateeee1/transcript')).body.language, 'tl');
 });
 
 test('a video without captions says so and is looked at again; another channel\'s video is refused before captions are paid for', async (t) => {
@@ -218,12 +223,32 @@ test('removing the connection deletes the saved sign-in, the captions and what t
   assert.deepEqual(await h.app.store.all('SELECT * FROM analytics_connection'), []);
 });
 
+test('captions that arrive after the connection was removed are not kept', async (t) => {
+  const { h, google } = await app(t, { tracks: TRACKS });
+  await connect(h);
+  google.onDownload = () => h.send('DELETE', '/api/analytics/connection');
+  assert.equal((await h.send('POST', '/api/ai/chapters', { video: 'privateeee1' })).status, 400);
+  assert.deepEqual(await h.app.store.all("SELECT id FROM ai_jobs"), []);
+  assert.ok(!JSON.stringify(await h.app.store.all('SELECT * FROM keyword_cache')).includes('Hello there'));
+});
+
+test("a private video's captions go to the laptop's AI only, never to Groq", async (t) => {
+  const { h } = await app(t, { tracks: TRACKS });
+  await connect(h);
+  await h.send('POST', '/api/ai/chapters', { video: 'privateeee1' });
+  const answer = async () => { throw new Error('asked'); };
+  assert.equal(await h.app.ai.work(answer, 'groq'), false);
+  await h.send('POST', '/api/ai/chapters', { transcript: '0:00 a\n0:20 b\n0:45 c' });
+  assert.equal(await h.app.ai.work(answer, 'groq'), true, 'a pasted transcript may');
+  assert.equal(await h.app.ai.work(answer), true);
+});
+
 test('a member sees the connection and the videos, but cannot connect or remove', async (t) => {
   const who = { email: 'owner@gmail.com' }, google = fakeGoogle(who), fake = fakes();
   // The app's own sign-in and the channel connection use the same Google address; only the second one asks for my channel.
-  const h = await startTestApp({ env: { ...AUTH_ENV, TOKEN_KEY: 'online-token-key-from-vercel-settings-0123456789' }, now: NOW, fixtures: (url, init) => {
+  const h = await startTestApp({ env: { ...AUTH_ENV, TOKEN_KEY: 'online-token-key-from-vercel-settings-0123456789' }, now: NOW, fixtures: async (url, init) => {
     const signingIn = String(init?.body).includes(encodeURIComponent('/auth/callback'));
-    return (signingIn ? google(url) : fake.fixtures(url, init)) ?? google(url);
+    return (signingIn ? google(url) : await fake.fixtures(url, init)) ?? google(url);
   } });
   t.after(h.close);
   const owner = sessionCookie(await signIn(h))!;

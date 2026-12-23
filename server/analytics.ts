@@ -7,7 +7,7 @@ import { pacificDay } from './pacific.ts';
 import { decryptText, encryptText, MIN_TOKEN_KEY, tokenKey } from './token-crypt.ts';
 import { sendPage } from './sign-in-page.ts';
 import type { createQuotaLedger } from './quota.ts';
-import type { Store } from './store.ts';
+import type { Queries, Store } from './store.ts';
 import { createYouTube, NoAccessError, YouTubeError } from './youtube.ts';
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -86,7 +86,7 @@ export function createAnalytics(deps: {
 
   type Row = { refresh_token: string; status: string; connected_at: string; reminded_at: string | null; client: ClientKind; scopes: string };
   const readRow = () => store.get<Row>('SELECT refresh_token, status, connected_at, reminded_at, client, scopes FROM analytics_connection WHERE id = 1');
-  const clearCache = () => store.run(`DELETE FROM keyword_cache WHERE cache_key LIKE '${CACHE_PREFIX}%' OR cache_key LIKE '${PRIVATE_CACHE}%'`);
+  const clearCache = (tx: Queries = store) => tx.run(`DELETE FROM keyword_cache WHERE cache_key LIKE '${CACHE_PREFIX}%' OR cache_key LIKE '${PRIVATE_CACHE}%'`);
   /** `of`: the saved refresh token it was made with, because another server process may save a new connection. */
   let cachedAccess: { of: string; token: string; expiresAt: number } | null = null;
 
@@ -295,15 +295,21 @@ export function createAnalytics(deps: {
   async function missing(): Promise<string | null> {
     const now = await connection();
     if (now.connected) return now.missing;
-    return now.reconnect ? 'Google ended the connection of your channel: the owner can click Re-authenticate in Channel Settings.'
+    return now.reconnect ? 'The Google connection of your channel no longer works: the owner can click Re-authenticate in Channel Settings.'
       : 'Your channel is not connected to Google: the owner can connect it in Channel Settings.';
   }
 
-  /** Forgets the channel here and asks Google to end the access (best effort: forgetting it here is what matters). */
-  async function disconnect() {
+  /**
+   * Forgets the channel here, with all private data (`forgetMore`: what others keep), and asks Google to end the access
+   * (best effort: forgetting it here is what matters).
+   */
+  async function disconnect(forgetMore: (tx: Queries) => Promise<unknown>) {
     const row = await readRow();
-    await store.run('DELETE FROM analytics_connection WHERE id = 1');
-    await clearCache();
+    await store.transaction(async (tx) => {
+      await tx.run('DELETE FROM analytics_connection WHERE id = 1');
+      await clearCache(tx);
+      await forgetMore(tx);
+    });
     cachedAccess = null;
     if (!row) return;
     let token: string;

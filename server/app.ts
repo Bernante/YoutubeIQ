@@ -262,7 +262,7 @@ export function createApp(deps: AppDeps) {
     const changed = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/changes$/);
     if (changed) return sendJson(res, 200, await videoHistory.changes(changed[1]));
     const aboutMe = req.method === 'GET' && path.match(/^\/api\/my-channel\/(analytics|traffic|video-numbers|curve|videos|comments|audience)$/);
-    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as Exclude<keyof typeof myChannel, 'transcript'>](url.searchParams));
+    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as Exclude<keyof typeof myChannel, 'transcript' | 'publicVideos'>](url.searchParams));
     const captionsOf = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/transcript$/);
     if (captionsOf) return sendJson(res, 200, await myChannel.transcript(captionsOf[1]));
     const videoMatch = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]+)$/);
@@ -325,8 +325,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url);
     if (req.method === 'GET' && path === '/api/analytics/connection') return sendJson(res, 200, await analytics.connection());
     if (req.method === 'DELETE' && path === '/api/analytics/connection') {
-      await ai.forgetPrivate(); // first: when it fails, the page still has its Remove button
-      await analytics.disconnect();
+      await analytics.disconnect(ai.forgetPrivate);
       res.writeHead(204).end();
       return;
     }

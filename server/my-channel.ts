@@ -56,11 +56,15 @@ function changes(now: Totals, before: Totals, viewsFrom: 'views' | 'engagedViews
   return { ...out, views: out.engagedViews, averageViewDuration: null, averageViewPercentage: null }; // averages are per view, so they moved too
 }
 
-/** The captions in the language that is spoken: written ones, else YouTube's automatic ones; else any (a translation). */
-function bestTrack(tracks: CaptionTrack[], spoken: string | null): CaptionTrack | undefined {
-  const base = (language: string) => language.toLowerCase().split('-')[0];
-  const language = spoken ?? tracks.find((t) => t.automatic)?.language; // the automatic ones are in the spoken language
-  const same = tracks.filter((t) => language && base(t.language) === base(language));
+/**
+ * The captions in the language that is spoken: written ones, else YouTube's automatic ones; else any (a translation).
+ * Automatic ones are always in a spoken language; the video's own setting may be the language of its title.
+ */
+function bestTrack(tracks: CaptionTrack[], setting: string | null): CaptionTrack | undefined {
+  const base = (language: string | null | undefined) => language?.toLowerCase().split('-')[0];
+  const automatic = tracks.filter((t) => t.automatic);
+  const spoken = automatic.length && !automatic.some((t) => base(t.language) === base(setting)) ? automatic[0].language : setting;
+  const same = tracks.filter((t) => base(t.language) === base(spoken));
   return same.find((t) => !t.automatic) ?? same[0] ?? tracks[0];
 }
 
@@ -187,21 +191,30 @@ export function createMyChannel(deps: {
     return { connected: true as const, points, notice: "YouTube has no retention curve for this video: it has too few views so far, or it isn't on your channel." };
   }
 
-  /** My channel's videos, newest first, 50 a page (2 units): all of them, or the public ones when `missing` says why. */
-  async function videos(q: URLSearchParams) {
-    const { uploadsPlaylist } = await deps.channels.mine();
-    const { got: { found, next }, missing } = await asMe(async (youtube) => {
-      const { uploads, next } = await youtube.getUploadsPage(uploadsPlaylist, q.get('pageToken') || undefined);
-      return { found: uploads.length ? await youtube.getVideos(uploads.map((u) => u.videoId)) : [], next };
-    });
+  /** One page of 50 of my videos `youtube` sees, newest first (2 units). */
+  async function videoPage(youtube: YouTube, pageToken?: string) {
+    const { uploads, next } = await youtube.getUploadsPage((await deps.channels.mine()).uploadsPlaylist, pageToken);
+    const found = uploads.length ? await youtube.getVideos(uploads.map((u) => u.videoId)) : [];
     const when = (v: VideoInfo) => v.publishAt ?? v.publishedAt;
     return {
-      videos: found.filter((v) => !missing || !v.upcoming).sort((a, b) => when(b).localeCompare(when(a))).map((v) => ({
+      nextPageToken: next ?? null, videos: found.sort((a, b) => when(b).localeCompare(when(a))).map((v) => ({
         id: v.id, title: v.title, description: v.description, tags: v.tags, visibility: v.visibility, publishedAt: v.publishedAt, publishAt: v.publishAt, durationSec: v.durationSec,
         type: isShort(v.durationSec) ? 'short' as const : 'long' as const, thumbnail: v.thumbnail, views: v.views, likes: v.likes, comments: v.comments,
       })),
-      nextPageToken: next ?? null, missing: missing && `Private, unlisted and scheduled videos are not in this list. ${missing}`,
     };
+  }
+
+  /** My 50 newest videos without the ones that aren't out yet, as everybody sees them: needs no connection. */
+  const publicVideos = async (pageToken?: string) => {
+    const page = await videoPage(deps.youtube, pageToken);
+    return { ...page, videos: page.videos.filter((v) => v.visibility !== 'scheduled') };
+  };
+
+  /** My channel's videos, 50 a page: all of them, or the public ones when `missing` says why. */
+  async function videos(q: URLSearchParams) {
+    const pageToken = q.get('pageToken') || undefined;
+    const { got, missing } = await asMe((youtube) => videoPage(youtube, pageToken), () => publicVideos(pageToken));
+    return { ...got, missing: missing && `Private, unlisted and scheduled videos are not in this list. ${missing}` };
   }
 
   /** Public comment threads with their first replies, 100 a page (1 unit): of all my videos, or of one video. */
@@ -237,6 +250,7 @@ export function createMyChannel(deps: {
     const track = bestTrack(await youtube.getCaptionTracks(id), video.language);
     const lines = track ? parseTranscript(await youtube.getCaptions(track.id)) : [];
     if (!track || !lines.length) throw new NoCaptionsError();
+    if (await deps.analytics.missing()) throw new NoAccessError(); // removed meanwhile: keep nothing
     return { title: video.title, durationSec: video.durationSec, language: track.language, lines, updatedAt: deps.now().toISOString() };
   }
 
@@ -252,7 +266,7 @@ export function createMyChannel(deps: {
     }
   }
 
-  return { analytics, traffic, 'video-numbers': videoNumbers, curve, videos, comments, audience, transcript };
+  return { analytics, traffic, 'video-numbers': videoNumbers, curve, videos, publicVideos, comments, audience, transcript };
 }
 
 export type MyChannel = ReturnType<typeof createMyChannel>;

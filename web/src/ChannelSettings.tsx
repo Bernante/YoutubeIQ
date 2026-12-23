@@ -46,7 +46,8 @@ export function ChannelConnection({ role }: { role: Me['role'] | null }) {
   const [failed, setFailed] = useState<string | null>(null);
   const connection: Connection | null = removed ? { connected: false } : data;
   const owner = role === 'owner';
-  const button = connection?.connected ? 'Re-authenticate' : 'Connect your YouTube channel';
+  const saved = connection && (connection.connected || connection.reconnect);
+  const button = saved ? 'Re-authenticate' : 'Connect your YouTube channel';
 
   const remove = () => {
     if (!confirm('Remove the Google connection? youtubeIQ deletes the saved sign-in, your captions and the AI chapters made from them. Top Search Terms and the numbers of your channel stop working until you connect again. Nothing changes on YouTube.')) return;
@@ -64,13 +65,13 @@ export function ChannelConnection({ role }: { role: Me['role'] | null }) {
             <span>
               <strong>{mine?.title ?? 'Your channel'}</strong>
               <small>{connection.connected ? `Connected to Google ${ago(connection.connectedAt)}`
-                : connection.reconnect ? 'Google no longer accepts the saved sign-in. Connect again.' : 'Not connected to Google'}</small>
+                : connection.reconnect ? 'The saved sign-in no longer works. Re-authenticate.' : 'Not connected to Google'}</small>
             </span>
           </span>
           {owner ? (
             <span className="auth-actions">
               <a className={'btn ' + (connection.connected ? 'btn--ghost' : 'btn--primary')} href="/api/analytics/connect">{button}</a>
-              {(connection.connected || connection.reconnect) && <button className="btn btn--ghost btn--danger" onClick={remove}>Remove connection</button>}
+              {saved && <button className="btn btn--ghost btn--danger" onClick={remove}>Remove connection</button>}
             </span>
           ) : role && <p className="hint">Only the owner can connect the channel.</p>}
         </div>
