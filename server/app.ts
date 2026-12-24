@@ -100,6 +100,8 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['POST', /^\/api\/channels$/],
   ['POST', /^\/api\/channels\/bulk$/],
   ['DELETE', /^\/api\/channels\/[^/]+$/],
+  ['POST', /^\/api\/channels\/suggested\/dismissed$/],
+  ['DELETE', /^\/api\/channels\/suggested\/dismissed$/],
   ['GET', /^\/api\/analytics\/(connect|callback)$/],
   ['DELETE', /^\/api\/analytics\/connection$/],
   ['POST', /^\/api\/settings\//],
@@ -204,7 +206,7 @@ export function createApp(deps: AppDeps) {
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
   const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
-  const competitors = createCompetitors({ store, channels });
+  const competitors = createCompetitors({ store, channels, topics: forYou.topics });
   const videoHistory = createVideoHistory({ tracker, looks });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
@@ -253,10 +255,20 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/quota') return sendJson(res, 200, await quota.status());
     if (req.method === 'GET' && path === '/api/channels') return sendJson(res, 200, await channels.list());
     if (req.method === 'GET' && path === '/api/competitors') return sendJson(res, 200, await competitors.compared((url.searchParams.get('ids') ?? '').split(',').filter(Boolean)));
+    if (req.method === 'GET' && path === '/api/competitors/pair') return sendJson(res, 200, await competitors.pair(url.searchParams.get('with') ?? ''));
+    if (req.method === 'GET' && path === '/api/setup') return sendJson(res, 200, await competitors.setup());
+    if (req.method === 'POST' && path === '/api/settings/setup') return sendJson(res, 200, await competitors.skipSetup((await readJson(req)).skipped));
+    if (req.method === 'GET' && path === '/api/channels/lookup') return sendJson(res, 200, await channels.lookUp(url.searchParams.get('input') ?? ''));
     if (req.method === 'GET' && path === '/api/channels/search') return sendJson(res, 200, await channels.searchByName(url.searchParams.get('q') ?? ''));
     if (req.method === 'GET' && path === '/api/channels/discover') return sendJson(res, 200, await discoverChannels(url.searchParams.get('q') ?? ''));
     if (req.method === 'GET' && path === '/api/channels/breakout') return sendJson(res, 200, await breakout());
     if (req.method === 'GET' && path === '/api/channels/suggested') return sendJson(res, 200, await competitors.suggested());
+    if ((req.method === 'POST' || req.method === 'DELETE') && path === '/api/channels/suggested/dismissed') {
+      if (req.method === 'POST') await competitors.dismiss((await readJson(req)).id);
+      else await competitors.restore(url.searchParams.get('id'));
+      res.writeHead(204).end();
+      return;
+    }
     if (req.method === 'GET' && path === '/api/videos') {
       const sort = url.searchParams.get('sort') ?? 'views';
       if (sort !== 'views' && sort !== 'vph' && sort !== 'newest') throw new BadRequestError('sort must be views, vph or newest');

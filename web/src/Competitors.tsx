@@ -2,8 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Plus } from 'lucide-react';
 import { api, type Channel, type ChannelList, type Me } from './api.ts';
+import { AddCompetitor } from './AddCompetitor.tsx';
 import { ChannelPicker, MINE } from './ChannelPicker.tsx';
 import { CompareBoard, type Comparison } from './CompareBoard.tsx';
+import { PairCompare } from './PairCompare.tsx';
+import { competitorsLink } from './route.ts';
 import { TopVideos } from './TopVideos.tsx';
 
 const COLORS = ['#9ca8ff', '#78c6ff', '#ff7b8a', '#ffb547', '#e4dd7b'];
@@ -17,8 +20,8 @@ function readSaved(): string[] | null {
   } catch { return null; }
 }
 
-/** Competitors page: channel picker in the top bar, two ranked lists, top videos. */
-export function Competitors({ role }: { role: Me['role'] | null }) {
+/** Competitors page: channel picker in the top bar, two ranked lists, me against one, top videos. `add` and `versus`: see `competitorsLink`. */
+export function Competitors({ role, add, versus }: { role: Me['role'] | null; add?: string; versus?: string }) {
   const [list, setList] = useState<Channel[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(readSaved);
@@ -37,6 +40,7 @@ export function Competitors({ role }: { role: Me['role'] | null }) {
   const compared = saved ? others.filter((c) => saved.includes(c.id)) : others.slice(0, FIRST);
   const selected = compared.map((c) => c.id);
   const select = (ids: string[]) => { localStorage.setItem(SAVED, JSON.stringify(ids)); setSaved(ids); };
+  const against = versus ?? selected[0] ?? others[0]?.id;
   const colors = new Map(selected.map((id, i) => [id, COLORS[i % COLORS.length]]));
   if (mine) colors.set(mine.id, MINE);
 
@@ -68,11 +72,14 @@ export function Competitors({ role }: { role: Me['role'] | null }) {
             {selected.length ? `You and ${selected.length} ${selected.length === 1 ? 'competitor' : 'competitors'}` : 'Just you'}
           </button>
           <button className="btn btn--primary" aria-haspopup="dialog" aria-label="Track competitor" onClick={() => setPicking(true)}><Plus size={16} aria-hidden /> <span>Track competitor</span></button>
-          {picking && <ChannelPicker mine={mine} others={others} selected={selected} select={select} reload={load} isOwner={role === 'owner'} />}
+          {picking && <ChannelPicker mine={mine} others={others} selected={selected} select={select} reload={load} close={() => setPicking(false)} isOwner={role === 'owner'} />}
         </div>, bar)}
       {error && <p className="notice notice--error" role="alert">Couldn't load competitors: {error}</p>}
       {(data || !error) && <CompareBoard data={data} {...shared} />}
+      {against && <PairCompare key={mine?.id} asked={versus !== undefined} others={others} versus={against} colors={colors} />}
       {list && <TopVideos channels={selected} mine={mine?.id} {...shared} />}
+      {add && <AddCompetitor key={add} input={add} role={role} onClose={() => location.replace(competitorsLink({}))}
+        onTracked={(id, isMine) => { if (!isMine && list) select([...selected, id]); load(); }} />}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import type { ChannelInfo, ChannelRef, YouTube } from './youtube.ts';
 export class InputError extends Error {}
 export class ChannelNotFoundError extends Error {}
 
-const CHANNEL_ID = /^UC[\w-]{22}$/;
+export const CHANNEL_ID = /^UC[\w-]{22}$/;
 const MAX_BULK_LINES = 100;
 const HANDLE = /^@?[\w.-]{3,30}$/;
 
@@ -70,6 +70,16 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
       ?? await deps.youtube.getChannel({ handle: deps.myHandle });
     if (!own) throw new ChannelNotFoundError(`YouTube has no channel ${deps.myHandle} (AGENT_DESK_HANDLE).`);
     return own;
+  }
+
+  /** The channel somebody may want to track, and whether it is already; tracks nothing (1 unit, free for a tracked one). */
+  async function lookUp(input: string) {
+    const ref = parseChannelInput(input);
+    const known = await find(store, ref);
+    const info = known ?? await deps.youtube.getChannel(ref);
+    if (!info) throw new ChannelNotFoundError(`Channel not found: ${input.trim()}`);
+    const { id, title, handle, thumbnail, subscribers } = info;
+    return { channel: { id, title, handle, thumbnail, subscribers, isMine: isMine(handle) }, tracked: Boolean(known ?? await find(store, { id })) };
   }
 
   /** Adds one channel. Already tracked: returns it without calling YouTube when we can tell from the input. */
@@ -179,7 +189,7 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     return byChannel;
   }
 
-  return { myHandle: deps.myHandle, isMine, list, mine, add, addMany, numbers, withGrowth, searchByName, remove, snapshotDaily, dailyTotals };
+  return { myHandle: deps.myHandle, isMine, list, mine, lookUp, add, addMany, numbers, withGrowth, searchByName, remove, snapshotDaily, dailyTotals };
 }
 
 export type Channels = ReturnType<typeof createChannels>;

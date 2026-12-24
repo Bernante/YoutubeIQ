@@ -901,3 +901,49 @@ button.best-cell { cursor: pointer; }
 .miles-kind > .btn { align-self: flex-start; }
 @media (max-width: 1100px) { .miles-kinds { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 767px) { .miles-tiers, .miles-kinds { grid-template-columns: 1fr; } }
+
+/* Competitors: a link that adds a channel, me against one, suggestions with their reason. */
+.competitors .dialog--small { width: 460px; }
+.add-channel { display: flex; align-items: center; gap: 16px; margin: 0 0 12px; }
+.add-channel img { border-radius: 50%; }
+.avatar--56 { width: 56px; height: 56px; }
+.add-channel > span:last-child { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.add-channel small { color: var(--muted); font-size: 13px; }
+.pair { margin-bottom: 48px; }
+.pair .card-head { flex-wrap: wrap; }
+.pair .dropdown { height: 36px; max-width: 100%; padding: 0 12px; }
+.pair .board-tools { margin-bottom: 16px; }
+.pair .is-loading { opacity: 0.5; }
+.pair .chart { max-width: 960px; }
+.pair h3 { margin-top: 20px; font: 600 14px/21px Inter, sans-serif; }
+.pair-skeleton { display: block; height: 280px; border-radius: 12px; }
+.pair-missing { margin: 8px 0 0; padding-left: 18px; color: var(--accent-2); font-size: 13px; line-height: 20px; }
+.pair-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 6px 0 8px; color: var(--muted); }
+.pair-key { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.pair-key i { width: 20px; flex-shrink: 0; border-top: 2px solid; }
+.pair-key .is-dashed { border-top-style: dashed; }
+.pair-tip { white-space: nowrap; }
+.pair-tip small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.pair-table { max-width: 960px; margin: 16px 0 8px; }
+.pair-table thead td { height: 44px; background: var(--surface-3); border: 0; border-radius: 12px 0 0 12px; }
+.pair-table thead th { width: 32%; border-radius: 0; white-space: normal; overflow-wrap: anywhere; }
+.pair-table tbody th { height: 44px; padding: 0 16px; border-bottom: 1px solid var(--line); border-radius: 0; background: none; font-weight: 400; white-space: normal; }
+.pair-table tbody td { font-variant-numeric: tabular-nums; }
+.ccard-why { margin-top: 4px; color: var(--ink); font-size: 12px; line-height: 17px; overflow-wrap: anywhere; }
+.ccard-dismiss { display: grid; place-items: center; width: 25px; height: 25px; flex-shrink: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.ccard-dismiss:hover { background: var(--surface-3); color: var(--ink); }
+/* First steps of a new user. */
+.first ol { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 16px 0 0; padding: 0; list-style-position: inside; }
+.first h3 { display: inline; font: 600 14px/21px Inter, sans-serif; }
+.first form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 8px; }
+.first .field { align-self: stretch; }
+.first .notice { margin-top: 12px; }
+.first-done { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--accent); }
+@media (max-width: 767px) {
+  .first ol { grid-template-columns: minmax(0, 1fr); }
+  .pair { padding: 16px; }
+  .pair-table th, .pair-table td, .pair-table tbody th, .pair-table thead td { height: auto; padding: 8px 6px; }
+  .pair-table .pair-key { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 16px; }
+  .pair-table .pair-key i { display: block; margin: 7px 0; }
+  .pair .chart-axis { font-size: 18px; }
+}

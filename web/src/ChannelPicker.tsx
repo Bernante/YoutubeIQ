@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Download, Ellipsis, ExternalLink, Search, Trash2 } from 'lucide-react';
+import { Download, Ellipsis, ExternalLink, GitCompareArrows, Search, Trash2 } from 'lucide-react';
 import { api, quotaChanged, SEARCH_COST, type Channel } from './api.ts';
-import { ChannelResults } from './ChannelCards.tsx';
+import { ChannelResults, Suggestions } from './ChannelCards.tsx';
+import { competitorsLink } from './route.ts';
 import { shortNumber } from './score.ts';
 
 /** My channel's colour on the Competitors page. */
@@ -10,8 +11,8 @@ export const MINE = '#2fe0a0';
 const EXACT = /^(@|https?:|www\.|(m\.)?youtube\.com|UC[\w-]{22}$)/i;
 
 /** "Compare channels": find or track a channel, and tick the ones to compare. Members compare; only the owner changes the list. */
-export function ChannelPicker({ mine, others, selected, select, reload, isOwner }: {
-  mine: Channel | undefined; others: Channel[]; selected: string[]; select: (ids: string[]) => void; reload: () => void; isOwner: boolean;
+export function ChannelPicker({ mine, others, selected, select, reload, close, isOwner }: {
+  mine: Channel | undefined; others: Channel[]; selected: string[]; select: (ids: string[]) => void; reload: () => void; close: () => void; isOwner: boolean;
 }) {
   const [input, setInput] = useState('');
   const [bulk, setBulk] = useState(false);
@@ -85,8 +86,7 @@ export function ChannelPicker({ mine, others, selected, select, reload, isOwner 
       {notice && <p className={'notice notice--' + notice.kind} role="status">{notice.text}</p>}
       {name && <div className="found-channels"><ChannelResults path={'/api/channels/search?q=' + encodeURIComponent(name)} canTrack={isOwner} onTracked={reload}
         hint={(d) => `${d.channels.length} channels for "${name}"`} empty={() => 'YouTube found no channels for this name.'} /></div>}
-      {suggest && <div className="found-channels"><ChannelResults path="/api/channels/suggested" canTrack={isOwner} onTracked={reload}
-        hint={() => 'Found most often in your keyword searches of the last 30 days'} empty={() => 'Nothing to suggest yet. Suggestions come from your keyword searches of the last 30 days, so search a keyword or run For you first.'} /></div>}
+      {suggest && <div className="found-channels"><Suggestions canTrack={isOwner} onTracked={reload} /></div>}
       <div className="picker-head">
         <strong>Comparing {selected.length + 1} {selected.length ? 'channels' : 'channel'}</strong>
         <button className="link-btn" disabled={selected.length === others.length} onClick={() => select(others.map((c) => c.id))}>Select all</button>
@@ -102,6 +102,7 @@ export function ChannelPicker({ mine, others, selected, select, reload, isOwner 
             </label>
             <details className="row-menu">
               <summary className="icon-btn" aria-label={`Menu of ${c.title}`}><Ellipsis size={16} aria-hidden /></summary>
+              <a className="menu-item" href={competitorsLink({ versus: c.id })} onClick={close}><GitCompareArrows size={14} aria-hidden /> Compare with my channel</a>
               <a className="menu-item" href={`https://www.youtube.com/channel/${c.id}`} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden /> View channel on YouTube</a>
               <a className="menu-item" href={`/api/channels/${c.id}/tags.csv`} download><Download size={14} aria-hidden /> Export tags (CSV)</a>
               {isOwner && <button className="menu-item" onClick={() => remove(c)}><Trash2 size={14} aria-hidden /> Untrack competitor</button>}

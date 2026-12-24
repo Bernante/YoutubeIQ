@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { auditLink, calendarLink, draftLink, channelsLink, keywordsLink, parseRoute, videoLink } from '../web/src/route.ts';
+import { auditLink, calendarLink, competitorsLink, draftLink, channelsLink, keywordsLink, parseRoute, videoLink } from '../web/src/route.ts';
 
 test('old Outliers and Keywords links redirect to their Research tabs', () => {
   assert.deepEqual(parseRoute('#/outliers'), { route: { page: 'research', tab: 'videos' }, redirect: '#/research/videos' });
@@ -39,6 +39,14 @@ test('the channel audit can open for another channel, or with one of my videos',
   assert.deepEqual(parseRoute(auditLink({ channel: 'https://youtube.com/@other?a=1&b=2' })), { route: { page: 'audit', channel: 'https://youtube.com/@other?a=1&b=2' } });
   assert.deepEqual(parseRoute(auditLink({ video: 'MzwYKfSxToU' })), { route: { page: 'audit', video: 'MzwYKfSxToU' } });
   assert.deepEqual(parseRoute('#/audit?video=../x'), { route: { page: 'audit' } });
+});
+
+test('Competitors can open with a channel to add, or with one compared', () => {
+  assert.deepEqual(parseRoute(competitorsLink({ add: 'https://youtube.com/@other?a=1&b=2' })), { route: { page: 'competitors', add: 'https://youtube.com/@other?a=1&b=2' } });
+  assert.deepEqual(parseRoute('#/competitors?add=@other'), { route: { page: 'competitors', add: '@other' } });
+  assert.deepEqual(parseRoute(competitorsLink({ versus: 'UC' + 'a'.repeat(22) })), { route: { page: 'competitors', versus: 'UC' + 'a'.repeat(22) } });
+  assert.deepEqual(parseRoute('#/competitors?versus=../x&add=%20'), { route: { page: 'competitors' } });
+  assert.equal(competitorsLink({}), '#/competitors');
 });
 
 test('Similar thumbnails of a video is its own page', () => {

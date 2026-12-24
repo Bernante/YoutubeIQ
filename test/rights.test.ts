@@ -56,6 +56,9 @@ test('only the owner can bulk-add or remove competitors; a member changes nothin
   const bulk = await as(member, 'POST', '/api/channels/bulk', { text: '@agentdesk' });
   assert.equal(bulk.status, 403);
   assert.match(bulk.body.error, /only the owner can do this/i);
+  for (const [method, path, body] of [['POST', '/api/channels/suggested/dismissed', { id: nate.id }], ['DELETE', '/api/channels/suggested/dismissed', undefined], ['POST', '/api/settings/setup', { skipped: true }]] as const) {
+    assert.equal((await as(member, method, path, body)).status, 403, path);
+  }
   const remove = await as(member, 'DELETE', `/api/channels/${nate.id}`);
   assert.equal(remove.status, 403);
   assert.match(remove.body.error, /only the owner can do this/i);
