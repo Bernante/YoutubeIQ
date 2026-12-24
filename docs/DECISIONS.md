@@ -80,6 +80,12 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 
 39. **Channel audit (2026-12-24, your-channel 06, adds to #31):** the score comes from fixed rules on public numbers only, so the same rules hold for my channel and any other. What can't be judged gets no points and leaves the 100, and is never counted as 0; under 3 of 5 categories there is no score. Percentages of change need at least 10 before. A number Google's reports don't have is named as missing, not estimated (end screen clicks).
 
+40. **Real-time stats (2026-12-25, your-channel 07, adds to #31 and #34):** views of the last 60 minutes, 48 hours and 7 days come from our own checks of the public view counts, because YouTube Analytics runs 2 to 3 days late.
+   - **The 15 minutes are real:** Vercel's free plan now allows a schedule every 15 minutes (its own docs, checked 2026-12-25; #34 said hourly). It starts at the same second every time (the hourly job: 30 of 30 runs at 13:24 past the hour), so the steps are even. Same kind of private function as the hourly job: no address, no secret. Not chosen: Supabase's scheduler (needs an address and a secret, see #34) and checks only while the page is open (nothing counts at night).
+   - **Cost:** 96 checks of the 50 newest videos and 3 readings of the subscribers are 99 units a day, and the checks stop there. They also stop from the daily warning level on (`QUOTA_WARN_UNITS`, 8,000). Vercel: about 3,700 of 5,000 free runs a month together with the hourly job.
+   - **No number the checks can't support:** a period must begin within 8 minutes (60 minutes), 30 minutes (48 hours) or 2 hours (7 days) of its exact start and end at a recent check; else there is a dash with the reason and the time the number comes. Views of a video that was found later than it came out are left out of shorter periods, and the page says so.
+   - The checks have their own table, apart from the hourly view checks, so views per hour, outliers and the best hour to post stay as they were. Which numbers show is one choice for the page and the later extension, made by the owner.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.
