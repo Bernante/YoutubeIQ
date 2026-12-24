@@ -809,3 +809,34 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
   .audit-28 .table th, .audit-28 .table td { padding: 6px 4px; white-space: normal; }
   .audit-28 .table th:first-child { width: 37%; }
 }
+
+/* Real-time stats: one line under the top bar of every page. */
+.live { position: relative; z-index: 5; flex-shrink: 0; min-height: 36px; padding: 0 16px 4px 20px; }
+.live-skeleton { display: block; width: 420px; max-width: 100%; height: 28px; border-radius: 999px; }
+.live-row { display: flex; align-items: center; gap: 4px; margin-left: -10px; overflow-x: auto; scrollbar-width: none; }
+.live-number { flex: none; height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: none; color: var(--muted); font-size: 13px; white-space: nowrap; cursor: pointer; }
+.live-number:is(:hover, [aria-expanded='true']) { background: var(--surface); }
+.live-number strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.live-row :focus-visible { outline-offset: -2px; }
+.live-row .icon-btn { flex: none; }
+.live-pop { position: absolute; top: 100%; left: clamp(8px, var(--left), max(8px, 100% - 388px)); width: 380px; max-width: calc(100% - 16px); max-height: calc(100vh - 160px); overflow-y: auto; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); }
+.live-pop h2, .live-pop h3 { font: 600 14px/21px Inter, sans-serif; }
+.live-pop h3 { margin-top: 12px; }
+.live-pop p { margin: 0 0 8px; }
+.live-pop .live-big { font: 600 28px/36px var(--display); }
+.live-pop ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.live-pop li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-variant-numeric: tabular-nums; }
+.live-pop li a { overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.live-chart { margin-top: 12px; }
+.live-bar { fill: var(--accent); }
+.live-bar.on { fill: var(--ink); }
+.live-chart .chart-tip { white-space: nowrap; }
+.live-choose, .live-choose fieldset { display: flex; flex-direction: column; gap: 12px; }
+.live-choose fieldset { margin: 0; padding: 0; border: 0; }
+.live-choose legend { margin-bottom: 8px; padding: 0; color: var(--muted); }
+.live-choose label { display: flex; align-items: center; gap: 8px; }
+.live-choose input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+@media (max-width: 540px) {
+  .live { padding-inline: 8px; }
+  .live-row { margin-left: 0; }
+}

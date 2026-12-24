@@ -6,7 +6,7 @@ type Snapshot = { takenAt: string; views: number; note?: string };
 const W = 640, H = 240, PAD = { l: 56, r: 16, t: 12, b: 28 };
 
 /** Rounds the top of the views axis up to a readable number (1, 2, 2.5 or 5 x 10^n). */
-function niceMax(x: number) {
+export function niceMax(x: number) {
   if (x <= 0) return 1;
   const p = 10 ** Math.floor(Math.log10(x));
   return ([1, 2, 2.5, 5, 10].find((m) => m * p >= x) ?? 10) * p;

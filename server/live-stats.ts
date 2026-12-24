@@ -1,5 +1,6 @@
 import { PRIVATE_CACHE, type Analytics } from './analytics.ts';
 import { InputError, type Channels } from './channels.ts';
+import { MIN_SHOWN, NUMBERS, type NumberName } from './live-numbers.ts';
 import type { MyChannel } from './my-channel.ts';
 import { pacificDay } from './pacific.ts';
 import type { createQuotaLedger } from './quota.ts';
@@ -19,9 +20,6 @@ const TWICE = 5 * MINUTE; // a start this soon after the last check is the same 
 const WATCH_EVERY = 6 * HOUR;
 const TOP = 3;
 
-export const NUMBERS = ['views60m', 'views48h', 'views7d', 'watch7d', 'subscribers'] as const;
-export type NumberName = (typeof NUMBERS)[number];
-export const MIN_SHOWN = 3;
 type Display = { show: NumberName[]; exact: boolean };
 const DISPLAY = 'live_stats'; // settings table
 
