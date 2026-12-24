@@ -76,3 +76,14 @@ Both are checklists, not forecasts of views, and every answer says so.
 Emoji, hashtags and several capital words were too rare to measure (under 10 videos each); they cost points because they make a title harder to read.
 
 **Thumbnail score** (`THUMBNAIL_RULES` in `server/ai-tools.ts`): Claude rates text, subject, contrast, curiosity and fit from 0 to 20; our sum is the score. Asked twice about the same 10 thumbnails, the two scores were 0 to 3 points apart. It does not follow views: the channel's one hit (14 times its usual views) got 66, the others 57 to 72. Whether it picks the better thumbnail more often than chance is thumbnails-video 01's test.
+
+## Channel audit (your-channel 06, 2026-12-24)
+
+`server/channel-audit.ts`. A checklist, not a forecast: the weights (20, 20, 25, 20, 15) and limits are our choice. Two scales were set with the public numbers of the 20 channels in `docs/competitors.md`, read from YouTube's API on 2026-12-24 (3 units each):
+
+| | Lowest | Middle | Highest | All points from |
+|---|---|---|---|---|
+| Likes and comments per 100 views, 10 newest videos | 0.9 | 1.7 | 3.7 | 3 |
+| Median views of 10 videos of at least 7 days old, per 100 subscribers | 0.6 | 4.6 | 92 | 10 |
+
+So a usual channel of this kind gets about half the points on both. A category without enough data gets no points and is left out of the 100: under 28 days since the first video, 100 views, 100 subscribers or 3 videos of 7 days old. Under 3 of 5 categories there is no score. A percentage of change needs 10 before. Low retention is under 0.75 of the median of my own videos of the same kind (3 with 50 views in 28 days): Google gives no outside number to compare with.

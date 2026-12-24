@@ -1,6 +1,7 @@
 import { PRIVATE_CACHE, type Analytics, type ReportQuery } from './analytics.ts';
 import { ChannelNotFoundError, parseChannelInput, type Channels } from './channels.ts';
 import { table, type MyChannel } from './my-channel.ts';
+import { median } from './outliers.ts';
 import type { Searches } from './searches.ts';
 import type { Store } from './store.ts';
 import { isShort } from './tracker.ts';
@@ -9,6 +10,7 @@ import { NoAccessError, YouTubeError, type ChannelInfo, type VideoInfo, type You
 
 const DAY = 86_400_000;
 const KEPT = 'audit:';
+const byHandle = (handle: string) => KEPT + '@' + handle.replace(/^@/, '').toLowerCase();
 const LAST28 = PRIVATE_CACHE + 'audit28'; // goes with the connection
 /** What reading a channel costs: the channel, its newest uploads and those videos. */
 export const AUDIT_UNITS = 3;
@@ -24,10 +26,10 @@ const MIN_WATCHED = 50, MIN_WATCHED_VIDEOS = 3, LOW_RETENTION = 0.75;
 const MIN_BEFORE = 10; // a percentage of fewer than this is chance
 
 export const RULES = {
-  consistency: { name: 'Upload consistency', of: 20, rule: `The share of the last ${WEEKS} weeks with at least one new public video; every week gives all points. A younger channel is judged by the weeks since its first video, from ${MIN_DAYS} days on.` },
+  consistency: { name: 'Upload consistency', of: 20, rule: `The share of the last ${WEEKS} weeks with at least one new public video; every week gives all points. A younger channel is judged by the weeks since its first video, from ${MIN_DAYS} days on; one whose 50 newest videos don't go back ${WEEKS} weeks by the weeks they cover.` },
   seo: { name: 'SEO', of: 20, rule: `Checks on each of the ${NEWEST} newest videos: a title of 20 to 60 characters, a description of more than 300 characters, 10 tags or more, and chapters on videos longer than 3 minutes. All checks passed gives all points.` },
-  engagement: { name: 'Engagement rate', of: 25, rule: `Likes and comments per 100 views on the ${NEWEST} newest videos. ${FULL_ENGAGEMENT}% or more gives all points, less gives its share. Of 20 channels in your niche, half had 1.7% or more (December 2026).` },
-  viewsPerSubscriber: { name: 'Views per subscriber', of: 20, rule: `The usual (median) views of the ${NEWEST} newest videos that are at least ${SETTLED_DAYS} days old, against the subscribers. ${FULL_VIEWS_PER_SUBSCRIBER}% or more gives all points, less gives its share. Of 20 channels in your niche, half had 4.6% or more (December 2026).` },
+  engagement: { name: 'Engagement rate', of: 25, rule: `Likes and comments per 100 views on the ${NEWEST} newest videos. ${FULL_ENGAGEMENT}% or more gives all points, less gives its share. Of 20 YouTube channels about AI, half had 1.7% or more (December 2026).` },
+  viewsPerSubscriber: { name: 'Views per subscriber', of: 20, rule: `The usual (median) views of the ${NEWEST} newest videos that are at least ${SETTLED_DAYS} days old, against the subscribers. ${FULL_VIEWS_PER_SUBSCRIBER}% or more gives all points, less gives its share. Of 20 YouTube channels about AI, half had 4.6% or more (December 2026).` },
   recency: { name: 'Posting recency', of: 15, rule: `Days since the last public video: ${RECENCY.map(([days, points]) => `up to ${days} gives ${points}`).join(', ')}, longer ago gives none.` },
 } as const;
 type Key = keyof typeof RULES;
@@ -46,14 +48,10 @@ type Failed = { error: string };
 type Watched = { id: string; views: number; percent: number };
 
 const n = (x: number) => x.toLocaleString('en-US');
-const some = (x: number, one: string) => `${n(x)} ${one}${x === 1 ? '' : 's'}`;
-const percent = (x: number) => `${Math.round(x * 10) / 10}%`;
-const daysAgo = (days: number) => (days === 0 ? 'today' : `${some(days, 'day')} ago`);
+const count = (x: number, one: string) => `${n(x)} ${one}${x === 1 ? '' : 's'}`;
+const percent = (x: number) => (x > 0 && x < 0.1 ? 'less than 0.1%' : `${Math.round(x * 10) / 10}%`);
+const daysAgo = (days: number) => (days === 0 ? 'today' : `${count(days, 'day')} ago`);
 const sum = (all: number[]) => all.reduce((a, b) => a + b, 0);
-function median(all: number[]): number {
-  const sorted = [...all].sort((a, b) => a - b), half = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
-}
 const compare = (now: number | null, before: number | null, enough = (before ?? 0) >= MIN_BEFORE): Compared =>
   ({ now, before, change: enough && now !== null && before ? Math.round(((now - before) / before) * 100) : null });
 
@@ -63,9 +61,9 @@ function facts(v: VideoInfo): Facts {
   const chapters = type === 'long' && v.durationSec > 0; // 0: a live stream or unknown
   const letters = { title: used(v, 'title'), description: used(v, 'description') };
   const fixes: (Fix | false)[] = [
-    !all.title[0].ok && { kind: 'title', text: `Title of ${some(letters.title, 'character')}: 20 to 60 is best` },
-    !all.description[0].ok && { kind: 'description', text: letters.description ? `Short description: ${some(letters.description, 'character')}, more than 300 is better` : 'No description' },
-    !all.tags[0].ok && { kind: 'tags', text: v.tags.length ? `Few tags: ${some(v.tags.length, 'tag')}, 10 or more is better` : 'No tags' },
+    !all.title[0].ok && { kind: 'title', text: `Title of ${count(letters.title, 'character')}: 20 to 60 is best` },
+    !all.description[0].ok && { kind: 'description', text: letters.description ? `Short description: ${count(letters.description, 'character')}, more than 300 is better` : 'No description' },
+    !all.tags[0].ok && { kind: 'tags', text: v.tags.length ? `Few tags: ${count(v.tags.length, 'tag')}, 10 or more is better` : 'No tags' },
     chapters && !all.chapters.every((c) => c.ok) && { kind: 'chapters', text: 'No chapters that YouTube accepts' },
   ];
   const { id, title, thumbnail, publishedAt, views, likes, comments } = v;
@@ -85,24 +83,27 @@ function judge({ channel, videos, more }: Kept, now: number): Category[] {
     if (!more && first < MIN_DAYS) return unknown('consistency', `Too little data: the first video came out ${daysAgo(first)}, and a rhythm takes at least ${MIN_DAYS} days to see.`);
     const weeks = Math.min(WEEKS, Math.floor(first / 7) + 1);
     const active = new Set(videos.map((v) => Math.floor(age(v) / 7)).filter((week) => week < weeks)).size;
-    return judged('consistency', active / weeks, `${active} of the last ${weeks} weeks had a new video${more && weeks < WEEKS ? ` (the ${videos.length} newest videos go back no further)` : ''}`);
+    return judged('consistency', active / weeks, `${active} of the last ${count(weeks, 'week')} had a new video${more && weeks < WEEKS ? ` (the ${videos.length} newest videos go back no further)` : ''}`);
   }
   function seo() {
     const all = sum(newest.map((v) => v.checks)), passed = all - sum(newest.map((v) => v.fixes.length));
     return judged('seo', passed / all, `${passed} of ${all} checks passed on ${many}`);
   }
   function engagement() {
-    const shown = newest.filter((v) => v.likes !== null), views = sum(shown.map((v) => v.views));
+    const shown = newest.filter((v) => v.likes !== null), hidden = newest.length - shown.length, off = shown.filter((v) => v.comments === null).length;
     if (!shown.length) return unknown('engagement', `The likes on ${many} are hidden.`);
-    if (views < MIN_VIEWS) return unknown('engagement', `Too little data: ${some(views, 'view')} on ${many}; it takes ${MIN_VIEWS}.`);
+    const but = (hidden ? `. ${hidden} of ${many} ${hidden === 1 ? 'hides its' : 'hide their'} likes and ${hidden === 1 ? "doesn't" : "don't"} count` : '')
+      + (off ? `. ${off} ${off === 1 ? 'has' : 'have'} comments turned off, so only likes count there` : '');
+    const views = sum(shown.map((v) => v.views));
+    if (views < MIN_VIEWS) return unknown('engagement', `Too little data: ${count(views, 'view')} on ${hidden ? 'the videos that show their likes' : many}; it takes ${MIN_VIEWS}${but}.`);
     const reactions = sum(shown.map((v) => v.likes! + (v.comments ?? 0))), rate = (100 * reactions) / views;
-    return judged('engagement', rate / FULL_ENGAGEMENT, `${percent(rate)}: ${n(reactions)} likes and comments on ${n(views)} views`);
+    return judged('engagement', rate / FULL_ENGAGEMENT, `${percent(rate)}: ${n(reactions)} likes and comments on ${n(views)} views${but}`);
   }
   function viewsPerSubscriber() {
     const subscribers = channel.subscribers, settled = videos.filter((v) => age(v) >= SETTLED_DAYS).slice(0, NEWEST);
     if (subscribers === null) return unknown('viewsPerSubscriber', 'The channel hides how many subscribers it has.');
-    if (subscribers < MIN_SUBSCRIBERS) return unknown('viewsPerSubscriber', `Too little data: ${some(subscribers, 'subscriber')}; below ${MIN_SUBSCRIBERS} this says nothing yet.`);
-    if (settled.length < MIN_SETTLED) return unknown('viewsPerSubscriber', `Too little data: ${some(settled.length, 'video')} of at least ${SETTLED_DAYS} days old; it takes ${MIN_SETTLED}.`);
+    if (subscribers < MIN_SUBSCRIBERS) return unknown('viewsPerSubscriber', `Too little data: ${count(subscribers, 'subscriber')}; below ${MIN_SUBSCRIBERS} this says nothing yet.`);
+    if (settled.length < MIN_SETTLED) return unknown('viewsPerSubscriber', `Too little data: ${count(settled.length, 'video')} of at least ${SETTLED_DAYS} days old; it takes ${MIN_SETTLED}.`);
     const views = median(settled.map((v) => v.views)), rate = (100 * views) / subscribers;
     return judged('viewsPerSubscriber', rate / FULL_VIEWS_PER_SUBSCRIBER, `${percent(rate)}: usually ${n(Math.round(views))} views, for ${n(subscribers)} subscribers`);
   }
@@ -135,18 +136,27 @@ function quickWins({ videos }: Kept, categories: Category[], now: number) {
 /** Which videos are watched much less far than my others of the same kind, and why some can't be judged. */
 function lowRetention(videos: Facts[], watched: Watched[]) {
   const low = new Map<string, Fix>(), enough = new Map(watched.filter((w) => w.views >= MIN_WATCHED).map((w) => [w.id, w.percent]));
-  let judged = false;
-  for (const type of ['long', 'short'] as const) {
-    const group = videos.filter((v) => v.type === type && enough.has(v.id));
-    if (group.length < MIN_WATCHED_VIDEOS) continue;
-    judged = true;
+  const unjudged: string[] = [];
+  for (const [type, name] of [['long', 'long videos'], ['short', 'Shorts']] as const) {
+    const kind = videos.filter((v) => v.type === type), group = kind.filter((v) => enough.has(v.id));
+    if (group.length < MIN_WATCHED_VIDEOS) {
+      if (kind.length) unjudged.push(name);
+      continue;
+    }
     const usual = median(group.map((v) => enough.get(v.id)!));
     for (const v of group) {
       const share = enough.get(v.id)!;
-      if (share < LOW_RETENTION * usual) low.set(v.id, { kind: 'retention', text: `Low retention: viewers see ${percent(share)} of it, ${percent(usual)} is usual for your ${type === 'short' ? 'Shorts' : 'long videos'}` });
+      if (share < LOW_RETENTION * usual) low.set(v.id, { kind: 'retention', text: `Low retention: viewers see ${percent(share)} of it, ${percent(usual)} is usual for your ${name}` });
     }
   }
-  return { low, note: judged ? null : `Too little data to find low retention: it takes ${MIN_WATCHED_VIDEOS} videos of the same kind with ${MIN_WATCHED} views each in 28 days.` };
+  return { low, note: unjudged.length ? `Too little data to find low retention among your ${unjudged.join(' and ')}: it takes ${MIN_WATCHED_VIDEOS} of a kind with ${MIN_WATCHED} views each in 28 days.` : null };
+}
+
+/** Why YouTube Analytics gave nothing, for the page. */
+function unread(err: unknown): Failed {
+  if (err instanceof NoAccessError) throw err;
+  if (!(err instanceof YouTubeError)) console.error(err);
+  return { error: err instanceof YouTubeError ? err.message : 'YouTube Analytics could not be reached just now.' };
 }
 
 const ONLY_OWNER = 'YouTube shows these only to the channel\'s owner: watch time, retention, subscribers gained and lost, traffic sources, search terms, end screens and cards.';
@@ -157,25 +167,20 @@ export function createChannelAudit(deps: {
   store: Store; youtube: YouTube; channels: Channels; searches: Searches; analytics: Analytics; myChannel: MyChannel; now: () => Date;
 }) {
   const { youtube, channels, searches, analytics } = deps;
-  const myKey = KEPT + '@' + channels.myHandle.replace(/^@/, '').toLowerCase();
 
-  /** `make` once a day, and anew when `fresh`. An answer with `keep` false is not kept. */
-  async function daily<T extends { updatedAt: string }>(key: string, fresh: boolean, make: () => Promise<{ made: T; keep: boolean }>): Promise<T> {
+  /** `make` once a day, and anew when `fresh`. `keep`: the keys to find it under again; none when it isn't worth keeping. */
+  async function daily<T extends { updatedAt: string }>(key: string, fresh: boolean, make: () => Promise<{ made: T; keep: string[] }>): Promise<T> {
     const hit = fresh ? null : await searches.cached<T>(key);
     if (hit) return hit;
     const { made, keep } = await make();
-    if (keep) await searches.keepAll(new Map([[key, made]]));
+    await searches.keepAll(new Map(keep.map((k) => [k, made])));
     return made;
   }
 
   /** The channel and its 50 newest public videos. */
   async function publicPart(input: string, fresh: boolean): Promise<Kept> {
-    let ref = parseChannelInput(input || channels.myHandle);
-    if ('id' in ref) {
-      const { id } = ref;
-      if ((await channels.list()).channels.some((c) => c.id === id && c.isMine)) ref = { handle: channels.myHandle };
-    }
-    const key = 'id' in ref ? KEPT + ref.id : KEPT + '@' + ref.handle.replace(/^@/, '').toLowerCase();
+    const ref = parseChannelInput(input || channels.myHandle);
+    const key = 'id' in ref ? KEPT + ref.id : byHandle(ref.handle);
     return daily(key, fresh, async () => {
       const info = await youtube.getChannel(ref);
       if (!info) throw new ChannelNotFoundError(`Channel not found: ${input || channels.myHandle}`);
@@ -186,7 +191,7 @@ export function createChannelAudit(deps: {
       });
       const videos = (await youtube.getVideos(uploads.map((u) => u.videoId))).filter((v) => v.visibility === 'public').map(facts)
         .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-      return { made: { channel, videos, more: Boolean(next), updatedAt: deps.now().toISOString() }, keep: true };
+      return { made: { channel, videos, more: Boolean(next), updatedAt: deps.now().toISOString() }, keep: [key, KEPT + channel.id, byHandle(channel.handle)] };
     });
   }
 
@@ -207,11 +212,7 @@ export function createChannelAudit(deps: {
     /** Both periods of one report. */
     const both = (query: Omit<ReportQuery, 'startDate' | 'endDate'>) => Promise.all([report(query), report(query, beforeStart, beforeEnd)]);
     async function part<T>(work: () => Promise<T>): Promise<T | Failed> {
-      try { return await work(); } catch (err) {
-        if (err instanceof NoAccessError) throw err;
-        if (!(err instanceof YouTubeError)) console.error(err);
-        return { error: err instanceof YouTubeError ? err.message : 'YouTube Analytics could not be reached just now.' };
-      }
+      try { return await work(); } catch (err) { return unread(err); }
     }
     /** The views by one dimension in both periods, most of now first. */
     async function views(dimension: string, rest: Partial<ReportQuery>): Promise<{ rows: Named[] }> {
@@ -261,12 +262,11 @@ export function createChannelAudit(deps: {
       return await daily<Last28>(LAST28, fresh, async () => {
         const made = await readLast28();
         const failed = [made.traffic, made.searches, made.cards, made.watched].some((p) => 'error' in p);
-        return { made, keep: !failed && (await analytics.connection()).connected }; // removed meanwhile: keep nothing
+        return { made, keep: !failed && (await analytics.connection()).connected ? [LAST28] : [] }; // removed meanwhile: keep nothing
       });
     } catch (err) {
       if (err instanceof NoAccessError) return { connected: false, reconnect: true };
-      if (err instanceof YouTubeError) return { connected: true, error: err.message };
-      throw err;
+      return { connected: true, ...unread(err) };
     }
   }
 
@@ -299,15 +299,19 @@ export function createChannelAudit(deps: {
       channel: { ...kept.channel, isMine, lastVideoAt: kept.videos[0] ? new Date(kept.videos[0].publishedAt).toISOString() : null },
       score, categories, wins: quickWins(kept, categories, now), videos, checked: kept.videos.length, retentionNote,
       scoreNote: score === null ? `Too little data for a score: ${known.length} of 5 categories can be judged, and it takes ${MIN_CATEGORIES}.`
-        : known.length < 5 ? `From ${known.length} of 5 categories: the others have too little data and don't count.` : 'From all 5 categories.',
+        : known.length < 5 ? `From ${known.length} of 5 categories: the others can't be judged, as they say themselves, and don't count.` : 'From all 5 categories.',
       last28: mine && shown(mine, first), missing: isMine ? null : ONLY_OWNER, units: AUDIT_UNITS, updatedAt: kept.updatedAt,
     };
   }
 
   /** After a change to one of my videos: the next look reads the public part anew. */
-  const forget = () => deps.store.run('DELETE FROM keyword_cache WHERE cache_key = $1', [myKey]);
+  async function forget() {
+    const key = byHandle(channels.myHandle), kept = await searches.cached<Kept>(key);
+    await deps.store.run('DELETE FROM keyword_cache WHERE cache_key IN ($1, $2)', [key, KEPT + kept?.channel.id]);
+  }
 
   return { read, forget };
 }
 
-export type ChannelAudit = Awaited<ReturnType<ReturnType<typeof createChannelAudit>['read']>>;
+export type Audits = ReturnType<typeof createChannelAudit>;
+export type ChannelAudit = Awaited<ReturnType<Audits['read']>>;

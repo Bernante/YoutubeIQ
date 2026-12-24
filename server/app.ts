@@ -192,8 +192,8 @@ export function createApp(deps: AppDeps) {
   const myYoutube = createYouTube({ fetch: analytics.fetchAsMe, quota });
   const myChannel = createMyChannel({ analytics, channels, tracker, searches, youtube, myYoutube, now: deps.now });
   const optimize = createOptimize({ store, searches, channels, analytics, myChannel, now: deps.now });
-  const videoEditor = createVideoEditor({ store, analytics, myChannel, myYoutube, optimize, fetch: deps.fetch, now: deps.now });
   const audit = createChannelAudit({ store, youtube, channels, searches, analytics, myChannel, now: deps.now });
+  const videoEditor = createVideoEditor({ store, analytics, myChannel, myYoutube, optimize, audit, fetch: deps.fetch, now: deps.now });
   const drafts = createDrafts({ store, env: deps.env, analytics, channels, myYoutube, optimize, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
   const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker });
@@ -291,11 +291,7 @@ export function createApp(deps: AppDeps) {
     const myVideo = path.match(/^\/api\/optimize\/videos\/([\w-]{11})(\/publish|\/thumbnail|\/schedule|\/history)?$/);
     if (req.method === 'GET' && myVideo && !myVideo[2]) return sendJson(res, 200, await videoEditor.open(myVideo[1]));
     if (req.method === 'GET' && myVideo?.[2] === '/history') return sendJson(res, 200, await videoEditor.history(myVideo[1]));
-    if (req.method === 'POST' && myVideo?.[2] === '/publish') {
-      const published = await videoEditor.publish(myVideo[1], await readJson(req));
-      await audit.forget();
-      return sendJson(res, 200, published);
-    }
+    if (req.method === 'POST' && myVideo?.[2] === '/publish') return sendJson(res, 200, await videoEditor.publish(myVideo[1], await readJson(req)));
     if (req.method === 'POST' && myVideo?.[2] === '/thumbnail') return sendJson(res, 200, await videoEditor.publishThumbnail(myVideo[1], await readJson(req, MAX_PICTURE_BODY)));
     if (req.method === 'POST' && myVideo?.[2] === '/schedule') return sendJson(res, 200, await videoEditor.reschedule(myVideo[1], await readJson(req)));
     const oldPicture = req.method === 'GET' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/history\/(\d{1,15})\/picture$/);

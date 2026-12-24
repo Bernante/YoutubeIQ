@@ -8,7 +8,7 @@ export function fakeChannel(n: number, handle: string, title = `Channel ${n}`): 
 
 export type FakeVideo = {
   id: string; channelId: string; title: string; publishedAt: string; durationSec: number;
-  views: number; likes: number | null; comments: number; tags?: string[]; description?: string; upcoming?: boolean; categoryId?: string; language?: string; titleLanguage?: string;
+  views: number; likes: number | null; comments: number | null; tags?: string[]; description?: string; upcoming?: boolean; categoryId?: string; language?: string; titleLanguage?: string;
   /** Not public: only a request signed in as the owner sees it (an unlisted one also by its ID). */
   privacy?: 'private' | 'unlisted'; publishAt?: string;
   embeddable?: boolean; statsViewable?: boolean; license?: string;
@@ -51,7 +51,7 @@ function videoItem(v: FakeVideo, channels: FakeChannel[]) {
       thumbnails: { medium: { url: `https://i.ytimg.com/${v.id}.jpg` } },
     },
     contentDetails: { duration: isoDuration(v.durationSec), hasCustomThumbnail: v.ownThumbnail ?? false },
-    statistics: { viewCount: String(v.views), ...(v.likes === null ? {} : { likeCount: String(v.likes) }), commentCount: String(v.comments) },
+    statistics: { viewCount: String(v.views), ...(v.likes === null ? {} : { likeCount: String(v.likes) }), ...(v.comments === null ? {} : { commentCount: String(v.comments) }) },
     status: {
       privacyStatus: v.privacy ?? 'public', ...(v.publishAt ? { publishAt: v.publishAt } : {}), uploadStatus: v.rejected ? 'rejected' : v.processing === 'failed' ? 'failed' : v.processing ? 'uploaded' : 'processed',
       ...(v.rejected ? { rejectionReason: v.rejected } : {}), license: v.license ?? 'youtube', embeddable: v.embeddable ?? true, publicStatsViewable: v.statsViewable ?? true, madeForKids: false,

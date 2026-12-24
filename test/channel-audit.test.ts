@@ -95,7 +95,7 @@ test('too little data says so and is left out of the score, never shown as 0', a
   assert.match(category(body, 'viewsPerSubscriber').note, /Too little data.*19 subscribers.*100/);
   assert.deepEqual([category(body, 'consistency').number, category(body, 'viewsPerSubscriber').number], [null, null]);
   assert.equal(body.score, 93); // 56 of the 60 points that can be judged
-  assert.match(body.scoreNote, /3 of 5 categories/);
+  assert.match(body.scoreNote, /3 of 5 categories.*can't be judged/);
 
   const quiet = await app(t, [good(small, 12, { views: 9 })], { channels: [small] });
   const few = (await quiet.get(AUDIT)).body;
@@ -292,4 +292,44 @@ test('members can open and refresh the audit', async (t) => {
   const headers = { cookie: sessionCookie(await signIn(h))!, 'content-type': 'application/json' };
   assert.equal((await h.raw(AUDIT, { headers })).status, 200);
   assert.equal((await h.raw(REFRESH, { method: 'POST', headers, body: '{}' })).status, 200);
+});
+
+test("when Google can't be reached at all, the public part still comes", async (t) => {
+  const h = await app(t, weekly(mine), { report: () => { throw new TypeError('fetch failed'); } });
+  await connectChannel(h);
+  const { status, body } = await h.get(AUDIT);
+  assert.deepEqual([status, body.score, body.last28.connected], [200, 92, true]);
+  assert.match(body.last28.error, /could not be reached/);
+});
+
+test('low retention names the kind of video it could not be checked for', async (t) => {
+  const videos = weekly(mine).map((v, i) => (i < 3 ? { ...v, durationSec: 60 } : v));
+  const h = await app(t, videos, { report: reports({ video: () => ({
+    columnHeaders: ['video', 'views', 'averageViewPercentage'].map((name) => ({ name })), rows: videos.map((v, i) => [v.id, i < 3 ? 5 : 60, 40]),
+  }) }) });
+  await connectChannel(h);
+  assert.match((await h.get(AUDIT)).body.retentionNote, /Too little data.*Shorts/);
+});
+
+test('hidden likes and comments that are off are named next to the engagement rate', async (t) => {
+  const videos = weekly(mine);
+  videos[0].likes = null;
+  Object.assign(videos[1], { comments: null });
+  const { number } = category((await (await app(t, videos)).get(AUDIT)).body, 'engagement');
+  assert.match(number, /900 views/);
+  assert.match(number, /1 of the 10 newest videos hides its likes/);
+  assert.match(number, /1 has comments turned off/);
+});
+
+test('a channel read by its handle is free by its link and ID too, also for forgetting my own', async (t) => {
+  const h = await app(t, [...weekly(mine), ...weekly(other)]);
+  await h.get(AUDIT + '?channel=@other');
+  await h.get(`${AUDIT}?channel=https://www.youtube.com/channel/${other.id}`);
+  assert.equal(await used(h), 3);
+});
+
+test('a tiny share is not rounded to 0%', async (t) => {
+  const big = { ...other, subs: 1_000_000 };
+  const { body } = await (await app(t, weekly(big), { channels: [big] })).get(AUDIT + '?channel=@other');
+  assert.match(category(body, 'viewsPerSubscriber').number, /^less than 0\.1%/);
 });

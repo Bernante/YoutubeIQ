@@ -5,10 +5,9 @@ import { DAILY_LIMIT } from '../../server/quota.ts';
 import { api, quotaChanged, type Me } from './api.ts';
 import { auditLink } from './route.ts';
 import { ago, length } from './video.tsx';
-import { VideoDrawer } from './VideoDrawer.tsx';
+import { n, VideoDrawer } from './VideoDrawer.tsx';
 
 const FIRST = 10; // videos to improve shown at once
-const n = (x: number) => x.toLocaleString('en-US');
 const day = (iso: string) => new Date(iso + 'T00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
 
 /** YouTube's names of traffic sources, in words. */
@@ -34,7 +33,8 @@ export function ChannelAudit({ role, channel, video }: { role: Me['role'] | null
     setBusy(false);
     quotaChanged();
   }, [channel]);
-  useEffect(() => { load(); }, [load]);
+  const drawer = Boolean(video);
+  useEffect(() => { if (!drawer || !audit) load(); }, [load, drawer]); // again when the drawer closes: a change may be published
 
   const check = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -42,7 +42,7 @@ export function ChannelAudit({ role, channel, video }: { role: Me['role'] | null
   };
   return (
     <div className="audit">
-      {video && <VideoDrawer key={video} id={video} role={role} onTitle={() => {}} onClose={() => { location.hash = auditLink({}); load(); }} />}
+      {video && <VideoDrawer key={video} id={video} role={role} onTitle={() => {}} onClose={() => { location.hash = auditLink({}); }} />}
       <form className="optimize-bar" role="search" onSubmit={check}>
         <label className="mv-search">
           <Search size={18} aria-hidden />
@@ -52,9 +52,9 @@ export function ChannelAudit({ role, channel, video }: { role: Me['role'] | null
         {channel && <a className="btn btn--ghost" href={auditLink({})}>My channel</a>}
         <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => load(true)}><RefreshCw size={16} aria-hidden /> Refresh</button>
       </form>
-      <p className="hint" role="status">
-        {audit && `Updated ${ago(audit.updatedAt)}. `}Checking a channel costs {audit?.units ?? 3} of today's {n(DAILY_LIMIT)} YouTube units and is free again for 24 hours. Only public videos count, the 50 newest at most.
-      </p>
+      {audit && <p className="hint" role="status">
+        Updated {ago(audit.updatedAt)}. Checking a channel costs {audit.units} of today's {n(DAILY_LIMIT)} YouTube units and is free again for 24 hours. Only public videos count, the 50 newest at most.
+      </p>}
       {failed && <p className="notice notice--error" role="alert">Couldn't check this channel: {failed}</p>}
       {!audit ? !failed && <span className="skeleton audit-skeleton" aria-label="Loading" /> : (
         <div className={'audit-parts' + (busy ? ' is-loading' : '')} aria-busy={busy}>
@@ -138,7 +138,7 @@ function Videos({ audit: { videos, checked, retentionNote, channel } }: { audit:
 const minutes = (x: number) => (x < 600 ? `${n(x)} min` : `${n(Math.round(x / 60))} hours`);
 const seconds = (x: number) => length(Math.round(x));
 
-type Row = { name: string; value: Compared; show?: (x: number) => string; /** More of it is worse. */ bad?: boolean };
+type Row = { name: string; value: Compared; show?: (x: number) => string; /** More of it is worse. */ bad?: boolean; /** Already a percentage: the change is shown in points. */ points?: boolean };
 
 /** `none`: what stands where there is no number. */
 function Table({ title, rows, none = 'None' }: { title: string; rows: Row[]; none?: string }) {
@@ -146,11 +146,11 @@ function Table({ title, rows, none = 'None' }: { title: string; rows: Row[]; non
     <table className="table">
       <thead><tr><th>{title}</th><th className="num">Last 28 days</th><th className="num">28 before</th><th className="num">Change</th></tr></thead>
       <tbody>
-        {rows.map(({ name, value: { now, before, change }, show = n, bad }) => (
+        {rows.map(({ name, value: { now, before, change }, show = n, bad, points }) => (
           <tr key={name}>
             <td>{name}</td>
             {[now, before].map((x, i) => <td key={i} className="num">{x === null ? <span className="hint">{none}</span> : show(x)}</td>)}
-            <td className="num">{change === null ? <span title="Too little before to give a percentage">–</span> : <span className={change === 0 ? undefined : (change > 0) !== Boolean(bad) ? 'gain' : 'loss'}>{change > 0 ? '+' : ''}{n(change)}%</span>}</td>
+            <td className="num">{change === null ? '–' : <span className={change === 0 ? undefined : (change > 0) !== Boolean(bad) ? 'gain' : 'loss'}>{change > 0 ? '+' : ''}{points ? `${n(Math.round((now! - before!) * 10) / 10)} points` : `${n(change)}%`}</span>}</td>
           </tr>
         ))}
       </tbody>
@@ -161,28 +161,28 @@ function Table({ title, rows, none = 'None' }: { title: string; rows: Row[]; non
 /** One report, or why it isn't there. */
 const Failed = ({ what, error }: { what: string; error: string }) => <p className="notice notice--error">No {what} just now: {error}</p>;
 
-function Last28({ last28: l, role }: { last28: NonNullable<Audit['last28']>; role: Me['role'] | null }) {
+function Last28({ last28, role }: { last28: NonNullable<Audit['last28']>; role: Me['role'] | null }) {
   const head = <div className="card-head"><h2>Last 28 days against the 28 before</h2></div>;
-  if (!l.connected) {
+  if (!last28.connected) {
     return (
       <section className="card">
         {head}
-        <p>{l.reconnect ? 'The Google connection of your channel no longer works.' : 'Your channel is not connected to Google.'} Views, watch time, subscribers, retention, traffic sources, search terms, end screens and cards come from there.</p>
+        <p>{last28.reconnect ? 'The Google connection of your channel no longer works.' : 'Your channel is not connected to Google.'} Views, watch time, subscribers, retention, traffic sources, search terms, end screens and cards come from there.</p>
         {role === 'owner' ? <a className="btn btn--primary" href="#/channel-settings">Open Channel Settings</a> : <p className="hint">Only the owner can connect the channel.</p>}
       </section>
     );
   }
-  if ('error' in l) return <section className="card">{head}<Failed what="numbers" error={l.error} /></section>;
-  const { numbers, traffic, searches, cards, endScreens } = l;
+  if ('error' in last28) return <section className="card">{head}<Failed what="numbers" error={last28.error} /></section>;
+  const { numbers, traffic, searches, cards, endScreens } = last28;
   return (
     <section className="card audit-28">
       {head}
-      <p className="hint">{day(l.start)} to {day(l.end)}, against {day(l.beforeStart)} to {day(l.beforeEnd)}: the last days YouTube Analytics has counted, in its Pacific time. Read {ago(l.updatedAt)}. A dash instead of a percentage: fewer than 10 before, too few to compare.</p>
-      {l.notice && <p className="notice">{l.notice}</p>}
+      <p className="hint">{day(last28.start)} to {day(last28.end)}, against {day(last28.beforeStart)} to {day(last28.beforeEnd)}: the last days YouTube Analytics has counted, in its Pacific time. Read {ago(last28.updatedAt)}. A dash under Change: fewer than 10 before, or only one of the two periods has a number.</p>
+      {last28.notice && <p className="notice">{last28.notice}</p>}
       {numbers && <Table title="Your channel" rows={[
         { name: 'Views', value: numbers.views }, { name: 'Watch time', value: numbers.minutes, show: minutes },
         { name: 'Subscribers gained', value: numbers.subscribersGained }, { name: 'Subscribers lost', value: numbers.subscribersLost, bad: true },
-        { name: 'Retention: average part watched', value: numbers.averageViewPercentage, show: (x) => `${x}%` }, { name: 'Retention: average time watched', value: numbers.averageViewDuration, show: seconds },
+        { name: 'Retention: average part watched', value: numbers.averageViewPercentage, show: (x) => `${x}%`, points: true }, { name: 'Retention: average time watched', value: numbers.averageViewDuration, show: seconds },
       ]} />}
       {'error' in traffic ? <Failed what="traffic sources" error={traffic.error} />
         : traffic.rows.length > 0 && <Table title="Views by traffic source" rows={traffic.rows.map((r) => ({ name: SOURCES[r.name] ?? r.name, value: r }))} />}

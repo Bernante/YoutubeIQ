@@ -338,8 +338,8 @@ button { font: inherit; }
 .chart-table summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 8px; }
 
 .growth-select { max-width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--ink); font: inherit; cursor: pointer; }
-:is(.table--kw, .kw-trend) .gain { color: var(--accent); }
-:is(.table--kw, .kw-trend) .loss { color: var(--danger); }
+:is(.table--kw, .kw-trend, .audit) .gain { color: var(--accent); }
+:is(.table--kw, .kw-trend, .audit) .loss { color: var(--danger); }
 
 /* Most Viewed (search + view switch, count, cards 3 across with the numbers on the thumbnail) */
 .popover--right { left: auto; right: 0; }
@@ -802,8 +802,6 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .audit-28 .table { table-layout: fixed; }
 .audit-28 .table th:first-child { width: 43%; }
 .audit-28 .table td:first-child { overflow-wrap: break-word; }
-.audit .gain { color: var(--accent); }
-.audit .loss { color: var(--danger); }
 @media (max-width: 720px) {
   .audit { padding-right: 0; }
   .audit .card { padding: 16px; }
