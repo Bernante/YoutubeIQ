@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Bot, CalendarDays, ChevronDown, ClipboardCheck, Flame, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
@@ -10,11 +10,13 @@ import { ChannelSettings } from './ChannelSettings.tsx';
 import { Competitors } from './Competitors.tsx';
 import { Drafts } from './Drafts.tsx';
 import { KeywordBox } from './KeywordBox.tsx';
+import { LiveStats } from './LiveStats.tsx';
 import { MostViewed } from './MostViewed.tsx';
 import { Optimize } from './Optimize.tsx';
 import { Research } from './Research.tsx';
 import { leaving, parseRoute, type Route, type Tab } from './route.ts';
 import { useApi } from './use-api.ts';
+import { useDismiss } from './use-dismiss.ts';
 import { ComingSoon } from './video.tsx';
 
 type NavItem = { page: Route['page']; label: string; icon: LucideIcon; soon?: string };
@@ -101,18 +103,6 @@ const SEARCH_BOX: Partial<Record<Tab, { placeholder: string; title: string }>> =
 };
 
 const initials = (title: string) => title.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
-
-/** Closes an open menu or popover on Escape or a click outside `ref`. */
-function useDismiss(open: boolean, close: () => void, ref: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) close(); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    addEventListener('mousedown', away);
-    addEventListener('keydown', esc);
-    return () => { removeEventListener('mousedown', away); removeEventListener('keydown', esc); };
-  }, [open, close, ref]);
-}
 
 /** The foot of the sidebar: who is signed in; it opens the account menu with the settings and my channel. */
 function AccountRow({ me }: { me: Me | null }) {
@@ -207,6 +197,7 @@ export function App() {
           <div id="topbar-tools" />
           <QuotaCounter />
         </header>
+        <LiveStats role={me?.role ?? null} />
         <main className="content">
           {route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} breakout={route.breakout} role={me?.role ?? null} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
