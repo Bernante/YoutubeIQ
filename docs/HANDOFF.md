@@ -108,13 +108,15 @@ Not built, and why (DECISIONS #32, 2026-12-23):
 
 ## For the coordinator chat
 
-One chat starts a new session for every row of `tickets/ORDER.md`, checks it, then starts the next one. It hands over to a new chat after 8 tickets.
+One chat starts a new session for every row of `tickets/ORDER.md`, checks it, then starts the next one. It never builds a ticket itself, and hands over to a new chat after 8 tickets.
 
-- 2026-12-23: the second coordinator chat checked rows 5b and 5 to 12: git, the GitHub check, the live site's answer, the row and this handoff. Row 13 was built after that check. Next: row 14.
-- The app starts a session only on the owner's own words in that chat, or on its own note that a session of that chat finished. After a message from another session it refuses. So never ask a ticket session to message you; end the turn and wait for the app's note.
+- 2026-12-25: the second coordinator chat checked rows 5b and 5 to 20: git, the GitHub check, the live site's answer, the row and this handoff. Next: row 21. Its session should also look at the first live daily job with the Feed's cards (it runs in the night after 2026-12-25 05:20 Manila time) and note the result here.
+- For each row: git clean on `main`, the last GitHub check passed, no other session building in this folder; start the first "to do" row in this folder, not a worktree; say "Waiting for ticket N" and end the turn; when the app's note comes, check with short commands (git, GitHub check, live site, the row, this file), tell the owner in one or two plain sentences what is live and what was not checked, and start the next one in the same turn.
+- The app starts a session only on the owner's own words in that chat, or on its own note that a session of that chat finished. After a message from another session it refuses. So never ask a ticket session to message you, and ask for no idle notices.
 - A ticket session that waits for a check in the background ends its turn too early, and its real end may bring no note. Say in every brief: wait in the foreground (`gh run watch <run id> --exit-status`) and end the turn only when everything is done. If it still happens, send that session one message to finish in one turn.
 - Every brief also says: only this ticket, `docs/agents/build-one-ticket.md`, this file, never `/compact`, no other sessions, no questions, the preview database for tests, no change to a real video, nothing from `server.env`.
-- Before starting a session, check that no other chat is starting tickets in this folder.
+- Read the ticket before writing its brief. Name what DECISIONS #31 makes void in it ("vidIQ's own data", credits, upgrade windows), and what could touch the owner's real channel.
+- A ticket that fails in two sessions, or can't go on without the owner, gets "blocked" with the reason; take the next row. If the live site breaks, the merge is reverted before the next ticket.
 
 ## How to end a session
 
