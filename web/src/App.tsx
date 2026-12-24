@@ -6,6 +6,7 @@ import { api, SEARCH_COST, type ChannelList, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
 import { ChannelSettings } from './ChannelSettings.tsx';
 import { Competitors } from './Competitors.tsx';
+import { Drafts } from './Drafts.tsx';
 import { KeywordBox } from './KeywordBox.tsx';
 import { MostViewed } from './MostViewed.tsx';
 import { Optimize } from './Optimize.tsx';
@@ -206,6 +207,7 @@ export function App() {
           {route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} breakout={route.breakout} role={me?.role ?? null} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
+            : route.page === 'optimize' && route.drafts ? <Drafts role={me?.role ?? null} open={route.draft} />
             : route.page === 'optimize' ? <Optimize role={me?.role ?? null} video={route.video} />
             : route.page === 'settings' ? <AccountSettings me={me} />
             : route.page === 'channel-settings' ? <ChannelSettings role={me?.role ?? null} />

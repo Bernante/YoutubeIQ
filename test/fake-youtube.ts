@@ -11,6 +11,9 @@ export type FakeVideo = {
   views: number; likes: number | null; comments: number; tags?: string[]; description?: string; upcoming?: boolean; categoryId?: string; language?: string; titleLanguage?: string;
   /** Not public: only a request signed in as the owner sees it (an unlisted one also by its ID). */
   privacy?: 'private' | 'unlisted'; publishAt?: string;
+  embeddable?: boolean; statsViewable?: boolean; license?: string;
+  /** How far YouTube is with the file of a video just uploaded; left out: done. */
+  processing?: 'processing' | 'failed'; rejected?: string; ownThumbnail?: boolean;
 };
 
 let videoSeq = 0;
@@ -47,9 +50,13 @@ function videoItem(v: FakeVideo, channels: FakeChannel[]) {
       liveBroadcastContent: v.upcoming ? 'upcoming' : 'none', ...(v.language ? { defaultAudioLanguage: v.language } : {}), ...(v.titleLanguage ? { defaultLanguage: v.titleLanguage } : {}),
       thumbnails: { medium: { url: `https://i.ytimg.com/${v.id}.jpg` } },
     },
-    contentDetails: { duration: isoDuration(v.durationSec) },
+    contentDetails: { duration: isoDuration(v.durationSec), hasCustomThumbnail: v.ownThumbnail ?? false },
     statistics: { viewCount: String(v.views), ...(v.likes === null ? {} : { likeCount: String(v.likes) }), commentCount: String(v.comments) },
-    status: { privacyStatus: v.privacy ?? 'public', ...(v.publishAt ? { publishAt: v.publishAt } : {}) },
+    status: {
+      privacyStatus: v.privacy ?? 'public', ...(v.publishAt ? { publishAt: v.publishAt } : {}), uploadStatus: v.rejected ? 'rejected' : v.processing === 'failed' ? 'failed' : v.processing ? 'uploaded' : 'processed',
+      ...(v.rejected ? { rejectionReason: v.rejected } : {}), license: v.license ?? 'youtube', embeddable: v.embeddable ?? true, publicStatsViewable: v.statsViewable ?? true, madeForKids: false,
+    },
+    processingDetails: { processingStatus: v.processing ?? 'succeeded' },
   };
 }
 
@@ -63,6 +70,15 @@ function updateVideo(videos: FakeVideo[], body: any): FakeVideo | string {
   if (!s?.title || /[<>]/.test(s.title)) return 'invalidTitle';
   if (!s.categoryId) return 'invalidCategoryId';
   Object.assign(v, { title: s.title, description: s.description, tags: s.tags, categoryId: s.categoryId, language: s.defaultAudioLanguage ?? 'en-US', titleLanguage: s.defaultLanguage ?? v.titleLanguage });
+  return v;
+}
+
+/** videos.update for the status, as YouTube does it: `embeddable` and `publicStatsViewable` become false when left out. */
+function updateStatus(videos: FakeVideo[], body: any): FakeVideo | string {
+  const v = videos.find((x) => x.id === body.id), s = body.status;
+  if (!v) return 'videoNotFound';
+  if (s.publishAt && s.privacyStatus !== 'private') return 'invalidPublishAt';
+  Object.assign(v, { privacy: s.privacyStatus === 'public' ? undefined : s.privacyStatus, publishAt: s.publishAt, embeddable: s.embeddable ?? false, statsViewable: s.publicStatsViewable ?? false, license: s.license ?? 'youtube' });
   return v;
 }
 
@@ -98,8 +114,9 @@ export function fakeYouTube(channels: FakeChannel[], videos: FakeVideo[] = [], c
       }
       case '/youtube/v3/videos':
         if (init?.method === 'PUT') {
-          if (!signedIn || url.searchParams.get('part') !== 'snippet') return Response.json({ error: { message: 'bad update' } }, { status: 403 });
-          const saved = updateVideo(videos, JSON.parse(String(init.body)));
+          const update = { snippet: updateVideo, status: updateStatus }[url.searchParams.get('part') ?? ''];
+          if (!signedIn || !update) return Response.json({ error: { message: 'bad update' } }, { status: 403 });
+          const saved = update(videos, JSON.parse(String(init.body)));
           return typeof saved === 'string' ? Response.json({ error: { message: saved, errors: [{ reason: saved }] } }, { status: 400 }) : videoItem(saved, channels);
         }
         if (url.searchParams.get('chart') === 'mostPopular') {
@@ -109,6 +126,7 @@ export function fakeYouTube(channels: FakeChannel[], videos: FakeVideo[] = [], c
           const from = Number(url.searchParams.get('pageToken') ?? 0), next = from + Number(url.searchParams.get('maxResults') ?? 5);
           return { items: chart.slice(from, next).map((v) => videoItem(v, channels)), ...(next < chart.length ? { nextPageToken: String(next) } : {}) };
         }
+        if (url.searchParams.get('part')?.includes('processingDetails') && !signedIn) return Response.json({ error: { message: 'only the owner sees this' } }, { status: 403 });
         if (ids.length > 50) return Response.json({ error: { message: 'too many ids' } }, { status: 400 });
         return { items: videos.filter((v) => ids.includes(v.id) && (v.privacy !== 'private' || signedIn)).map((v) => videoItem(v, channels)) };
       default:
