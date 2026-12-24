@@ -229,7 +229,7 @@ export function Review({ title, actions, children }: { title: string; actions: R
 }
 
 /** Old and new next to each other. */
-export function Compare({ name, left, right }: { name: string; left: [string, ReactNode]; right: [string, ReactNode] }) {
+function Compare({ name, left, right }: { name: string; left: [string, ReactNode]; right: [string, ReactNode] }) {
   return (
     <section className="compare-text" aria-label={name}>
       <h4>{name}</h4>
@@ -300,7 +300,7 @@ export function Thumbnail({ now, chosen, canEdit, onChoose }: { now: string | nu
   );
 }
 
-export const readFile = (file: Blob) => new Promise<NewPicture>((resolve, reject) => {
+const readFile = (file: Blob) => new Promise<NewPicture>((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => { const url = String(reader.result); resolve({ type: file.type, base64: url.slice(url.indexOf(',') + 1), url }); };
   reader.onerror = () => reject(reader.error);

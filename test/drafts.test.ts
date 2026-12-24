@@ -35,11 +35,16 @@ async function app(t: TestContext, google: Google = {}) {
   const create = async (more: object = {}) => (await h.send('POST', '/api/drafts', { draft: TEXT, plannedAt: null, ...more })).body;
   const list = async () => (await h.get('/api/drafts')).body.drafts;
   const start = (d: { id: number; version: number }, more: object = {}) => h.send('POST', `/api/drafts/${d.id}/upload`, { seen: d.version, file: FILE, goPublic: 'never', ...more });
-  const check = async (d: { id: number }) => (await h.send('POST', `/api/drafts/${d.id}/upload/check`, {})).body;
+  const ask = async (d: { id: number }) => (await h.send('POST', `/api/drafts/${d.id}/upload/check`, {})).body;
+  /** As the page does it: ask what has arrived, and finish the video once all of it has. */
+  const check = async (d: { id: number }) => {
+    const at = await ask(d);
+    return at.state === 'arrived' ? (await h.send('POST', `/api/drafts/${d.id}/upload/finish`, {})).body : at;
+  };
   const used = async () => (await h.app.quota.status()).used;
   /** The browser's part: sends `count` bytes from `from` on. */
   const send = (session: string, from: number, count: number) => uploads.put(session, new Uint8Array(count), `bytes ${from}-${from + count - 1}/${FILE.size}`);
-  return { h, videos, uploads, writes, create, list, start, check, used, send };
+  return { h, videos, uploads, writes, create, list, start, ask, check, used, send };
 }
 type App = Awaited<ReturnType<typeof app>>;
 
@@ -214,6 +219,55 @@ test('when scheduling or the thumbnail fails the video stays on YouTube as it is
   assert.equal(a.videos.length, 2);
 });
 
+test('asking what has arrived is free and changes nothing on YouTube, and finishing needs the whole file', async (t) => {
+  const { h, create, start, send, ask, used, videos, writes } = await app(t);
+  await connectChannel(h);
+  const d = await create({ plannedAt: SOON }), { session } = (await start(d, { goPublic: 'planned' })).body, before = await used();
+  assert.equal((await h.send('POST', `/api/drafts/${d.id}/upload/finish`, {})).status, 400);
+  send(session, 0, 10);
+  for (let i = 0; i < 3; i++) assert.deepEqual(await ask(d), { state: 'arrived', videoId: 'upload00001' });
+  assert.deepEqual([await used() - before, videos.at(-1)!.publishAt, writes().includes('PUT /youtube/v3/videos')], [0, undefined, false]);
+});
+
+test('when the answer about a scheduled video got lost, asking again still says when it goes public', async (t) => {
+  const a = await app(t);
+  await connectChannel(a.h);
+  const { d, last } = await uploaded(a, { plannedAt: SOON }, { goPublic: 'planned' });
+  assert.deepEqual([last.publishAt, await a.check(d)], [SOON, last]);
+});
+
+test('a thumbnail set in Studio meanwhile is kept', async (t) => {
+  const a = await app(t);
+  await connectChannel(a.h);
+  const { d, last, video } = await uploaded(a, {}, {}, true);
+  assert.equal(last.state, 'processing');
+  Object.assign(video, { processing: undefined, ownThumbnail: true });
+  const done = await a.check(d);
+  assert.equal(done.state, 'done');
+  assert.match(done.notice, /its own thumbnail/);
+  assert.ok(!a.writes().includes('POST /upload/youtube/v3/thumbnails/set'));
+});
+
+test('a file that has arrived is not forgotten: not by Remove, Stop without a connection, or removing the connection', async (t) => {
+  const { h, create, start, send, list, ask } = await app(t);
+  await connectChannel(h);
+  const d = await create(), { session } = (await start(d)).body;
+  const removed = await h.send('DELETE', `/api/drafts/${d.id}`);
+  assert.deepEqual([removed.status, (await list()).length], [400, 1]);
+  assert.match(removed.body.error, /Stop the upload first/);
+  await h.app.store.run("UPDATE analytics_connection SET status = 'revoked'");
+  const stop = await h.send('POST', `/api/drafts/${d.id}/upload/stop`, {});
+  assert.equal(stop.status, 403);
+  assert.match(stop.body.error, /not stopped.*Re-authenticate/);
+  await h.app.store.run("UPDATE analytics_connection SET status = 'ok'");
+  const planned = await create({ plannedAt: SOON }), other = (await start(planned, { goPublic: 'planned' })).body;
+  send(session, 0, 10);
+  send(other.session, 0, 10);
+  await h.send('DELETE', '/api/analytics/connection');
+  assert.deepEqual((await list()).map((x: any) => [x.id, x.upload.videoId]), [[planned.id, 'upload00002']], 'the finished one is on YouTube, not a draft to upload again');
+  assert.equal((await ask(planned)).state, 'arrived');
+});
+
 test('a video somebody already scheduled or made public in Studio is left as it is', async (t) => {
   const google: Google = {}, a = await app(t, google);
   await connectChannel(a.h);
@@ -247,9 +301,11 @@ test('when Google can not be reached a check fails without losing the upload', a
   await connectChannel(h);
   const d = await create();
   await start(d);
-  google.onWrite = () => { throw new Error('connection lost'); };
-  const { status } = await h.send('POST', `/api/drafts/${d.id}/upload/check`, {});
-  assert.deepEqual([status, (await list())[0].upload.file.name], [502, 'final.mp4']);
+  for (const answer of [() => { throw new Error('connection lost'); }, () => Response.json({ error: { message: 'slow down', errors: [{ reason: 'userRateLimitExceeded' }] } }, { status: 403 })]) {
+    google.onWrite = answer;
+    const { status } = await h.send('POST', `/api/drafts/${d.id}/upload/check`, {});
+    assert.deepEqual([status, (await list())[0].upload.file.name], [502, 'final.mp4']);
+  }
 });
 
 test('what YouTube would refuse, a file that is no video, a draft changed meanwhile and another channel never start an upload', async (t) => {
@@ -306,7 +362,7 @@ test('a member sees the drafts, but only the owner writes, removes or uploads th
   t.after(h.close);
   const headers = { cookie: sessionCookie(await signIn(h))!, 'content-type': 'application/json' };
   assert.equal((await h.raw('/api/drafts', { headers })).status, 200);
-  for (const [method, path] of [['POST', ''], ['POST', '/1'], ['DELETE', '/1'], ['POST', '/1/picture'], ['POST', '/1/upload'], ['POST', '/1/upload/check'], ['POST', '/1/upload/stop']]) {
+  for (const [method, path] of [['POST', ''], ['POST', '/1'], ['DELETE', '/1'], ['POST', '/1/picture'], ['POST', '/1/upload'], ['POST', '/1/upload/check'], ['POST', '/1/upload/finish'], ['POST', '/1/upload/stop']]) {
     assert.equal((await h.raw('/api/drafts' + path, { method, headers, body: method === 'POST' ? '{}' : undefined })).status, 403, method + path);
   }
 });

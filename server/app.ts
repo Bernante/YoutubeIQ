@@ -295,7 +295,7 @@ export function createApp(deps: AppDeps) {
     if (oldPicture) return sendPicture(res, await videoEditor.oldPicture(oldPicture[1], Number(oldPicture[2])));
     if (req.method === 'GET' && path === '/api/drafts') return sendJson(res, 200, await drafts.list());
     if (req.method === 'POST' && path === '/api/drafts') return sendJson(res, 201, await drafts.save(null, await readJson(req)));
-    const draft = path.match(/^\/api\/drafts\/(\d{1,15})(\/picture|\/upload|\/upload\/check|\/upload\/stop)?$/);
+    const draft = path.match(/^\/api\/drafts\/(\d{1,15})(\/picture|\/upload|\/upload\/check|\/upload\/finish|\/upload\/stop)?$/);
     if (draft) {
       const id = Number(draft[1]), route = `${req.method} ${draft[2] ?? ''}`;
       if (route === 'GET /picture') return sendPicture(res, await drafts.picture(id));
@@ -303,9 +303,10 @@ export function createApp(deps: AppDeps) {
       if (route === 'POST /picture') return sendJson(res, 200, await drafts.setPicture(id, await readJson(req, MAX_PICTURE_BODY)));
       if (route === 'POST /upload') return sendJson(res, 200, await drafts.start(id, await readJson(req), pageOrigin(req)));
       if (route === 'POST /upload/check') return sendJson(res, 200, await drafts.check(id));
+      if (route === 'POST /upload/finish') return sendJson(res, 200, await drafts.finish(id));
       if (route === 'POST /upload/stop') return sendJson(res, 200, await drafts.stop(id));
       if (route === 'DELETE ') {
-        if (!(await drafts.remove(id))) return notFound(res);
+        await drafts.remove(id);
         res.writeHead(204).end();
         return;
       }
@@ -372,6 +373,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url);
     if (req.method === 'GET' && path === '/api/analytics/connection') return sendJson(res, 200, await analytics.connection());
     if (req.method === 'DELETE' && path === '/api/analytics/connection') {
+      await drafts.settle();
       await analytics.disconnect(async (tx) => { await ai.forgetPrivate(tx); await videoEditor.forgetPrivate(tx); await drafts.forgetPrivate(tx); });
       res.writeHead(204).end();
       return;

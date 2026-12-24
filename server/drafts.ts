@@ -24,21 +24,26 @@ type Upload = { file: File; startedAt: string; goesPublicAt: string | null; vide
 export type VideoDraft = Details & { id: number; plannedAt: string | null; picture: boolean; version: number; updatedAt: string; upload: Upload | null };
 export type DraftList = { drafts: VideoDraft[]; missing: string | null; price: typeof PRICE };
 /**
- * Where an upload is. `sending`: YouTube waits for the file from byte `received` on, at `session`. `processing`: only the
- * thumbnail is left, which must wait. `none`: nothing is on its way. `failed`: it can only start again.
+ * Where a file is. `sending`: YouTube waits for it from byte `received` on, at `session`. `none`: nothing is on its way.
+ * `failed`: it can only start again.
  */
 export type UploadCheck =
-  | { state: 'sending'; received: number; session: string }
-  | { state: 'processing' | 'done'; videoId: string; publishAt: string | null; notice: string | null }
-  | { state: 'none' } | { state: 'failed'; error: string };
+  | { state: 'sending'; received: number; session: string } | { state: 'arrived'; videoId: string } | { state: 'none' } | { state: 'failed'; error: string };
+/** When YouTube makes the video public (null: it doesn't by itself), and what I should know. */
+type Outcome = { publishAt: string | null; notice: string | null };
+/** `processing`: only the thumbnail is left, which must wait until YouTube has processed the video. */
+export type UploadFinish = { state: 'processing' | 'done'; videoId: string } & Outcome;
 
 type Row = {
   id: number; title: string; description: string; tags: string; hasPicture: boolean; planned_at: string | null; version: number; updated_at: string;
-  session: string | null; file: string | null; started_at: string | null; publish_at: string | null; video_id: string | null;
+  session: string | null; file: string | null; started_at: string | null; publish_at: string | null; video_id: string | null; outcome: string | null;
 };
-const COLUMNS = 'id, title, description, tags, picture IS NOT NULL AS "hasPicture", planned_at, version, updated_at, session, file, started_at, publish_at, video_id';
+const COLUMNS = 'id, title, description, tags, picture IS NOT NULL AS "hasPicture", planned_at, version, updated_at, session, file, started_at, publish_at, video_id, outcome';
 const NO_UPLOAD = 'session = NULL, file = NULL, started_at = NULL, publish_at = NULL';
 const FINISHED = 'video_id IS NOT NULL AND publish_at IS NULL AND picture IS NULL';
+const CHANGED = 'This draft was changed in another window. Close it and open it again to see it as it is now.';
+/** Google's words for "too much just now", which it also sends as 403. */
+const LATER = /^(rateLimitExceeded|userRateLimitExceeded|quotaExceeded|dailyLimitExceeded)$/;
 
 const toDraft = (r: Row): VideoDraft => ({
   id: r.id, title: r.title, description: r.description, tags: JSON.parse(r.tags), plannedAt: r.planned_at, picture: r.hasPicture, version: r.version, updatedAt: r.updated_at,
@@ -83,7 +88,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     const now = await find(id);
     if (now.video_id) throw new InputError('This draft is already on YouTube. Change the video itself in Optimize.');
     if (now.file) throw new InputError('Its upload has begun with the texts it had. Stop the upload first to change the draft.');
-    throw new InputError('This draft was changed in another window. Close it and open it again to see it as it is now.');
+    throw new InputError(CHANGED);
   }
 
   async function list(): Promise<DraftList> {
@@ -107,7 +112,11 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     return found;
   }
 
-  const remove = async (id: number) => (await store.run('DELETE FROM drafts WHERE id = $1', [id])) > 0;
+  /** Not while a file is on its way: another window may be sending it, and nobody would know the video then. */
+  async function remove(id: number) {
+    const gone = await store.run('DELETE FROM drafts WHERE id = $1 AND (file IS NULL OR video_id IS NOT NULL)', [id]);
+    if (!gone) { await find(id); throw new InputError('Its upload has begun. Stop the upload first.'); }
+  }
 
   /** The owner's confirm: opens the upload for exactly the draft the page showed. No byte is sent and nothing exists on YouTube yet. */
   async function start(id: number, body: Body, origin: string): Promise<{ session: string; received: number }> {
@@ -116,7 +125,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     const row = await find(id);
     if (row.video_id) throw new InputError('This draft is already on YouTube.');
     if (row.file) throw new InputError('Its upload has already begun. Close the draft and open it again to continue.');
-    if (body.seen !== row.version) throw new InputError('This draft was changed in another window. Close it and open it again to see it as it is now.');
+    if (body.seen !== row.version) throw new InputError(CHANGED);
     const texts: Details = { title: row.title, description: row.description, tags: JSON.parse(row.tags) };
     const [problem] = problems(texts);
     if (problem) throw new InputError(problem.text);
@@ -136,9 +145,10 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
 
   const isAhead = (time: string) => Date.parse(time) - deps.now().getTime() >= AHEAD_MS;
 
-  /** Asks YouTube how far the file is, and keeps the video's ID once all of it has arrived. */
-  async function ask(row: Row): Promise<{ videoId: string } | Exclude<UploadCheck, { videoId: string }>> {
-    if (row.video_id) return { videoId: row.video_id };
+  /** Asks YouTube how far the file is (free), and keeps the video's ID once all of it has arrived. Changes nothing on YouTube. */
+  async function check(id: number): Promise<UploadCheck> {
+    const row = await find(id);
+    if (row.video_id) return { state: 'arrived', videoId: row.video_id };
     if (!row.session || !row.file) return { state: 'none' };
     const session = key && decryptText(key, row.session);
     try {
@@ -147,10 +157,10 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
       if ('received' in got) return { state: 'sending', received: got.received, session };
       await store.run('UPDATE drafts SET video_id = $1, session = NULL WHERE id = $2 AND session = $3', [got.videoId, row.id, row.session]);
       await deps.optimize.forget();
-      return got;
+      return { state: 'arrived', videoId: got.videoId };
     } catch (err) {
-      const status = err instanceof YouTubeError ? err.status ?? 0 : 0;
-      if (status < 400 || status >= 500 || status === 408 || status === 429) throw err; // may work next time
+      const { status = 0, reason = '' } = err instanceof YouTubeError ? err : {};
+      if (status < 400 || status >= 500 || status === 408 || status === 429 || LATER.test(reason)) throw err; // may work next time
       await store.run(`UPDATE drafts SET ${NO_UPLOAD} WHERE id = $1 AND session = $2`, [row.id, row.session]);
       return {
         state: 'failed', error: status === 404 || status === 410
@@ -160,45 +170,62 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     }
   }
 
-  /** How far the upload is; once the file has arrived it also does what is left: the time I confirmed, then the thumbnail. */
-  async function check(id: number): Promise<UploadCheck> {
-    const at = await ask(await find(id));
-    if ('state' in at) return at;
-    const { videoId } = at, row = await find(id);
-    const answer = { videoId, publishAt: null as string | null, notice: null as string | null };
-    if (!row.publish_at && !row.hasPicture) return { state: 'done', ...answer };
+  /**
+   * What is left once the file has arrived: the time I confirmed, then the thumbnail. One try, at the price the page
+   * showed; what worked is not done again.
+   */
+  async function finish(id: number): Promise<UploadFinish> {
+    const row = await find(id), videoId = row.video_id;
+    if (!videoId) throw new InputError('The file has not arrived at YouTube yet.');
+    const outcome: Outcome = row.outcome ? JSON.parse(row.outcome) : { publishAt: null, notice: null };
+    if (!row.publish_at && !row.hasPicture) return { state: 'done', videoId, ...outcome };
+    const did = (what: 'publish_at' | 'picture') => store.run(`UPDATE drafts SET ${what} = NULL, outcome = $1 WHERE id = $2`, [JSON.stringify(outcome), id]);
+    const say = (notice: string) => { outcome.notice = [outcome.notice, notice].filter(Boolean).join(' '); };
 
     const found = await myYoutube.getUploaded(videoId);
     if (!found) throw new VideoNotFoundError("YouTube doesn't show this video. Right after an upload that can take a minute: try again. If you deleted it on YouTube, remove this draft.");
     if (found.failed) throw new YouTubeError(`YouTube can't use this file (${found.failed}). Look at the video in YouTube Studio, then remove this draft.`);
-    answer.publishAt = found.video.publishAt;
     if (row.publish_at) {
+      outcome.publishAt = found.video.publishAt;
       if (found.video.visibility !== 'private') {
-        if (found.video.publishAt === null || Date.parse(found.video.publishAt) !== Date.parse(row.publish_at)) answer.notice = 'Who can see this video was changed on YouTube meanwhile, so it was left as it is there.';
+        // The same time: an earlier try did arrive, only its answer got lost.
+        if (Date.parse(found.video.publishAt ?? '') !== Date.parse(row.publish_at)) say('Who can see this video was changed on YouTube meanwhile, so it was left as it is there.');
       } else if (!isAhead(row.publish_at)) {
-        answer.notice = 'The planned time came before the upload was done, so the video stays private. Set a new time in YouTube Studio.';
+        say('The planned time came before the upload was finished, so the video stays private. Set a new time in YouTube Studio.');
       } else {
         await myYoutube.updateStatus(videoId, { ...found.status, privacyStatus: 'private', publishAt: row.publish_at });
-        answer.publishAt = row.publish_at;
+        outcome.publishAt = row.publish_at;
       }
-      await store.run('UPDATE drafts SET publish_at = NULL WHERE id = $1', [id]);
+      await did('publish_at');
     }
     if (row.hasPicture) {
-      // YouTube may drop the thumbnail of a Short it hasn't processed yet; until then it can't tell the length either.
-      if (found.processing && found.video.durationSec <= SHORT_SECONDS) return { state: 'processing', ...answer };
-      await myYoutube.setThumbnail(videoId, await picture(id));
-      await store.run('UPDATE drafts SET picture = NULL WHERE id = $1', [id]);
+      if (found.ownThumbnail) {
+        say('This video already has its own thumbnail on YouTube, so that one was kept.');
+      } else {
+        // YouTube may drop the thumbnail of a Short it hasn't processed yet; until then it can't tell the length either.
+        if (found.processing && found.video.durationSec <= SHORT_SECONDS) return { state: 'processing', videoId, ...outcome };
+        await myYoutube.setThumbnail(videoId, await picture(id));
+      }
+      await did('picture');
     }
-    return { state: 'done', ...answer };
+    return { state: 'done', videoId, ...outcome };
   }
 
-  /** Lets an unfinished upload go, so the draft can change again. False: the file had already arrived; it stays private. */
+  /** Lets an unfinished upload go, so the draft can change again. Not when the file had already arrived: then it says which video it is. */
   async function stop(id: number): Promise<{ stopped: true } | { stopped: false; videoId: string }> {
-    const row = await find(id);
-    const at = await analytics.missing() ? null : await ask(row);
-    if (at && 'videoId' in at) return { stopped: false, videoId: at.videoId };
+    const missing = await analytics.missing();
+    if (missing) throw new NoAccessError(`YouTube can't be asked whether the file has arrived, so the upload was not stopped. ${missing}`);
+    const at = await check(id);
+    if (at.state === 'arrived') return { stopped: false, videoId: at.videoId };
     await store.run(`UPDATE drafts SET ${NO_UPLOAD} WHERE id = $1 AND video_id IS NULL`, [id]);
     return { stopped: true };
+  }
+
+  /** Before the connection goes: asks a last time which files have arrived, so none is uploaded twice later. */
+  async function settle() {
+    for (const { id } of await store.all<{ id: number }>('SELECT id FROM drafts WHERE session IS NOT NULL')) {
+      await check(id).catch((err) => console.error(`Upload of draft ${id}: ${err instanceof Error ? err.message : err}`));
+    }
   }
 
   /** With the connection go the uploads it had under way, and the finished drafts: they tell of private videos. */
@@ -207,5 +234,5 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     await tx.run(`UPDATE drafts SET ${NO_UPLOAD} WHERE video_id IS NULL`);
   }
 
-  return { list, save, setPicture, picture, remove, start, check, stop, forgetPrivate };
+  return { list, save, setPicture, picture, remove, start, check, finish, stop, settle, forgetPrivate };
 }

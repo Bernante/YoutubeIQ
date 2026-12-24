@@ -14,5 +14,6 @@ CREATE TABLE drafts (
   file        TEXT,                 -- JSON: name, size, type, modified
   started_at  TEXT,
   publish_at  TEXT,                 -- when I said it goes public; empty again once YouTube knows it
-  video_id    TEXT                  -- set once the file has arrived. With no publish_at and no picture left the draft is done
+  video_id    TEXT,                 -- set once the file has arrived. With no publish_at and no picture left the draft is done
+  outcome     TEXT                  -- JSON: when YouTube makes it public, and what I should know; to say it again when an answer got lost
 );

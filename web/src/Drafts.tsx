@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ExternalLink, FileVideo, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
-import type { DraftList, UploadCheck, VideoDraft } from '../../server/drafts.ts';
+import { ExternalLink, FileVideo, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react';
+import type { DraftList, UploadCheck, UploadFinish, VideoDraft } from '../../server/drafts.ts';
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import { scoreTitle } from '../../server/title-score.ts';
 import { changedFields, checks, LIMITS, LONG_TITLE, problems, used, type Details, type Field } from '../../server/video-text.ts';
@@ -24,10 +24,12 @@ export function Drafts({ role, open }: { role: Me['role'] | null; open?: number 
   const [list, setList] = useState<DraftList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = () => api<DraftList>('GET', LIST).then((l) => { setList(l); setError(null); }, (e: Error) => setError(e.message));
-  useEffect(() => { void load(); }, []);
+  // Also after Back, which closes the drawer too.
+  const closed = open === undefined;
+  useEffect(() => { if (closed || !list) void load(); }, [closed]);
 
   const draft = typeof open === 'number' ? list?.drafts.find((d) => d.id === open) ?? null : null;
-  const close = () => { location.hash = DRAFTS_LINK; void load(); };
+  const close = () => { location.hash = DRAFTS_LINK; };
   return (
     <div className="optimize">
       {open !== undefined && list && role && <DraftDrawer key={open} draft={draft} isNew={open === 'new'} role={role} list={list} onClose={close} />}
@@ -88,7 +90,7 @@ function DraftDrawer({ draft, isNew, role, list, onClose }: { draft: VideoDraft 
       <div className="drawer-body">
         <header className="dialog-head">
           <h2 id="drawer-title">{isNew ? 'New draft' : 'Draft'}</h2>
-          <button className="round-btn round-btn--32" onClick={() => { if (mayClose()) shut(); }} aria-label="Close"><span aria-hidden>×</span></button>
+          <button className="round-btn round-btn--32" onClick={() => { if (mayClose()) shut(); }} aria-label="Close"><X size={18} aria-hidden /></button>
         </header>
         {!draft && !isNew ? <p className="notice">This draft is gone. It was removed, or its video is finished and in Optimize.</p>
           : draft?.upload ? <Uploading begun={draft} role={role} list={list} signal={() => leave.current.signal} onState={(s) => { state.current = s; }} onGone={shut} />
@@ -274,34 +276,40 @@ function ChooseFile({ file, onChoose, label }: { file: File | null; onChoose: (f
 /** An upload that was confirmed: sends the file (`file`: at once), continues one that broke off, and finishes the video. */
 function Uploading({ begun, file: first, role, list, signal, onState, onGone }: Inside & { begun: VideoDraft; file?: File }) {
   const about = begun.upload!;
-  const [at, setAt] = useState<UploadCheck | null>(null);
+  const [at, setAt] = useState<UploadCheck | UploadFinish | null>(null);
   const [sent, setSent] = useState<number | null>(null); // null: nothing is being sent
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [videoId, setVideoId] = useState(about.videoId);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const check = async () => {
-    const now = await api<UploadCheck>('POST', `${LIST}/${begun.id}/upload/check`, {});
-    if ('videoId' in now) { setVideoId(now.videoId); if (now.notice) setNotice(now.notice); }
+  const check = () => api<UploadCheck>('POST', `${LIST}/${begun.id}/upload/check`, {});
+  const finish = async () => {
+    const now = await api<UploadFinish>('POST', `${LIST}/${begun.id}/upload/finish`, {});
+    setNotice(now.notice);
+    setAt(now);
     return now;
   };
 
-  /** One run until the video is finished, the page is closed or it fails; a retry goes on from there. */
+  /** Sends `file`, or without one only asks what has arrived, and then finishes the video: once, as each try costs units. */
   async function run(file: File | null) {
     const stop = signal();
     setBusy(true);
     setFailed(null);
     onState('uploading');
     try {
-      let now = file ? await sendFile({ file, check, put: putToYouTube(file.size, about.file.type, stop, setSent), wait: pause, onProgress: setSent, signal: stop }) : await check();
+      const got = file ? await sendFile({ file, check, put: putToYouTube(file.size, about.file.type, stop, setSent), wait: pause, onProgress: setSent, signal: stop }) : await check();
       setSent(null);
-      setAt(now);
+      setAt(got);
+      if (got.state !== 'arrived') return;
+      setVideoId(got.videoId);
+      if (!file && !videoId) return; // I only asked: finishing has its own button, with its price
+      let now = await finish();
       if (now.state === 'processing') onState('clean'); // the rest can wait: leaving loses nothing
       for (let looks = 0; now.state === 'processing' && looks < LOOKS; looks++) {
         await pause(LOOK_MS);
         if (stop.aborted) return;
-        setAt(now = await check());
+        now = await finish();
         quotaChanged();
       }
     } catch (err) {
@@ -341,7 +349,7 @@ function Uploading({ begun, file: first, role, list, signal, onState, onGone }: 
     return (
       <Review title={at.publishAt ? 'Uploaded and scheduled' : 'Uploaded'} actions={<button className="btn btn--primary" onClick={onGone}>Close</button>}>
         {title}
-        <p className="notice notice--ok">{at.publishAt ? `The video is private and goes public on ${when(at.publishAt)}.` : notice ? 'The video is on YouTube.' : 'The video is on YouTube. It is private: only you can see it.'}</p>
+        <p className="notice notice--ok">{at.publishAt && Date.parse(at.publishAt) > Date.now() ? `The video is private and goes public on ${when(at.publishAt)}.` : notice ? 'The video is on YouTube.' : 'The video is on YouTube. It is private: only you can see it.'}</p>
         {problem}{links}
         <p className="hint">Check "made for kids" and the other settings in YouTube Studio before the video goes public. YouTube may still be processing the file.</p>
       </Review>
@@ -351,13 +359,15 @@ function Uploading({ begun, file: first, role, list, signal, onState, onGone }: 
     return (
       <Review title="This upload has ended" actions={<button className="btn btn--primary" onClick={onGone}>Back to the drafts</button>}>
         {title}
-        <p className="notice notice--error" role="alert">{at.state === 'failed' ? at.error : 'It was stopped in another window.'}</p>
+        <p className="notice notice--error" role="alert">{at.state === 'failed' ? at.error : 'It was stopped in another window. If the whole file had arrived by then, the video is on YouTube as private: look in YouTube Studio before you start again.'}</p>
         <p className="hint">Your draft is still there. Open it to start the upload again.</p>
       </Review>
     );
   }
   if (videoId) {
-    const left = [about.goesPublicAt && at?.state !== 'processing' && `make it public on ${when(about.goesPublicAt)}`, begun.picture && 'put the thumbnail on'].filter(Boolean).join(' and ');
+    const time = at?.state === 'processing' ? null : about.goesPublicAt; // `processing`: YouTube knows it already
+    const left = [time && `make it public on ${when(time)}`, begun.picture && 'put the thumbnail on'].filter(Boolean).join(' and ');
+    const units = left ? list.price.look + (time ? list.price.schedule : 0) + (begun.picture ? list.price.thumbnail : 0) : 0;
     return (
       <Review title="The file is on YouTube" actions={role === 'owner' && <>
         <button className="btn btn--primary" disabled={busy} onClick={() => run(null)}>{busy ? 'Working…' : 'Finish'}</button>
@@ -366,6 +376,7 @@ function Uploading({ begun, file: first, role, list, signal, onState, onGone }: 
         {title}
         <p className="notice" role="status">{at?.state === 'processing' ? `${at.publishAt ? `The video goes public on ${when(at.publishAt)}. ` : ''}Its thumbnail waits until YouTube has processed the video. This page looks every 30 seconds; you can also come back later and press Finish.` : left ? `Still to do: ${left}.` : 'Nothing is left to do.'}</p>
         {problem}{links}
+        <p className="hint">Finish costs up to {units} of today's {n(DAILY_LIMIT)} YouTube units. What is done already is not done again.</p>
       </Review>
     );
   }

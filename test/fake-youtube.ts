@@ -13,7 +13,7 @@ export type FakeVideo = {
   privacy?: 'private' | 'unlisted'; publishAt?: string;
   embeddable?: boolean; statsViewable?: boolean; license?: string;
   /** How far YouTube is with the file of a video just uploaded; left out: done. */
-  processing?: 'processing' | 'failed'; rejected?: string;
+  processing?: 'processing' | 'failed'; rejected?: string; ownThumbnail?: boolean;
 };
 
 let videoSeq = 0;
@@ -50,7 +50,7 @@ function videoItem(v: FakeVideo, channels: FakeChannel[]) {
       liveBroadcastContent: v.upcoming ? 'upcoming' : 'none', ...(v.language ? { defaultAudioLanguage: v.language } : {}), ...(v.titleLanguage ? { defaultLanguage: v.titleLanguage } : {}),
       thumbnails: { medium: { url: `https://i.ytimg.com/${v.id}.jpg` } },
     },
-    contentDetails: { duration: isoDuration(v.durationSec) },
+    contentDetails: { duration: isoDuration(v.durationSec), hasCustomThumbnail: v.ownThumbnail ?? false },
     statistics: { viewCount: String(v.views), ...(v.likes === null ? {} : { likeCount: String(v.likes) }), commentCount: String(v.comments) },
     status: {
       privacyStatus: v.privacy ?? 'public', ...(v.publishAt ? { publishAt: v.publishAt } : {}), uploadStatus: v.rejected ? 'rejected' : v.processing === 'failed' ? 'failed' : v.processing ? 'uploaded' : 'processed',

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { UploadCheck } from '../server/drafts.ts';
 import { fromField, sameFile, sendFile, toField, uploadUnits } from '../web/src/upload.ts';
 
-const DONE: UploadCheck = { state: 'done', videoId: 'v', publishAt: null, notice: null };
+const DONE: UploadCheck = { state: 'arrived', videoId: 'v' };
 const at = (received: number): UploadCheck => ({ state: 'sending', received, session: 'https://up' });
 
 /** Runs an upload of 10 bytes against `checks` (an Error: that check fails); `put` says how each send ends. */

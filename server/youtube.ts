@@ -69,9 +69,9 @@ export type Picture = { type: string; bytes: Uint8Array<ArrayBuffer> };
 /** A video file on its way to YouTube. */
 export type UploadFile = { size: number; type: string };
 /** What of the file YouTube has: some bytes, or all of it, and then the new video's ID. */
-export type Uploaded = { received: number } | { videoId: string };
-/** videos.status as YouTube gives it, with what must be sent back in an update. */
-export type VideoStatus = { privacyStatus: string; publishAt?: string; embeddable?: boolean; license?: string; publicStatsViewable?: boolean };
+type Uploaded = { received: number } | { videoId: string };
+/** What of videos.status an update clears when it is left out. "Made for kids" and the label for altered content stay as they are. */
+type VideoStatus = { privacyStatus: string; publishAt?: string; embeddable?: boolean; license?: string; publicStatsViewable?: boolean };
 
 export type CaptionTrack = { id: string; language: string; automatic: boolean };
 
@@ -242,7 +242,8 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
 
   /**
    * videos.insert (1 of the day's 100 uploads, which YouTube counts apart from the units): opens a resumable upload of a
-   * private video. Gives the address that takes the file without a sign-in, from pages on `origin`.
+   * private video. shortcut: we don't count the uploads ourselves, YouTube refuses the 101st; count them if several people upload.
+   * Gives the address that takes the file without a sign-in, from pages on `origin`.
    */
   async function startUpload({ title, description, tags }: Pick<Snippet, 'title' | 'description' | 'tags'>, { size, type }: UploadFile, origin: string): Promise<string> {
     const res = await ask('/upload/youtube/v3/videos', { uploadType: 'resumable', part: 'snippet,status' }, 0, {
@@ -266,12 +267,12 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
   }
 
   /** videos.list (1 unit) for a video just uploaded; null when YouTube doesn't show it. `failed`: why YouTube can't use the file. */
-  async function getUploaded(id: string): Promise<{ video: VideoInfo; status: VideoStatus; processing: boolean; failed: string | null } | null> {
+  async function getUploaded(id: string): Promise<{ video: VideoInfo; status: VideoStatus; ownThumbnail: boolean; processing: boolean; failed: string | null } | null> {
     const v = (await call('videos', { part: 'snippet,contentDetails,status,processingDetails', id }, 1))?.items?.[0];
     if (!v) return null;
     const { privacyStatus, publishAt, embeddable, license, publicStatsViewable, uploadStatus, rejectionReason, failureReason } = v.status;
     return {
-      video: toVideoInfo(v), status: { privacyStatus, publishAt, embeddable, license, publicStatsViewable }, processing: v.processingDetails?.processingStatus === 'processing',
+      video: toVideoInfo(v), status: { privacyStatus, publishAt, embeddable, license, publicStatsViewable }, ownThumbnail: v.contentDetails?.hasCustomThumbnail === true, processing: v.processingDetails?.processingStatus === 'processing',
       failed: uploadStatus === 'rejected' || uploadStatus === 'failed' ? rejectionReason ?? failureReason ?? uploadStatus : null,
     };
   }
