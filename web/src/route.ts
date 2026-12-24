@@ -8,7 +8,7 @@ export type Tab = (typeof TABS)[number];
 export const PAGES = ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'best-time', 'audit', 'competitors', 'most-viewed', 'settings', 'channel-settings'] as const;
 export type OtherPage = (typeof PAGES)[number];
 
-export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string };
+export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string };
 
 const OLD: Record<string, Tab> = { outliers: 'videos', keywords: 'keywords' };
 const HOME: Tab = 'for-you'; // free to open; Feed becomes home later (LAYOUT.md section 4)
@@ -41,6 +41,9 @@ export function calendarLink(to: { view?: View; day?: string; video?: string; dr
 /** The audit of my channel, or of `channel` (handle, link or ID); `video` opens one of mine over it. */
 export const auditLink = ({ channel, video }: { channel?: string; video?: string }) => '#/audit' + (channel ? '?channel=' + encodeURIComponent(channel) : video ? '?video=' + video : '');
 
+/** Competitors: `add` (link, @handle or ID) asks whether to track that channel, `versus` compares mine with a tracked one. */
+export const competitorsLink = ({ add, versus }: { add?: string; versus?: string }) => '#/competitors' + (add ? '?add=' + encodeURIComponent(add) : versus ? '?versus=' + versus : '');
+
 /** Asked before another address opens; false stays where we are. Set while something there would be lost. */
 export const leaving: { allowed: (() => boolean) | null } = { allowed: null };
 
@@ -64,6 +67,10 @@ export function parseRoute(hash: string): { route: Route; redirect?: string } {
   if (page === 'audit' && tab === undefined) {
     const channel = params.get('channel')?.trim();
     return { route: { page, ...(channel ? { channel } : /^[\w-]{11}$/.test(video) ? { video } : {}) } };
+  }
+  if (page === 'competitors' && tab === undefined) {
+    const add = params.get('add')?.trim(), versus = params.get('versus') ?? '';
+    return { route: { page, ...(add ? { add } : /^UC[\w-]{22}$/.test(versus) ? { versus } : {}) } };
   }
   if (page === 'optimize' && tab === undefined && /^[\w-]{11}$/.test(video)) return { route: { page, video } };
   if (page === 'optimize' && tab === undefined && /^(\d{1,15}|new)$/.test(draft)) return { route: { page, drafts: true, draft: draft === 'new' ? draft : Number(draft) } };

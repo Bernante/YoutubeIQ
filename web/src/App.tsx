@@ -203,7 +203,7 @@ export function App() {
         <LiveStats role={me?.role ?? null} />
         <main className="content">
           {route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} breakout={route.breakout} role={me?.role ?? null} />
-            : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
+            : route.page === 'competitors' ? <Competitors role={me?.role ?? null} add={route.add} versus={route.versus} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
             : route.page === 'calendar' ? <Calendar role={me?.role ?? null} view={route.view} day={route.day} video={route.video} draft={route.draft} />
             : route.page === 'best-time' ? <BestTime />

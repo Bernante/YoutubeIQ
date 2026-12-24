@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, SEARCH_COST, type Me } from './api.ts';
 import { DEFAULT_PERIOD } from '../../server/analytics-periods.ts';
 import { BreakoutRow, ChannelsTab } from './ChannelCards.tsx';
+import { FirstSteps } from './FirstSteps.tsx';
 import { demandText, type ForYouList } from './ForYouKeywords.tsx';
 import { DEMAND_LABEL } from './keyword-filters.ts';
 import { Keywords } from './Keywords.tsx';
@@ -69,6 +70,7 @@ const termCells = (d: { terms?: { term: string; views: number; minutes: number }
 function ForYou({ canTrack }: { canTrack: boolean }) {
   return (
     <div className="stack">
+      {canTrack && <FirstSteps />}
       <TopThree title="Keywords for you" href="#/research/keywords" columns={['Keyword', DEMAND_LABEL, 'Overall']}
         path="/api/keywords/for-you" rows={ideaCells} empty="Ideas appear after tonight's run. Open Keywords to run it now." />
       <OutlierRow kind="video" title="Outlier videos for you" href="#/research/videos" />

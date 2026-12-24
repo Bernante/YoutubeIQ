@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowUpDown, Check, Plus } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowUpDown, Check, Plus, X } from 'lucide-react';
 import { BREAKOUT } from '../../server/breakout.ts';
 import { api, quotaChanged, SEARCH_COST } from './api.ts';
 import { AGES, countries, countryName, filterChannels, NO_CHANNEL_FILTERS, SIZES, type ChannelFilters } from './channel-filters.ts';
@@ -13,13 +13,13 @@ type FoundChannel = {
   id: string; title: string; thumbnail: string | null; subscribers: number | null; views: number; videoCount: number; avgViews: number | null; country: string | null; createdAt: string; tracked: boolean;
   /** Only for tracked channels: they come from our own daily counts. */
   viewsGrowth7d: number | null; viewsGrowth30d: number | null; subsGrowth7d: number | null; subsGrowth30d: number | null;
-  /** Suggestions only: how many of my keywords the channel came up for. */
-  keywords?: number;
+  /** Suggestions only: what of it came up in which of my searches, and which of my topics those are about. */
+  why?: { videos: number; searches: string[]; topics: string[] };
   /** Breakout only: its strongest video of the searches. */
   best?: { id: string; title: string; outlierScore: number };
 };
-/** `searches`: Breakout only, how many searches of the last 24 hours it read. */
-type Found = { channels: FoundChannel[]; topics?: string[]; searches?: number };
+/** `searches`: Breakout only, how many searches of the last 24 hours it read. `dismissed`: suggestions only, how many I don't want to see. */
+type Found = { channels: FoundChannel[]; topics?: string[]; searches?: number; dismissed?: number };
 
 const SORTS: Record<string, [string, ((c: FoundChannel) => number | null) | null]> = {
   match: ['', null], subs: ['Most subscribers', (c) => c.subscribers], fewest: ['Fewest subscribers', (c) => (c.subscribers === null ? null : -c.subscribers)],
@@ -53,17 +53,19 @@ function NoBreakout({ searches, q }: { searches: number; q?: string }) {
     : <>Search a phrase on Videos or Shorts first: breakout channels come from those results. {videos}</>;
 }
 
-/** Channels from one of our lists; `track` adds one to my competitors. */
+/** Channels from one of our lists; `track` adds one to my competitors, `load` reads the list again. */
 function useChannels(path: string, onTracked?: () => void) {
   const [found, setFound] = useState<Found | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [trackError, setTrackError] = useState<string | null>(null);
+  const asked = useRef(0);
+  const load = (signal?: AbortSignal, nth = ++asked.current) => api<Found>('GET', path, undefined, signal)
+    .then((d) => { if (nth !== asked.current) return; /* a later one is on its way */ setFound(d); setError(null); quotaChanged(); }, (e: Error) => { if (e.name !== 'AbortError') setError(e.message); });
   useEffect(() => {
     const ctrl = new AbortController();
     setFound(null);
     setError(null);
-    api<Found>('GET', path, undefined, ctrl.signal)
-      .then((d) => { setFound(d); quotaChanged(); }, (e: Error) => { if (e.name !== 'AbortError') setError(e.message); });
+    load(ctrl.signal);
     return () => ctrl.abort();
   }, [path]);
 
@@ -80,7 +82,7 @@ function useChannels(path: string, onTracked?: () => void) {
     }
   }
   return {
-    found, track, error: error && <p className="notice notice--error" role="alert">Couldn't load channels: {error}</p>,
+    found, track, load, error: error && <p className="notice notice--error" role="alert">Couldn't load channels: {error}</p>,
     trackError: trackError && <p className="notice notice--error" role="alert">{trackError}</p>,
   };
 }
@@ -186,7 +188,51 @@ function growth(label: string, week: number | null, month: number | null): strin
   return parts.length ? `${label} ${parts.join(', ')}` : null;
 }
 
-function ChannelCard({ channel: c, track }: { channel: FoundChannel; track?: () => Promise<void> }) {
+/** Why a channel is suggested: "2 videos in your searches “ai agents”, “claude code” · your topic: AI agents". */
+function whyText({ videos, searches, topics }: NonNullable<FoundChannel['why']>): string {
+  const named = searches.slice(0, 3).map((s) => `“${s}”`).join(', ') + (searches.length > 3 ? ` and ${searches.length - 3} more` : '');
+  return `${videos} ${videos === 1 ? 'video' : 'videos'} in your ${searches.length === 1 ? 'search' : 'searches'} ${named}` + (topics.length ? ` · your ${topics.length === 1 ? 'topic' : 'topics'}: ${topics.join(', ')}` : '');
+}
+
+const DISMISSED_PATH = '/api/channels/suggested/dismissed';
+/** Channels worth tracking next, each with the reason; the owner can track or dismiss them. */
+export function Suggestions({ canTrack, onTracked }: { canTrack: boolean; onTracked: () => void }) {
+  const { found, track, load, error, trackError } = useChannels('/api/channels/suggested', onTracked);
+  const [last, setLast] = useState<FoundChannel | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  /** Dismisses `c`, or brings one or all back; the server then has the next suggestions. */
+  async function change(method: 'POST' | 'DELETE', c: FoundChannel | null) {
+    setFailed(null);
+    try {
+      await api(method, DISMISSED_PATH + (method === 'DELETE' && c ? '?id=' + c.id : ''), method === 'POST' ? { id: c!.id } : undefined);
+      setLast(method === 'POST' ? c : null);
+      await load();
+    } catch (err) {
+      setFailed((err as Error).message);
+    }
+  }
+  return (
+    <>
+      {last && <p className="notice" role="status">{last.title} is no longer suggested. <button className="link-btn" onClick={() => change('DELETE', last)}>Undo</button></p>}
+      {failed && <p className="notice notice--error" role="alert">{failed}</p>}
+      {trackError}
+      {error || (
+        <>
+          <p className="hint" role="status">{!found ? 'Loading channels…' : found.channels.length ? 'Seen at least twice in your searches of the last 30 days. This list costs no search.'
+            : 'Nothing to suggest yet. A channel is suggested once it came up twice in your searches of the last 30 days, so search a keyword or run For you first.'}</p>
+          <ul className="grid grid--channels" aria-busy={!found}>
+            {!found ? <Skeletons count={6} className="card-channel" li /> : found.channels.map((c) => (
+              <ChannelCard key={c.id} channel={c} track={canTrack ? () => track(c) : undefined} dismiss={canTrack ? () => change('POST', c) : undefined} />
+            ))}
+          </ul>
+          {canTrack && !!found?.dismissed && <p className="hint">{found.dismissed} dismissed. <button className="link-btn" onClick={() => change('DELETE', null)}>Bring {found.dismissed === 1 ? 'it' : 'all'} back</button></p>}
+        </>
+      )}
+    </>
+  );
+}
+
+function ChannelCard({ channel: c, track, dismiss }: { channel: FoundChannel; track?: () => Promise<void>; dismiss?: () => void }) {
   const grown = [growth('Views', c.viewsGrowth7d, c.viewsGrowth30d), growth('Subscribers', c.subsGrowth7d, c.subsGrowth30d)].filter((x) => x !== null);
   return (
     <li className="ccard">
@@ -197,10 +243,11 @@ function ChannelCard({ channel: c, track }: { channel: FoundChannel; track?: () 
         <span className="meta">{shortNumber(c.videoCount)} videos{c.avgViews !== null && ` · ${shortNumber(c.avgViews)} avg. views`}</span>
         <span className="meta">{c.country && countryName(c.country) + ' · '}since {new Date(c.createdAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</span>
         {grown.map((text) => <span key={text} className="meta">{text}</span>)}
-        {c.keywords !== undefined && <span className="meta">Found for {c.keywords} of your keywords</span>}
+        {c.why && <span className="block ccard-why">{whyText(c.why)}</span>}
         {c.best && <span className="ccard-best"><ScoreBadge score={c.best.outlierScore} /><a href={`https://www.youtube.com/watch?v=${c.best.id}`} target="_blank" rel="noreferrer" title={c.best.title}>{c.best.title}</a></span>}
       </span>
       {c.tracked ? <span className="track-pill track-pill--on"><Check size={12} aria-hidden /> Tracked</span> : track && <TrackButton title={c.title} track={track} />}
+      {!c.tracked && dismiss && <button className="ccard-dismiss" onClick={dismiss} aria-label={`Don't suggest ${c.title}`} title="Don't suggest this channel"><X size={16} aria-hidden /></button>}
     </li>
   );
 }
