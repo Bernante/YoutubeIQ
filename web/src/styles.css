@@ -947,3 +947,57 @@ button.best-cell { cursor: pointer; }
   .pair-table .pair-key i { display: block; margin: 7px 0; }
   .pair .chart-axis { font-size: 18px; }
 }
+
+/* Feed, the home page (LAYOUT.md section 7): one centred column. */
+.feed { width: 100%; max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; padding-bottom: 32px; }
+.feed > * { min-width: 0; }
+.feed .notice { margin-bottom: 16px; }
+.feed-counts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.feed-count { min-height: 144px; display: flex; flex-direction: column; gap: 6px; color: var(--ink); text-decoration: none; }
+.feed-count:hover { background: var(--surface-2); }
+.feed-count strong { font: 700 40px/48px var(--display); font-variant-numeric: tabular-nums; }
+.feed-skeleton { height: 240px; }
+.feed-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.feed-title h2 { font: 600 18px/27px var(--display); }
+.feed-latest, .feed-card { display: flex; flex-direction: column; gap: 16px; }
+.feed-cards { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.feed-cards + .btn { margin-top: 16px; }
+.feed-card p, .feed-latest p { margin: 0; }
+.feed-card header { display: flex; align-items: center; gap: 8px; }
+.feed-card header svg { flex: none; }
+.feed-card header > svg { color: var(--accent-2); }
+.feed-card h3 { flex: 1; min-width: 0; font: 600 16px/24px var(--display); }
+.feed-card header .hint { white-space: nowrap; }
+.feed-video { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
+.feed-video > :first-child { flex: none; width: 128px; aspect-ratio: 16 / 9; border-radius: 12px; object-fit: cover; }
+.feed-video > span:last-child { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.feed-list .feed-video > :first-child { width: 80px; border-radius: 8px; }
+.feed-name { padding: 0; border: 0; background: none; color: var(--ink); font-weight: 600; text-align: left; text-decoration: none; overflow-wrap: anywhere; cursor: pointer; }
+.feed-name:hover { text-decoration: underline; }
+.feed-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.feed-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+.feed-list li + li { border-top: 1px solid var(--line); }
+.feed-list li > .hint { flex: none; font-variant-numeric: tabular-nums; }
+.feed-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; }
+.feed-channel { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.feed-links { display: flex; flex-wrap: wrap; gap: 8px 20px; font-weight: 600; }
+.feed-links .link-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0; }
+.feed-score { display: flex; align-items: center; gap: 8px; }
+.feed-keyword { font: 600 20px/28px var(--display); overflow-wrap: anywhere; }
+.feed-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.feed-tiles .meta { white-space: normal; }
+.feed-tiles .stat-tile { width: auto; height: auto; min-height: 109px; }
+.feed-end { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 0 0; text-align: center; }
+.feed-end strong { color: var(--muted); font: 600 18px/27px var(--display); }
+/* The latest video against my usual: three parts and a mark. */
+.feed-scale { position: relative; display: block; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--danger) 0 33%, var(--ground) 33% 33.6%, var(--accent-2) 33.6% 66.4%, var(--ground) 66.4% 67%, var(--accent) 67%); }
+.feed-scale span { position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; border: 3px solid var(--surface); border-radius: 50%; background: var(--ink); }
+.feed-parts { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 10px; color: var(--muted); font-size: 12px; text-align: center; }
+.feed-parts .on { color: var(--ink); font-weight: 700; }
+@media (max-width: 540px) {
+  .feed .card { padding: 16px; }
+  .feed-count strong { font-size: 32px; line-height: 40px; }
+  .feed-video { gap: 12px; }
+  .feed-video > :first-child { width: 96px; }
+  .feed-list li { flex-wrap: wrap; }
+}

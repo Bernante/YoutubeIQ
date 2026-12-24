@@ -57,9 +57,10 @@ type History = { top: number; total: number; on: Record<number, string> };
 
 const HIDDEN = 'YouTube shows no subscriber count for your channel.';
 const n = (x: number) => x.toLocaleString('en-US');
-const plus = (day: string, days: number) => new Date(Date.parse(day) + days * DAY).toISOString().slice(0, 10);
+export const plus = (day: string, days: number) => new Date(Date.parse(day) + days * DAY).toISOString().slice(0, 10);
 const text = (day: string) => new Date(day + 'T00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
-const manilaDay = (iso: string) => new Date(Date.parse(iso) + 8 * 3_600_000).toISOString().slice(0, 10);
+/** The day it is in Manila, as YYYY-MM-DD. */
+export const manilaDay = (iso: string) => new Date(Date.parse(iso) + 8 * 3_600_000).toISOString().slice(0, 10);
 const sum = (all: number[]) => all.reduce((a, b) => a + b, 0);
 /** Rounded down, so 3,999.9 hours never look like 4,000. */
 const down = (x: number) => (x < 100 ? Math.floor(x * 10 + 1e-6) / 10 : Math.floor(x + 1e-6));

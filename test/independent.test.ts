@@ -32,7 +32,7 @@ test('an old vidIQ connection left in the database is never used, and its stored
     '/api/keywords?q=claude', '/api/keywords/list?q=claude&tab=matching', '/api/keywords/for-you', '/api/keywords/rising?scope=niche', '/api/keywords/top-search-terms',
     '/api/outliers', '/api/outliers/search?kind=video', '/api/outliers/search?kind=video&q=claude', '/api/outliers/similar?video=' + VIDEO, '/api/trending?kind=video', '/api/most-viewed',
     '/api/channels/discover?q=claude', '/api/channels/discover', '/api/channels/suggested', '/api/channels/breakout', `/api/competitors?ids=${rival.id}`, '/api/videos', '/api/tags?video=' + VIDEO,
-    '/api/videos/details?ids=' + VIDEO, `/api/videos/${VIDEO}/history`, '/api/my-channel/analytics', '/api/my-channel/traffic', '/api/my-channel/videos',
+    '/api/feed', '/api/videos/details?ids=' + VIDEO, `/api/videos/${VIDEO}/history`, '/api/my-channel/analytics', '/api/my-channel/traffic', '/api/my-channel/videos',
     '/api/my-channel/video-numbers', '/api/my-channel/curve?video=' + VIDEO, '/api/my-channel/audience', `/api/videos/${VIDEO}/changes`, `/api/videos/${VIDEO}/transcript`]) {
     const { status, body } = await h.get(path);
     assert.equal(status, 200, path);

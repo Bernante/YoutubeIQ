@@ -14,6 +14,7 @@ import { createCompetitors } from './competitors.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { toCsv } from './csv.ts';
 import { createDrafts } from './drafts.ts';
+import { createFeed } from './feed.ts';
 import { createForYou } from './for-you.ts';
 import { createGroq } from './groq.ts';
 import { createJobs } from './jobs.ts';
@@ -102,6 +103,8 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['DELETE', /^\/api\/channels\/[^/]+$/],
   ['POST', /^\/api\/channels\/suggested\/dismissed$/],
   ['DELETE', /^\/api\/channels\/suggested\/dismissed$/],
+  ['POST', /^\/api\/feed\/cards\//], // a card goes for everybody
+  ['DELETE', /^\/api\/feed\/cards\//],
   ['GET', /^\/api\/analytics\/(connect|callback)$/],
   ['DELETE', /^\/api\/analytics\/connection$/],
   ['POST', /^\/api\/settings\//],
@@ -210,8 +213,9 @@ export function createApp(deps: AppDeps) {
   const videoHistory = createVideoHistory({ tracker, looks });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
+  const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
-    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, tracker, mostViewed, forYou, rising, optimize, ai, alerts, analytics, telegram, now: deps.now,
+    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, tracker, mostViewed, forYou, rising, optimize, ai, alerts, analytics, feed, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -309,7 +313,11 @@ export function createApp(deps: AppDeps) {
     const myVideo = path.match(/^\/api\/optimize\/videos\/([\w-]{11})(\/publish|\/thumbnail|\/schedule|\/history)?$/);
     if (req.method === 'GET' && myVideo && !myVideo[2]) return sendJson(res, 200, await videoEditor.open(myVideo[1]));
     if (req.method === 'GET' && myVideo?.[2] === '/history') return sendJson(res, 200, await videoEditor.history(myVideo[1]));
-    if (req.method === 'POST' && myVideo?.[2] === '/publish') return sendJson(res, 200, await videoEditor.publish(myVideo[1], await readJson(req)));
+    if (req.method === 'POST' && myVideo?.[2] === '/publish') {
+      const answer = await videoEditor.publish(myVideo[1], await readJson(req));
+      if (answer.published) await feed.changed(myVideo[1], answer.now).catch((err) => console.error(err)); // it is published all the same
+      return sendJson(res, 200, answer);
+    }
     if (req.method === 'POST' && myVideo?.[2] === '/thumbnail') return sendJson(res, 200, await videoEditor.publishThumbnail(myVideo[1], await readJson(req, MAX_PICTURE_BODY)));
     if (req.method === 'POST' && myVideo?.[2] === '/schedule') return sendJson(res, 200, await videoEditor.reschedule(myVideo[1], await readJson(req)));
     const oldPicture = req.method === 'GET' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/history\/(\d{1,15})\/picture$/);
@@ -318,6 +326,13 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'POST' && path === '/api/settings/live-stats') return sendJson(res, 200, await liveStats.setDisplay(await readJson(req)));
     if (req.method === 'GET' && path === '/api/best-time') return sendJson(res, 200, await postingTimes.read()); // the extension reads it too
     if (req.method === 'GET' && path === '/api/milestones') return sendJson(res, 200, await milestones.read()); // the Feed and the extension read it too
+    if (req.method === 'GET' && path === '/api/feed') return sendJson(res, 200, await feed.read()); // the extension reads it too
+    const card = (req.method === 'POST' || req.method === 'DELETE') && path.match(/^\/api\/feed\/cards\/(\d{1,15})\/dismissed$/);
+    if (card) {
+      if (!(await feed.dismiss(Number(card[1]), req.method === 'POST'))) return notFound(res);
+      res.writeHead(204).end();
+      return;
+    }
     if (req.method === 'GET' && path === '/api/audit') return sendJson(res, 200, await audit.read(url.searchParams.get('channel') ?? ''));
     if (req.method === 'POST' && path === '/api/audit/refresh') return sendJson(res, 200, await audit.read(String((await readJson(req)).channel ?? ''), true));
     if (req.method === 'GET' && path === '/api/drafts') return sendJson(res, 200, await drafts.list());
@@ -401,7 +416,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/analytics/connection') return sendJson(res, 200, await analytics.connection());
     if (req.method === 'DELETE' && path === '/api/analytics/connection') {
       await drafts.settle();
-      await analytics.disconnect(async (tx) => { await ai.forgetPrivate(tx); await videoEditor.forgetPrivate(tx); await drafts.forgetPrivate(tx); });
+      await analytics.disconnect(async (tx) => { await ai.forgetPrivate(tx); await videoEditor.forgetPrivate(tx); await drafts.forgetPrivate(tx); await feed.forgetPrivate(tx); });
       res.writeHead(204).end();
       return;
     }

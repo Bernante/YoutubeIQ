@@ -2,6 +2,7 @@ import type { AiJobs } from './ai-jobs.ts';
 import { reason, type Alerts, type Telegram } from './alerts.ts';
 import type { Analytics } from './analytics.ts';
 import type { Channels } from './channels.ts';
+import type { FeedMaker } from './feed.ts';
 import type { ForYou } from './for-you.ts';
 import type { MostViewed } from './most-viewed.ts';
 import type { Optimize } from './optimize.ts';
@@ -30,7 +31,7 @@ const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, 
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; alerts: Alerts; analytics: Analytics; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; alerts: Alerts; analytics: Analytics; feed: FeedMaker; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -51,7 +52,7 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
   const work: Record<JobName, (askedBy: string | null) => Promise<{ errors: string[]; notes?: string[] }>> = {
     async hourly() {
       // Each step runs even when an earlier one fails: with the quota used up, the warning matters most.
-      return { errors: await runSteps([
+      const errors = await runSteps([
         ['', deps.tracker.pollUploads],
         ['View checks: ', deps.tracker.snapshotDue],
         ['Alerts: ', deps.alerts.sendOutlierAlerts],
@@ -59,7 +60,8 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
         ['AI: ', deps.ai.helpOut], // before For you, which may wait for an answer
         ['For you: ', () => oneForYou(async () => (await deps.forYou.retry()).map((e) => 'For you: ' + e))],
         ['Quota warning: ', deps.alerts.sendQuotaWarning],
-      ]) };
+      ]);
+      return { errors, notes: await deps.feed.hourly() }; // last, so it holds up nothing
     },
     async daily() {
       const notes: string[] = [];
@@ -74,6 +76,7 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
           return done.errors.map((e) => 'For you: ' + e);
         })],
         ['Rising: ', deps.rising.snapshot], // after For you, so today's new ideas are followed from today
+        ['Feed: ', async () => { notes.push(...await deps.feed.daily()); }], // after Rising, whose new counts it reads
         ['Database size: ', async () => { notes.push(...await sizeWarning()); }],
       ]);
       return { errors, notes };

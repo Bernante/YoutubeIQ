@@ -11,7 +11,6 @@ export type OtherPage = (typeof PAGES)[number];
 export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string };
 
 const OLD: Record<string, Tab> = { outliers: 'videos', keywords: 'keywords' };
-const HOME: Tab = 'for-you'; // free to open; Feed becomes home later (LAYOUT.md section 4)
 /** Tabs of the old Account Settings whose pages are gone. */
 const GONE_SETTINGS = ['mcp', 'plans'];
 
@@ -79,6 +78,7 @@ export function parseRoute(hash: string): { route: Route; redirect?: string } {
   if (page === 'research' && (TABS as readonly string[]).includes(tab)) return { route: { page, tab: tab as Tab, ...(q ? { q } : {}), ...(terms.length ? { terms } : {}), ...(similar ? { similar } : {}), ...(breakout ? { breakout } : {}) } };
   if (page === 'race-to-4k') return { route: { page: 'milestones' }, redirect: '#/milestones' }; // its name before your-channel 09
   if (page === 'settings' && !GONE_SETTINGS.includes(tab)) return { route: { page }, redirect: '#/settings' };
-  const to = Object.hasOwn(OLD, page) ? OLD[page] : HOME; // hasOwn: #/constructor must not reach Object's prototype
+  const to = Object.hasOwn(OLD, page) ? OLD[page] : page === 'research' ? 'for-you' : null; // hasOwn: #/constructor must not reach Object's prototype
+  if (!to) return { route: { page: 'feed' }, redirect: '#/feed' }; // the home page
   return { route: { page: 'research', tab: to }, redirect: '#/research/' + to };
 }

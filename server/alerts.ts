@@ -4,8 +4,8 @@ import type { Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
 
 // Alert rule (DECISIONS #10): outlier score 3x (docs/calibration.md) and 1,000+ views; 5 per Pacific day, strongest first.
-const MIN_SCORE = 3;
-const MIN_VIEWS = 1_000;
+export const MIN_SCORE = 3;
+export const MIN_VIEWS = 1_000;
 const MAX_PER_DAY = 5;
 
 const fmt = (x: number | null) => (x === null ? '–' : x.toLocaleString('en-US'));

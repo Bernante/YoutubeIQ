@@ -23,7 +23,7 @@ export function Milestones({ role }: { role: Me['role'] | null }) {
   );
 }
 
-function Bar({ share, label }: { share: number; label: string }) {
+export function Bar({ share, label }: { share: number; label: string }) {
   const percent = Math.min(100, Math.max(0, 100 * share));
   return <span className="audit-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(percent)}><span style={{ width: `${percent}%` }} /></span>;
 }

@@ -45,6 +45,9 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
     return { you: named(you), other: named(other), periods: comparePair(totals.get(you.id) ?? [], totals.get(other.id) ?? [], other.title) };
   }
 
+  /** The channels I don't want suggested. */
+  const dismissedIds = async () => new Set((await readSetting<string[]>(store, DISMISSED)) ?? []);
+
   /** What a new user still has to set up, unless they skipped it. */
   async function setup() {
     return {
@@ -81,7 +84,7 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
     const ideas = await store.all<{ keyword: string; topic: string }>('SELECT keyword, topic FROM for_you_ideas');
     /** My topics that a phrase is about: it holds the topic's words, or For you made it from that topic. */
     const topicsOf = (phrase: string) => topics.filter((topic) => normalize(topic).split(' ').every((w) => phrase.split(' ').includes(w)) || ideas.some((i) => i.keyword === phrase && i.topic === topic));
-    const dismissed = new Set((await readSetting<string[]>(store, DISMISSED)) ?? []);
+    const dismissed = await dismissedIds();
     const without = new Set([...(await channels.list()).channels.map((c) => c.id), ...dismissed]);
     const seen = new Map<string, { videos: Set<string>; searches: Set<string> }>();
     for (const { phrase, found } of await pastSearches()) {
@@ -113,7 +116,7 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
   const restore = (id: string | null) => (id === null ? store.run('DELETE FROM settings WHERE key = $1', [DISMISSED])
     : store.run('UPDATE settings SET value = (value::jsonb - $2::text)::text WHERE key = $1', [DISMISSED, id]));
 
-  return { compared, pair, suggested, dismiss, restore, setup, skipSetup };
+  return { compared, pair, suggested, dismissedIds, dismiss, restore, setup, skipSetup };
 }
 
 export type Competitors = ReturnType<typeof createCompetitors>;
