@@ -21,7 +21,7 @@ export function likelyAd(v: { adTagged: boolean; views: number; likes: number | 
 
 type Scorable = { id: string; channelId: string; isShort: boolean; publishedAt: string; views: number; likelyAd: boolean };
 
-function median(xs: number[]): number {
+export function median(xs: number[]): number {
   const s = [...xs].sort((a, b) => a - b);
   const mid = s.length >> 1;
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;

@@ -1,3 +1,4 @@
+import type { Audits } from './channel-audit.ts';
 import { createHash } from 'node:crypto';
 import type { Analytics } from './analytics.ts';
 import { InputError } from './channels.ts';
@@ -60,7 +61,7 @@ const refused = (err: unknown) => !(err instanceof YouTubeError) || (err.status 
  * The details of one of my videos, and changing them on YouTube: only on the owner's click, never over a change made
  * elsewhere, and with the old version kept.
  */
-export function createVideoEditor(deps: { store: Store; analytics: Analytics; myChannel: MyChannel; myYoutube: YouTube; optimize: Optimize; fetch: typeof globalThis.fetch; now: () => Date }) {
+export function createVideoEditor(deps: { store: Store; analytics: Analytics; myChannel: MyChannel; myYoutube: YouTube; optimize: Optimize; audit: Pick<Audits, 'forget'>; fetch: typeof globalThis.fetch; now: () => Date }) {
   const { store, analytics, myYoutube, optimize } = deps;
 
   /** The thumbnail `video` has now, as a data: URL; past the caches, which can be hours old. Null when it can't be read. */
@@ -132,6 +133,7 @@ export function createVideoEditor(deps: { store: Store; analytics: Analytics; my
       saved = { title, description, tags };
     });
     await optimize.changed(id, { title: saved.title });
+    await deps.audit.forget();
     return { published: true, now: saved };
   }
 

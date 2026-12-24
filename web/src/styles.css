@@ -338,8 +338,8 @@ button { font: inherit; }
 .chart-table summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 8px; }
 
 .growth-select { max-width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--ink); font: inherit; cursor: pointer; }
-:is(.table--kw, .kw-trend) .gain { color: var(--accent); }
-:is(.table--kw, .kw-trend) .loss { color: var(--danger); }
+:is(.table--kw, .kw-trend, .audit) .gain { color: var(--accent); }
+:is(.table--kw, .kw-trend, .audit) .loss { color: var(--danger); }
 
 /* Most Viewed (search + view switch, count, cards 3 across with the numbers on the thumbnail) */
 .popover--right { left: auto; right: 0; }
@@ -758,4 +758,54 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
   .calendar { padding-right: 8px; }
   .cal-when h2 { order: -1; width: 100%; }
   .cal-move { width: 40px; height: 40px; }
+}
+
+/* Channel Audit */
+.audit { display: flex; flex-direction: column; gap: 16px; max-width: 1088px; padding: 0 16px 32px 0; }
+.audit .optimize-bar { margin: 0; }
+.audit p { margin: 0; }
+.audit-skeleton { height: 480px; border-radius: 16px; }
+.audit-parts { display: flex; flex-direction: column; gap: 16px; }
+.audit-parts.is-loading { opacity: 0.6; }
+.audit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+.audit-head > div { flex: 1 1 260px; }
+.audit-score { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 112px; height: 112px; border: 4px solid var(--accent); border-radius: 50%; color: var(--muted); font-size: 12px; }
+.audit-score--none { border-color: var(--surface-3); }
+.audit-score strong { color: var(--ink); font: 700 36px/40px var(--display); }
+.audit-channel { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font: 600 18px/27px var(--display); }
+.audit-channel img { border-radius: 50%; }
+.audit-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; margin: 0; }
+.audit-stats div { padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.audit-stats dt { color: var(--muted); font-size: 12px; }
+.audit-stats dd { margin: 0; font: 600 18px/27px var(--display); }
+.audit-categories, .audit-videos, .audit-wins { margin: 0; padding: 0; list-style: none; }
+.audit-categories { display: flex; flex-direction: column; gap: 20px; margin-top: 24px; }
+.audit-categories li { display: flex; flex-direction: column; gap: 6px; }
+.audit-line, .audit-wins li { display: flex; justify-content: space-between; gap: 16px; }
+.audit-line span, .audit-wins strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.audit-bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.audit-bar span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.audit-wins li { padding: 10px 0; border-top: 1px solid var(--line); }
+.audit-wins li:first-child { border-top: 0; padding-top: 0; }
+.audit-wins strong { color: var(--accent); }
+.audit-videos li { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.audit-videos li:first-child { border-top: 0; }
+.audit-videos img { flex: none; border-radius: 8px; object-fit: cover; }
+.audit-videos li > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.audit-videos a { color: var(--ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.audit-videos a:hover { text-decoration: underline; }
+.audit-videos small { color: var(--muted); }
+.audit-fixes { display: flex; flex-wrap: wrap; gap: 6px; }
+.audit-fixes .score-chip { height: auto; min-height: 26px; padding: 4px 8px; font-weight: 500; }
+.audit-28 { display: flex; flex-direction: column; gap: 16px; }
+.audit-28 .card-head { margin: 0; }
+.audit-28 .table { table-layout: fixed; }
+.audit-28 .table th:first-child { width: 43%; }
+.audit-28 .table td:first-child { overflow-wrap: break-word; }
+@media (max-width: 720px) {
+  .audit { padding-right: 0; }
+  .audit .card { padding: 16px; }
+  .audit-stats { grid-template-columns: repeat(2, 1fr); }
+  .audit-28 .table th, .audit-28 .table td { padding: 6px 4px; white-space: normal; }
+  .audit-28 .table th:first-child { width: 37%; }
 }
