@@ -1,6 +1,7 @@
 import type http from 'node:http';
 import { createApp, type AppDeps } from './app.ts';
 import { ConfigError, databaseUrl } from './config.ts';
+import type { JobResult } from './jobs.ts';
 
 /** Stops the function at start on a bad or missing setting, instead of failing on every request. */
 function checkSettings(deps: Omit<AppDeps, 'dataDir'>) {
@@ -8,13 +9,11 @@ function checkSettings(deps: Omit<AppDeps, 'dataDir'>) {
   createApp(deps).store.close().catch(() => {}); // createApp checks every other setting; its database is never opened
 }
 
-type Run = { status: string; units: number; detail: string | null };
-
 /**
  * A function Vercel's scheduler calls (`schedules` in vercel.json). Its `schedule/v1beta` trigger makes it private: it
  * has no address on the internet, so there is no secret to check.
  */
-function createScheduledHandler(name: string, deps: Omit<AppDeps, 'dataDir'>, work: (app: ReturnType<typeof createApp>) => Promise<Run>) {
+function createScheduledHandler(name: string, deps: Omit<AppDeps, 'dataDir'>, work: (app: ReturnType<typeof createApp>) => Promise<JobResult>) {
   checkSettings(deps);
   return async (_req: http.IncomingMessage, res: http.ServerResponse) => {
     const app = createApp(deps), started = Date.now(), cpu = process.cpuUsage();

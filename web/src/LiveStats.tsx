@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Settings2, X } from 'lucide-react';
 import { MIN_SHOWN, NUMBERS, type NumberName } from '../../server/live-numbers.ts';
 import type { LiveStats as Stats } from '../../server/live-stats.ts';
@@ -19,8 +19,8 @@ const dayBar = (day: string, value: number): Bar => ({ from: Date.parse(day), to
 function barsOf(name: NumberName, { numbers }: Stats): Bar[] {
   if (name === 'subscribers') return numbers.subscribers.days.filter((d) => d.count !== null).map((d) => dayBar(d.day, d.count!));
   if (name === 'watch7d') return 'days' in numbers.watch7d ? numbers.watch7d.days.map((d) => dayBar(d.day, d.minutes)) : [];
-  const number = numbers[name];
-  return number.views === null ? [] : number.bars.map((b) => ({ from: Date.parse(b.from), to: Date.parse(b.to), value: b.views, label: `${moment(b.from)} to ${moment(b.to)}` }));
+  const period = numbers[name];
+  return period.views === null ? [] : period.bars.map((b) => ({ from: Date.parse(b.from), to: Date.parse(b.to), value: b.views, label: `${moment(b.from)} to ${moment(b.to)}` }));
 }
 
 const W = 340, H = 132, PAD = { l: 38, r: 4, t: 10, b: 20 };
@@ -84,7 +84,7 @@ export function LiveStats({ role }: { role: Me['role'] | null }) {
     const load = () => {
       if (document.hidden || Date.now() - last < RELOAD_MS) return;
       last = Date.now();
-      api<Stats>('GET', '/api/live-stats').then((s) => { setStats(s); setFailed(false); }, () => setFailed(true));
+      api<Stats>('GET', '/api/live-stats').then((s) => { setStats(s); setFailed(false); }, () => { setStats(null); setFailed(true); last = 0; }); // old numbers would pass for new ones
     };
     load();
     const timer = setInterval(load, 30_000); // asks only when 5 minutes have passed and the page is seen
@@ -104,24 +104,26 @@ export function LiveStats({ role }: { role: Me['role'] | null }) {
         {stats.show.map((name) => {
           const value = valueOf(name, stats);
           return (
-            <button key={name} className="live-number" aria-expanded={open === name}
-              onPointerMove={(e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) show(name, e.currentTarget); }} // not when the row scrolls under a still mouse
-              onFocus={(e) => show(name, e.currentTarget)} onClick={(e) => show(name, e.currentTarget)}>
-              <strong>{value === null ? '–' : shown(name, value, stats.exact)}</strong> <span>{SHORT[name]}</span>
-            </button>
+            <Fragment key={name}>
+              <button className="live-number" aria-expanded={open === name}
+                onPointerMove={(e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) show(name, e.currentTarget); }} // not when the row scrolls under a still mouse
+                onFocus={(e) => show(name, e.currentTarget)} onClick={(e) => (e.detail === 0 && open === name ? close() : show(name, e.currentTarget))}>
+                <strong>{value === null ? '–' : shown(name, value, stats.exact)}</strong> <span>{SHORT[name]}</span>
+              </button>
+              {open === name && <Popover name={name} stats={stats} left={left} />}
+            </Fragment>
           );
         })}
         {role === 'owner' && <button className="icon-btn" aria-label="Choose the numbers" title="Choose the numbers" onPointerEnter={close} onFocus={close} onClick={() => setChoosing(true)}><Settings2 size={16} aria-hidden /></button>}
       </div>
-      {open && <Popover name={open} stats={stats} left={left} />}
       {choosing && <Choose stats={stats} onClose={() => setChoosing(false)} onSaved={(display) => setStats({ ...stats, ...display })} />}
     </section>
   );
 }
 
 function Popover({ name, stats, left }: { name: NumberName; stats: Stats; left: number }) {
-  const value = valueOf(name, stats), bars = barsOf(name, stats), number = stats.numbers[name];
-  const top = 'top' in number ? number.top : [];
+  const value = valueOf(name, stats), bars = barsOf(name, stats), period = stats.numbers[name];
+  const top = 'top' in period ? period.top : [];
   return (
     <div className="live-pop" style={{ '--left': `${left}px` } as React.CSSProperties}>
       <h2>{LABELS[name]}</h2>

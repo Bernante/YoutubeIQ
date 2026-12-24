@@ -63,8 +63,8 @@ test('views of the last 60 minutes, 48 hours and 7 days are the growth of the pu
 
 test('a number the checks do not reach back for is not shown: it says since when they count and when it comes', async (t) => {
   const { check, run, read, videos } = await following(t);
-  const none = (await read()).numbers.views60m;
-  assert.deepEqual([none.views, none.why], [null, 'none']);
+  const none = await read();
+  assert.deepEqual([none.numbers.views60m.views, none.numbers.views60m.why, none.checkedAt], [null, 'late', null]);
   await check();
   await run(3, () => { videos[1].views += 10; });
   const early = (await read()).numbers.views60m;
@@ -81,16 +81,19 @@ test('missed checks: the 60 minutes wait until the checks cover them again, the 
   await run(48 * 4, () => { videos[1].views += 1; });
   h.clock.advance(20 * MINUTE);
   assert.equal((await read()).numbers.views60m.views, 4, 'the next check is only a little late');
-  h.clock.advance(16 * MINUTE);
+  h.clock.advance(5 * MINUTE);
   const late = (await read()).numbers;
   assert.deepEqual([late.views60m.views, late.views60m.why, late.views48h.views], [null, 'late', 192]);
-  h.clock.advance(4 * HOUR);
+  h.clock.advance(4 * HOUR + 11 * MINUTE);
   assert.equal((await read()).numbers.views48h.why, 'late');
   videos[1].views += 50;
   await check();
   const back = (await read()).numbers;
   assert.deepEqual([back.views60m.views, back.views60m.why], [null, 'collecting'], 'nobody knows when in the gap the 50 views came');
   assert.equal(back.views48h.views, 192 - 18 + 50, 'over 48 hours the gap in between loses nothing');
+  const last = h.clock.now().toISOString();
+  h.clock.advance(20 * DAY);
+  assert.deepEqual([(await read()).checkedAt, (await read()).numbers.views7d.why], [last, 'late'], 'after weeks it still knows when the last check was');
 });
 
 test('a video that came out during the period counts from its first view; one found later than it came out only where the period covers it', async (t) => {

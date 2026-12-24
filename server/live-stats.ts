@@ -1,5 +1,6 @@
 import { PRIVATE_CACHE, type Analytics } from './analytics.ts';
 import { InputError, type Channels } from './channels.ts';
+import type { JobResult } from './jobs.ts';
 import { MIN_SHOWN, NUMBERS, type NumberName } from './live-numbers.ts';
 import type { MyChannel } from './my-channel.ts';
 import { pacificDay } from './pacific.ts';
@@ -28,7 +29,7 @@ const DISPLAY = 'live_stats'; // settings table
  * be; an older one says nothing about now. `bar`: what one bar of the chart covers.
  */
 const PERIODS = {
-  views60m: { length: HOUR, off: 8 * MINUTE, late: 35 * MINUTE, bar: STEP_MINUTES * MINUTE },
+  views60m: { length: HOUR, off: 5 * MINUTE, late: 20 * MINUTE, bar: STEP_MINUTES * MINUTE },
   views48h: { length: 2 * DAY, off: 30 * MINUTE, late: 3 * HOUR, bar: HOUR },
   views7d: { length: 7 * DAY, off: 2 * HOUR, late: 12 * HOUR, bar: DAY },
 } as const;
@@ -38,9 +39,9 @@ type Counts = Record<string, number>;
 type Check = { at: number; gained: Counts; found: Record<string, string> };
 type Bar = { from: string; to: string; views: number };
 type Views =
-  | { views: number; from: string; to: string; /** Views of videos that came out before `from` but were found later. */ leftOut: number; bars: Bar[]; top: { id: string; title: string; views: number }[] }
-  /** none: no check yet. late: the last one is too old. collecting: the checks don't reach back far enough; the number comes at `ready`. */
-  | { views: null; why: 'none' | 'late' } | { views: null; why: 'collecting'; since: string; ready: string };
+  | { views: number; from: string; to: string; /** Views of videos that came out before `from` but were counted for the first time after it. */ leftOut: number; bars: Bar[]; top: { id: string; title: string; views: number }[] }
+  /** late: no check, or the last one is too old. collecting: none stands at the start of the period; `since`: the first one in it, from which the number comes at `ready`. */
+  | { views: null; why: 'late' } | { views: null; why: 'collecting'; since: string; ready: string };
 type Watch = { minutes: number; start: string; end: string; days: { day: string; minutes: number }[] } | { minutes: null; connected: false; reconnect?: true } | { minutes: null; error: string };
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -48,8 +49,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 /** The growth of the public counts over one period that ends at the last check. */
 function viewsOf(name: keyof typeof PERIODS, checks: Check[], titles: Map<string, string>, now: number): Views {
   const { length, off, late, bar } = PERIODS[name], last = checks.at(-1);
-  if (!last) return { views: null, why: 'none' };
-  if (now - last.at > late) return { views: null, why: 'late' };
+  if (!last || now - last.at > late) return { views: null, why: 'late' };
   const start = last.at - length;
   const base = checks.reduce((best, c) => (Math.abs(c.at - start) < Math.abs(best.at - start) ? c : best));
   if (Math.abs(base.at - start) > off) {
@@ -87,8 +87,8 @@ export function createLiveStats(deps: {
   const newestVideos = (channelId: string) => store.all<{ id: string; title: string }>('SELECT id, title FROM videos WHERE channel_id = $1 ORDER BY published_at DESC LIMIT $2', [channelId, NEWEST]);
 
   /** Started every 15 minutes (vercel.json). New videos come from the hourly job, which looks for uploads anyway. */
-  async function check(): Promise<{ status: 'ok' | 'skipped'; units: number; detail: string | null }> {
-    const skipped = (detail: string) => ({ status: 'skipped' as const, units: 0, detail });
+  async function check(): Promise<JobResult> {
+    const skipped = (detail: string): JobResult => ({ status: 'skipped', units: 0, detail });
     const mine = await followedMine();
     if (!mine) return skipped('My channel is not followed on Competitors.');
     const videos = await newestVideos(mine.id);
@@ -164,12 +164,13 @@ export function createLiveStats(deps: {
     const videos = await newestVideos(id), titles = new Map(videos.map((v) => [v.id, v.title]));
     const checks = (await store.all<{ takenAt: string; gained: string; found: string }>('SELECT taken_at AS "takenAt", gained, found FROM live_checks WHERE channel_id = $1 AND taken_at > $2 ORDER BY taken_at', [id, iso(now - LONGEST)]))
       .map((r): Check => ({ at: Date.parse(r.takenAt), gained: JSON.parse(r.gained), found: JSON.parse(r.found) }));
+    const checkedAt = (await store.get<{ at: string | null }>('SELECT max(taken_at) AS at FROM live_checks WHERE channel_id = $1', [id]))!.at;
     const last = await store.get<{ takenAt: string; subscribers: number }>('SELECT taken_at AS "takenAt", subscribers FROM live_checks WHERE channel_id = $1 AND subscribers IS NOT NULL ORDER BY taken_at DESC LIMIT 1', [id]);
     const own = last && last.takenAt > (mine?.statsAt ?? '') ? { count: last.subscribers, at: last.takenAt } : { count: mine?.subscribers ?? null, at: mine?.statsAt ?? null };
     const quota = await deps.quota.status();
     const views = (name: keyof typeof PERIODS) => viewsOf(name, checks, titles, now);
     return {
-      ...await display(), step: STEP_MINUTES, followed: Boolean(mine), videos: videos.length, checkedAt: checks.length ? iso(checks.at(-1)!.at) : null,
+      ...await display(), step: STEP_MINUTES, followed: Boolean(mine), videos: videos.length, checkedAt,
       paused: quota.used >= deps.stopAt ? quota.resetsAt : null,
       numbers: {
         views60m: views('views60m'), views48h: views('views48h'), views7d: views('views7d'), watch7d: await watchTime(),

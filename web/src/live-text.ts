@@ -30,7 +30,7 @@ export function about(name: NumberName, stats: LiveStats): string[] {
   if (name === 'subscribers') {
     const { count, at } = numbers.subscribers;
     if (count === null) return [followed ? 'YouTube shows no subscriber count for your channel.' : 'Add your channel on Competitors first.'];
-    return [`As YouTube showed it on ${moment(at!)}. It is read every 8 hours; from 1,000 subscribers on, YouTube rounds the public count.`];
+    return [`As YouTube showed it on ${moment(at!)}. While the checks run it is read every 8 hours. From 1,000 subscribers on, YouTube rounds the public count.`];
   }
   if (name === 'watch7d') {
     const watch = numbers.watch7d;
@@ -38,18 +38,19 @@ export function about(name: NumberName, stats: LiveStats): string[] {
     if ('connected' in watch) return [`${watch.reconnect ? 'The Google connection of your channel no longer works' : 'Your channel is not connected to Google'}: watch time comes from there. The owner can connect it in Channel Settings.`];
     return [`${day(watch.start)} to ${day(watch.end)}: the last 7 days YouTube Analytics has counted, in its Pacific time. It runs 2 to 3 days late.`];
   }
-  const number = numbers[name];
-  const stopped = paused ? ` The checks wait until ${moment(paused)}, because today's YouTube units are nearly used.` : '';
-  if (number.views === null) {
-    if (!followed) return ['Add your channel on Competitors first: its videos are counted from then on.'];
-    if (!videos) return ['Your channel has no public video yet.'];
-    if (number.why === 'collecting') return [`Counted since ${moment(number.since)} without a gap, which is not long enough yet. The number comes on ${moment(number.ready)}.`];
-    if (number.why === 'late') return [checkedAt ? `The last check was on ${moment(checkedAt)}. That is too long ago to say this now.${stopped}` : `There was no check for days.${stopped}`];
-    return [`No check yet. The online youtubeIQ checks every ${step} minutes.${stopped}`];
+  if (!followed) return ['Add your channel on Competitors first: its videos are counted from then on.'];
+  if (!videos) return ['Your channel has no public video yet.'];
+  const period = numbers[name];
+  const stopped = paused ? [`The checks wait until ${moment(paused)}, because today's YouTube units are nearly used.`] : [];
+  const how = `Counted in ${step}-minute steps from the public view counts of your newest videos, 50 at most. YouTube Studio counts by itself, so its numbers can differ.`;
+  if (period.views === null) {
+    const why = period.why === 'collecting' ? `The checks don't reach back far enough yet: the first one of this period was on ${moment(period.since)}. The number comes on ${moment(period.ready)}${paused ? ' at the earliest' : ''}.`
+      : checkedAt ? `The last check was on ${moment(checkedAt)}. That is too long ago to say this now.` : 'There was no check yet. They run in the online youtubeIQ.';
+    return [why, ...stopped, how];
   }
   return [
-    `${moment(number.from)} to ${moment(number.to)}, the last check.${stopped}`,
-    ...(number.leftOut > 0 ? [`Not in it: ${views(number.leftOut)} of a video that came out earlier but was found only now.`] : []),
-    `Counted in ${step}-minute steps from the public view counts of your ${videos === 1 ? 'only video' : `${videos} newest videos`}. YouTube Studio counts by itself, so its numbers differ a little.`,
+    `${moment(period.from)} to ${moment(period.to)}, the last check.`, ...stopped,
+    ...(period.leftOut > 0 ? [`Not in it: ${views(period.leftOut)} of videos that came out earlier but were first counted during this time.`] : []),
+    how,
   ];
 }

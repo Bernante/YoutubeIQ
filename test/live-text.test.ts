@@ -7,7 +7,7 @@ const missing = { views: null, why: 'collecting' as const, since: '2026-12-24T16
 const stats: LiveStats = {
   show: ['views60m', 'views48h', 'subscribers'], exact: false, step: 15, followed: true, videos: 8, checkedAt: '2026-12-25T06:15:00.000Z', paused: null,
   numbers: {
-    views60m: { views: 22, from: '2026-12-25T05:15:00.000Z', to: '2026-12-25T06:15:00.000Z', leftOut: 0, bars: [], top: [] }, views48h: missing, views7d: { views: null, why: 'none' },
+    views60m: { views: 22, from: '2026-12-25T05:15:00.000Z', to: '2026-12-25T06:15:00.000Z', leftOut: 0, bars: [], top: [] }, views48h: missing, views7d: { views: null, why: 'late' },
     watch7d: { minutes: 91, start: '2026-12-16', end: '2026-12-22', days: [] }, subscribers: { count: 16, at: '2026-12-25T04:00:00.000Z', days: [] },
   },
 };
@@ -21,15 +21,17 @@ test('a number shows exact or rounded, and watch time in hours and minutes', () 
 test('every number says what it covers: the times in Manila, the 15-minute steps, and that watch time is late', () => {
   const views = about('views60m', stats).join(' ');
   assert.match(views, /^Dec 25, 1:15 PM to Dec 25, 2:15 PM, the last check\./);
-  assert.match(views, /15-minute steps from the public view counts of your 8 newest videos/);
+  assert.match(views, /15-minute steps from the public view counts of your newest videos, 50 at most/);
   assert.match(about('watch7d', stats)[0], /^Dec 16 to Dec 22: .* 2 to 3 days late/);
   assert.match(about('subscribers', stats)[0], /^As YouTube showed it on Dec 25, 12:00 PM/);
 });
 
 test('a missing number says why, and when it comes', () => {
   const say = (name: Parameters<typeof about>[0], change: Partial<LiveStats> = {}, numbers: Partial<LiveStats['numbers']> = {}) => about(name, { ...stats, ...change, numbers: { ...stats.numbers, ...numbers } }).join(' ');
-  assert.match(say('views48h'), /since Dec 25, 12:15 AM .* comes on Dec 27, 12:15 AM/);
-  assert.match(say('views7d'), /No check yet/);
+  assert.match(say('views48h'), /first one of this period was on Dec 25, 12:15 AM\. The number comes on Dec 27, 12:15 AM\..*15-minute steps/);
+  assert.match(say('views48h', { paused: '2026-12-26T08:00:00.000Z' }), /Dec 27, 12:15 AM at the earliest\. The checks wait/);
+  assert.match(say('views7d', { checkedAt: null }), /no check yet/);
+  assert.match(say('views48h', {}, { views48h: { views: 5, from: missing.since, to: missing.ready, leftOut: 7, bars: [], top: [] } }), /Not in it: 7 views of videos that came out earlier/);
   assert.match(say('views7d', { followed: false }), /Competitors/);
   assert.match(say('views7d', { videos: 0 }), /no public video/);
   assert.match(say('views60m', { paused: '2026-12-26T08:00:00.000Z' }, { views60m: { views: null, why: 'late' } }), /last check was on Dec 25, 2:15 PM.*wait until Dec 26, 4:00 PM/);
