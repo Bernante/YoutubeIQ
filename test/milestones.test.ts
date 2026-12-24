@@ -192,6 +192,7 @@ test('one report that fails is named and does not take the rest along; a new loo
   await connectChannel(h);
   let body = (await h.get(MILESTONES)).body;
   assert.match(need(body, 'full', 'hours').note, /answered 500/);
+  assert.equal(body.partner.connected, true, 'a failed report is no reason to connect again');
   assert.equal(kind(body, 'hours').count, 11);
   google.fails = undefined;
   body = (await h.get(MILESTONES)).body;
@@ -208,6 +209,43 @@ test('a channel with many videos stays within the size YouTube allows for one re
   const h = await app(t, NOW, channel, videos, { rows: videos.map((v) => ({ day: END, video: v.id, minutes: 60 })) });
   await connectChannel(h);
   assert.equal(need((await h.get(MILESTONES)).body, 'full', 'hours').now, 240);
+});
+
+test('one good day is no pace', async (t) => {
+  const channel = agentDesk(), video = fakeVideo(channel, '2026-06-01T12:00:00Z');
+  const h = await app(t, NOW, channel, [video], { rows: [{ day: END, video: video.id, minutes: 12_000 }] });
+  await connectChannel(h);
+  const hours = need((await h.get(MILESTONES)).body, 'early', 'hours');
+  assert.deepEqual([hours.now, hours.on], [200, null]);
+  assert.match(hours.note, /^Too little data for a date: hours came in on 1 of the last 28 days/);
+});
+
+test('a missing daily count hides the day, and so does a subscriber count that may have been there before', async (t) => {
+  const channel = agentDesk({ subs: 99, views: 90 }), h = await app(t, NOW, channel, []);
+  await h.send('POST', '/api/channels', { input: channel.id });
+  h.clock.advance(5 * DAY);
+  Object.assign(channel, { views: 120 });
+  await h.app.jobs.run('daily');
+  h.clock.advance(DAY);
+  Object.assign(channel, { subs: 101 });
+  await h.app.jobs.run('daily');
+  const { body } = await h.get(MILESTONES);
+  assert.deepEqual([kind(body, 'views').reached[0], kind(body, 'subscribers').reached[0]], [{ at: 100, on: null }, { at: 100, on: null }]);
+});
+
+test('a video that came out since the list was read counts a day later, also while my channel is not followed', async (t) => {
+  const channel = agentDesk(), videos = [fakeVideo(channel, '2027-03-01T12:00:00Z')], h = await app(t, NOW, channel, videos);
+  assert.equal(need((await h.get(MILESTONES)).body, 'early', 'uploads').now, 1);
+  h.clock.advance(2 * DAY);
+  videos.push(fakeVideo(channel, '2027-03-21T12:00:00Z'));
+  assert.equal(need((await h.get(MILESTONES)).body, 'early', 'uploads').now, 2);
+});
+
+test('likes of a deleted video do not make a milestone of my public videos', async (t) => {
+  const channel = agentDesk(), h = await app(t, NOW, channel, [fakeVideo(channel, '2027-03-05T20:00:00Z', { likes: 3 })], { life: [{ day: '2027-03-06', likes: 103 }] });
+  await connectChannel(h);
+  const likes = kind((await h.get(MILESTONES)).body, 'likes');
+  assert.deepEqual([likes.count, likes.reached.map((m: any) => m.at), likes.next], [3, [1], 10]);
 });
 
 test('no public video yet', async (t) => {

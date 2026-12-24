@@ -2,16 +2,17 @@ import { PRIVATE_CACHE, type Analytics, type ReportQuery } from './analytics.ts'
 import { unread } from './channel-audit.ts';
 import { ChannelNotFoundError, type Channels } from './channels.ts';
 import type { createLiveStats } from './live-stats.ts';
-import { table } from './my-channel.ts';
+import { LATE_DAYS, table } from './my-channel.ts';
 import type { MyVideos, Optimize } from './optimize.ts';
 import { pacificDay } from './pacific.ts';
 import type { Searches } from './searches.ts';
 import { NoAccessError, type YouTube } from './youtube.ts';
 
 const DAY = 86_400_000, KEEP = 6 * 3_600_000;
-const LATE_DAYS = 3; // as in my-channel.ts: YouTube counts the last days late
 const PACE_DAYS = 28, HOURS_DAYS = 365, SHORTS_DAYS = 90, UPLOAD_DAYS = 90;
 const MIN_GAINED = 10; // fewer new subscribers are chance
+const MIN_DAYS = 7; // of the 28 with something watched: one good day is no pace
+const LIST_AGE = 26 * 3_600_000; // the daily job reads my videos anew, but only while my channel is followed
 const FAR_DAYS = 730; // a date further away says nothing
 const PER_REPORT = 100; // videos: YouTube refuses more than 50,000 videos x days
 
@@ -54,6 +55,7 @@ const ADDS: Record<Counted, (row: Record<string, string | number | null>) => num
 /** The highest total there ever was, the total now, and the day each step was passed. */
 type History = { top: number; total: number; on: Record<number, string> };
 
+const HIDDEN = 'YouTube shows no subscriber count for your channel.';
 const n = (x: number) => x.toLocaleString('en-US');
 const plus = (day: string, days: number) => new Date(Date.parse(day) + days * DAY).toISOString().slice(0, 10);
 const text = (day: string) => new Date(day + 'T00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
@@ -85,23 +87,26 @@ function rolling(days: Map<string, number>, end: string, window: number, first: 
   if (first > plus(end, 1 - PACE_DAYS)) {
     return { now, pace: { why: `Too little data for a date: your first public video came out on ${text(first)}, and a pace takes ${PACE_DAYS} full days. From about ${text(plus(first, PACE_DAYS - 1 + LATE_DAYS))} on it can be said.` } };
   }
-  const gained = sum(inside.filter(([day]) => day > plus(end, -PACE_DAYS)).map(([, x]) => x)), perDay = gained / PACE_DAYS;
+  const recent = inside.filter(([day, x]) => day > plus(end, -PACE_DAYS) && x > 0), gained = sum(recent.map(([, x]) => x)), perDay = gained / PACE_DAYS;
+  if (down(gained) <= 0) return { now, pace: { why: `${gained > 0 ? 'Hardly any' : 'No'} ${what} in the last ${PACE_DAYS} days, so there is no date.` } };
+  if (recent.length < MIN_DAYS) return { now, pace: { why: `Too little data for a date: ${what} came in on ${recent.length} of the last ${PACE_DAYS} days, and it takes ${MIN_DAYS}.` } };
   const said = `${n(down(gained))} ${what} in the last ${PACE_DAYS} days`;
   return {
-    now, pace: gained <= 0 ? { why: `No ${what} in the last ${PACE_DAYS} days, so there is no date.` } : {
+    now, pace: {
       from: end, days: window, gained: said, at: (k) => perDay * k + sum(inside.filter(([day]) => day > plus(end, k - window)).map(([, x]) => x)),
       never: `Not reached at this pace: ${said} make about ${n(down(perDay * window))} in ${window} days.`,
     },
   };
 }
 
-/** The days a running total passed the steps. `counts`: our own daily counts, where the first one says nothing about the day. */
+/** The days a running total passed the steps. `counts`: our own daily counts, where only two days in a row show the day. */
 function passed(days: { day: string; total: number }[], counts: boolean): Record<number, string> {
   const on: Record<number, string> = {};
-  let top = counts ? days[0]?.total ?? 0 : 0;
+  let top = 0, before = '';
   for (const { day, total } of days) {
-    for (const step of LADDER) if (step > top && step <= total) on[step] = day;
+    if (!counts || day === (before && plus(before, 1))) for (const step of LADDER) if (step > top && step <= total) on[step] = day;
     top = Math.max(top, total);
+    before = day;
   }
   return on;
 }
@@ -115,8 +120,8 @@ export function createMilestones(deps: {
   const kept = <T extends { updatedAt: string }>(name: string, make: () => Promise<T>) => searches.once(`${name}:${Math.floor(deps.now().getTime() / KEEP)}`, make);
 
   /** What only my connection gives, or why it isn't there. */
-  async function asMe<T extends object>(name: string, make: () => Promise<T>): Promise<T | { why: string }> {
-    const off = (reconnect?: true) => ({ why: `${reconnect ? 'The Google connection of your channel no longer works' : 'Your channel is not connected to Google'}: these numbers and days come from YouTube Analytics. The owner can connect it in Channel Settings.` });
+  async function asMe<T extends object>(name: string, make: () => Promise<T>): Promise<T | { why: string; off?: true }> {
+    const off = (reconnect?: true) => ({ off: true as const, why: `${reconnect ? 'The Google connection of your channel no longer works' : 'Your channel is not connected to Google'}: these numbers and days come from YouTube Analytics. The owner can connect it in Channel Settings.` });
     const state = await analytics.connection();
     if (!state.connected) return off(state.reconnect);
     try {
@@ -170,8 +175,9 @@ export function createMilestones(deps: {
   }
 
   /** From our own daily counts (kept 30 days), which need no connection. */
-  function subscriberPace(now: number | null, days: { day: string; subscribers: number | null }[], today: string): Pace {
-    if (now === null) return { why: 'YouTube shows no subscriber count for your channel.' };
+  function subscriberPace(now: number | null, days: { day: string; subscribers: number | null }[]): Pace {
+    const today = deps.now().toISOString().slice(0, 10); // our daily counts have UTC days
+    if (now === null) return { why: HIDDEN };
     const points = days.flatMap((d) => (d.subscribers === null ? [] : [{ day: d.day, count: d.subscribers }]));
     if (!points.length) return { why: 'Too little data for a date: add your channel on Competitors, so its subscribers are counted every day.' };
     const start = plus(today, -PACE_DAYS), from = points.findLast((p) => p.day <= start);
@@ -193,7 +199,7 @@ export function createMilestones(deps: {
         if (!info) throw new ChannelNotFoundError(`Channel not found: ${channels.myHandle}`);
         return { info, updatedAt: deps.now().toISOString() };
       }),
-      deps.optimize.list(), deps.liveStats.read(),
+      deps.optimize.list().then((list) => (Date.parse(list.updatedAt) < now.getTime() - LIST_AGE ? deps.optimize.refresh() : list)), deps.liveStats.read(),
     ]);
     const videos: MyVideos['videos'] = list.videos.filter((v) => v.visibility === 'public' && !v.upcoming);
     const published = videos.map((v) => new Date(v.publishedAt).toISOString()).sort();
@@ -208,7 +214,7 @@ export function createMilestones(deps: {
     };
     const fresh = published.filter((at) => Date.parse(at) > now.getTime() - UPLOAD_DAYS * DAY).length;
     const numbers: Record<NeedKey, { now: number | null; pace: Pace }> = {
-      subscribers: { now: subscribers, pace: subscriberPace(subscribers, totals, today) },
+      subscribers: { now: subscribers, pace: subscriberPace(subscribers, totals) },
       uploads: { now: fresh, pace: { why: `${TIERS[0].limits.uploads[0][1] - fresh} more to publish.` } },
       hours: sums?.hours ?? { now: null, pace: counted as { why: string } }, shorts: sums?.shorts ?? { now: null, pace: counted as { why: string } },
     };
@@ -218,22 +224,25 @@ export function createMilestones(deps: {
     const history = 'why' in lived ? null : lived.kinds;
     const counts: Record<Kind, number | null> = { subscribers, views: info.views, uploads: published.length, likes: reactions('likes'), hours: history && Math.floor(history.hours.total + 1e-6), comments: reactions('comments') };
     const own = (what: 'subscribers' | 'views') => passed(totals.flatMap((d) => (d[what] === null ? [] : [{ day: d.day, total: d[what] }])), true);
-    const seen: Partial<Record<Kind, Record<number, string>>> = { subscribers: own('subscribers'), views: own('views') };
+    // Subscribers also go down: without the history, passing a step may not be the first time.
+    const seen: Partial<Record<Kind, Record<number, string>>> = { views: own('views'), ...(history && { subscribers: own('subscribers') }) };
     const kinds = (Object.keys(KINDS) as Kind[]).map((key) => {
       const { name, from } = KINDS[key], count = counts[key], steps = LADDER.filter((step) => step >= from);
-      const top = Math.max(count ?? 0, key === 'uploads' ? 0 : history?.[key].top ?? 0);
+      const past = key === 'uploads' ? undefined : history?.[key];
+      // Likes and comments are counted on my public videos; Analytics' total also has those of private and deleted ones.
+      const top = Math.max(count ?? 0, key === 'likes' || key === 'comments' ? 0 : past?.top ?? 0);
       const reached = steps.filter((step) => step <= top + 1e-6).reverse()
-        .map((at) => ({ at, on: (key === 'uploads' ? manilaDay(published[at - 1]) : history?.[key].on[at] ?? seen[key]?.[at]) ?? null }));
+        .map((at) => ({ at, on: (key === 'uploads' ? manilaDay(published[at - 1]) : past?.on[at] ?? seen[key]?.[at]) ?? null }));
       const unknown = count === null || reached.some((m) => !m.on);
       return {
         key, name, count, previous: reached[0]?.at ?? 0, next: steps.find((step) => step > top + 1e-6) ?? null, reached,
-        note: !unknown ? null : 'why' in lived ? lived.why : count === null ? 'YouTube shows no count for your channel.'
+        note: !unknown ? null : key === 'subscribers' && count === null ? HIDDEN : 'why' in lived ? lived.why
           : 'Where the day is not known, YouTube Analytics has not counted that far yet. It runs 2 to 3 days late, and its totals can stay a little below the public count.',
       };
     });
     return {
       channel: { title: info.title, handle: info.handle, thumbnail: info.thumbnail },
-      partner: { connected: !('why' in counted), checked: CHECKED, sources: SOURCES, counted: 'why' in counted ? null : { start: plus(counted.end, 1 - HOURS_DAYS), startShorts: plus(counted.end, 1 - SHORTS_DAYS), end: counted.end }, tiers },
+      partner: { connected: !('off' in counted), checked: CHECKED, sources: SOURCES, counted: 'why' in counted || !first ? null : { start: plus(counted.end, 1 - HOURS_DAYS), startShorts: plus(counted.end, 1 - SHORTS_DAYS), end: counted.end }, tiers },
       kinds,
     };
   }

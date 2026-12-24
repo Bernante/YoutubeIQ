@@ -33,7 +33,7 @@ function Need({ need }: { need: Tier['needs'][number] }) {
   return (
     <li>
       <span className="audit-line"><strong>{name}</strong><span>{now === null ? '–' : n(now)} of {n(limit)}</span></span>
-      <Bar share={(now ?? 0) / limit} label={name} />
+      {now !== null && <Bar share={now / limit} label={name} />}
       <span className={reached ? 'miles-reached' : undefined}>{reached ? <><Check size={14} aria-hidden /> Reached</> : note}</span>
       {next && <span className="hint">From {longDay(next.from)} on it takes {n(next.limit)} to join.</span>}
     </li>
@@ -49,14 +49,14 @@ function Partner({ partner, role }: { partner: Data['partner']; role: Me['role']
       {!connected && role === 'owner' && <p className="notice miles-connect">Watch hours and Shorts views need your Google connection. <a href="#/channel-settings">Open Channel Settings</a></p>}
       <div className="miles-tiers">
         {tiers.map(({ key, name, gives, needs }) => {
-          const both = needs.filter((x) => x.key === 'subscribers' || x.key === 'uploads'), one = needs.filter((x) => !both.includes(x));
+          const required = needs.filter((x) => x.key === 'subscribers' || x.key === 'uploads'), either = needs.filter((x) => !required.includes(x));
           return (
             <div key={key}>
               <h3>{name}</h3>
               <p className="hint">{gives}</p>
-              <ul className="audit-categories">{both.map((x) => <Need key={x.key} need={x} />)}</ul>
+              <ul className="audit-categories">{required.map((x) => <Need key={x.key} need={x} />)}</ul>
               <p className="miles-or">and one of these two</p>
-              <ul className="audit-categories">{one.map((x) => <Need key={x.key} need={x} />)}</ul>
+              <ul className="audit-categories">{either.map((x) => <Need key={x.key} need={x} />)}</ul>
             </div>
           );
         })}
@@ -84,7 +84,7 @@ function Reached({ channel, kinds }: { channel: string; kinds: Kind[] }) {
   return (
     <section className="card">
       <div className="card-head"><h2>Milestones</h2></div>
-      <p className="hint">Days are those of YouTube Analytics, in its Pacific time; for uploads, Manila's. Uploads, likes and comments are those of your public videos. "Share this win" saves a picture; nothing is posted.</p>
+      <p className="hint">Uploads, likes and comments are those of your public videos. A day is when YouTube Analytics' total of the whole channel got there, in its Pacific time, or our own daily count; for uploads it is Manila's day, going by the videos that are public now. "Share this win" saves a picture; nothing is posted.</p>
       <p className={said?.failed ? 'miles-said loss' : 'miles-said'} role="status">{said?.text}</p>
       <div className="miles-kinds">{kinds.map((kind) => <KindCard key={kind.key} kind={kind} onShare={(m) => share({ channel, kind: kind.key, ...m })} />)}</div>
     </section>
