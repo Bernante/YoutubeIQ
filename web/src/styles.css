@@ -732,7 +732,7 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .cal-hours > li + li { border-top: 1px solid var(--line); }
 .cal-hours > li > time { color: var(--muted); font-size: 12px; line-height: 26px; }
 .cal-hours ul { display: grid; gap: 4px; }
-.cal-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: start; }
+.cal-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; align-items: start; }
 .cal-board section { min-width: 0; padding: 12px; border-radius: 16px; background: var(--surface); }
 .cal-board ul { display: grid; gap: 8px; }
 .cal-board .cal-picture--none, .cal-grid .cal-picture--none { display: none; }
