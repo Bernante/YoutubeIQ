@@ -106,7 +106,7 @@ function emptyText(list: MyVideos, { tab, show, q }: Picked): string {
   return show === 'public' ? `No public ${kind} yet.` : `No ${kind} on your channel yet.`;
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 function MyCard({ video: v, onMove, busy }: { video: MyVideo; onMove: (() => void) | null; busy: boolean }) {
   const href = videoLink(v.id);

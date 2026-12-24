@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { CalendarClock, ChevronLeft, ChevronRight, FileVideo, Lightbulb, Plus, X } from 'lucide-react';
 import type { DraftList, VideoDraft } from '../../server/drafts.ts';
 import type { MyVideos } from '../../server/optimize.ts';
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import type { Rescheduled } from '../../server/video-editor.ts';
 import { api, quotaChanged, type Me } from './api.ts';
-import { at, board, clockText, dayOf, dayText, dropTime, inMonth, monthDays, onDay, STAGES, step, timeOf, toItems, weekDays, whenText, type Item, type Stage, type View } from './calendar.ts';
+import { at, board, clockText, dayOf, dayText, dropTime, inMonth, monthDays, onDay, STAGES, step, timeOf, tooSoon, toItems, weekDays, whenText, type Item, type Stage, type View } from './calendar.ts';
 import { DraftDrawer } from './Drafts.tsx';
 import { calendarLink } from './route.ts';
 import { VideoDrawer } from './VideoDrawer.tsx';
@@ -57,7 +57,7 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
   const { items: all, hidden } = toItems(videos?.videos ?? [], drafts?.drafts ?? []);
   const items = show === 'all' ? all : all.filter((i) => i.stage === show);
   const loose = items.filter((i) => !i.at && i.draft);
-  const mayMove = role === 'owner' && !busy;
+  const owner = role === 'owner';
 
   /** Saves a draft with another time or stage. */
   async function plan(draft: VideoDraft, to: { plannedAt?: string | null; idea?: boolean }, done: string): Promise<boolean> {
@@ -76,6 +76,8 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
     } finally { setBusy(false); }
   }
 
+  /** Between Idea and Draft on the board. */
+  const turn = (item: Item) => { if (item.draft && !busy) void plan(item.draft, { idea: !item.draft.idea }, `"${item.title}" is ${item.draft.idea ? 'a draft now' : 'an idea again'}.`); };
   const planFor = (item: Item & { draft: VideoDraft }, to: string | null) => plan(item.draft, { plannedAt: to }, to ? `"${item.title}" is planned for ${whenText(to)}.` : `"${item.title}" has no planned time any more.`);
 
   /** A card was dropped: a plan moves at once, a video on YouTube only after I confirm. */
@@ -91,9 +93,9 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
 
   const letGo = () => { held.current = null; setDragged(null); setOver(null); };
   /** Makes an element take cards; `id` is only for its highlight. */
-  const target = (id: string, take: (item: Item) => void, takes: (item: Item) => boolean = () => true) => (!mayMove ? {} : {
+  const target = (id: string, take: (item: Item) => void, takes: (item: Item) => boolean = () => true) => (!owner ? {} : {
     'data-over': over === id ? '' : undefined,
-    onDragOver: (e: DragEvent) => { if (held.current && takes(held.current)) { e.preventDefault(); if (over !== id) setOver(id); } },
+    onDragOver: (e: DragEvent) => { if (held.current && takes(held.current) && !busy) { e.preventDefault(); if (over !== id) setOver(id); } },
     onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null); },
     onDrop: (e: DragEvent) => { e.preventDefault(); const item = held.current; letGo(); if (item) take(item); },
   });
@@ -101,8 +103,8 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
 
   const card = (item: Item, look: 'line' | 'card', more?: ReactNode) => (
     <Entry key={item.key} item={item} look={look} href={link(item.draft ? { draft: item.draft.id } : { video: item.video.id })} faded={dragged === item.key}
-      drag={mayMove && !item.fixed && !phone ? { draggable: true, onDragStart: (e) => { e.dataTransfer.setData('text/plain', item.title); e.dataTransfer.effectAllowed = 'move'; held.current = item; setDragged(item.key); }, onDragEnd: letGo } : null}
-      onMove={mayMove && !item.fixed ? () => { setProblem(null); setSaid(null); setMoving({ item, to: item.at }); } : null}>{more}</Entry>
+      drag={owner && !busy && !item.fixed && !phone ? { draggable: true, onDragStart: (e) => { e.dataTransfer.setData('text/plain', item.title); e.dataTransfer.effectAllowed = 'move'; held.current = item; setDragged(item.key); }, onDragEnd: letGo } : null}
+      onMove={owner && !item.fixed ? () => { if (busy) return; setProblem(null); setSaid(null); setMoving({ item, to: item.at }); } : null}>{more}</Entry>
   );
   const dayHead = (date: string, format: Intl.DateTimeFormatOptions) => <a className="cal-day" href={link({ view: 'day', day: date })} aria-label={dayText(date, { weekday: 'long', month: 'long', day: 'numeric' })} aria-current={date === today ? 'date' : undefined}>{dayText(date, format)}</a>;
 
@@ -160,14 +162,11 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
         <div className="cal-board">
           {STAGES.filter((s) => show === 'all' || show === s).map((stage) => {
             const cards = board(items, stage), own = stage === 'idea' || stage === 'draft';
-            const turn = (item: Item) => { if (item.draft) void plan(item.draft, { idea: stage === 'idea' }, stage === 'idea' ? `"${item.title}" is an idea again.` : `"${item.title}" is a draft now.`); };
             return (
               <section key={stage} aria-label={NAMES[stage]} {...(own ? target(stage, turn, (i) => i.draft !== undefined && i.stage !== stage) : {})}>
                 <h3><span className={'cal-dot cal-dot--' + stage} aria-hidden /> {NAMES[stage]} <span className="hint">{cards.length}</span></h3>
                 {!cards.length && <p className="hint">{stage === 'scheduled' && (videos?.missing || failed.videos) ? "youtubeIQ can't see scheduled videos just now." : stage === 'published' && failed.videos ? 'Not loaded.' : EMPTY[stage]}</p>}
-                <ul>{cards.map((i) => card(i, 'card', i.draft && !i.fixed && mayMove && (
-                  <button className="link-btn" onClick={() => plan(i.draft, { idea: !i.draft.idea }, i.draft.idea ? `"${i.title}" is a draft now.` : `"${i.title}" is an idea again.`)}>{i.draft.idea ? 'Make it a draft' : 'Back to ideas'}</button>
-                )))}</ul>
+                <ul>{cards.map((i) => card(i, 'card', i.draft && !i.fixed && owner && <button className="link-btn" onClick={() => turn(i)}>{i.draft.idea ? 'Make it a draft' : 'Back to ideas'}</button>))}</ul>
               </section>
             );
           })}
@@ -228,14 +227,14 @@ function Entry({ item: i, look, href, faded, drag, onMove, children }: { item: I
   );
 }
 
-function SmallDialog({ title, busy, onClose, children }: { title: string; busy: boolean; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
+/** Close it through `dialog`, so the browser gives the focus back; then `onClose` follows. */
+function SmallDialog({ dialog: ref, title, busy, onClose, children }: { dialog: RefObject<HTMLDialogElement | null>; title: string; busy: boolean; onClose: () => void; children: ReactNode }) {
   useEffect(() => { ref.current?.showModal(); }, []);
   return (
     <dialog ref={ref} className="dialog dialog--small" aria-labelledby="small-title" onClose={onClose} onCancel={(e) => { if (busy) e.preventDefault(); }}>
       <header className="dialog-head">
         <h2 id="small-title">{title}</h2>
-        <button className="round-btn round-btn--32" disabled={busy} onClick={onClose} aria-label="Close"><X size={18} aria-hidden /></button>
+        <button className="round-btn round-btn--32" disabled={busy} onClick={() => ref.current?.close()} aria-label="Close"><X size={18} aria-hidden /></button>
       </header>
       {children}
     </dialog>
@@ -243,6 +242,7 @@ function SmallDialog({ title, busy, onClose, children }: { title: string; busy: 
 }
 
 function IdeaDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (draft: VideoDraft) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -252,11 +252,11 @@ function IdeaDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (draft
     setFailed(null);
     try {
       onAdded(await api<VideoDraft>('POST', '/api/drafts', { draft: { title, description: '', tags: [] }, plannedAt: null, idea: true }));
-      onClose();
+      dialog.current?.close();
     } catch (err) { setFailed((err as Error).message); setBusy(false); }
   }
   return (
-    <SmallDialog title="New idea" busy={busy} onClose={onClose}>
+    <SmallDialog dialog={dialog} title="New idea" busy={busy} onClose={onClose}>
       <form className="cal-form" onSubmit={add}>
         <label className="field">What is the video about?<input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus /></label>
         <p className="hint">Only here, not on YouTube. Give it a day whenever you like, and make it a draft when you start on it.</p>
@@ -277,13 +277,14 @@ type Moving = {
 
 /** Another time for one card. For a video on YouTube this is the confirm step: old and new, and nothing happens before the click. */
 function MoveDialog({ item, to, onClose, onPlan, onVideo, onLost }: Moving) {
+  const dialog = useRef<HTMLDialogElement>(null), close = () => dialog.current?.close();
   const [day, setDay] = useState(to ? dayOf(to) : '');
   const [time, setTime] = useState(to ? timeOf(to) : '12:00');
   const [now, setNow] = useState(item.at); // the time YouTube has, as far as we know
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const wanted = day && time ? at(day, time) : null;
-  const soon = wanted !== null && Date.parse(wanted) < Date.now() + 5 * 60_000;
+  const soon = wanted !== null && tooSoon(wanted, new Date());
   const same = wanted !== null && now !== null && Date.parse(wanted) === Date.parse(now);
 
   async function save(e: FormEvent) {
@@ -293,13 +294,13 @@ function MoveDialog({ item, to, onClose, onPlan, onVideo, onLost }: Moving) {
     setFailed(null);
     if (item.draft) {
       await onPlan(item, wanted); // the page says how it went
-      return onClose();
+      return close();
     }
     try {
       const answer = await api<Rescheduled>('POST', `/api/optimize/videos/${item.video.id}/schedule`, { opened: now, publishAt: wanted });
       if (answer.moved) {
         onVideo(item.video.id, answer.publishAt, `YouTube makes "${item.title}" public on ${whenText(answer.publishAt)} now. Before it was ${whenText(now!)}.`);
-        return onClose();
+        return close();
       }
       onVideo(item.video.id, answer.publishAt);
       setNow(answer.publishAt);
@@ -313,7 +314,7 @@ function MoveDialog({ item, to, onClose, onPlan, onVideo, onLost }: Moving) {
     }
   }
   return (
-    <SmallDialog title={item.video ? 'Move this video on YouTube?' : 'Planned time'} busy={busy} onClose={onClose}>
+    <SmallDialog dialog={dialog} title={item.video ? 'Move this video on YouTube?' : 'Planned time'} busy={busy} onClose={onClose}>
       <form className="cal-form" onSubmit={save}>
         <strong>{item.title}</strong>
         <div className="cal-fields">
@@ -330,7 +331,7 @@ function MoveDialog({ item, to, onClose, onPlan, onVideo, onLost }: Moving) {
         {failed && <p className="notice notice--error" role="alert">{failed}</p>}
         <div className="drawer-row">
           <button className="btn btn--primary" disabled={busy || !wanted || soon || same}>{item.video ? (busy ? 'Moving…' : 'Move it on YouTube') : busy ? 'Saving…' : 'Save'}</button>
-          {item.draft && item.at && <button type="button" className="btn btn--ghost" disabled={busy} onClick={async () => { setBusy(true); await onPlan(item, null); onClose(); }}>Remove the time</button>}
+          {item.draft && item.at && <button type="button" className="btn btn--ghost" disabled={busy} onClick={async () => { setBusy(true); await onPlan(item, null); close(); }}>Remove the time</button>}
         </div>
       </form>
     </SmallDialog>

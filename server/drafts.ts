@@ -189,6 +189,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
         outcome.publishAt = row.publish_at;
       }
       await did('publish_at');
+      await deps.optimize.forget(); // a list read since the file arrived has it as private
     }
     if (row.hasPicture) {
       if (found.ownThumbnail) {

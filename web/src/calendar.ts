@@ -13,7 +13,7 @@ export type Item = { key: string; stage: Stage; title: string; at: string | null
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const MANILA = 8 * HOUR; // no summer time there
-const AHEAD = 5 * 60_000; // YouTube's schedule needs some minutes
+const AHEAD = 5 * 60_000; // as our server asks: YouTube publishes at once when a time has passed
 const NOON = '12:00';
 
 const manila = (iso: string | Date) => new Date(new Date(iso).getTime() + MANILA).toISOString();
@@ -78,13 +78,15 @@ export function board(items: Item[], stage: Stage): Item[] {
   return stage === 'published' ? found.reverse() : found;
 }
 
+/** Whether `time` is past or about to come, which is too late to plan. */
+export const tooSoon = (time: string, now: Date) => Date.parse(time) < now.getTime() + AHEAD;
+
 /** The time a card gets when it is dropped on a day, or on one hour of it; null when it is there already. */
 export function dropTime(item: Item, day: string, hour: number | null, now: Date): { at: string } | { error: string } | null {
   if (item.at && dayOf(item.at) === day && (hour === null || Number(timeOf(item.at).slice(0, 2)) === hour)) return null;
   const wanted = at(day, hour === null ? (item.at ? timeOf(item.at) : NOON) : `${String(hour).padStart(2, '0')}:00`);
-  const soonest = now.getTime() + AHEAD;
-  if (Date.parse(wanted) >= soonest) return { at: wanted };
-  const nextHour = new Date(Math.ceil(soonest / HOUR) * HOUR).toISOString();
+  if (!tooSoon(wanted, now)) return { at: wanted };
+  const nextHour = new Date(Math.ceil((now.getTime() + AHEAD) / HOUR) * HOUR).toISOString();
   if (hour === null && day === dayOf(now) && dayOf(nextHour) === day) return { at: nextHour };
   return { error: hour === null ? 'That day has passed. Choose a later one.' : 'That hour has passed. Choose a later one.' };
 }

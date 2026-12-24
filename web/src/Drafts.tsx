@@ -243,7 +243,7 @@ function DraftEditor({ draft, role, list, signal, onState, onGone }: Inside & { 
             <label className="field">Planned time
               <input type="datetime-local" value={time} readOnly={!canEdit} min={toField(new Date().toISOString())} onChange={(e) => { setNote(null); setTime(e.target.value); }} />
             </label>
-            <p className="hint">On this computer's clock ({Intl.DateTimeFormat().resolvedOptions().timeZone}). It is only a plan: before the upload you choose whether the video goes public then or stays private.</p>
+            <p className="hint">The time in Manila (Asia/Manila). It is only a plan: before the upload you choose whether the video goes public then or stays private.</p>
             {canEdit && <ChooseFile file={file} onChoose={setFile} label="Choose the video file" />}
             <p className="hint">The file goes straight from this browser to YouTube, up to 256 GB. It isn't kept in the draft: choose it when you are ready to upload.</p>
           </>

@@ -693,7 +693,7 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .cal-dot--published { background: var(--accent); }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); border-radius: 16px; background: var(--line); overflow: hidden; }
 .cal-weekday { padding: 12px; background: var(--surface); color: var(--muted); font-weight: 600; }
-.cal-cell { min-height: 132px; padding: 8px; background: var(--ground); display: flex; flex-direction: column; gap: 4px; }
+.cal-cell { min-height: 155px; padding: 8px; background: var(--ground); display: flex; flex-direction: column; gap: 4px; }
 .cal-grid--week .cal-cell { min-height: 420px; }
 .cal-cell--other .cal-day { opacity: 0.55; }
 .cal-day { align-self: flex-start; justify-self: start; min-width: 28px; padding: 3px 8px; border-radius: 999px; color: var(--muted); font-weight: 600; text-align: center; text-decoration: none; }
@@ -716,6 +716,7 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .cal-cell .cal-entry--line .cal-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
 .cal-cell .cal-entry--line .cal-move { position: absolute; right: 0; top: 0; height: 100%; background: var(--surface-3); opacity: 0; }
 .cal-cell .cal-entry--line:hover .cal-move, .cal-cell .cal-entry--line .cal-move:focus-visible { opacity: 1; }
+@media (hover: none) { .cal-cell .cal-entry--line .cal-move { position: static; height: 28px; opacity: 1; } }
 .cal-entry--card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; padding: 8px; }
 .cal-entry--card .cal-title { font-weight: 600; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .cal-picture { grid-column: 1 / -1; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--ground); color: var(--muted); overflow: hidden; }
