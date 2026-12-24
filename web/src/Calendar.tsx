@@ -330,7 +330,7 @@ function MoveDialog({ item, to, best, onClose, onPlan, onVideo, onLost }: Moving
       <form className="cal-form" onSubmit={save}>
         <strong>{item.title}</strong>
         <div className="cal-fields">
-          <label className="field">Day<input type="date" required value={day} min={dayOf(new Date())} disabled={busy} onChange={(e) => setDay(e.target.value)} /></label>
+          <label className="field">Day<input type="date" required value={day} min={dayOf(new Date())} max="9999-12-31" disabled={busy} onChange={(e) => setDay(e.target.value)} /></label>
           <label className="field">Time in Manila<input type="time" required value={time} disabled={busy} onChange={(e) => setTime(e.target.value)} /></label>
         </div>
         {item.video ? (

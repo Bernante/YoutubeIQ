@@ -863,7 +863,7 @@ button.best-cell { cursor: pointer; }
 .best-column { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
 .best-bar { width: 100%; max-width: 40px; border-radius: 4px 4px 0 0; background: var(--accent); }
 .best-column:hover .best-bar { background: var(--ink); }
-.best-value { position: relative; z-index: 2; padding: 0 2px; background: var(--surface); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.best-value { position: absolute; z-index: 2; padding: 0 2px; background: var(--surface); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .best-tick { position: absolute; top: calc(100% + 4px); color: var(--muted); font-size: 11px; line-height: 14px; white-space: nowrap; }
 .best-average { position: absolute; z-index: 1; left: 0; right: 0; border-top: 1px dashed var(--muted); pointer-events: none; }
 .cal-peak { flex-shrink: 0; color: var(--accent-2); }

@@ -45,9 +45,10 @@ function timeMap(posted: Posted[]) {
     ...slotOf(all[0].publishedAt), videos: all.length, better: all.filter((p) => p.times > 1).length, channels: [...new Set(all.map((p) => p.channel))].sort(),
     times: all.length < MIN_IN_SLOT ? null : Math.round(100 * median(all.map((p) => p.times))) / 100,
   })).sort((a, b) => a.day - b.day || a.hour - b.hour);
-  const judged = slots.filter((s) => s.times !== null).length;
-  const cells = slots.map((s): Slot => ({ ...s, peak: s.times !== null && s.times >= STANDS_OUT && chance(s.videos, s.better) * judged <= CHANCE }));
-  return { videos: posted.length, channels: new Set(posted.map((p) => p.channel)).size, cells };
+  const known = slots.filter((s) => s.times !== null), sure = (videos: number, better: number) => chance(videos, better) * known.length <= CHANCE;
+  const cells = slots.map((s): Slot => ({ ...s, peak: s.times !== null && s.times >= STANDS_OUT && sure(s.videos, s.better) }));
+  /** `enough`: some time has so many videos that it could be a peak. */
+  return { videos: posted.length, channels: new Set(posted.map((p) => p.channel)).size, cells, enough: known.some((s) => sure(s.videos, s.videos)) };
 }
 
 const n = (x: number) => x.toLocaleString('en-US');
@@ -57,9 +58,10 @@ type Video = Awaited<ReturnType<Tracker['videos']>>[number];
 
 /** My videos by their views in the first 48 hours, against the usual ones of my videos of the same kind. `left`: those that can't be compared. */
 function myMap(videos: Video[], checks: Map<string, Check[]>, now: number) {
-  const left = { young: 0, uncounted: 0, fewOfKind: 0 }, counted: (Video & { first: number })[] = [];
+  const left = { ads: 0, young: 0, uncounted: 0, fewOfKind: 0 }, counted: (Video & { first: number })[] = [];
   for (const v of videos) {
     const at = Date.parse(v.publishedAt) + FIRST;
+    if (v.likelyAd) { left.ads++; continue; }
     if (at > now) { left.young++; continue; }
     const first = viewsAt((checks.get(v.id) ?? []).map((c) => ({ at: Date.parse(c.takenAt), views: c.views })), at, CLOSE);
     if (first === null) left.uncounted++; else counted.push({ ...v, first });
@@ -115,17 +117,18 @@ export function createPostingTimes(deps: {
     const videos = await deps.tracker.videos(), checks = me ? await deps.tracker.viewChecks(me.id) : null;
 
     const mine = myMap(videos.filter((v) => v.channelId === me?.id), checks ?? new Map(), now);
-    const { young, uncounted, fewOfKind } = mine.left;
+    const { ads, young, uncounted, fewOfKind } = mine.left;
     const why = [
+      ads && `${n(ads)} ${ads === 1 ? 'looks' : 'look'} like an ad`,
       young && `${n(young)} ${young === 1 ? 'is' : 'are'} younger than 48 hours`,
       uncounted && `${n(uncounted)} ${uncounted === 1 ? 'has' : 'have'} no view count from around the 48th hour any more, or never had one (counts are kept for 30 days)`,
-      fewOfKind && `${n(fewOfKind)} ${fewOfKind === 1 ? 'waits' : 'wait'} for more of the same kind: it takes ${MIN_OF_KIND} long videos or ${MIN_OF_KIND} Shorts`,
+      fewOfKind && `${n(fewOfKind)} ${fewOfKind === 1 ? 'waits' : 'wait'} for more of the same kind: it takes ${MIN_OF_KIND} long videos or ${MIN_OF_KIND} Shorts, most of them with views`,
     ].filter(Boolean);
     const tracked = timeMap(videos.filter((v) => v.channelId !== me?.id && v.outlierScore !== null && age(v) >= SETTLED && age(v) < RECENT)
       .map((v) => ({ publishedAt: v.publishedAt, times: v.outlierScore!, channel: v.channelTitle })));
     return {
       timezone: TIMEZONE, slotHours: SLOT_HOURS,
-      // extension-studio 05: YouTube Studio's own chart, once it is read, goes in front of both.
+      // YouTube Studio's own chart goes in front of both once extension-studio 05 can read it.
       used: mine.videos >= MIN_MINE ? 'mine' as const : 'tracked' as const,
       mine: {
         ...mine, needed: MIN_MINE,
@@ -135,7 +138,7 @@ export function createPostingTimes(deps: {
       tracked: {
         ...tracked,
         note: followed.length === (me ? 1 : 0) ? 'You follow no other channel yet. Add some on Competitors.'
-          : `${count(tracked.videos, 'video')} of ${count(tracked.channels, 'channel')} you follow, 7 days to 12 months old. Each is compared by all its views so far with the videos around it of the same kind and channel, because their first 48 hours are only known since you follow them.`,
+          : `${count(tracked.videos, 'video')} of ${count(tracked.channels, 'channel')} you follow, 7 days to 12 months old. Each is compared by all its views so far with the 10 latest videos of the same kind on its channel at that time, because the first 48 hours are only known since you follow a channel.`,
       },
       weekdays: await weekdays(),
       hours: estimateBestHour(checks && [...checks.values()], TIMEZONE),

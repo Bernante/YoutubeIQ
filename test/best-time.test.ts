@@ -59,23 +59,33 @@ test('a time that beats the usual only by luck is not a peak', async (t) => {
   assert.deepEqual(cell(tracked, 5, 12), { day: 5, hour: 12, videos: 5, better: 3, channels: ['One'], times: 2, peak: false });
 });
 
+test('a map says when no time on it has enough videos to ever be a peak', async (t) => {
+  // 3 of 3 better than usual happens by luck 1 time in 8.
+  const { read } = await app(t, [...weekly(one, '2026-12-07T02:00:00Z', 3, 100), ...weekly(one, '2026-12-11T04:00:00Z', 3, 900)]);
+  const { tracked } = await read();
+  assert.deepEqual([tracked.enough, tracked.cells.map((c) => c.peak)], [false, [false, false]]);
+  const { read: more } = await app(t, weekly(one, '2026-12-07T02:00:00Z', 6, 100));
+  assert.equal((await more()).tracked.enough, true);
+});
+
 test('with 10 videos of my own the map is mine: views in the first 48 hours, compared with my other videos of the same kind', async (t) => {
   const my = (publishedAt: string, views: number, extra: Partial<FakeVideo> = {}) => fakeVideo(mine, publishedAt, { views, ...extra });
   const saturdayNine = [my('2026-12-19T01:00:00Z', 100), my('2026-12-19T01:00:00Z', 200), my('2026-12-19T01:00:00Z', 200)];
   const videos = [
     ...saturdayNine, ...Array.from({ length: 7 }, (_, i) => my(`2026-12-19T04:0${i}:00Z`, 100)),
-    my('2026-12-19T04:30:00Z', 5000, { durationSec: 30 }), my('2026-12-20T10:00:00Z', 7), my('2026-12-10T10:00:00Z', 900),
+    my('2026-12-19T04:30:00Z', 5000, { durationSec: 30 }), my('2026-12-19T04:40:00Z', 100_000, { likes: 1 }), // the last one was bought
+    my('2026-12-20T10:00:00Z', 7), my('2026-12-10T10:00:00Z', 900),
     ...weekly(one, '2026-12-09T10:30:00Z', 12, 100),
   ];
   const { h, read } = await app(t, videos);
   const early = await read();
-  assert.deepEqual([early.used, early.mine.videos, early.mine.left], ['tracked', 0, { young: 12, uncounted: 1, fewOfKind: 0 }]);
+  assert.deepEqual([early.used, early.mine.videos, early.mine.left], ['tracked', 0, { ads: 1, young: 12, uncounted: 1, fewOfKind: 0 }]);
 
   h.clock.advance(10 * HOUR);
   saturdayNine[0].views = 300; // 100 at 43 hours, 300 at 53: 200 at 48
   await h.app.jobs.run('hourly');
   const best = await read();
-  assert.deepEqual([best.used, best.mine.videos, best.mine.needed, best.mine.left], ['mine', 10, 10, { young: 1, uncounted: 1, fewOfKind: 1 }]);
+  assert.deepEqual([best.used, best.mine.videos, best.mine.needed, best.mine.left], ['mine', 10, 10, { ads: 1, young: 1, uncounted: 1, fewOfKind: 1 }]);
   assert.deepEqual(best.mine.cells, [
     { day: 6, hour: 9, videos: 3, better: 3, channels: ['Agent Desk'], times: 2, peak: false }, // 3 of 3 is still luck
     { day: 6, hour: 12, videos: 7, better: 0, channels: ['Agent Desk'], times: 1, peak: false },
@@ -88,7 +98,7 @@ test('views at 48 hours are not guessed from checks far apart', async (t) => {
   const { h, read } = await app(t, [fakeVideo(mine, '2026-12-19T04:00:00Z', { views: 100 })]);
   h.clock.advance(14 * HOUR);
   await h.app.jobs.run('hourly');
-  assert.deepEqual((await read()).mine.left, { young: 0, uncounted: 1, fewOfKind: 0 });
+  assert.deepEqual((await read()).mine.left, { ads: 0, young: 0, uncounted: 1, fewOfKind: 0 });
 });
 
 test('without my channel or any other followed, the answer says what to do', async (t) => {

@@ -90,7 +90,7 @@ So a usual channel of this kind gets about half the points on both. A category w
 
 ## Best time to post (your-channel 08, 2026-12-25)
 
-`server/posting-times.ts`. Every video gets "times the usual views": mine by the views at 48 hours against the middle one of my measured videos of the same kind (at least 5), other channels' by the outlier score (views so far against the 10 videos around it), 7 days to 12 months old. A block of the map shows the middle video.
+`server/posting-times.ts`. Every video gets "times the usual views": mine by the views at 48 hours against the middle one of my measured videos of the same kind (at least 5), other channels' by the outlier score (views so far against the 10 latest videos of the kind at that time), 7 days to 12 months old. A block of the map shows the middle video.
 
 Tried on the public numbers of the 20 channels in `docs/competitors.md`, read on 2026-12-25 (60 units): 999 videos, 819 usable. "By chance" is the average of 300 maps with the same videos whose results were shuffled within each channel and kind, so that no time can matter.
 

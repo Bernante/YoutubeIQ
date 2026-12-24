@@ -70,7 +70,7 @@ export function estimateBestHour(videos: Check[][] | null, timezone: string) {
 
 /** Days and hours to post are those of Manila, as on the Calendar (DECISIONS #38). */
 export const TIMEZONE = 'Asia/Manila';
-const MANILA = 8 * HOUR; // no summer time there
+export const MANILA = 8 * HOUR; // no summer time there
 /** One time on the map: single hours would leave most of a week's 168 with a video or two. */
 export const SLOT_HOURS = 3;
 

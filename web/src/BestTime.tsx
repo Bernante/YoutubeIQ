@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CalendarDays, Star } from 'lucide-react';
 import { SLOT_HOURS, type BestTime as Best } from '../../server/best-time.ts';
 import { at, dayOf, whenText } from './calendar.ts';
-import { DAYS, headline, hourText, slotText, verdict } from './best-time-text.ts';
+import { DAYS, headline, hourText, notPeak, slotText, standIn, verdict } from './best-time-text.ts';
 import { calendarLink } from './route.ts';
 import { useApi } from './use-api.ts';
 
@@ -39,12 +39,13 @@ function TimeMap({ best }: { best: Best }) {
           {(['mine', 'tracked'] as const).map((of) => <button key={of} className={show === of ? 'on' : ''} aria-pressed={show === of} onClick={() => setShow(of)}>{NAMES[of]}</button>)}
         </div>
       </div>
-      <p className="best-headline">{headline(map.cells)}</p>
-      <p className="hint">{show === 'tracked' && best.used === 'tracked' && 'This is the pattern of other channels, not yours: there are too few videos of your own yet. '}{map.note}</p>
+      <p className="best-headline">{headline(map)}</p>
+      {show === 'mine' && standIn(best) && <p>{standIn(best)}</p>}
+      <p className="hint">{show === 'tracked' && best.used === 'tracked' && map.videos > 0 && 'This is the pattern of other channels, not yours: there are too few videos of your own yet. '}{map.note}</p>
       {map.cells.length > 0 && (
         <>
           <table className="best-map">
-            <caption className="hint">When a video came out, in Manila time. The big number: times the usual views (the middle video). The small one: how many videos it rests on. A dash: nothing came out then.</caption>
+            <caption className="hint">When a video came out, in Manila time. The big number: times the usual views (the middle video). The small one: how many videos it rests on. A dash: no video that counts here came out then.</caption>
             <thead><tr><td />{HOURS.map((hour) => <th key={hour} scope="col">{hourText(hour)}</th>)}</tr></thead>
             <tbody>
               {WEEK.map((day) => (
@@ -52,13 +53,13 @@ function TimeMap({ best }: { best: Best }) {
                   <th scope="row"><abbr title={DAYS[day]}>{DAYS[day].slice(0, 3)}</abbr></th>
                   {HOURS.map((hour) => {
                     const c = cell(day, hour), on = picked?.day === day && picked.hour === hour;
-                    if (!c) return <td key={hour}><span className="best-cell best-cell--none" title={`${slotText({ day, hour })}: no videos`}>–</span></td>;
+                    if (!c) return <td key={hour}><span className="best-cell best-cell--none" title={`${slotText({ day, hour })}: no video that counts here`}>–</span></td>;
                     const strength = c.times === null ? 0 : Math.round(50 * Math.min(2, c.times) / 2); // percent of mint; the text stays readable
                     return (
                       <td key={hour}>
                         <button className={'best-cell' + (c.peak ? ' best-cell--peak' : '')} style={{ background: `color-mix(in srgb, var(--accent) ${strength}%, var(--surface-2))` }}
-                          aria-pressed={on} title={slotText(c)} onClick={() => setPicked(on ? null : { day, hour })}
-                          aria-label={`${slotText(c)}: ${c.times === null ? 'too little data' : `${c.times} times the usual views`}, ${c.videos} ${c.videos === 1 ? 'video' : 'videos'}${c.peak ? ', peak time' : ''}`}>
+                          aria-pressed={on} title={`${slotText(c)}: ${c.channels.join(', ')}`} onClick={() => setPicked(on ? null : { day, hour })}
+                          aria-label={`${slotText(c)}: ${c.times === null ? 'too little data' : `${c.times} times the usual views`}, ${c.videos} ${c.videos === 1 ? 'video' : 'videos'} of ${c.channels.join(', ')}${c.peak ? ', peak time' : ''}`}>
                           {c.times === null ? <span className="best-few">too few</span> : <strong>{c.peak && <Star size={12} fill="currentColor" aria-hidden />}{c.times.toFixed(1)}</strong>}
                           <small>{c.videos}</small>
                         </button>
@@ -70,7 +71,7 @@ function TimeMap({ best }: { best: Best }) {
             </tbody>
           </table>
           <p className="best-about" role="status">
-            {about ? <><strong>{slotText(about)}:</strong> {about.videos} {about.videos === 1 ? 'video' : 'videos'} of {about.channels.join(', ')}, {about.better} with more views than usual. {about.times === null ? 'It takes 3 to say anything.' : `The middle one got ${about.times} times the usual views.${about.peak ? ' A peak: chance hardly explains it.' : ' Not a peak: chance can explain it.'}`}</>
+            {about ? <><strong>{slotText(about)}:</strong> {about.videos} {about.videos === 1 ? 'video' : 'videos'} of {about.channels.join(', ')}, {about.better} with more views than usual. {about.times === null ? 'It takes 3 to say anything.' : `The middle one got ${about.times} times the usual views.${about.peak ? ' A peak: luck hardly explains it.' : ' Not a peak. ' + notPeak(about.times)}`}</>
               : 'Click a time to see whose videos it rests on.'}
           </p>
         </>
@@ -87,7 +88,7 @@ function Score({ best }: { best: Best }) {
     <section className="card">
       <div className="card-head"><h2>Score a time</h2><a className="btn btn--ghost" href={calendarLink({})}><CalendarDays size={16} aria-hidden /> Calendar</a></div>
       <div className="best-form">
-        <label className="field">Day<input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label>
+        <label className="field">Day<input type="date" value={day} max="9999-12-31" onChange={(e) => setDay(e.target.value)} /></label>
         <label className="field">Time in Manila<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <p role="status">{said ? <><strong>{whenText(when)}</strong><br />{said.long}</> : 'Choose a day and a time.'}</p>
       </div>
@@ -104,7 +105,7 @@ function Columns({ items, label }: { items: { name: string; tick: string; times:
       <span className="best-average" style={{ bottom: `${100 / top}%` }} />
       {items.map((i) => (
         <span key={i.name} className="best-column" title={`${i.name}: ${i.times} times the average`}>
-          {items.length < 10 && <span className="best-value">{i.times}</span>}
+          {items.length < 10 && <span className="best-value" style={{ bottom: `${(100 * i.times) / top}%` }}>{i.times}</span>}
           <span className="best-bar" style={{ height: `${(100 * i.times) / top}%` }} />
           <span className="best-tick">{i.tick}</span>
         </span>
