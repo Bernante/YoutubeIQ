@@ -87,3 +87,20 @@ Emoji, hashtags and several capital words were too rare to measure (under 10 vid
 | Median views of 10 videos of at least 7 days old, per 100 subscribers | 0.6 | 4.6 | 92 | 10 |
 
 So a usual channel of this kind gets about half the points on both. A category without enough data gets no points and is left out of the 100: under 28 days since the first video, 100 views, 100 subscribers or 3 videos of 7 days old. Under 3 of 5 categories there is no score. A percentage of change needs 10 before. Low retention is under 0.75 of the median of my own videos of the same kind (3 with 50 views in 28 days): Google gives no outside number to compare with.
+
+## Best time to post (your-channel 08, 2026-12-25)
+
+`server/posting-times.ts`. Every video gets "times the usual views": mine by the views at 48 hours against the middle one of my measured videos of the same kind (at least 5), other channels' by the outlier score (views so far against the 10 videos around it), 7 days to 12 months old. A block of the map shows the middle video.
+
+Tried on the public numbers of the 20 channels in `docs/competitors.md`, read on 2026-12-25 (60 units): 999 videos, 819 usable. "By chance" is the average of 300 maps with the same videos whose results were shuffled within each channel and kind, so that no time can matter.
+
+| Block | Blocks with 3 videos | At least 1.25 times usual | The same by chance | Peaks by our rule | The same by chance |
+|---|---|---|---|---|---|
+| 1 hour | 99 of 168 | 19 | 21.6 | 0 | 0.0 |
+| 3 hours | 51 of 56 | 5 | 7.6 | 0 | 0.0 |
+
+- **So the time of posting had no effect we can see** on these channels. A map that marks everything above 1.25 would have shown 5 "best times" that are pure luck.
+- **Peak** = at least 3 videos, a middle one of at least 1.25 times the usual views, and so many videos above their usual that chance does it with at most 5%, for the whole map together (sign test, times the number of blocks judged). With 51 blocks judged it takes 10 of 10 videos, or 18 of 20; with 2 blocks 6 of 6.
+- **Score of a time**: 50 x times the usual views, 100 at most. It is a description, not a forecast.
+- The views at 48 hours lie on a straight line between two checks at most 12 hours apart; without those the video is not counted.
+- **Days of the week** come from YouTube Analytics (Pacific days): each day against the others of its own week, then the middle of the last 12 whole weeks. Weeks under 70 views don't count, and it takes 4.
