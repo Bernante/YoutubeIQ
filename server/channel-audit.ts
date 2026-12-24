@@ -153,7 +153,7 @@ function lowRetention(videos: Facts[], watched: Watched[]) {
 }
 
 /** Why YouTube Analytics gave nothing, for the page. */
-function unread(err: unknown): Failed {
+export function unread(err: unknown): Failed {
   if (err instanceof NoAccessError) throw err;
   if (!(err instanceof YouTubeError)) console.error(err);
   return { error: err instanceof YouTubeError ? err.message : 'YouTube Analytics could not be reached just now.' };

@@ -86,6 +86,12 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **No number the checks can't support:** a period must begin within 5 minutes (60 minutes), 30 minutes (48 hours) or 2 hours (7 days) of its exact start and end at a check of at most 20 minutes, 3 hours or 12 hours ago; else there is a dash with the reason and the time the number comes. Views from before a period, of a video first counted during it, are left out and the page says how many.
    - The checks have their own table, apart from the hourly view checks, so views per hour, outliers and the best hour to post stay as they were. Which numbers show is one choice for the page and the later extension, made by the owner.
 
+41. **Best time to post (2026-12-25, your-channel 08, adds to #31):** a map of 7 days and 8 blocks of 3 hours, in Manila time.
+   - **3 hours, not 1:** 168 single hours would leave most with a video or none. A block without videos stays empty, one with fewer than 3 says "too few", and every block shows how many videos it rests on and whose.
+   - **My videos** are compared by their views in the first 48 hours, from our own checks. They count from 10 on; before that, and for blocks where I have too few, the channels I follow stand in, named as such. Those are compared by all their views so far, because their first 48 hours are only known since we follow them.
+   - **A peak must be more than luck.** On 819 real videos of 20 channels the hour of publishing made no difference that chance doesn't make too (`docs/calibration.md`). So a block is only called a peak when chance would hardly ever make one on the whole map, and "No time stands out" is a normal answer.
+   - Counts are kept for 30 days (#7), so my own map covers about the last 4 weeks. YouTube Studio's chart "When your viewers are on YouTube" is not in any API; it goes in front of both maps once the extension can read it (extension-studio 05).
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

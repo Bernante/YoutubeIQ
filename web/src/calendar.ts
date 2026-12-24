@@ -1,3 +1,4 @@
+import { MANILA } from '../../server/best-time.ts';
 import type { VideoDraft } from '../../server/drafts.ts';
 import type { MyVideos } from '../../server/optimize.ts';
 
@@ -12,7 +13,6 @@ type Video = Pick<MyVideos['videos'][number], 'id' | 'title' | 'visibility' | 'p
 export type Item = { key: string; stage: Stage; title: string; at: string | null; picture: string | null; note: string | null; fixed: string | null } & ({ draft: VideoDraft; video?: undefined } | { video: Video; draft?: undefined });
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
-const MANILA = 8 * HOUR; // no summer time there
 const AHEAD = 5 * 60_000; // as our server asks: YouTube publishes at once when a time has passed
 const NOON = '12:00';
 

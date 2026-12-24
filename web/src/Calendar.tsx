@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
-import { CalendarClock, ChevronLeft, ChevronRight, FileVideo, Lightbulb, Plus, X } from 'lucide-react';
+import { CalendarClock, ChevronLeft, ChevronRight, FileVideo, Lightbulb, Plus, Star, X } from 'lucide-react';
+import type { BestTime } from '../../server/best-time.ts';
 import type { DraftList, VideoDraft } from '../../server/drafts.ts';
 import type { MyVideos } from '../../server/optimize.ts';
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import type { Rescheduled } from '../../server/video-editor.ts';
 import { api, quotaChanged, type Me } from './api.ts';
+import { outcome, verdict } from './best-time-text.ts';
 import { at, board, clockText, dayOf, dayText, dropTime, inMonth, monthDays, onDay, STAGES, step, timeOf, tooSoon, toItems, weekDays, whenText, type Item, type Stage, type View } from './calendar.ts';
 import { DraftDrawer } from './Drafts.tsx';
 import { calendarLink } from './route.ts';
+import { useApi } from './use-api.ts';
 import { VideoDrawer } from './VideoDrawer.tsx';
 
 const NAMES: Record<Stage, string> = { idea: 'Idea', draft: 'Draft', scheduled: 'Scheduled', published: 'Published' };
@@ -44,6 +47,7 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
   const [moving, setMoving] = useState<{ item: Item; to: string | null } | null>(null);
   const [adding, setAdding] = useState(false);
   const phone = usePhone();
+  const { data: best, error: noBest } = useApi<BestTime>('/api/best-time');
 
   const loadDrafts = () => api<DraftList>('GET', '/api/drafts').then((d) => { setDrafts(d); setFailed((f) => ({ ...f, drafts: undefined })); }, (e: Error) => setFailed((f) => ({ ...f, drafts: e.message })));
   const loadVideos = () => api<MyVideos>('GET', '/api/optimize/videos').then((v) => { setVideos(v); setFailed((f) => ({ ...f, videos: undefined })); }, (e: Error) => setFailed((f) => ({ ...f, videos: e.message }))).finally(quotaChanged);
@@ -102,7 +106,7 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
   const onDate = (date: string, hour: number | null = null) => target(date + (hour ?? ''), (item) => drop(item, date, hour));
 
   const card = (item: Item, look: 'line' | 'card', more?: ReactNode) => (
-    <Entry key={item.key} item={item} look={look} href={link(item.draft ? { draft: item.draft.id } : { video: item.video.id })} faded={dragged === item.key}
+    <Entry key={item.key} item={item} peak={best && planned(item) ? verdict(best, item.at) : null} look={look} href={link(item.draft ? { draft: item.draft.id } : { video: item.video.id })} faded={dragged === item.key}
       drag={owner && !busy && !item.fixed && !phone ? { draggable: true, onDragStart: (e) => { e.dataTransfer.setData('text/plain', item.title); e.dataTransfer.effectAllowed = 'move'; held.current = item; setDragged(item.key); }, onDragEnd: letGo } : null}
       onMove={owner && !item.fixed ? () => { if (busy) return; setProblem(null); setSaid(null); setMoving({ item, to: item.at }); } : null}>{more}</Entry>
   );
@@ -116,7 +120,7 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
     <div className="calendar">
       {openVideo && <VideoDrawer key={openVideo} id={openVideo} role={role} onTitle={() => {}} onClose={() => go({})} />}
       {openDraft !== undefined && drafts && role && <DraftDrawer key={openDraft} draft={drafts.drafts.find((d) => d.id === openDraft) ?? null} isNew={openDraft === 'new'} role={role} list={drafts} onClose={() => go({})} />}
-      {moving && <MoveDialog {...moving} onClose={() => setMoving(null)} onPlan={planFor}
+      {moving && <MoveDialog {...moving} best={best} onClose={() => setMoving(null)} onPlan={planFor}
         onVideo={(id, publishAt, done) => { setVideos((l) => l && { ...l, videos: l.videos.map((v) => (v.id === id ? { ...v, publishAt } : v)) }); if (done) setSaid(done); }} onLost={loadVideos} />}
       {adding && <IdeaDialog onClose={() => setAdding(false)} onAdded={(d) => { setDrafts((l) => l && { ...l, drafts: [d, ...l.drafts] }); setProblem(null); setSaid(`"${d.title}" is on your list of ideas.`); }} />}
 
@@ -151,6 +155,9 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
         Times are in Manila (Asia/Manila). Published and scheduled videos come from YouTube, ideas and drafts are yours.
         {role === 'owner' && (phone ? ' Use the clock on a card to change its time.' : ' Drag a card to another day, or use its clock.')}
         {hidden > 0 && <> {hidden} private {hidden === 1 ? 'video has' : 'videos have'} no time, so {hidden === 1 ? 'it is' : 'they are'} only in <a href="#/optimize">Optimize</a>.</>}
+      </p>
+      <p className="hint">
+        {best ? <>{outcome(best)} <a href="#/best-time">Best Time to Post</a></> : noBest && `Planned times can't be marked as peak or not just now: ${noBest}`}
       </p>
       <div role="status">{said && <p className="notice notice--ok">{said}</p>}</div>
       {problem && <p className="notice notice--error" role="alert">{problem}</p>}
@@ -214,15 +221,20 @@ function DayList({ days, month, today, items, head, card }: { days: string[]; mo
 
 type Drag = { draggable: true; onDragStart: (e: DragEvent) => void; onDragEnd: () => void };
 
-function Entry({ item: i, look, href, faded, drag, onMove, children }: { item: Item; look: 'line' | 'card'; href: string; faded: boolean; drag: Drag | null; onMove: (() => void) | null; children?: ReactNode }) {
-  const about = [NAMES[i.stage], i.note].filter(Boolean).join(', ');
+/** Not out yet, and with a time. */
+const planned = (i: Item): i is Item & { at: string } => i.stage !== 'published' && i.at !== null && Date.parse(i.at) > Date.now();
+
+function Entry({ item: i, peak, look, href, faded, drag, onMove, children }: { item: Item; peak: ReturnType<typeof verdict> | null; look: 'line' | 'card'; href: string; faded: boolean; drag: Drag | null; onMove: (() => void) | null; children?: ReactNode }) {
+  const about = [NAMES[i.stage], i.note, peak?.short].filter(Boolean).join(', ');
+  const star = peak?.mark === 'peak' && <Star className="cal-peak" size={12} fill="currentColor" aria-hidden />;
   return (
     <li className={`cal-entry cal-entry--${look}${faded ? ' is-loading' : ''}`} title={look === 'line' ? `${i.title} (${about})` : undefined} {...drag}>
       {look === 'card' && <a href={href} className={'cal-picture' + (i.picture ? '' : ' cal-picture--none')} draggable={false} aria-hidden tabIndex={-1}>{i.picture ? <img src={i.picture} alt="" loading="lazy" draggable={false} /> : <FileVideo size={24} aria-hidden />}</a>}
       <span className={'cal-dot cal-dot--' + i.stage} role="img" aria-label={about} />
       <a href={href} className="cal-title" draggable={false}>{look === 'line' && i.at && <time dateTime={i.at}>{clockText(i.at)}</time>} {i.title}</a>
+      {look === 'line' && star}
       {onMove && <button className="cal-move" onClick={onMove} aria-label={`Change the time of ${i.title}`} title="Change the time"><CalendarClock size={16} aria-hidden /></button>}
-      {look === 'card' && <span className="cal-about hint">{about}{i.at ? ` · ${whenText(i.at)}` : i.draft && ' · No day yet'}{children}</span>}
+      {look === 'card' && <span className="cal-about hint">{star} {about}{i.at ? ` · ${whenText(i.at)}` : i.draft && ' · No day yet'}{children}</span>}
     </li>
   );
 }
@@ -268,7 +280,7 @@ function IdeaDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (draft
 }
 
 type Moving = {
-  item: Item; to: string | null; onClose: () => void;
+  item: Item; to: string | null; best: BestTime | null; onClose: () => void;
   onPlan: (item: Item & { draft: VideoDraft }, to: string | null) => Promise<boolean>;
   /** YouTube has this time for the video now; `done`: because I moved it. */
   onVideo: (id: string, publishAt: string, done?: string) => void;
@@ -276,7 +288,7 @@ type Moving = {
 };
 
 /** Another time for one card. For a video on YouTube this is the confirm step: old and new, and nothing happens before the click. */
-function MoveDialog({ item, to, onClose, onPlan, onVideo, onLost }: Moving) {
+function MoveDialog({ item, to, best, onClose, onPlan, onVideo, onLost }: Moving) {
   const dialog = useRef<HTMLDialogElement>(null), close = () => dialog.current?.close();
   const [day, setDay] = useState(to ? dayOf(to) : '');
   const [time, setTime] = useState(to ? timeOf(to) : '12:00');
@@ -318,7 +330,7 @@ function MoveDialog({ item, to, onClose, onPlan, onVideo, onLost }: Moving) {
       <form className="cal-form" onSubmit={save}>
         <strong>{item.title}</strong>
         <div className="cal-fields">
-          <label className="field">Day<input type="date" required value={day} min={dayOf(new Date())} disabled={busy} onChange={(e) => setDay(e.target.value)} /></label>
+          <label className="field">Day<input type="date" required value={day} min={dayOf(new Date())} max="9999-12-31" disabled={busy} onChange={(e) => setDay(e.target.value)} /></label>
           <label className="field">Time in Manila<input type="time" required value={time} disabled={busy} onChange={(e) => setTime(e.target.value)} /></label>
         </div>
         {item.video ? (
@@ -327,6 +339,7 @@ function MoveDialog({ item, to, onClose, onPlan, onVideo, onLost }: Moving) {
             <p className="hint">The video stays private until the new time. Costs {UNITS} of today's {DAILY_LIMIT.toLocaleString('en-US')} YouTube units: 1 to look at the video first and 50 to change it.</p>
           </>
         ) : <p className="hint">Only a plan: nothing happens on YouTube.</p>}
+        {best && wanted && !soon && <p className="hint" role="status">{verdict(best, wanted).long}</p>}
         {soon && !same && <p className="notice">Choose a time at least 5 minutes from now.</p>}
         {failed && <p className="notice notice--error" role="alert">{failed}</p>}
         <div className="drawer-row">

@@ -131,7 +131,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Video metadata snapshots | Same | built (your-channel 03): History in the video drawer, with Put back |
 | Video file analysis helper (frames + Groq transcription) | Own data | ai-tools 13 |
 | Feed auto-thumbnails setting and telemetry | Same | the switch: your-channel 10; its tracking is not copied |
-| Audience activity histogram (best time to post) | Own data | own-data 03 (`/api/my-channel/audience`): our own estimate of the best hour of the day from hourly view gains (checked every hour since own-data 06); no days of the week; says when there is too little data; page: your-channel 08 |
+| Audience activity histogram (best time to post) | Own data | own-data 03 (`/api/my-channel/audience`): our own estimate of the best hour of the day from hourly view gains (checked every hour since own-data 06); says when there is too little data; built (your-channel 08): page Best Time to Post with a map of day and hour, a score for a time and views by day of the week (`/api/best-time`) |
 | YouTube Data API proxy and trending videos per keyword | Same | built (quota-counted YouTube client, ticket 01) |
 | Video type reclassification and direct thumbnail upload | Own data | reclassification built (your-channel 02, "Move to Shorts"), thumbnail upload built (your-channel 03) |
 | Daily ideas language and custom ideas config | Own data | ai-tools 06 |
@@ -295,7 +295,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-26 Copy tags / tag CSV export (Studio) | Same | extension-studio 02 |
 | ST-28 Studio preferences menu (left nav) | Same | extension-studio 01 |
 | ST-29 Auto-expand 'Show more' on edit page | Same | extension-studio 01 |
-| ST-30 Best time to post heatmap | Own data | hours of the day: own-data 03; days of the week: your-channel 08; heat map: extension-studio 05 |
+| ST-30 Best time to post heatmap | Own data | map, peaks and score built on our page (your-channel 08, `/api/best-time`); beside Studio's schedule field: extension-studio 05 |
 | ST-35 Forecast check-in (published video) | Own data | extension-studio 09 |
 | ST-37 Logged-out suggestion teasers (title/description) | Same | extension-studio 10 (needs a signed-out browser) |
 | ST-38 Thumbnail studio (AI thumbnail generator) | Own data | thumbnails-video 03 |
@@ -310,7 +310,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-48 Studio onboarding tour | Same | extension-studio 10 |
 | ST-49 Credits exhausted / upsell modal (Studio) | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | ST-14 'Applying variants to your A/B test' header progress | Same | extension-studio 06 |
-| ST-31 Schedule time score | Own data | extension-studio 05 |
+| ST-31 Schedule time score | Own data | score built on our page and in the Calendar (your-channel 08); in Studio: extension-studio 05 |
 | ST-32 Upload schedule helper ('Proceed to schedule') | Same | extension-studio 05 |
 | ST-33 Pre-publish forecast card (Shorts / long-form readiness) | Own data | extension-studio 09 |
 | ST-34 Pre-publish forecast report modal | Own data | extension-studio 09 |
