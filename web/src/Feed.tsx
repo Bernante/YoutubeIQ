@@ -54,7 +54,7 @@ export function Feed({ role }: { role: Me['role'] | null }) {
           <Latest latest={feed.latest} />
           <section aria-labelledby="feed-cards">
             <div className="feed-title"><h2 id="feed-cards">What happened</h2></div>
-            {last && <p className="notice" role="status">"{titleOf(last)}" is gone. <button className="link-btn" onClick={() => dismiss(last, false)}>Undo</button></p>}
+            {last && <p className="notice feed-undo" role="status">"{titleOf(last)}" is gone. <button className="link-btn" onClick={() => dismiss(last, false)}>Undo</button></p>}
             {failed && <p className="notice notice--error" role="alert">{failed}</p>}
             <ul className="feed-cards">
               {(all ? cards : cards.slice(0, FIRST)).map((card) => <FeedCard key={card.id} card={card} owner={owner} dismiss={() => dismiss(card, true)} />)}
