@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarLink, draftLink, channelsLink, keywordsLink, parseRoute, videoLink } from '../web/src/route.ts';
+import { auditLink, calendarLink, draftLink, channelsLink, keywordsLink, parseRoute, videoLink } from '../web/src/route.ts';
 
 test('old Outliers and Keywords links redirect to their Research tabs', () => {
   assert.deepEqual(parseRoute('#/outliers'), { route: { page: 'research', tab: 'videos' }, redirect: '#/research/videos' });
@@ -20,7 +20,7 @@ test('each Research tab has its own link', () => {
 });
 
 test('the other pages open by their own link, with no redirect', () => {
-  for (const page of ['chat', 'feed', 'optimize', 'race-to-4k', 'calendar', 'competitors', 'most-viewed', 'settings', 'channel-settings']) {
+  for (const page of ['chat', 'feed', 'optimize', 'race-to-4k', 'calendar', 'audit', 'competitors', 'most-viewed', 'settings', 'channel-settings']) {
     assert.deepEqual(parseRoute('#/' + page), { route: { page } }, page);
   }
 });
@@ -28,6 +28,13 @@ test('the other pages open by their own link, with no redirect', () => {
 test('Optimize can open with one of my videos', () => {
   assert.deepEqual(parseRoute(videoLink('MzwYKfSxToU')), { route: { page: 'optimize', video: 'MzwYKfSxToU' } });
   assert.deepEqual(parseRoute('#/optimize?video=../x'), { route: { page: 'optimize' } });
+});
+
+test('the channel audit can open for another channel, or with one of my videos', () => {
+  assert.deepEqual(parseRoute(auditLink({})), { route: { page: 'audit' } });
+  assert.deepEqual(parseRoute(auditLink({ channel: 'https://youtube.com/@other?a=1&b=2' })), { route: { page: 'audit', channel: 'https://youtube.com/@other?a=1&b=2' } });
+  assert.deepEqual(parseRoute(auditLink({ video: 'MzwYKfSxToU' })), { route: { page: 'audit', video: 'MzwYKfSxToU' } });
+  assert.deepEqual(parseRoute('#/audit?video=../x'), { route: { page: 'audit' } });
 });
 
 test('Similar thumbnails of a video is its own page', () => {

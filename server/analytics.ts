@@ -240,7 +240,7 @@ export function createAnalytics(deps: {
     const { metrics, dimensions, maxResults, ...rest } = query;
     const url = new URL(REPORTS);
     url.search = new URLSearchParams({
-      ids: 'channel==MINE', metrics: metrics.join(','), dimensions: dimensions.join(','), ...rest, ...(maxResults ? { maxResults: String(maxResults) } : {}),
+      ids: 'channel==MINE', metrics: metrics.join(','), ...(dimensions.length ? { dimensions: dimensions.join(',') } : {}), ...rest, ...(maxResults ? { maxResults: String(maxResults) } : {}),
     }).toString();
     let res: Response;
     try {

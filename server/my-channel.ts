@@ -30,7 +30,7 @@ type DayRow = Record<Sum | 'averageViewPercentage', number> & { day: string };
 type Totals = Record<Sum, number> & { averageViewDuration: number | null; averageViewPercentage: number | null };
 
 /** A report's rows as objects keyed by YouTube's column names. */
-function table(report: Report): Record<string, string | number | null>[] {
+export function table(report: Report): Record<string, string | number | null>[] {
   if (!Array.isArray(report.columnHeaders)) throw new YouTubeError('The channel analytics came in a form youtubeIQ cannot read.');
   const names = report.columnHeaders.map((h) => h.name);
   return (report.rows ?? []).map((row) => Object.fromEntries(names.map((name, i) => [name, row[i]])));

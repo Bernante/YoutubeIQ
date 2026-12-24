@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
-  Bot, CalendarDays, ChevronDown, Flame, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
+  Bot, CalendarDays, ChevronDown, ClipboardCheck, Flame, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, SEARCH_COST, type ChannelList, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
 import { Calendar } from './Calendar.tsx';
+import { ChannelAudit } from './ChannelAudit.tsx';
 import { ChannelSettings } from './ChannelSettings.tsx';
 import { Competitors } from './Competitors.tsx';
 import { Drafts } from './Drafts.tsx';
@@ -27,6 +28,7 @@ const NAV: NavItem[] = [
 ];
 const MORE: NavItem[] = [
   { page: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { page: 'audit', label: 'Channel Audit', icon: ClipboardCheck },
   { page: 'competitors', label: 'Competitors', icon: Users },
   { page: 'most-viewed', label: 'Most Viewed', icon: Flame },
 ];
@@ -210,6 +212,7 @@ export function App() {
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
             : route.page === 'calendar' ? <Calendar role={me?.role ?? null} view={route.view} day={route.day} video={route.video} draft={route.draft} />
+            : route.page === 'audit' ? <ChannelAudit key={route.channel} role={me?.role ?? null} channel={route.channel} video={route.video} />
             : route.page === 'optimize' && route.drafts ? <Drafts role={me?.role ?? null} open={route.draft} />
             : route.page === 'optimize' ? <Optimize role={me?.role ?? null} video={route.video} />
             : route.page === 'settings' ? <AccountSettings me={me} />
