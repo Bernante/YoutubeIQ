@@ -27,7 +27,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Channel stats header with milestone progress | Same | built on Milestones (your-channel 09, `/api/milestones`): count and a bar from the last milestone to the next; on the Feed: your-channel 10 |
 | Milestones / achievements cards | Same | built (your-channel 09): subscribers, views, uploads, likes, hours watched and comments, each with its day when it is known; cards on the Feed: your-channel 10 |
 | Latest Video (launch window) card | Same | your-channel 10 |
-| Suggested Competitors card | Own data | data: own-data 01 (`/api/channels/suggested`: channels that come up most in the keyword searches of the last 30 days, not tracked yet); in the channel picker on Competitors; card: your-channel 10 |
+| Suggested Competitors card | Own data | built in the channel picker on Competitors (your-channel 11, `/api/channels/suggested`): channels seen at least twice in my searches of the last 30 days, with the reason, Track and dismiss; card on the Feed: your-channel 10 |
 | Trending Keyword card | Own data | data: keyword-extras 03 (`/api/keywords/trending`): the followed keyword whose views per hour grew most in 7 days, with score, growth and line; card: your-channel 10 |
 | Other feed card types | Own data | your-channel 10 |
 | Race to 4K | Own data (progress bar yes; the contest is theirs) | built as page Milestones (your-channel 09): both steps of YouTube's Partner Program with YouTube's own limits, those from 1 February 2027 too, and a date at the pace of the last 28 days; no contest, leaderboard or prizes |
@@ -52,10 +52,10 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Breakout channels (Channels tab) | Own data | own-data 01: YouTube channel search by name or topic, the owner's topics without a phrase; subscribers, views, average views; growth only for channels we count daily. keyword-extras 04: Breakout (under 100,000 subscribers with a video at 5x or more in the outlier searches of the last 24 hours; free) and filters for subscribers, views, average views, country and channel age. No faceless, type, language or growth filter |
 | Trending outlier mode (hidden) | Own data | own-data 01: no button on Outliers; it is Most Viewed > Trending |
 | Competitors page | Own data | own-data 01: our own daily counts, 7 or 30 days (30-day storage rule); growth against the previous period only for 7 days. No "video idea" button on the cards yet (ai-tools 08) |
-| Add competitor deep link | Same | your-channel 11 |
-| Setup keywords / setup competitors | Same | your-channel 11 |
+| Add competitor deep link | Same | built (your-channel 11): `#/competitors?add=<channel>` shows the channel and tracks it only after a click |
+| Setup keywords / setup competitors | Same | built (your-channel 11) as "First steps" on the home page: topics and competitors, can be skipped (vidIQ's own addresses only lead to its Feed) |
 | Subscribers page | Dropped | own-data 02: page removed. No public source says who else your viewers watch |
-| Compare views | Same | your-channel 11 |
+| Compare views | Same | built (your-channel 11) as "You against one competitor" on Competitors: growth in percent from the same day, and the numbers side by side (vidIQ's own address only leads to its Feed) |
 | Optimize video list | Own data | built (your-channel 02): every video straight from YouTube, Videos / Shorts, All / Public / Not public, sort, search, title score with its points; private, unlisted and scheduled ones once the owner allows it at Google (your-channel 01); no CTR on the cards; thumbnail score: thumbnails-video 01 |
 | Unlock video (credits) | Dropped | no credits (DECISIONS #31) |
 | Video detail drawer | Same | built (your-channel 03): Title, Thumbnail, Description, Tags, Chapters, History, Overview, Undo, Reset, Publish changes with old and new side by side; AI Video Review: ai-tools 13, Preview: thumbnails-video 02, A/B test: extension-studio 06, comments: your-channel 13; no Redo |
@@ -196,7 +196,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-11 Achievements | Same | milestones with their days and a picture to download built in the app (your-channel 09); nothing is posted; no "top N% of creators": YouTube gives no such number; top months and videos: your-channel 12 |
 | YT-12 Tools modal (full-screen vidIQ tools) | Same | extension-youtube 08 |
 | YT-13 Keyword Inspector | Own data | page and its Related, Matching terms and Questions lists built (keyword-extras 01); Compare built (keyword-extras 02); views per hour over time built (keyword-extras 03) |
-| YT-14 Competitors tool | Same | page built, rest your-channel 11 |
+| YT-14 Competitors tool | Same | on our Competitors page: suggested competitors and indexed growth built (your-channel 11) |
 | YT-15 Most Viewed (trending videos) tool | Own data | own-data 01: YouTube's US charts; Trending videos and Trending Shorts score the 60 fastest with our outlier rule |
 | YT-16 Channel Audit | Own data | built (your-channel 06): score with five categories and their rules, quick wins, videos to improve, 28 days against the 28 before; any public channel. Google gives no end screen clicks, so views from end screens. No playlists, high-res thumbnail check, sharing or image |
 | YT-17 AI Coach chat panel | Own data | ai-tools 08 |

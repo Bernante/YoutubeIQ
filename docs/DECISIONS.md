@@ -98,6 +98,12 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **A date** needs 28 full days since the first public video with something watched on at least 7 of them, or 28 days of our own daily subscriber counts and at least 10 new ones. It allows for the hours that get older than 365 days. A date more than 2 years away is not given.
    - **The day of a milestone** comes from YouTube Analytics day by day, else from our own daily counts when we saw it happen, else the page says that it isn't known. Nothing is stored for it.
 
+43. **Suggested competitors and my channel against one (2026-12-25, your-channel 11, adds to #31):**
+   - **"My searches"** are the kept ones of Keywords, Videos and Shorts, the nightly For you ones included. "Similar" is left out: its words come from one video. A search is about a topic when it holds all of the topic's words, or when For you made it from that topic. Channels outside my topics are still suggested, but after the others.
+   - **Dismissed channels** are kept until I bring them back: only their IDs, no YouTube numbers, so the 30-day rule (#7) doesn't apply.
+   - **A link never changes anything by itself.** It opens a question; the owner's click does the work. The same goes for later links (extension, Feed).
+   - **Comparing two channels** uses only days counted for both, so both numbers cover the same time. What one of them lacks is left out for both and named. No percentage under 10 at the start (#39).
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.
