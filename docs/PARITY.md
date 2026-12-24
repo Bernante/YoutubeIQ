@@ -4,9 +4,9 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 
 | Rating | Meaning | Web app | Extension |
 |---|---|---|---|
-| **Same** | Same job, same layout | 27 | 167 |
+| **Same** | Same job, same layout | 26 | 167 |
 | **Own data** | Same job, with numbers or AI text from our own sources | 65 | 87 |
-| **Dropped** | Only made sense at vidIQ (plans, credits, courses, coaches), or needs data nobody else has | 22 | 9 |
+| **Dropped** | Only made sense at vidIQ (plans, credits, courses, coaches), or needs data nobody else has | 23 | 9 |
 | **Not copied** | Nothing a user sees (trackers, inner steps), Firefox only, or no longer shown; the reason is in the row | 0 | 34 |
 | **Total** | | 114 | 297 |
 
@@ -23,13 +23,13 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 
 | Feature | Rating | Status |
 |---|---|---|
-| Home Feed (inbox of cards) | Own data | your-channel 10 |
-| Channel stats header with milestone progress | Same | built on Milestones (your-channel 09, `/api/milestones`): count and a bar from the last milestone to the next; on the Feed: your-channel 10 |
-| Milestones / achievements cards | Same | built (your-channel 09): subscribers, views, uploads, likes, hours watched and comments, each with its day when it is known; cards on the Feed: your-channel 10 |
-| Latest Video (launch window) card | Same | your-channel 10 |
-| Suggested Competitors card | Own data | built in the channel picker on Competitors (your-channel 11, `/api/channels/suggested`): channels seen at least twice in my searches of the last 30 days, with the reason, Track and dismiss; card on the Feed: your-channel 10 |
-| Trending Keyword card | Own data | data: keyword-extras 03 (`/api/keywords/trending`): the followed keyword whose views per hour grew most in 7 days, with score, growth and line; card: your-channel 10 |
-| Other feed card types | Own data | your-channel 10 |
+| Home Feed (inbox of cards) | Own data | built (your-channel 10, `/api/feed`): the home page; cards made by the hourly and daily jobs from our own data, once per event, with dismiss and undo. No chat box yet (AI coach) |
+| Channel stats header with milestone progress | Same | built on Milestones (your-channel 09, `/api/milestones`): count and a bar from the last milestone to the next; also on top of the Feed (your-channel 10) |
+| Milestones / achievements cards | Same | built (your-channel 09): subscribers, views, uploads, likes, hours watched and comments, each with its day when it is known; cards on the Feed (your-channel 10) |
+| Latest Video (launch window) card | Same | built (your-channel 10): against the usual views of my earlier videos at the same age, from 24 hours on and with 5 or more to compare with |
+| Suggested Competitors card | Own data | built in the channel picker on Competitors (your-channel 11, `/api/channels/suggested`): channels seen at least twice in my searches of the last 30 days, with the reason, Track and dismiss; card on the Feed (your-channel 10) |
+| Trending Keyword card | Own data | data: keyword-extras 03 (`/api/keywords/trending`): the followed keyword whose views per hour grew most in 7 days, with score, growth and line; card on the Feed (your-channel 10) |
+| Other feed card types | Own data | built (your-channel 10): competitor breakout, missing tags or short description, top search terms, views from related videos, weekly recap |
 | Race to 4K | Own data (progress bar yes; the contest is theirs) | built as page Milestones (your-channel 09): both steps of YouTube's Partner Program with YouTube's own limits, those from 1 February 2027 too, and a date at the pace of the last 28 days; no contest, leaderboard or prizes |
 | 2026 Wrapped | Own data (from your own Analytics) | your-channel 12 |
 | YouTube Journey | Same | your-channel 12 |
@@ -53,7 +53,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Trending outlier mode (hidden) | Own data | own-data 01: no button on Outliers; it is Most Viewed > Trending |
 | Competitors page | Own data | own-data 01: our own daily counts, 7 or 30 days (30-day storage rule); growth against the previous period only for 7 days. No "video idea" button on the cards yet (ai-tools 08) |
 | Add competitor deep link | Same | built (your-channel 11): `#/competitors?add=<channel>` shows the channel and tracks it only after a click |
-| Setup keywords / setup competitors | Same | built (your-channel 11) as "First steps" on the home page: topics and competitors, can be skipped (vidIQ's own addresses only lead to its Feed) |
+| Setup keywords / setup competitors | Same | built (your-channel 11) as "First steps" on the Feed: topics and competitors, can be skipped (vidIQ's own addresses only lead to its Feed) |
 | Subscribers page | Dropped | own-data 02: page removed. No public source says who else your viewers watch |
 | Compare views | Same | built (your-channel 11) as "You against one competitor" on Competitors: growth in percent from the same day, and the numbers side by side (vidIQ's own address only leads to its Feed) |
 | Optimize video list | Own data | built (your-channel 02): every video straight from YouTube, Videos / Shorts, All / Public / Not public, sort, search, title score with its points; private, unlisted and scheduled ones once the owner allows it at Google (your-channel 01); no CTR on the cards; thumbnail score: thumbnails-video 01 |
@@ -130,7 +130,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Background AI audit trigger | Own data | ai-tools 13 |
 | Video metadata snapshots | Same | built (your-channel 03): History in the video drawer, with Put back |
 | Video file analysis helper (frames + Groq transcription) | Own data | ai-tools 13 |
-| Feed auto-thumbnails setting and telemetry | Same | the switch: your-channel 10; its tracking is not copied |
+| Feed auto-thumbnails setting and telemetry | Dropped | our cards have no AI-made pictures, so the switch would do nothing (DECISIONS #44) |
 | Audience activity histogram (best time to post) | Own data | own-data 03 (`/api/my-channel/audience`): our own estimate of the best hour of the day from hourly view gains (checked every hour since own-data 06); says when there is too little data; built (your-channel 08): page Best Time to Post with a map of day and hour, a score for a time and views by day of the week (`/api/best-time`) |
 | YouTube Data API proxy and trending videos per keyword | Same | built (quota-counted YouTube client, ticket 01) |
 | Video type reclassification and direct thumbnail upload | Own data | reclassification built (your-channel 02, "Move to Shorts"), thumbnail upload built (your-channel 03) |
@@ -190,7 +190,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-05 Credits balance in toolbar menu | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | YT-06 UI language switcher + translation issue report (YouTube menu) | Same | extension-youtube 16 |
 | YT-07 Channel switcher / connect-channel gate | Same | extension-youtube 17 |
-| YT-08 Notifications feed (Your feed / For You) | Own data | your-channel 10 |
+| YT-08 Notifications feed (Your feed / For You) | Own data | data built (your-channel 10, `/api/feed`); in the extension: not yet |
 | YT-09 Google Search profile promo card (YouTube feed) | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only; Google's program for larger channels) |
 | YT-10 Connect-channel prompt (YouTube) | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |
 | YT-11 Achievements | Same | milestones with their days and a picture to download built in the app (your-channel 09); nothing is posted; no "top N% of creators": YouTube gives no such number; top months and videos: your-channel 12 |

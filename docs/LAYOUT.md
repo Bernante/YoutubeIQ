@@ -58,7 +58,7 @@ vidIQ uses one font for everything. We use **Space Grotesk** for page titles and
 | vidIQ | Route | youtubeIQ v1 | Notes |
 |---|---|---|---|
 | New Chat | /ai-coach | "coming soon" page | A6, later |
-| Feed (home) | /feed | "coming soon" page (Week 2), becomes home later | Until then `/` opens Research |
+| Feed (home) | /feed | Feed, the home page (your-channel 10) | Built with our own cards; `/` opens it |
 | Optimize | /optimize | **Optimize**: list of my videos (your-channel 02) | Video details: drawer on the right, 680 px (your-channel 03) |
 | **Research** | /research/explore?tab= | **Research** with tabs: For You, **Keywords**, **Videos**, **Shorts**, **Channels**, Thumbnails | Our Outliers page becomes the Videos and Shorts tabs; our Keywords page becomes the Keywords tab; For You / Channels / Thumbnails start as "coming soon" tabs |
 | Race to 4K | /race-to-4k | **Milestones** (your-channel 09) | `#/milestones`; `#/race-to-4k` leads there |

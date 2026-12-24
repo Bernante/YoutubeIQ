@@ -64,7 +64,7 @@ Each ticket's acceptance list adds the details.
 | 07 | Real-time stats | 02 (Optimize: list of my videos) | done |
 | 08 | Best time to post | 05 (Calendar), 06 (Channel audit) | done |
 | 09 | Milestones and Partner Program progress | 06 (Channel audit) | ready-for-agent |
-| 10 | Feed as the home page | 03 (Optimize: video details and publishing), 09 (Milestones), 11 (Suggested competitors), keyword-extras 03 (Keyword trend) | ready-for-agent |
+| 10 | Feed as the home page | 03 (Optimize: video details and publishing), 09 (Milestones), 11 (Suggested competitors), keyword-extras 03 (Keyword trend) | done |
 | 11 | Suggested competitors and quick track | None (can start immediately) | done |
 | 12 | Year in review and channel journey | 09 (Milestones) | ready-for-agent |
 | 13 | Comments inbox | 01 (Connect my channel) | ready-for-agent |
