@@ -74,6 +74,8 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 
 36. **Changing videos on YouTube (2026-12-23, your-channel 03):** straight through Google's own API, never without the owner's click on a page that shows old and new next to each other, and never over a change somebody made meanwhile. The version before each change is kept for good: it is the channel's own text and picture, not a YouTube statistic, so the 30-day rule (#7) doesn't apply. Versions of videos that were not public go with "Remove connection". Every later feature that changes a video uses the same confirm step.
 
+37. **Uploading videos (2026-12-24, your-channel 04, adds to #36):** the file goes from the owner's browser straight to YouTube, because Vercel takes at most 4.5 MB a request. The server opens the upload and keeps Google's token; the browser only gets the address of that one upload. Every upload starts as private. The time it goes public is set afterwards, by the server, only when the owner chose it in the confirm step and it is still at least 5 minutes ahead: YouTube publishes at once when a time has passed. This costs 51 units more than sending the time along with the file, and is worth it. Drafts are the owner's own texts and pictures, so the 30-day rule (#7) doesn't apply.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.
