@@ -284,7 +284,7 @@ export function pruneYouTubeData(store: Store, now: Date) {
     await tx.run('DELETE FROM channel_snapshots WHERE taken_at < $1', [cutoff]);
     await tx.run('DELETE FROM video_snapshots WHERE taken_at < $1', [cutoff]);
     await tx.run('DELETE FROM live_checks WHERE taken_at < $1', [cutoff]);
-    // Of a card about a video's details only the event stays, so it isn't made again. The other events can't come back sooner.
+    // Of a card about a video's details only the event stays, so it isn't made again. Any other event is news again after so long.
     await tx.run("DELETE FROM feed_cards WHERE made_at < $1 AND kind <> 'details'", [cutoff]);
     await tx.run("UPDATE feed_cards SET data = '{}' WHERE made_at < $1 AND data <> '{}'", [cutoff]);
     // A replaced title or thumbnail goes 30 days after its replacement was found; the current one stays.

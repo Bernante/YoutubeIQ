@@ -77,15 +77,15 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
   /**
    * Channels seen at least twice in the kept results of my searches, neither tracked nor dismissed: those that share my
    * topics first, then those of the most searches. `why` holds the facts behind each. No search: 1 unit for their
-   * numbers, free again for 24 hours.
+   * numbers, free again for 24 hours. `except`: channels to leave out as well.
    */
-  async function suggested() {
+  async function suggested(except: Iterable<string> = []) {
     const topics = (await deps.topics()).topics;
     const ideas = await store.all<{ keyword: string; topic: string }>('SELECT keyword, topic FROM for_you_ideas');
     /** My topics that a phrase is about: it holds the topic's words, or For you made it from that topic. */
     const topicsOf = (phrase: string) => topics.filter((topic) => normalize(topic).split(' ').every((w) => phrase.split(' ').includes(w)) || ideas.some((i) => i.keyword === phrase && i.topic === topic));
     const dismissed = await dismissedIds();
-    const without = new Set([...(await channels.list()).channels.map((c) => c.id), ...dismissed]);
+    const without = new Set([...(await channels.list()).channels.map((c) => c.id), ...dismissed, ...except]);
     const seen = new Map<string, { videos: Set<string>; searches: Set<string> }>();
     for (const { phrase, found } of await pastSearches()) {
       for (const { channelId, video } of found) {

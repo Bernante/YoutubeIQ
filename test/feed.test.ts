@@ -138,6 +138,20 @@ test('without 5 earlier videos of the same kind, or with hardly any views, my la
   assert.match((await (await launches(t, { earlier: 6, perHour: 0.1, last: 20 })).until(30)).note, /3 views .* takes 10/);
 });
 
+test('a video that is gone from YouTube is not my latest one, and old counts give no verdict', async (t) => {
+  const me = mine(), stays = fakeVideo(me, before(3 * DAY), { title: 'Stays', views: 10 }), goes = fakeVideo(me, before(5 * HOUR), { title: 'Goes', views: 10 }), videos = [stays, goes];
+  const { h } = await app(t, [me], videos);
+  await h.app.jobs.run('hourly');
+  const latest = async () => (await h.get('/api/feed')).body.latest;
+  assert.deepEqual([(await latest()).video.title, (await latest()).verdict], ['Goes', 'early']);
+  h.clock.advance(2 * DAY); // no job ran: nobody knows how it does now
+  assert.deepEqual([(await latest()).video.title, (await latest()).verdict], ['Goes', null]);
+  assert.match((await latest()).note, /too long ago/);
+  videos.pop();
+  await h.app.jobs.run('hourly');
+  assert.equal((await latest()).video.title, 'Stays');
+});
+
 test('without my channel or without a video the Feed says so', async (t) => {
   const { h } = await app(t, [fakeChannel(2, '@rival')], []);
   assert.match((await h.get('/api/feed')).body.latest.note, /Add your channel on Competitors/);
@@ -180,6 +194,21 @@ test('channels that came up in my searches make one card at a time, without the 
   assert.deepEqual((await cards('competitors'))[0].channels.map((c: any) => c.title).sort(), ['Later 5', 'Later 6', 'Later 7']);
 });
 
+test('dismissed cards do not use up the suggestions: the next channels follow', async (t) => {
+  const found = Array.from({ length: 13 }, (_, i) => fakeChannel(i + 2, '@found' + i, 'Found ' + i)), videos = found.flatMap((c) => [fakeVideo(c, before(5 * DAY)), fakeVideo(c, before(5 * DAY))]);
+  const { h, cards } = await app(t, [mine()], videos, { known: found, results: { 'ai agents': videos } });
+  await h.get('/api/keywords?q=ai+agents');
+  const seen: string[] = [];
+  for (let night = 0; night < 4; night++) {
+    await nights(h, 1);
+    for (const card of await cards('competitors')) {
+      seen.push(...card.channels.map((c: any) => c.title));
+      await h.send('POST', `/api/feed/cards/${card.id}/dismissed`, {});
+    }
+  }
+  assert.deepEqual([seen.length, new Set(seen).size], [12, 12]); // the 13th waits for two more
+});
+
 test('the followed keyword that grew most makes a card once, and slow growth makes none', async (t) => {
   const other = fakeChannel(2, '@other'), old = () => fakeVideo(other, '2026-01-01T00:00:00Z', { views: 10_000 });
   const fast = old(), slow = old();
@@ -199,7 +228,8 @@ const TAGS = Array.from({ length: 10 }, (_, i) => `tag ${i}`), TEXT = 'About AI 
 test('my videos with few tags or a short description make one card a day, and a card goes once the video is fixed', async (t) => {
   const me = mine(), good = fakeVideo(me, before(DAY), { tags: TAGS, description: TEXT });
   const bare = fakeVideo(me, before(2 * DAY), { title: 'Bare' }), short = fakeVideo(me, before(3 * DAY), { title: 'Short', tags: TAGS, description: 'Hi' });
-  const { h, cards } = await app(t, [me], [good, bare, short]);
+  const videos = [good, bare, short];
+  const { h, cards } = await app(t, [me], videos);
   const shown = async () => (await cards('details')).map((c: any) => [c.video.title, c.fixes.map((f: any) => f.text)]);
   await nights(h, 1);
   assert.deepEqual(await shown(), [['Bare', ['No description', 'No tags']]]);
@@ -209,6 +239,20 @@ test('my videos with few tags or a short description make one card a day, and a 
   Object.assign(bare, { description: TEXT });
   await nights(h, 1);
   assert.deepEqual((await shown()).map(([title]: any) => title), ['Short']);
+
+  // Fixed after last night's look, which is less than a day old: no card from old facts.
+  const last = fakeVideo(me, h.clock.now().toISOString(), { title: 'Last' });
+  videos.push(last);
+  await nights(h, 1);
+  await h.send('POST', `/api/feed/cards/${(await cards('details'))[0].id}/dismissed`, {});
+  const next = fakeVideo(me, h.clock.now().toISOString(), { title: 'Next' });
+  videos.push(next, fakeVideo(me, before(-DAY), { title: 'Other' }));
+  await nights(h, 1);
+  Object.assign(videos.at(-1)!, { tags: TAGS, description: TEXT });
+  h.clock.advance(-10 * 60_000);
+  await nights(h, 1);
+  assert.equal((await shown()).some(([title]: any) => title === 'Other'), false);
+  for (const card of await cards('details')) if (card.video.title !== 'Short') await h.send('POST', `/api/feed/cards/${card.id}/dismissed`, {});
 
   await connectChannel(h);
   const opened = { title: 'Short', description: 'Hi', tags: TAGS };
@@ -223,14 +267,26 @@ test('from Monday on a recap says what my channel gained in the 7 days before', 
   const me = mine();
   const { h, cards } = await app(t, [me], []);
   // Runs on the nights of Dec 22 to Jan 11 in Manila, which are the UTC days Dec 21 to Jan 10.
-  await nights(h, 13, (i) => { me.views += i < 7 ? 10 : 20; me.subs += 1; });
-  assert.deepEqual(await cards('recap'), []); // Monday, Dec 28: no count from 7 days before
+  await nights(h, 7, () => { me.views += 10; me.subs += 1; });
+  assert.deepEqual(await cards('recap'), []); // Monday, Dec 28: no count from 7 days before yet
+  await nights(h, 6, () => { me.views += 20; me.subs += 1; });
+  assert.deepEqual((await cards('recap')).map((c: any) => [c.from, c.to]), [['2026-12-21', '2026-12-28']]); // so a day later
   await nights(h, 1, () => { me.views += 20; me.subs += 1; me.videos += 2; });
   const [first] = await cards('recap');
   assert.deepEqual([first.from, first.to, first.views, first.subscribers.now, first.uploads.now], ['2026-12-27', '2027-01-03', { now: 140, before: null, change: null }, 7, 2]);
   await nights(h, 7, () => { me.views += 28; });
   const [second, ...more] = await cards('recap');
   assert.deepEqual([more.length, second.views, second.subscribers], [1, { now: 196, before: 140, change: 40 }, { now: 0, before: 7, change: null }]);
+});
+
+test('a missed night moves the recap by a day instead of dropping it for the week', async (t) => {
+  const me = mine();
+  const { h, cards } = await app(t, [me], []);
+  await nights(h, 6, () => { me.views += 10; }); // up to the UTC day Dec 26
+  h.clock.advance(DAY); // nothing ran on Dec 27, the Sunday the recap would begin with
+  me.views += 10;
+  await nights(h, 8, () => { me.views += 10; }); // Dec 28 to Jan 4
+  assert.deepEqual((await cards('recap')).map((c: any) => [c.from, c.to, c.views.now]), [['2026-12-28', '2027-01-04', 70], ['2026-12-21', '2026-12-28', 70]]);
 });
 
 /** YouTube Analytics with search terms and related videos of the last 7 days, and a day-by-day life. */
@@ -252,11 +308,7 @@ test('with my Google connection the hourly job makes the cards of YouTube Analyt
   assert.deepEqual((await cards()).map((c: any) => [c.kind, c.metric, c.at]), [['milestone', 'uploads', 1]]); // public, so without a connection too
   await connectChannel(h);
   h.clock.advance(HOUR);
-  await h.app.jobs.run('hourly');
-  assert.equal((await cards()).length, 1); // tried already today
-
-  h.clock.advance(DAY);
-  await h.app.jobs.run('hourly');
+  await h.app.jobs.run('hourly'); // tried already today, but without the connection
   assert.deepEqual((await cards('terms'))[0].terms, [{ term: 'claude skills', views: 12, minutes: 30 }, { term: 'ai agents', views: 4, minutes: 6 }]);
   assert.deepEqual((await cards('related'))[0].videos, [{ id: next.id, title: 'Next to mine', channelTitle: 'Other', thumbnail: `https://i.ytimg.com/${next.id}.jpg`, views: 9 }]);
   assert.deepEqual((await cards('milestone')).map((c: any) => [c.metric, c.at, c.on]).sort(), [['hours', 10, '2026-12-15'], ['subscribers', 10, '2026-12-15'], ['uploads', 1, '2026-12-12'], ['views', 500, '2026-12-15']]);
@@ -266,7 +318,7 @@ test('with my Google connection the hourly job makes the cards of YouTube Analyt
   assert.equal((await cards()).length, many); // the same week, the same milestones
 
   assert.equal((await h.send('DELETE', '/api/analytics/connection')).status, 204);
-  assert.deepEqual((await cards()).map((c: any) => [c.kind, c.metric]).sort(), [['milestone', 'uploads'], ['milestone', 'views']]);
+  assert.deepEqual((await cards()).map((c: any) => [c.kind, c.metric]).sort(), [['milestone', 'uploads']]);
 });
 
 test('a card that fails leaves the job and the other cards alone', async (t) => {
@@ -277,7 +329,7 @@ test('a card that fails leaves the job and the other cards alone', async (t) => 
   broken.on = true;
   const hourly = await h.app.jobs.run('hourly');
   assert.equal(hourly.status, 'ok');
-  assert.match(hourly.detail!, /^Feed, milestones: .*broken.*\nFeed: 1 new card$/);
+  assert.match(hourly.detail!, /^Feed: 1 new card\nFeed, milestones: .*broken/);
   assert.equal((await cards('breakout')).length, 1);
   const daily = await h.app.jobs.run('daily');
   assert.equal(daily.status, 'ok');

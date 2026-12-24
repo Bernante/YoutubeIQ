@@ -21,6 +21,9 @@ const FIRST = 20; // cards shown at once
 const KEPT = 'A card keeps the numbers of the moment it was made and leaves after 14 days.';
 const Out = ({ id, children }: { id: string; children: string }) => <a className="feed-name" href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">{children}</a>;
 
+/** The dismissed card took the focus along: it goes to Undo, without scrolling. */
+const focus = (button: HTMLButtonElement | null) => button?.focus({ preventScroll: true });
+
 /** The home page: how my channel stands, how my latest video does, and cards about what happened, newest first. */
 export function Feed({ role }: { role: Me['role'] | null }) {
   const [feed, setFeed] = useState<Data | null>(null);
@@ -54,7 +57,7 @@ export function Feed({ role }: { role: Me['role'] | null }) {
           <Latest latest={feed.latest} />
           <section aria-labelledby="feed-cards">
             <div className="feed-title"><h2 id="feed-cards">What happened</h2></div>
-            {last && <p className="notice feed-undo" role="status">"{titleOf(last)}" is gone. <button className="link-btn" onClick={() => dismiss(last, false)}>Undo</button></p>}
+            {last && <p className="notice feed-undo" role="status">"{titleOf(last)}" is gone. <button key={last.id} ref={focus} className="link-btn" onClick={() => dismiss(last, false)}>Undo</button></p>}
             {failed && <p className="notice notice--error" role="alert">{failed}</p>}
             <ul className="feed-cards">
               {(all ? cards : cards.slice(0, FIRST)).map((card) => <FeedCard key={card.id} card={card} owner={owner} dismiss={() => dismiss(card, true)} />)}
@@ -79,7 +82,7 @@ function Counts({ kinds }: { kinds: Milestones['kinds'] | null }) {
   return (
     <div className="feed-counts">
       {!shown ? <><span className="skeleton feed-count" aria-label="Loading" /><span className="skeleton feed-count" aria-hidden /></> : shown.map(({ key, name, count, previous, next }) => (
-        <a key={key} className="card feed-count" href="#/milestones" aria-label={`${name}: ${count === null ? 'hidden' : n(count)}. Open Milestones`}>
+        <a key={key} className="card feed-count" href="#/milestones" title="Open Milestones">
           <span className="label">{name}</span>
           <strong>{count === null ? '–' : n(count)}</strong>
           {count === null ? <span className="hint">YouTube shows no subscriber count for your channel.</span> : next !== null && (

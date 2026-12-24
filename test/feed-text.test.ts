@@ -11,7 +11,7 @@ test('the words under my latest video name what the verdict rests on', () => {
   const video = { id: 'x', title: 'T', thumbnail: null, publishedAt: '', views: 600, checkedAt: '' };
   assert.equal(whyLatest({ video, ageHours: 30, verdict: 'over', times: 2, usual: 300, compared: 6 }, String), '2x your usual 300 views at the same age (30 hours), from 6 earlier videos of the same kind.');
   assert.match(whyLatest({ video, ageHours: 100, verdict: 'average', times: 1, usual: 1_300, compared: 9 }, String), /1,300 views at the same age \(4 days\)/);
-  assert.match(whyLatest({ video, ageHours: 5, verdict: 'early', readyAt: 'noon' }, String), /^Too early .* from noon on/);
+  assert.match(whyLatest({ video, ageHours: 5, verdict: 'early', readyAt: 'noon' }, String), /^Too early .* shortly after noon/);
 });
 
 test('the heading of a card about missing details says what to add', () => {
