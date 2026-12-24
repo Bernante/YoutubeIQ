@@ -12,6 +12,7 @@ import { Competitors } from './Competitors.tsx';
 import { Drafts } from './Drafts.tsx';
 import { KeywordBox } from './KeywordBox.tsx';
 import { LiveStats } from './LiveStats.tsx';
+import { Milestones } from './Milestones.tsx';
 import { MostViewed } from './MostViewed.tsx';
 import { Optimize } from './Optimize.tsx';
 import { Research } from './Research.tsx';
@@ -27,7 +28,7 @@ const NAV: NavItem[] = [
   { page: 'feed', label: 'Feed', icon: Rss, soon: 'The Feed arrives in Week 2 and then becomes the home page.' },
   { page: 'optimize', label: 'Optimize', icon: Sparkles },
   { page: 'research', label: 'Research', icon: Telescope },
-  { page: 'race-to-4k', label: 'Race to 4K', icon: Trophy, soon: 'The YPP progress bar arrives in Week 2.' },
+  { page: 'milestones', label: 'Milestones', icon: Trophy },
 ];
 const MORE: NavItem[] = [
   { page: 'calendar', label: 'Calendar', icon: CalendarDays },
@@ -206,6 +207,7 @@ export function App() {
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
             : route.page === 'calendar' ? <Calendar role={me?.role ?? null} view={route.view} day={route.day} video={route.video} draft={route.draft} />
             : route.page === 'best-time' ? <BestTime />
+            : route.page === 'milestones' ? <Milestones role={me?.role ?? null} />
             : route.page === 'audit' ? <ChannelAudit key={route.channel} role={me?.role ?? null} channel={route.channel} video={route.video} />
             : route.page === 'optimize' && route.drafts ? <Drafts role={me?.role ?? null} open={route.draft} />
             : route.page === 'optimize' ? <Optimize role={me?.role ?? null} video={route.video} />

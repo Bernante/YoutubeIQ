@@ -20,9 +20,13 @@ test('each Research tab has its own link', () => {
 });
 
 test('the other pages open by their own link, with no redirect', () => {
-  for (const page of ['chat', 'feed', 'optimize', 'race-to-4k', 'calendar', 'best-time', 'audit', 'competitors', 'most-viewed', 'settings', 'channel-settings']) {
+  for (const page of ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'best-time', 'audit', 'competitors', 'most-viewed', 'settings', 'channel-settings']) {
     assert.deepEqual(parseRoute('#/' + page), { route: { page } }, page);
   }
+});
+
+test('the old link to Race to 4K opens Milestones', () => {
+  assert.deepEqual(parseRoute('#/race-to-4k'), { route: { page: 'milestones' }, redirect: '#/milestones' });
 });
 
 test('Optimize can open with one of my videos', () => {

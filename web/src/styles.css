@@ -878,3 +878,26 @@ button.best-cell { cursor: pointer; }
   .best-form { grid-template-columns: 1fr 1fr; }
   .best-form p { grid-column: 1 / -1; }
 }
+
+/* Milestones */
+.miles h3 { font: 600 16px/24px var(--display); }
+.miles-tiers { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0 24px; }
+.miles-tiers > div { padding: 16px; border-radius: 12px; background: var(--surface-2); }
+.miles-tiers .audit-categories { margin-top: 16px; }
+.miles .miles-or { margin-top: 16px; color: var(--muted); font-weight: 600; }
+.miles-reached { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+.miles .miles-connect { margin-top: 12px; }
+.miles-rules { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; padding-left: 18px; }
+.miles .miles-sources { margin-top: 12px; }
+.miles .miles-said:not(:empty) { margin-top: 12px; }
+.miles-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.miles-kind { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 12px; background: var(--surface-2); }
+.miles-count { font: 700 28px/36px var(--display); font-variant-numeric: tabular-nums; }
+.miles-kind ul { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.miles-kind li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.miles-kind li > span { display: flex; flex-direction: column; }
+.miles-kind small { color: var(--muted); }
+.miles-kind .btn { height: 32px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+.miles-kind > .btn { align-self: flex-start; }
+@media (max-width: 1100px) { .miles-kinds { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 767px) { .miles-tiers, .miles-kinds { grid-template-columns: 1fr; } }
