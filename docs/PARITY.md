@@ -183,8 +183,8 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | PO-35 Hidden settings with no options UI | Not copied | no setting is shown anywhere |
 | PO-36 Settings change tracking + live sync | Not copied | tracking part: reports to vidIQ, nothing a user sees; live settings: extension-youtube 01 |
 | PO-37 Options-redesign bundle (styling only) | Not copied | a style file, not a feature |
-| YT-01 Toolbar real-time channel stats bar | Own data | your-channel 07 |
-| YT-02 Toolbar stats settings modal | Same | your-channel 07 |
+| YT-01 Toolbar real-time channel stats bar | Own data | built in the app (your-channel 07): views 60 min, 48 h, 7 days, watch time, subscribers, from our checks every 15 minutes; on YouTube's own page: extension-youtube 08 |
+| YT-02 Toolbar stats settings modal | Same | built in the app (your-channel 07): which numbers show (at least 3), exact or rounded; no choice of refresh times |
 | YT-03 Monetization progress card | Own data | your-channel 09 |
 | YT-04 vidIQ toolbar menu (logo button) | Same | extension-youtube 08 |
 | YT-05 Credits balance in toolbar menu | Dropped | no plans, credits or affiliate program (DECISIONS #31) |

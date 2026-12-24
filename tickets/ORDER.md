@@ -29,7 +29,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 13 | Your channel | [Drafts and scheduling](your-channel/issues/04-drafts-and-scheduling.md) | done |
 | 14 | Your channel | [Calendar](your-channel/issues/05-calendar.md) | done |
 | 15 | Your channel | [Channel audit](your-channel/issues/06-channel-audit.md) | done |
-| 16 | Your channel | [Real-time stats](your-channel/issues/07-real-time-stats.md) | to do |
+| 16 | Your channel | [Real-time stats](your-channel/issues/07-real-time-stats.md) | done |
 | 17 | Your channel | [Best time to post](your-channel/issues/08-best-time-to-post.md) | to do |
 | 18 | Your channel | [Milestones and Partner Program progress](your-channel/issues/09-milestones-and-partner-program-progress.md) | to do |
 | 19 | Your channel | [Suggested competitors and quick track](your-channel/issues/11-suggested-competitors-and-quick-track.md) | to do |
