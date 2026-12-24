@@ -64,7 +64,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Description, tags, chapters, ad-risk note (SEO) | Own data | your-channel 03 |
 | AI Video Review | Own data | ai-tools 13 |
 | Drafts and upload | Same | built (your-channel 04): drafts with thumbnail and planned time, upload straight from the browser to YouTube, private or scheduled, can be continued; YouTube only (no TikTok, Threads, Facebook, LinkedIn or Pinterest); up to 256 GB instead of 2 GB |
-| Video audit | Own data | your-channel 06 |
+| Video audit | Own data | checks on each video built (your-channel 06): title, description, tags, chapters, retention; the suggested new title: ai-tools 02 |
 | Reviews | Same | ai-tools 14 |
 | Thumbnails page | Own data | page: thumbnails-video 03; no free source of AI-made pictures (DECISIONS #31) |
 | YT preview | Same | thumbnails-video 02 |
@@ -198,7 +198,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-13 Keyword Inspector | Own data | page and its Related, Matching terms and Questions lists built (keyword-extras 01); Compare built (keyword-extras 02); views per hour over time built (keyword-extras 03) |
 | YT-14 Competitors tool | Same | page built, rest your-channel 11 |
 | YT-15 Most Viewed (trending videos) tool | Own data | own-data 01: YouTube's US charts; Trending videos and Trending Shorts score the 60 fastest with our outlier rule |
-| YT-16 Channel Audit | Own data | numbers: `/api/my-channel/analytics` and `/traffic` (own-data 02), `/video-numbers` and the retention curve `/curve` (own-data 03); score and page: your-channel 06 |
+| YT-16 Channel Audit | Own data | built (your-channel 06): score with five categories and their rules, quick wins, videos to improve, 28 days against the 28 before; any public channel. Google gives no end screen clicks, so views from end screens. No playlists, high-res thumbnail check, sharing or image |
 | YT-17 AI Coach chat panel | Own data | ai-tools 08 |
 | YT-18 AI Coach limit / upgrade / connect-channel banners | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |
 | YT-19 AI Coach agent actions and artifacts (thumbnail, clip, script, composed video) | Own data | ai-tools 08 |
@@ -328,7 +328,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-56 Use vidIQ in ChatGPT and Claude (connect coachmark / MCP card) | Same | extension-studio 07 |
 | ST-57 Optimize your latest video (dashboard panel) | Own data | extension-studio 07 |
 | ST-58 vidIQ YouTube Education video (dashboard) | Dropped | their own video |
-| ST-59 Channel Audit button on dashboard | Same | your-channel 06 |
+| ST-59 Channel Audit button on dashboard | Same | page built (your-channel 06, `#/audit`); the button in Studio: extension-studio 07 |
 | ST-60 Studio left-nav vidIQ shortcuts | Same | extension-studio 07 |
 | ST-61 Injected vidIQ tabs (Content / Analytics / Community) | Same | extension-studio 07 |
 | ST-62 Mass CSV export of all own videos | Same | extension-studio 07 |

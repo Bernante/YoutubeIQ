@@ -78,6 +78,8 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 
 38. **Calendar (2026-12-24, your-channel 05, adds to #36):** an idea is a draft that is marked as one, so it becomes a draft without copying. Dragging our own plans saves at once; dragging a scheduled YouTube video only opens the confirm step. The server moves it only when YouTube still has the time the page showed, the new time is at least 5 minutes ahead, and the old one is too: in the last 5 minutes the video could go public just before our change, which would make it private again. The old time is not kept in History: it is shown in the confirm step and in the message afterwards. Days and times are always those of Manila.
 
+39. **Channel audit (2026-12-24, your-channel 06, adds to #31):** the score comes from fixed rules on public numbers only, so the same rules hold for my channel and any other. What can't be judged gets no points and leaves the 100, and is never counted as 0; under 3 of 5 categories there is no score. Percentages of change need at least 10 before. A number Google's reports don't have is named as missing, not estimated (end screen clicks).
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

@@ -60,7 +60,7 @@ Each ticket's acceptance list adds the details.
 | 03 | Optimize: video details and publishing | 02 (Optimize: list of my videos) | done |
 | 04 | Drafts and scheduling | 03 (Optimize: video details and publishing) | done |
 | 05 | Calendar | 04 (Drafts and scheduling) | done |
-| 06 | Channel audit | 02 (Optimize: list of my videos) | ready-for-agent |
+| 06 | Channel audit | 02 (Optimize: list of my videos) | done |
 | 07 | Real-time stats | 02 (Optimize: list of my videos) | ready-for-agent |
 | 08 | Best time to post | 05 (Calendar), 06 (Channel audit) | ready-for-agent |
 | 09 | Milestones and Partner Program progress | 06 (Channel audit) | ready-for-agent |
