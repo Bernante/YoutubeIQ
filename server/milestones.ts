@@ -85,7 +85,7 @@ function rolling(days: Map<string, number>, end: string, window: number, first: 
   const inside = [...days].filter(([day]) => day > plus(end, -window) && day <= end), now = sum(inside.map(([, x]) => x));
   if (!first) return { now, pace: { why: 'There is no public video yet.' } };
   if (first > plus(end, 1 - PACE_DAYS)) {
-    return { now, pace: { why: `Too little data for a date: your first public video came out on ${text(first)}, and a pace takes ${PACE_DAYS} full days. From about ${text(plus(first, PACE_DAYS - 1 + LATE_DAYS))} on it can be said.` } };
+    return { now, pace: { why: `Too little data for a date: your first public video came out on ${text(first)}, and a pace takes ${PACE_DAYS} full days. The first date can come around ${text(plus(first, PACE_DAYS - 1 + LATE_DAYS))}.` } };
   }
   const recent = inside.filter(([day, x]) => day > plus(end, -PACE_DAYS) && x > 0), gained = sum(recent.map(([, x]) => x)), perDay = gained / PACE_DAYS;
   if (down(gained) <= 0) return { now, pace: { why: `${gained > 0 ? 'Hardly any' : 'No'} ${what} in the last ${PACE_DAYS} days, so there is no date.` } };
@@ -182,7 +182,7 @@ export function createMilestones(deps: {
     if (!points.length) return { why: 'Too little data for a date: add your channel on Competitors, so its subscribers are counted every day.' };
     const start = plus(today, -PACE_DAYS), from = points.findLast((p) => p.day <= start);
     if (!from) {
-      return { why: `Too little data for a date: youtubeIQ has counted your subscribers since ${text(points[0].day)}, and a pace takes ${PACE_DAYS} days. From about ${text(plus(points[0].day, PACE_DAYS))} on it can be said.` };
+      return { why: `Too little data for a date: youtubeIQ has counted your subscribers since ${text(points[0].day)}, and a pace takes ${PACE_DAYS} days. The first date can come around ${text(plus(points[0].day, PACE_DAYS))}.` };
     }
     const gained = now - from.count, length = (Date.parse(today) - Date.parse(from.day)) / DAY, perDay = gained / length;
     const said = `${n(gained)} more in the last ${length} days`;
