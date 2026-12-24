@@ -10,6 +10,7 @@ import { ChannelAudit } from './ChannelAudit.tsx';
 import { ChannelSettings } from './ChannelSettings.tsx';
 import { Competitors } from './Competitors.tsx';
 import { Drafts } from './Drafts.tsx';
+import { Feed } from './Feed.tsx';
 import { KeywordBox } from './KeywordBox.tsx';
 import { LiveStats } from './LiveStats.tsx';
 import { Milestones } from './Milestones.tsx';
@@ -25,7 +26,7 @@ type NavItem = { page: Route['page']; label: string; icon: LucideIcon; soon?: st
 
 const NAV: NavItem[] = [
   { page: 'chat', label: 'New Chat', icon: MessageSquarePlus, soon: 'The AI coach (A6) comes in a later ticket.' },
-  { page: 'feed', label: 'Feed', icon: Rss, soon: 'The Feed arrives in Week 2 and then becomes the home page.' },
+  { page: 'feed', label: 'Feed', icon: Rss },
   { page: 'optimize', label: 'Optimize', icon: Sparkles },
   { page: 'research', label: 'Research', icon: Telescope },
   { page: 'milestones', label: 'Milestones', icon: Trophy },
@@ -179,7 +180,7 @@ export function App() {
   return (
     <div className="shell">
       <div className="rail">
-        <a className="rail-mark" href="#/research/for-you" aria-label="youtubeIQ home">IQ</a>
+        <a className="rail-mark" href="#/feed" aria-label="youtubeIQ home">IQ</a>
         <a className="rail-btn" href="#/research/for-you" aria-label="New research" title="New research"><Plus size={18} aria-hidden /></a>
       </div>
       <nav className="sidebar" aria-label="Main">
@@ -203,6 +204,7 @@ export function App() {
         <LiveStats role={me?.role ?? null} />
         <main className="content">
           {route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} breakout={route.breakout} role={me?.role ?? null} />
+            : route.page === 'feed' ? <Feed role={me?.role ?? null} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} add={route.add} versus={route.versus} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
             : route.page === 'calendar' ? <Calendar role={me?.role ?? null} view={route.view} day={route.day} video={route.video} draft={route.draft} />

@@ -80,7 +80,7 @@ test('daily cleanup expires old stats and cache rows, keeps user data, and allow
   assert.deepEqual((await db.all('SELECT cache_key FROM keyword_cache')).map((r) => r.cache_key), ['boundary']);
   assert.deepEqual((await db.all('SELECT video_id FROM alerts')).map((r) => r.video_id), ['recent']);
   assert.equal((await db.get('SELECT keyword FROM saved_keywords'))?.keyword, 'tutorial');
-  assert.equal((await db.get('SELECT value FROM settings'))?.value, 'US');
+  assert.equal((await db.get("SELECT value FROM settings WHERE key = 'region'"))?.value, 'US');
 
   await h.close(); // the database folder opens in one app at a time
   const reopened = await startTestApp({ dataDir, now: h.clock.now().toISOString(), fixtures });

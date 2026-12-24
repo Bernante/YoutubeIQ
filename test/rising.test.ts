@@ -104,8 +104,8 @@ test('the daily snapshot costs 1 unit per 50 videos (each video once) and never 
   const before = h.calls.length;
   const run = await h.app.jobs.run('daily');
   const asked = h.calls.slice(before).map((c) => new URL(c.url).pathname);
-  assert.equal(run.units, 1); // 50 videos: one videos.list
-  assert.deepEqual(asked.filter((p) => p.startsWith('/youtube/')), ['/youtube/v3/videos']);
+  assert.deepEqual(asked.filter((p) => p.startsWith('/youtube/')), ['/youtube/v3/videos', '/youtube/v3/channels']); // 50 videos: one videos.list
+  assert.equal(run.units, 2); // the other one: the Feed asks for the numbers of channels it may suggest
   assert.equal((await rising()).keywords.length, 6);
 });
 

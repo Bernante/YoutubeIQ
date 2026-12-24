@@ -6,7 +6,7 @@ import { median } from './outliers.ts';
 import type { Searches } from './searches.ts';
 import type { Store } from './store.ts';
 import { isShort } from './tracker.ts';
-import { checks, used } from './video-text.ts';
+import { checks, used, type Details } from './video-text.ts';
 import { NoAccessError, YouTubeError, type ChannelInfo, type VideoInfo, type YouTube } from './youtube.ts';
 
 const DAY = 86_400_000;
@@ -37,7 +37,7 @@ type Key = keyof typeof RULES;
 type Category = { key: Key; name: string; rule: string; of: number; points: number | null; number: string | null; note: string | null };
 
 type Kind = 'title' | 'description' | 'tags' | 'chapters' | 'retention';
-type Fix = { kind: Kind; text: string };
+export type Fix = { kind: Kind; text: string };
 type Facts = Pick<VideoInfo, 'id' | 'title' | 'thumbnail' | 'publishedAt' | 'views' | 'likes' | 'comments'> & { type: 'long' | 'short'; checks: number; fixes: Fix[] };
 type Kept = { channel: Omit<ChannelInfo, 'uploadsPlaylist'>; videos: Facts[]; more: boolean; updatedAt: string };
 
@@ -52,18 +52,26 @@ const count = (x: number, one: string) => `${n(x)} ${one}${x === 1 ? '' : 's'}`;
 const percent = (x: number) => (x > 0 && x < 0.1 ? 'less than 0.1%' : `${Math.round(x * 10) / 10}%`);
 const daysAgo = (days: number) => (days === 0 ? 'today' : `${count(days, 'day')} ago`);
 const sum = (all: number[]) => all.reduce((a, b) => a + b, 0);
-const compare = (now: number | null, before: number | null, enough = (before ?? 0) >= MIN_BASE): Compared =>
+export const compare = (now: number | null, before: number | null, enough = (before ?? 0) >= MIN_BASE): Compared =>
   ({ now, before, change: enough && now !== null && before ? Math.round(((now - before) / before) * 100) : null });
+
+/** What the description and the tags lack, by the Optimize checklist. */
+export function lacks(v: Details): Fix[] {
+  const all = checks(v, 0), letters = used(v, 'description');
+  const fixes: (Fix | false)[] = [
+    !all.description[0].ok && { kind: 'description', text: letters ? `Short description: ${count(letters, 'character')}, more than 300 is better` : 'No description' },
+    !all.tags[0].ok && { kind: 'tags', text: v.tags.length ? `Few tags: ${count(v.tags.length, 'tag')}, 10 or more is better` : 'No tags' },
+  ];
+  return fixes.filter((f) => f !== false);
+}
 
 /** The Optimize checklist on one video, as far as this score uses it. */
 function facts(v: VideoInfo): Facts {
   const all = checks(v, v.durationSec), type = isShort(v.durationSec) ? 'short' as const : 'long' as const;
   const chapters = type === 'long' && v.durationSec > 0; // 0: a live stream or unknown
-  const letters = { title: used(v, 'title'), description: used(v, 'description') };
   const fixes: (Fix | false)[] = [
-    !all.title[0].ok && { kind: 'title', text: `Title of ${count(letters.title, 'character')}: 20 to 60 is best` },
-    !all.description[0].ok && { kind: 'description', text: letters.description ? `Short description: ${count(letters.description, 'character')}, more than 300 is better` : 'No description' },
-    !all.tags[0].ok && { kind: 'tags', text: v.tags.length ? `Few tags: ${count(v.tags.length, 'tag')}, 10 or more is better` : 'No tags' },
+    !all.title[0].ok && { kind: 'title', text: `Title of ${count(used(v, 'title'), 'character')}: 20 to 60 is best` },
+    ...lacks(v),
     chapters && !all.chapters.every((c) => c.ok) && { kind: 'chapters', text: 'No chapters that YouTube accepts' },
   ];
   const { id, title, thumbnail, publishedAt, views, likes, comments } = v;

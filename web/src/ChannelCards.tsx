@@ -189,7 +189,7 @@ function growth(label: string, week: number | null, month: number | null): strin
 }
 
 /** Why a channel is suggested: "2 videos in your searches “ai agents”, “claude code” · your topic: AI agents". */
-function whyText({ videos, searches, topics }: NonNullable<FoundChannel['why']>): string {
+export function whyText({ videos, searches, topics }: NonNullable<FoundChannel['why']>): string {
   const named = searches.slice(0, 3).map((s) => `“${s}”`).join(', ') + (searches.length > 3 ? ` and ${searches.length - 3} more` : '');
   return `${videos} ${videos === 1 ? 'video' : 'videos'} in your ${searches.length === 1 ? 'search' : 'searches'} ${named}` + (topics.length ? ` · your ${topics.length === 1 ? 'topic' : 'topics'}: ${topics.join(', ')}` : '');
 }
@@ -252,7 +252,7 @@ function ChannelCard({ channel: c, track, dismiss }: { channel: FoundChannel; tr
   );
 }
 
-function TrackButton({ title, track }: { title: string; track: () => Promise<void> }) {
+export function TrackButton({ title, track }: { title: string; track: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   async function click() {
     setBusy(true);

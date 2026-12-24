@@ -7,8 +7,14 @@ test('old Outliers and Keywords links redirect to their Research tabs', () => {
   assert.deepEqual(parseRoute('#/keywords'), { route: { page: 'research', tab: 'keywords' }, redirect: '#/research/keywords' });
 });
 
-test('an empty, bare or unknown link opens Research on the For You tab', () => {
-  for (const hash of ['', '#', '#/', '#/research', '#/nope', '#/research/nope', '#/constructor', '#/__proto__', '#/research/toString']) {
+test('an empty or unknown link opens the Feed, the home page', () => {
+  for (const hash of ['', '#', '#/', '#/nope', '#/constructor', '#/__proto__']) {
+    assert.deepEqual(parseRoute(hash), { route: { page: 'feed' }, redirect: '#/feed' }, hash);
+  }
+});
+
+test('Research without a tab, or with an unknown one, opens on For You', () => {
+  for (const hash of ['#/research', '#/research/nope', '#/research/toString']) {
     assert.deepEqual(parseRoute(hash), { route: { page: 'research', tab: 'for-you' }, redirect: '#/research/for-you' }, hash);
   }
 });
@@ -75,10 +81,10 @@ test('Breakout channels have their own link, which keeps the phrase and only wor
     ['#/research/channels?view=breakout', '#/research/channels?view=breakout&q=c%20%26%20a', '#/research/channels?q=c%20%26%20a', '#/research/channels']);
 });
 
-test('links to pages that are gone open Research > For You', () => {
+test('links to pages that are gone open the Feed', () => {
   for (const path of ['plans', 'plans?step=plans', 'learn', 'learn/c1', 'learn/c1/l1', 'subscribers', 'affiliates', 'coaching', '1on1-coaching', 'coach-matching', 'coach-matching/directory', 'coach-matching/results/x1',
     'settings/mcp', 'settings/plans', 'boost', 'refer-a-friend', 'dashboard', 'onboarding', 'welcome']) {
-    assert.deepEqual(parseRoute('#/' + path), { route: { page: 'research', tab: 'for-you' }, redirect: '#/research/for-you' }, path);
+    assert.deepEqual(parseRoute('#/' + path), { route: { page: 'feed' }, redirect: '#/feed' }, path);
   }
 });
 
