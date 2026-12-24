@@ -19,6 +19,7 @@ import { createGroq } from './groq.ts';
 import { createJobs } from './jobs.ts';
 import { createKeywords } from './keywords.ts';
 import { createLiveStats } from './live-stats.ts';
+import { createMilestones } from './milestones.ts';
 import { createMyChannel } from './my-channel.ts';
 import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
 import { createOptimize } from './optimize.ts';
@@ -197,6 +198,7 @@ export function createApp(deps: AppDeps) {
   const audit = createChannelAudit({ store, youtube, channels, searches, analytics, myChannel, now: deps.now });
   const postingTimes = createPostingTimes({ channels, tracker, searches, analytics, myChannel, now: deps.now });
   const liveStats = createLiveStats({ store, youtube, channels, searches, analytics, myChannel, quota, stopAt: quotaWarnLevel(deps.env), now: deps.now });
+  const milestones = createMilestones({ youtube, channels, searches, analytics, optimize, liveStats, now: deps.now });
   const videoEditor = createVideoEditor({ store, analytics, myChannel, myYoutube, optimize, audit, fetch: deps.fetch, now: deps.now });
   const drafts = createDrafts({ store, env: deps.env, analytics, channels, myYoutube, optimize, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
@@ -303,6 +305,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/live-stats') return sendJson(res, 200, await liveStats.read()); // the extension reads it too
     if (req.method === 'POST' && path === '/api/settings/live-stats') return sendJson(res, 200, await liveStats.setDisplay(await readJson(req)));
     if (req.method === 'GET' && path === '/api/best-time') return sendJson(res, 200, await postingTimes.read()); // the extension reads it too
+    if (req.method === 'GET' && path === '/api/milestones') return sendJson(res, 200, await milestones.read()); // the Feed and the extension read it too
     if (req.method === 'GET' && path === '/api/audit') return sendJson(res, 200, await audit.read(url.searchParams.get('channel') ?? ''));
     if (req.method === 'POST' && path === '/api/audit/refresh') return sendJson(res, 200, await audit.read(String((await readJson(req)).channel ?? ''), true));
     if (req.method === 'GET' && path === '/api/drafts') return sendJson(res, 200, await drafts.list());

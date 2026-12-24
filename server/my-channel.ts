@@ -12,7 +12,7 @@ import { NoAccessError, YouTubeError, type CaptionTrack, type VideoInfo, type Yo
 
 const DAY = 86_400_000;
 /** YouTube counts the last days late: reports end at the last day it has counted, at most this many days ago. */
-const LATE_DAYS = 3;
+export const LATE_DAYS = 3;
 /** Since this day YouTube counts a view from the first frame, so `views` runs higher; `engagedViews` did not change. */
 const VIEWS_CHANGED = '2026-08-27';
 const BEFORE_YOUTUBE = '2005-01-01'; // a report from here on covers a video's whole life

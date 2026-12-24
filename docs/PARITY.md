@@ -24,13 +24,13 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Feature | Rating | Status |
 |---|---|---|
 | Home Feed (inbox of cards) | Own data | your-channel 10 |
-| Channel stats header with milestone progress | Same | your-channel 09 |
-| Milestones / achievements cards | Same | your-channel 09 |
+| Channel stats header with milestone progress | Same | built on Milestones (your-channel 09, `/api/milestones`): count and a bar from the last milestone to the next; on the Feed: your-channel 10 |
+| Milestones / achievements cards | Same | built (your-channel 09): subscribers, views, uploads, likes, hours watched and comments, each with its day when it is known; cards on the Feed: your-channel 10 |
 | Latest Video (launch window) card | Same | your-channel 10 |
 | Suggested Competitors card | Own data | data: own-data 01 (`/api/channels/suggested`: channels that come up most in the keyword searches of the last 30 days, not tracked yet); in the channel picker on Competitors; card: your-channel 10 |
 | Trending Keyword card | Own data | data: keyword-extras 03 (`/api/keywords/trending`): the followed keyword whose views per hour grew most in 7 days, with score, growth and line; card: your-channel 10 |
 | Other feed card types | Own data | your-channel 10 |
-| Race to 4K | Own data (progress bar yes; the contest is theirs) | your-channel 09 |
+| Race to 4K | Own data (progress bar yes; the contest is theirs) | built as page Milestones (your-channel 09): both steps of YouTube's Partner Program with YouTube's own limits, those from 1 February 2027 too, and a date at the pace of the last 28 days; no contest, leaderboard or prizes |
 | 2026 Wrapped | Own data (from your own Analytics) | your-channel 12 |
 | YouTube Journey | Same | your-channel 12 |
 | Daily Video Ideas | Own data | ai-tools 06 |
@@ -185,7 +185,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | PO-37 Options-redesign bundle (styling only) | Not copied | a style file, not a feature |
 | YT-01 Toolbar real-time channel stats bar | Own data | built in the app (your-channel 07): views 60 min, 48 h, 7 days, watch time, subscribers, from our checks every 15 minutes; on YouTube's own page: extension-youtube 08 |
 | YT-02 Toolbar stats settings modal | Same | built in the app (your-channel 07): which numbers show (at least 3), exact or rounded; no choice of refresh times |
-| YT-03 Monetization progress card | Own data | your-channel 09 |
+| YT-03 Monetization progress card | Own data | built in the app (your-channel 09, `/api/milestones`); on YouTube's own page: extension-youtube 08 |
 | YT-04 vidIQ toolbar menu (logo button) | Same | extension-youtube 08 |
 | YT-05 Credits balance in toolbar menu | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | YT-06 UI language switcher + translation issue report (YouTube menu) | Same | extension-youtube 16 |
@@ -193,7 +193,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-08 Notifications feed (Your feed / For You) | Own data | your-channel 10 |
 | YT-09 Google Search profile promo card (YouTube feed) | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only; Google's program for larger channels) |
 | YT-10 Connect-channel prompt (YouTube) | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |
-| YT-11 Achievements | Same | your-channel 09 |
+| YT-11 Achievements | Same | milestones with their days and a picture to download built in the app (your-channel 09); nothing is posted; no "top N% of creators": YouTube gives no such number; top months and videos: your-channel 12 |
 | YT-12 Tools modal (full-screen vidIQ tools) | Same | extension-youtube 08 |
 | YT-13 Keyword Inspector | Own data | page and its Related, Matching terms and Questions lists built (keyword-extras 01); Compare built (keyword-extras 02); views per hour over time built (keyword-extras 03) |
 | YT-14 Competitors tool | Same | page built, rest your-channel 11 |

@@ -5,7 +5,7 @@ import { VIEWS, type View } from './calendar.ts';
 export const TABS = ['for-you', 'keywords', 'videos', 'shorts', 'channels', 'thumbnails'] as const;
 export type Tab = (typeof TABS)[number];
 
-export const PAGES = ['chat', 'feed', 'optimize', 'race-to-4k', 'calendar', 'best-time', 'audit', 'competitors', 'most-viewed', 'settings', 'channel-settings'] as const;
+export const PAGES = ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'best-time', 'audit', 'competitors', 'most-viewed', 'settings', 'channel-settings'] as const;
 export type OtherPage = (typeof PAGES)[number];
 
 export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string };
@@ -70,6 +70,7 @@ export function parseRoute(hash: string): { route: Route; redirect?: string } {
   if (page === 'optimize' && tab === undefined && params.get('view') === 'drafts') return { route: { page, drafts: true } };
   if ((PAGES as readonly string[]).includes(page) && tab === undefined) return { route: { page: page as OtherPage } };
   if (page === 'research' && (TABS as readonly string[]).includes(tab)) return { route: { page, tab: tab as Tab, ...(q ? { q } : {}), ...(terms.length ? { terms } : {}), ...(similar ? { similar } : {}), ...(breakout ? { breakout } : {}) } };
+  if (page === 'race-to-4k') return { route: { page: 'milestones' }, redirect: '#/milestones' }; // its name before your-channel 09
   if (page === 'settings' && !GONE_SETTINGS.includes(tab)) return { route: { page }, redirect: '#/settings' };
   const to = Object.hasOwn(OLD, page) ? OLD[page] : HOME; // hasOwn: #/constructor must not reach Object's prototype
   return { route: { page: 'research', tab: to }, redirect: '#/research/' + to };

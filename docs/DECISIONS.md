@@ -92,6 +92,12 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **A peak must be more than luck.** On 819 real videos of 20 channels the hour of publishing made no difference that chance doesn't make too (`docs/calibration.md`). So a block is only called a peak when chance would hardly ever make one on the whole map, and "No time stands out" is a normal answer.
    - Counts are kept for 30 days (#7), so my own map covers about the last 4 weeks. YouTube Studio's chart "When your viewers are on YouTube" is not in any API; it goes in front of both maps once the extension can read it (extension-studio 05).
 
+42. **Milestones and Partner Program (2026-12-25, your-channel 09, adds to #31):** the page is called Milestones, not "Race to 4K": that is the name of vidIQ's contest, and 4,000 hours stop being the limit soon.
+   - **Limits from YouTube's own help pages**, read on 2026-12-25 and dated on the page: 500 subscribers, 3 uploads in 90 days and 3,000 hours or 3 million Shorts views for the first step; 1,000 subscribers and 4,000 hours or 10 million Shorts views for the full program. **From 1 February 2027 new channels need 8,000 hours or 20 million Shorts views** for the full one. Both show until then, and a date after that day goes by the new limit. They stand at the top of `server/milestones.ts`.
+   - **What counts** is as near as YouTube Analytics lets us come: videos that are public now, hours without Shorts and without views from ads, engaged Shorts views from the Shorts feed only. YouTube also drops playbacks of low quality, which no report shows, so YouTube Studio stays the official count and can be lower.
+   - **A date** needs 28 full days since the first public video with something watched on at least 7 of them, or 28 days of our own daily subscriber counts and at least 10 new ones. It allows for the hours that get older than 365 days. A date more than 2 years away is not given.
+   - **The day of a milestone** comes from YouTube Analytics day by day, else from our own daily counts when we saw it happen, else the page says that it isn't known. Nothing is stored for it.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.
