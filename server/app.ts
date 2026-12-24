@@ -18,6 +18,7 @@ import { createForYou } from './for-you.ts';
 import { createGroq } from './groq.ts';
 import { createJobs } from './jobs.ts';
 import { createKeywords } from './keywords.ts';
+import { createLiveStats } from './live-stats.ts';
 import { createMyChannel } from './my-channel.ts';
 import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
 import { createOptimize } from './optimize.ts';
@@ -193,6 +194,7 @@ export function createApp(deps: AppDeps) {
   const myChannel = createMyChannel({ analytics, channels, tracker, searches, youtube, myYoutube, now: deps.now });
   const optimize = createOptimize({ store, searches, channels, analytics, myChannel, now: deps.now });
   const audit = createChannelAudit({ store, youtube, channels, searches, analytics, myChannel, now: deps.now });
+  const liveStats = createLiveStats({ store, youtube, channels, searches, analytics, myChannel, quota, stopAt: quotaWarnLevel(deps.env), now: deps.now });
   const videoEditor = createVideoEditor({ store, analytics, myChannel, myYoutube, optimize, audit, fetch: deps.fetch, now: deps.now });
   const drafts = createDrafts({ store, env: deps.env, analytics, channels, myYoutube, optimize, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
@@ -296,6 +298,8 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'POST' && myVideo?.[2] === '/schedule') return sendJson(res, 200, await videoEditor.reschedule(myVideo[1], await readJson(req)));
     const oldPicture = req.method === 'GET' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/history\/(\d{1,15})\/picture$/);
     if (oldPicture) return sendPicture(res, await videoEditor.oldPicture(oldPicture[1], Number(oldPicture[2])));
+    if (req.method === 'GET' && path === '/api/live-stats') return sendJson(res, 200, await liveStats.read()); // the extension reads it too
+    if (req.method === 'POST' && path === '/api/settings/live-stats') return sendJson(res, 200, await liveStats.setDisplay(await readJson(req)));
     if (req.method === 'GET' && path === '/api/audit') return sendJson(res, 200, await audit.read(url.searchParams.get('channel') ?? ''));
     if (req.method === 'POST' && path === '/api/audit/refresh') return sendJson(res, 200, await audit.read(String((await readJson(req)).channel ?? ''), true));
     if (req.method === 'GET' && path === '/api/drafts') return sendJson(res, 200, await drafts.list());
@@ -449,6 +453,7 @@ export function createApp(deps: AppDeps) {
     quota,
     ai,
     jobs,
+    liveStats,
     store,
     close: () => new Promise<void>((resolve) => server.close(() => resolve(store.close()))),
   };

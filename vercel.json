@@ -5,10 +5,12 @@
   "regions": ["icn1"],
   "functions": {
     "api/index.ts": { "maxDuration": 60, "includeFiles": "dist/index.html" },
-    "api/hourly.ts": { "maxDuration": 300, "experimentalTriggers": [{ "type": "schedule/v1beta" }] }
+    "api/hourly.ts": { "maxDuration": 300, "experimentalTriggers": [{ "type": "schedule/v1beta" }] },
+    "api/live.ts": { "maxDuration": 60, "experimentalTriggers": [{ "type": "schedule/v1beta" }] }
   },
   "schedules": {
-    "hourly": { "schedule": "0 * * * *", "function": "api/hourly" }
+    "hourly": { "schedule": "0 * * * *", "function": "api/hourly" },
+    "live": { "schedule": "*/15 * * * *", "function": "api/live" }
   },
   "routes": [
     { "src": "/(api|auth)/.*", "dest": "/api/index" },
