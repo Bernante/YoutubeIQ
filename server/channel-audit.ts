@@ -1,5 +1,6 @@
 import { PRIVATE_CACHE, type Analytics, type ReportQuery } from './analytics.ts';
 import { ChannelNotFoundError, parseChannelInput, type Channels } from './channels.ts';
+import { MIN_BASE } from './compare.ts';
 import { table, type MyChannel } from './my-channel.ts';
 import { median } from './outliers.ts';
 import type { Searches } from './searches.ts';
@@ -23,7 +24,6 @@ const MIN_CATEGORIES = 3; // fewer say too little about a whole channel
 /** Points for a last video at most this many days old; older: none. */
 const RECENCY: [days: number, points: number][] = [[7, 15], [14, 11], [30, 6], [60, 3]];
 const MIN_WATCHED = 50, MIN_WATCHED_VIDEOS = 3, LOW_RETENTION = 0.75;
-const MIN_BEFORE = 10; // a percentage of fewer than this is chance
 
 export const RULES = {
   consistency: { name: 'Upload consistency', of: 20, rule: `The share of the last ${WEEKS} weeks with at least one new public video; every week gives all points. A younger channel is judged by the weeks since its first video, from ${MIN_DAYS} days on; one whose 50 newest videos don't go back ${WEEKS} weeks by the weeks they cover.` },
@@ -52,7 +52,7 @@ const count = (x: number, one: string) => `${n(x)} ${one}${x === 1 ? '' : 's'}`;
 const percent = (x: number) => (x > 0 && x < 0.1 ? 'less than 0.1%' : `${Math.round(x * 10) / 10}%`);
 const daysAgo = (days: number) => (days === 0 ? 'today' : `${count(days, 'day')} ago`);
 const sum = (all: number[]) => all.reduce((a, b) => a + b, 0);
-const compare = (now: number | null, before: number | null, enough = (before ?? 0) >= MIN_BEFORE): Compared =>
+const compare = (now: number | null, before: number | null, enough = (before ?? 0) >= MIN_BASE): Compared =>
   ({ now, before, change: enough && now !== null && before ? Math.round(((now - before) / before) * 100) : null });
 
 /** The Optimize checklist on one video, as far as this score uses it. */
@@ -239,7 +239,7 @@ export function createChannelAudit(deps: {
       })),
     ]);
 
-    const old = previous.views ? previous : null, enough = current.views >= MIN_BEFORE && previous.views >= MIN_BEFORE;
+    const old = previous.views ? previous : null, enough = current.views >= MIN_BASE && previous.views >= MIN_BASE;
     const numbers = !current.views ? null : {
       views: compare(current.views, old && old.views), minutes: compare(Math.round(current.minutes), old && Math.round(old.minutes)),
       subscribersGained: compare(current.subscribersGained, old && old.subscribersGained), subscribersLost: compare(current.subscribersLost, old && old.subscribersLost),

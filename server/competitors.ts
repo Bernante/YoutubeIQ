@@ -9,6 +9,8 @@ const MAX_COMPARED = 50;
 const SUGGESTED = 10;
 /** Name in the settings table: the channel IDs I don't want suggested. */
 const DISMISSED = 'suggestions_dismissed';
+/** What the cache key of a search on Videos or Shorts begins with. */
+const OUTLIERS = /^outliers:(video|short):/;
 /** Set once I skipped the first steps. */
 const SKIPPED = 'setup_skipped';
 
@@ -61,10 +63,12 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
   async function pastSearches() {
     const rows = await store.all<{ cache_key: string; payload: string }>(
       "SELECT cache_key, payload FROM keyword_cache WHERE cache_key LIKE 'search:%' OR cache_key LIKE 'outliers:video:%' OR cache_key LIKE 'outliers:short:%' ORDER BY cache_key");
-    return rows.map(({ cache_key, payload }) => {
+    // "Similar" searches the words of one video, which is nothing I typed.
+    const similar = new Set((await store.all<{ payload: string }>("SELECT payload FROM keyword_cache WHERE cache_key LIKE 'similar:%'")).map((r) => JSON.parse(r.payload).phrase));
+    return rows.filter((r) => !r.cache_key.startsWith('outliers:') || !similar.has(r.cache_key.replace(OUTLIERS, ''))).map(({ cache_key, payload }) => {
       const { ids = [], channelIds = [] }: { ids?: string[]; channelIds?: string[] } = JSON.parse(payload); // searches from before the channels were kept have none
-      return { phrase: cache_key.replace(/^(search|outliers:(video|short)):/, ''), found: channelIds.map((channelId, i) => ({ channelId, video: ids[i] })) };
-    }).filter((s) => !s.phrase.includes('|')); // "Similar" asks for the words of one video, not for something I typed
+      return { phrase: cache_key.replace(OUTLIERS, '').replace(/^search:/, ''), found: channelIds.map((channelId, i) => ({ channelId, video: ids[i] })) };
+    });
   }
 
   /**
@@ -77,7 +81,7 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
     const ideas = await store.all<{ keyword: string; topic: string }>('SELECT keyword, topic FROM for_you_ideas');
     /** My topics that a phrase is about: it holds the topic's words, or For you made it from that topic. */
     const topicsOf = (phrase: string) => topics.filter((topic) => normalize(topic).split(' ').every((w) => phrase.split(' ').includes(w)) || ideas.some((i) => i.keyword === phrase && i.topic === topic));
-    const dismissed = (await readSetting<string[]>(store, DISMISSED)) ?? [];
+    const dismissed = new Set((await readSetting<string[]>(store, DISMISSED)) ?? []);
     const without = new Set([...(await channels.list()).channels.map((c) => c.id), ...dismissed]);
     const seen = new Map<string, { videos: Set<string>; searches: Set<string> }>();
     for (const { phrase, found } of await pastSearches()) {
@@ -94,10 +98,10 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
     const best = [...why].sort(([, a], [, b]) => b.topics.length - a.topics.length || b.searches.length - a.searches.length || b.videos - a.videos)
       .slice(0, SUGGESTED + 1).map(([id]) => id); // one more: my own channel may be in it
     const found = await channels.numbers(best);
-    return { channels: found.filter((c) => !c.isMine).slice(0, SUGGESTED).map(({ isMine, ...c }) => ({ ...c, why: why.get(c.id)! })), dismissed: dismissed.length };
+    return { channels: found.filter((c) => !c.isMine).slice(0, SUGGESTED).map(({ isMine, ...c }) => ({ ...c, why: why.get(c.id)! })), dismissed: dismissed.size };
   }
 
-  /** Keeps a channel out of the suggestions. One statement, so two clicks at once both count. */
+  /** Keeps a channel out of the suggestions. Added in the database, so two dismissed at once both count. */
   async function dismiss(id: unknown) {
     if (typeof id !== 'string' || !CHANNEL_ID.test(id)) throw new InputError('Send { "id": "<channel ID>" }');
     await restore(id);

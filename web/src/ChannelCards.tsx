@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpDown, Check, Plus, X } from 'lucide-react';
 import { BREAKOUT } from '../../server/breakout.ts';
 import { api, quotaChanged, SEARCH_COST } from './api.ts';
@@ -58,8 +58,9 @@ function useChannels(path: string, onTracked?: () => void) {
   const [found, setFound] = useState<Found | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [trackError, setTrackError] = useState<string | null>(null);
-  const load = (signal?: AbortSignal) => api<Found>('GET', path, undefined, signal)
-    .then((d) => { setFound(d); setError(null); quotaChanged(); }, (e: Error) => { if (e.name !== 'AbortError') setError(e.message); });
+  const asked = useRef(0);
+  const load = (signal?: AbortSignal, nth = ++asked.current) => api<Found>('GET', path, undefined, signal)
+    .then((d) => { if (nth !== asked.current) return; /* a later one is on its way */ setFound(d); setError(null); quotaChanged(); }, (e: Error) => { if (e.name !== 'AbortError') setError(e.message); });
   useEffect(() => {
     const ctrl = new AbortController();
     setFound(null);

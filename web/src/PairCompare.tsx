@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { PERIODS as DAYS, type Pair, type Period } from '../../server/compare.ts';
+import { dayText, PERIODS as DAYS, type Pair, type Period } from '../../server/compare.ts';
 import type { Competitors } from '../../server/competitors.ts';
 import { api, type Channel } from './api.ts';
 import { MINE } from './ChannelPicker.tsx';
@@ -12,7 +12,6 @@ type Shown = 'views' | 'subscribers';
 const whole = (x: number) => x.toLocaleString('en-US');
 const gain = (x: number) => x.toLocaleString('en-US', { signDisplay: 'exceptZero', maximumFractionDigits: 1 });
 const percent = (x: number) => gain(x) + '%';
-const dayText = (day: string) => new Date(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 /** From here on YouTube gives subscribers in 3 digits only. */
 const ROUNDED_FROM = 1_000;
 
@@ -24,12 +23,13 @@ export function PairCompare({ others, versus, asked, colors }: { others: Channel
   const [metric, setMetric] = useState<Shown>('views');
   const ref = useRef<HTMLElement>(null);
   useEffect(() => { if (asked) ref.current?.scrollIntoView({ block: 'nearest' }); }, [asked, versus, data === null]);
+  const tracked = others.some((c) => c.id === versus);
   useEffect(() => {
     const ctrl = new AbortController();
     api<PairAnswer>('GET', '/api/competitors/pair?with=' + versus, undefined, ctrl.signal)
       .then((d) => { setData(d); setError(null); }, (e: Error) => { if (e.name !== 'AbortError') { setData(null); setError(e.message); } });
     return () => ctrl.abort();
-  }, [versus]);
+  }, [versus, tracked]);
 
   const loading = data !== null && data.other.id !== versus;
   const color = (data && colors.get(data.other.id)) ?? '#9ca8ff';
@@ -37,8 +37,8 @@ export function PairCompare({ others, versus, asked, colors }: { others: Channel
     <section ref={ref} className="pair card" aria-label="Compare with one competitor">
       <header className="card-head">
         <h2>You against one competitor</h2>
-        <select className="dropdown" value={others.some((c) => c.id === versus) ? versus : ''} onChange={(e) => location.replace(competitorsLink({ versus: e.target.value }))} aria-label="Competitor to compare with">
-          {!others.some((c) => c.id === versus) && <option value="" disabled>Pick a competitor</option>}
+        <select className="dropdown" value={tracked ? versus : ''} onChange={(e) => location.replace(competitorsLink({ versus: e.target.value }))} aria-label="Competitor to compare with">
+          {!tracked && <option value="" disabled>Pick a competitor</option>}
           {others.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>
       </header>
@@ -52,14 +52,14 @@ export function PairCompare({ others, versus, asked, colors }: { others: Channel
               {(Object.keys(DAYS) as Period[]).map((p) => <button key={p} className={p === period ? 'on' : ''} aria-pressed={p === period} onClick={() => setPeriod(p)}>{DAYS[p]} days</button>)}
             </div>
           </div>
-          <PairPeriod data={data} period={period} metric={metric} color={color} />
+          <Numbers data={data} period={period} metric={metric} color={color} />
         </div>
       )}
     </section>
   );
 }
 
-function PairPeriod({ data, period, metric, color }: { data: PairAnswer; period: Period; metric: Shown; color: string }) {
+function Numbers({ data, period, metric, color }: { data: PairAnswer; period: Period; metric: Shown; color: string }) {
   const { views, subscribers, videos, missing } = data.periods[period];
   const shown = data.periods[period][metric];
   const any = views ?? videos ?? subscribers;
@@ -129,7 +129,7 @@ function PairChart({ line, name, color, metric }: { line: Pair['line']; name: st
           {ticks.map((v) => (
             <g key={v}>
               <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} className="chart-grid" />
-              <text x={PAD.l - 8} y={y(v)} className="chart-axis" textAnchor="end" dominantBaseline="middle">{percent(v)}</text>
+              <text x={PAD.l - 8} y={y(v)} className="chart-axis" textAnchor="end" dominantBaseline="middle">{v.toLocaleString('en-US', { signDisplay: 'exceptZero', maximumFractionDigits: 2 })}%</text>
             </g>
           ))}
           <text x={PAD.l} y={H - 8} className="chart-axis">{dayText(line[0].day)}</text>

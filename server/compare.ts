@@ -58,14 +58,14 @@ export function gainPct(totals: DayTotals[], metric: Metric, days: number): numb
   return Math.abs(from.t - start) > tolerance(days) || from.total <= 0 ? null : round1(((last.total - from.total) / from.total) * 100);
 }
 
-/** A total under this gives no percentage: 3 views more on 4 would be +75% (as in the channel audit, DECISIONS #39). */
-const MIN_BASE = 10;
+/** A total under this gives no percentage: 3 views more on 4 would be +75% (DECISIONS #39). */
+export const MIN_BASE = 10;
 type Side = { total: number; gained: number; perDay: number; growthPct: number | null };
 /** Two channels between the same two days; `line`: growth in percent since `from`, for each day counted for both. */
 export type Pair = { from: string; to: string; you: Side; other: Side; line: { day: string; you: number; other: number }[] };
 export type PairPeriod = Record<Metric, Pair | null> & { missing: string[] };
 
-const dayText = (day: string) => new Date(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+export const dayText = (day: string) => new Date(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 /** "Dec 20 to Dec 22, Dec 24". `days` in order. */
 function ranges(days: string[]): string {
@@ -87,6 +87,7 @@ export function comparePair(mine: DayTotals[], theirs: DayTotals[], name: string
   const both = mine.flatMap((you) => { const other = theirs.find((d) => d.day === you.day); return other ? [{ day: you.day, you, other }] : []; });
 
   function period(days: number): PairPeriod {
+    if (!until) return { views: null, subscribers: null, videos: null, missing: ['There are no daily counts of the last 30 days for either channel.'] };
     const back = (n: number) => new Date(Date.parse(until) - n * DAY).toISOString().slice(0, 10);
     const missing: string[] = [];
     // Counts are kept 30 days, so the day 30 days ago is usually gone: that one is not called missing.
@@ -111,7 +112,7 @@ export function comparePair(mine: DayTotals[], theirs: DayTotals[], name: string
       const side = (who: 'you' | 'other'): Side => ({
         total: last[who], gained: last[who] - first[who], perDay: round1((last[who] - first[who]) / time), growthPct: small.length ? null : pct(last[who], first[who]),
       });
-      if (small.length) missing.push(`No growth in percent for ${metric}: ${small.map((who) => (who === 'you' ? 'your channel' : name)).join(' and ')} had fewer than ${MIN_BASE} on ${dayText(first.day)}.`);
+      if (small.length && metric !== 'videos') missing.push(`No growth in percent for ${metric}: ${small.map((who) => (who === 'you' ? 'your channel' : name)).join(' and ')} had fewer than ${MIN_BASE} on ${dayText(first.day)}.`);
       return {
         from: first.day, to: last.day, you: side('you'), other: side('other'),
         line: small.length ? [] : known.map((d) => ({ day: d.day, you: pct(d.you, first.you), other: pct(d.other, first.other) })),

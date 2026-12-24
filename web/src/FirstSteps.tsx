@@ -38,9 +38,11 @@ export function FirstSteps() {
   const addChannels = (e: FormEvent) => {
     e.preventDefault();
     run(async () => {
-      const r = await api<{ added: string[]; failed: { line: string; error: string }[] }>('POST', '/api/channels/bulk', { text: text.channels });
+      const r = await api<{ added: string[]; alreadyTracked: string[]; failed: { line: string; error: string }[] }>('POST', '/api/channels/bulk', { text: text.channels });
       setText((x) => ({ ...x, channels: r.failed.map((f) => f.line).join('\n') }));
-      return { kind: r.failed.length ? 'error' : 'ok', text: [`${r.added.length} added`, ...r.failed.map((f) => f.error)].join('. ') };
+      const said = [`${r.added.length} added${r.alreadyTracked.length ? `, ${r.alreadyTracked.length} already tracked` : ''}`, ...r.failed.map((f) => f.error)];
+      const none = !r.failed.length && !(await api<Setup>('GET', '/api/setup')).competitors;
+      return { kind: r.failed.length || none ? 'error' : 'ok', text: [...said, ...(none ? ['Your own channel is no competitor: add another one'] : [])].join('. ') };
     });
   };
   const skip = () => run(async () => { await api('POST', '/api/settings/setup', { skipped: true }); return null; });

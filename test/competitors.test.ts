@@ -108,12 +108,12 @@ test('without a phrase the Channels tab searches my own topics, once; without to
 async function suggestions() {
   const [mine, tracked, often, once, twice] = [fakeChannel(1, '@agentdesk'), fakeChannel(2, '@tracked'), fakeChannel(3, '@often', 'Often'), fakeChannel(4, '@once', 'Once'), fakeChannel(5, '@twice', 'Twice')];
   const v = (c: FakeChannel) => fakeVideo(c, '2026-12-10T00:00:00Z', { views: 1_000 });
-  const seen = v(often);
-  const results: Record<string, FakeVideo[]> = { 'ai agents': [v(mine), v(tracked), v(once), seen], 'ai agents course': [v(mine), v(tracked), seen], cooking: [v(twice), v(twice)] };
+  const seen = v(often), cooking = [v(twice), v(twice)];
+  const results: Record<string, FakeVideo[]> = { 'ai agents': [v(mine), v(tracked), v(once), seen], 'ai agents course': [v(mine), v(tracked), seen], cooking, [cooking[0].title.toLowerCase()]: cooking };
   const s = await setup([mine, tracked, often, once, twice], { videos: [...new Set(Object.values(results).flat())], search: (q) => results[q] ?? [] });
   await s.track(tracked);
   const list = async () => (await s.h.get('/api/channels/suggested')).body;
-  return { ...s, often, once, twice, list, titles: async () => (await list()).channels.map((c: any) => c.title), search: (q: string) => s.h.get('/api/keywords?q=' + encodeURIComponent(q)) };
+  return { ...s, often, twice, cooking, list, titles: async () => (await list()).channels.map((c: any) => c.title), search: (q: string) => s.h.get('/api/keywords?q=' + encodeURIComponent(q)) };
 }
 
 test('suggested competitors came up at least twice in my searches and are not tracked; the list says why and costs no search', async (t) => {
@@ -147,6 +147,15 @@ test('searches on Videos and Shorts count too, and the same phrase on two pages 
   await search('ai agents');
   await h.get('/api/outliers/search?q=ai+agents+course&kind=video');
   assert.deepEqual((await list()).channels[0].why.searches, ['ai agents', 'ai agents course']);
+});
+
+test('the words of one video, searched by "Similar", are no search of mine', async (t) => {
+  const { h, cooking, search, titles } = await suggestions();
+  t.after(h.close);
+  assert.equal((await h.get('/api/outliers/similar?video=' + cooking[0].id)).body.videos.length, 1);
+  assert.deepEqual(await titles(), []);
+  await search('cooking');
+  assert.deepEqual(await titles(), ['Twice']);
 });
 
 test('a dismissed suggestion stays away until I bring it back', async (t) => {
@@ -252,6 +261,7 @@ test('what one of the two channels lacks is left out for both, with the reason',
   const { h, mine, rival, track, day, compare } = await pair();
   t.after(h.close);
   mine.views = 4;
+  mine.videos = 3; // too few for a percentage too, but the page shows none for videos
   await track(mine, rival);
   assert.deepEqual((await compare()).periods['7days'].views, null); // one day is no growth
   assert.match((await compare()).periods['7days'].missing.at(-1), /at least 2 days/);
@@ -262,6 +272,15 @@ test('what one of the two channels lacks is left out for both, with the reason',
   assert.deepEqual([views.you, views.other.gained, views.other.growthPct, views.line], [{ total: 12, gained: 7, perDay: 1, growthPct: null }, 7_000, null, []]);
   assert.equal(videos.other.total, 20);
   assert.deepEqual(missing, ['No growth in percent for views: your channel had fewer than 10 on Dec 19.', 'No subscribers: Rival hides them.']);
+});
+
+test('two channels whose counts are all gone say so', async (t) => {
+  const { h, mine, rival, track, compare } = await pair();
+  t.after(h.close);
+  await track(mine, rival);
+  await h.app.store.run('DELETE FROM channel_snapshots');
+  const { views, missing } = (await compare()).periods['30days'];
+  assert.deepEqual([views, missing], [null, ['There are no daily counts of the last 30 days for either channel.']]);
 });
 
 test('a comparison needs both channels to be counted', async (t) => {
