@@ -11,6 +11,8 @@ import { NoAccessError, YouTubeError, type Picture, type VideoInfo, type YouTube
 
 /** YouTube units of one publish: 1 to read the video first, 50 to change it. */
 const UNITS = { details: 51, thumbnail: 51 };
+/** YouTube publishes a video at once when its time has passed, so a time must be this far ahead when it is set. */
+const AHEAD_MS = 5 * 60_000;
 const CATCH_UP_MS = 10 * 60_000; // YouTube's picture servers can show the old thumbnail for some minutes after a change
 const MAX_PICTURE = 3_000_000; // bytes; Vercel takes requests of 4.5 MB, and this is 4 MB as text
 /** The first bytes of the picture types YouTube takes. */
@@ -25,6 +27,13 @@ export function details(body: Body, key: string): Details {
   if (!Array.isArray(tags) || !tags.every((t) => typeof t === 'string')) throw new InputError(`${key} needs tags as a list of texts`);
   return { title, description, tags };
 }
+
+/** A date and time with its time zone, as our own kind of text. */
+export function asTime(value: unknown, key: string): string {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d.*(Z|[+-]\d\d:\d\d)$/.test(value) || Number.isNaN(Date.parse(value))) throw new InputError(`${key} must be a date and time with its time zone`);
+  return new Date(value).toISOString();
+}
+export const isAhead = (time: string, now: Date) => Date.parse(time) - now.getTime() >= AHEAD_MS;
 
 export function newPicture({ type, base64 }: Body): Picture {
   if (typeof type !== 'string' || typeof base64 !== 'string') throw new InputError('Send { "type": "image/png", "base64": "..." }');
@@ -122,7 +131,7 @@ export function createVideoEditor(deps: { store: Store; analytics: Analytics; my
       const { title, description, tags } = await myYoutube.updateVideo(id, { ...snippet, ...wanted });
       saved = { title, description, tags };
     });
-    await optimize.retitle(id, saved.title);
+    await optimize.changed(id, { title: saved.title });
     return { published: true, now: saved };
   }
 
@@ -146,6 +155,39 @@ export function createVideoEditor(deps: { store: Store; analytics: Analytics; my
     return { published: true };
   }
 
+  /**
+   * Gives a scheduled video another time (51 units). `opened` is the time the page showed: when YouTube has another one by
+   * now, nothing is changed and `publishAt` is that one.
+   */
+  async function reschedule(id: string, body: Body): Promise<{ moved: boolean; publishAt: string }> {
+    const opened = asTime(body.opened, 'opened'), wanted = asTime(body.publishAt, 'publishAt');
+    if (!isAhead(wanted, deps.now())) throw new InputError('The new time must be at least 5 minutes from now.');
+    const { video, status } = await toChange(id);
+    if (video.upcoming) throw new InputError('This is a premiere or live stream. Its time can only be changed in YouTube Studio.');
+    if (video.visibility !== 'scheduled' || !video.publishAt || status.privacyStatus !== 'private') {
+      await optimize.forget();
+      throw new InputError('This video is not scheduled on YouTube, so it has no time to move.');
+    }
+    const now = video.publishAt, same = (time: string) => Date.parse(now) === Date.parse(time);
+    // The wanted time already there: an earlier try did arrive, only its answer got lost.
+    if (!same(wanted)) {
+      if (!same(opened)) {
+        await optimize.changed(id, { publishAt: now });
+        return { moved: false, publishAt: now };
+      }
+      // It may be public by the time our change arrives, which would make it private again.
+      if (!isAhead(now, deps.now())) throw new InputError('This video goes public within 5 minutes, so its time was left as it is.');
+      try {
+        await myYoutube.updateStatus(id, { ...status, privacyStatus: 'private', publishAt: wanted });
+      } catch (err) {
+        if (!refused(err)) await optimize.forget(); // it may have arrived: the next look at the list asks YouTube
+        throw err;
+      }
+    }
+    await optimize.changed(id, { publishAt: wanted });
+    return { moved: true, publishAt: wanted };
+  }
+
   /** Versions of private videos show only while youtubeIQ may see private videos. */
   const visible = async () => (await analytics.missing() ? 'AND private = 0' : '');
 
@@ -167,11 +209,12 @@ export function createVideoEditor(deps: { store: Store; analytics: Analytics; my
 
   const forgetPrivate = (tx: Queries) => tx.run('DELETE FROM video_versions WHERE private = 1');
 
-  return { open, publish, publishThumbnail, history, oldPicture, forgetPrivate };
+  return { open, publish, publishThumbnail, reschedule, history, oldPicture, forgetPrivate };
 }
 
 type Editor = ReturnType<typeof createVideoEditor>;
 export type OpenVideo = Awaited<ReturnType<Editor['open']>>;
 export type VideoVersion = Version;
 export type Published = Awaited<ReturnType<Editor['publish']>>;
+export type Rescheduled = Awaited<ReturnType<Editor['reschedule']>>;
 export type PublishedThumbnail = Awaited<ReturnType<Editor['publishThumbnail']>>;

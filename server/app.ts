@@ -101,7 +101,7 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['POST', /^\/api\/settings\//],
   ['GET', /^\/api\/team$/], // people's email addresses
   ['POST', /^\/api\/keywords\/for-you\/run$/],
-  ['POST', /^\/api\/optimize\/videos\/[^/]+\/(type|publish|thumbnail)$/], // the last two change my videos on YouTube
+  ['POST', /^\/api\/optimize\/videos\/[^/]+\/(type|publish|thumbnail|schedule)$/], // the last three change my videos on YouTube
   ['POST', /^\/api\/drafts(\/|$)/], // an upload puts a video on my channel
   ['DELETE', /^\/api\/drafts\//],
   // The Claude plan is personal.
@@ -286,11 +286,12 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'POST' && path === '/api/optimize/videos/refresh') return sendJson(res, 200, await optimize.refresh());
     const movedVideo = req.method === 'POST' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/type$/);
     if (movedVideo) return sendJson(res, 200, await optimize.move(movedVideo[1], (await readJson(req)).type));
-    const myVideo = path.match(/^\/api\/optimize\/videos\/([\w-]{11})(\/publish|\/thumbnail|\/history)?$/);
+    const myVideo = path.match(/^\/api\/optimize\/videos\/([\w-]{11})(\/publish|\/thumbnail|\/schedule|\/history)?$/);
     if (req.method === 'GET' && myVideo && !myVideo[2]) return sendJson(res, 200, await videoEditor.open(myVideo[1]));
     if (req.method === 'GET' && myVideo?.[2] === '/history') return sendJson(res, 200, await videoEditor.history(myVideo[1]));
     if (req.method === 'POST' && myVideo?.[2] === '/publish') return sendJson(res, 200, await videoEditor.publish(myVideo[1], await readJson(req)));
     if (req.method === 'POST' && myVideo?.[2] === '/thumbnail') return sendJson(res, 200, await videoEditor.publishThumbnail(myVideo[1], await readJson(req, MAX_PICTURE_BODY)));
+    if (req.method === 'POST' && myVideo?.[2] === '/schedule') return sendJson(res, 200, await videoEditor.reschedule(myVideo[1], await readJson(req)));
     const oldPicture = req.method === 'GET' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/history\/(\d{1,15})\/picture$/);
     if (oldPicture) return sendPicture(res, await videoEditor.oldPicture(oldPicture[1], Number(oldPicture[2])));
     if (req.method === 'GET' && path === '/api/drafts') return sendJson(res, 200, await drafts.list());

@@ -1,3 +1,4 @@
+import { at, dayOf, timeOf } from './calendar.ts';
 import type { DraftList, UploadCheck, VideoDraft } from '../../server/drafts.ts';
 
 const TRIES = 6; // in a row without a new byte: about half a minute
@@ -60,10 +61,9 @@ export function uploadUnits(price: DraftList['price'], draft: Pick<VideoDraft, '
   return price.start + (goesPublic || draft.picture ? price.look : 0) + (goesPublic ? price.schedule : 0) + (draft.picture ? price.thumbnail : 0);
 }
 
-/** A time as a date-and-time field has it, on this computer's clock, and back. */
+/** A time as a date-and-time field has it, in Manila, and back. */
 export function toField(iso: string | null): string {
   if (!iso) return '';
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  return `${dayOf(iso)}T${timeOf(iso)}`;
 }
-export const fromField = (value: string): string | null => (value ? new Date(value).toISOString() : null);
+export const fromField = (value: string): string | null => (value ? at(value.slice(0, 10), value.slice(11, 16)) : null);

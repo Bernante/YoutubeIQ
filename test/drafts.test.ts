@@ -366,3 +366,15 @@ test('a member sees the drafts, but only the owner writes, removes or uploads th
     assert.equal((await h.raw('/api/drafts' + path, { method, headers, body: method === 'POST' ? '{}' : undefined })).status, 403, method + path);
   }
 });
+
+test('a video scheduled after the list was read shows as scheduled there, so the Calendar has it', async (t) => {
+  const { h, create, start, send, ask } = await app(t);
+  await connectChannel(h);
+  const d = await create({ plannedAt: SOON }), { session } = (await start(d, { goPublic: 'planned' })).body;
+  send(session, 0, FILE.size);
+  const { videoId } = await ask(d);
+  const listed = async () => (await h.get('/api/optimize/videos')).body.videos.find((v: any) => v.id === videoId);
+  assert.equal((await listed()).visibility, 'private');
+  await h.send('POST', `/api/drafts/${d.id}/upload/finish`, {});
+  assert.deepEqual([(await listed()).visibility, (await listed()).publishAt], ['scheduled', SOON]);
+});

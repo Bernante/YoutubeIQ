@@ -101,6 +101,7 @@ export async function startTestApp(opts: {
     await pg?.close(); // a settings error: nothing else will close it
     throw err;
   }
+  app.server.keepAliveTimeout = 60_000; // a test that works for 5 seconds between two requests lost its connection (ECONNRESET)
   await new Promise<void>((resolve) => app.server.listen(0, '127.0.0.1', resolve));
   const { port } = app.server.address() as AddressInfo;
   const url = `http://127.0.0.1:${port}`;

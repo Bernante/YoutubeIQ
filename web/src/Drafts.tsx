@@ -51,7 +51,7 @@ export function Drafts({ role, open }: { role: Me['role'] | null; open?: number 
 }
 
 function DraftCard({ draft: d }: { draft: VideoDraft }) {
-  const picture = pictureOf(d), state = d.upload ? (d.upload.videoId ? 'On YouTube, not finished' : 'Upload not finished') : null;
+  const picture = pictureOf(d), state = d.upload ? (d.upload.videoId ? 'On YouTube, not finished' : 'Upload not finished') : d.idea ? 'Idea' : null;
   return (
     <li>
       <span className="top-thumb">
@@ -67,7 +67,7 @@ function DraftCard({ draft: d }: { draft: VideoDraft }) {
 
 type Busy = 'clean' | 'unsaved' | 'uploading';
 
-function DraftDrawer({ draft, isNew, role, list, onClose }: { draft: VideoDraft | null; isNew: boolean; role: Me['role']; list: DraftList; onClose: () => void }) {
+export function DraftDrawer({ draft, isNew, role, list, onClose }: { draft: VideoDraft | null; isNew: boolean; role: Me['role']; list: DraftList; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const state = useRef<Busy>('clean');
   const leave = useRef(new AbortController());
@@ -89,7 +89,7 @@ function DraftDrawer({ draft, isNew, role, list, onClose }: { draft: VideoDraft 
       onMouseDown={(e) => { if (e.target === ref.current && mayClose()) shut(); }}>
       <div className="drawer-body">
         <header className="dialog-head">
-          <h2 id="drawer-title">{isNew ? 'New draft' : 'Draft'}</h2>
+          <h2 id="drawer-title">{isNew ? 'New draft' : draft?.idea ? 'Idea' : 'Draft'}</h2>
           <button className="round-btn round-btn--32" onClick={() => { if (mayClose()) shut(); }} aria-label="Close"><X size={18} aria-hidden /></button>
         </header>
         {!draft && !isNew ? <p className="notice">This draft is gone. It was removed, or its video is finished and in Optimize.</p>
@@ -243,7 +243,7 @@ function DraftEditor({ draft, role, list, signal, onState, onGone }: Inside & { 
             <label className="field">Planned time
               <input type="datetime-local" value={time} readOnly={!canEdit} min={toField(new Date().toISOString())} onChange={(e) => { setNote(null); setTime(e.target.value); }} />
             </label>
-            <p className="hint">On this computer's clock ({Intl.DateTimeFormat().resolvedOptions().timeZone}). It is only a plan: before the upload you choose whether the video goes public then or stays private.</p>
+            <p className="hint">The time in Manila (Asia/Manila). It is only a plan: before the upload you choose whether the video goes public then or stays private.</p>
             {canEdit && <ChooseFile file={file} onChoose={setFile} label="Choose the video file" />}
             <p className="hint">The file goes straight from this browser to YouTube, up to 256 GB. It isn't kept in the draft: choose it when you are ready to upload.</p>
           </>

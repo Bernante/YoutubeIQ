@@ -203,7 +203,7 @@ export function createMyChannel(deps: {
     const found = uploads.length ? await youtube.getVideos(uploads.map((u) => u.videoId)) : [];
     return {
       nextPageToken: next ?? null, videos: newestFirst(found).map((v) => ({
-        id: v.id, title: v.title, description: v.description, tags: v.tags, visibility: v.visibility, publishedAt: v.publishedAt, publishAt: v.publishAt, durationSec: v.durationSec,
+        id: v.id, title: v.title, description: v.description, tags: v.tags, visibility: v.visibility, upcoming: v.upcoming, publishedAt: v.publishedAt, publishAt: v.publishAt, durationSec: v.durationSec,
         type: isShort(v.durationSec) ? 'short' as const : 'long' as const, thumbnail: v.thumbnail, views: v.views, likes: v.likes, comments: v.comments,
       })),
     };

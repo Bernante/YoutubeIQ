@@ -1,13 +1,14 @@
 import { MAX_KEYWORDS, tidy } from '../../server/keyword-list.ts';
+import { VIEWS, type View } from './calendar.ts';
 
 /** Hash routes. Research tabs live at #/research/<tab>; the v1 Outliers and Keywords links redirect there. */
 export const TABS = ['for-you', 'keywords', 'videos', 'shorts', 'channels', 'thumbnails'] as const;
 export type Tab = (typeof TABS)[number];
 
-export const PAGES = ['chat', 'feed', 'optimize', 'race-to-4k', 'competitors', 'most-viewed', 'settings', 'channel-settings'] as const;
+export const PAGES = ['chat', 'feed', 'optimize', 'race-to-4k', 'calendar', 'competitors', 'most-viewed', 'settings', 'channel-settings'] as const;
 export type OtherPage = (typeof PAGES)[number];
 
-export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string; drafts?: true; draft?: number | 'new' };
+export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string };
 
 const OLD: Record<string, Tab> = { outliers: 'videos', keywords: 'keywords' };
 const HOME: Tab = 'for-you'; // free to open; Feed becomes home later (LAYOUT.md section 4)
@@ -31,6 +32,12 @@ export const videoLink = (id: string) => '#/optimize?video=' + id;
 export const DRAFTS_LINK = '#/optimize?view=drafts';
 export const draftLink = (id: number | 'new') => '#/optimize?draft=' + id;
 
+/** The calendar, without `view` on this month and without `day` on today; `video` or `draft` opens one over it. */
+export function calendarLink(to: { view?: View; day?: string; video?: string; draft?: number | 'new' }): string {
+  const query = Object.entries(to).filter(([key, value]) => value !== undefined && !(key === 'view' && value === 'month')).map(([key, value]) => `${key}=${value}`).join('&');
+  return '#/calendar' + (query && '?' + query);
+}
+
 /** Asked before another address opens; false stays where we are. Set while something there would be lost. */
 export const leaving: { allowed: (() => boolean) | null } = { allowed: null };
 
@@ -43,8 +50,15 @@ export function parseRoute(hash: string): { route: Route; redirect?: string } {
   const similar = tab === 'thumbnails' ? params.get('similar') : null;
   const breakout = tab === 'channels' && params.get('view') === 'breakout';
   const video = params.get('video') ?? '';
-  if (page === 'optimize' && tab === undefined && /^[\w-]{11}$/.test(video)) return { route: { page, video } };
   const draft = params.get('draft') ?? '';
+  if (page === 'calendar' && tab === undefined) {
+    const view = VIEWS.find((v) => v === params.get('view')), day = params.get('day') ?? '';
+    return { route: {
+      page, ...(view && view !== 'month' ? { view } : {}), ...(/^\d{4}-\d\d-\d\d$/.test(day) && new Date(day + 'T00:00Z').toJSON()?.startsWith(day) ? { day } : {}),
+      ...(/^[\w-]{11}$/.test(video) ? { video } : /^(\d{1,15}|new)$/.test(draft) ? { draft: draft === 'new' ? draft : Number(draft) } : {}),
+    } };
+  }
+  if (page === 'optimize' && tab === undefined && /^[\w-]{11}$/.test(video)) return { route: { page, video } };
   if (page === 'optimize' && tab === undefined && /^(\d{1,15}|new)$/.test(draft)) return { route: { page, drafts: true, draft: draft === 'new' ? draft : Number(draft) } };
   if (page === 'optimize' && tab === undefined && params.get('view') === 'drafts') return { route: { page, drafts: true } };
   if ((PAGES as readonly string[]).includes(page) && tab === undefined) return { route: { page: page as OtherPage } };

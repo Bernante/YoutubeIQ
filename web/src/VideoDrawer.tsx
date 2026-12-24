@@ -19,7 +19,7 @@ const MAX_MB = 3;
 
 /** Whole numbers: near a limit, and for the own video, every one counts. */
 export const n = (x: number) => x.toLocaleString('en-US');
-export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { timeZone: 'Asia/Manila', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 type EditorState = 'clean' | 'unsaved' | 'publishing';
 

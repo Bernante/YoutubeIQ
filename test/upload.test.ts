@@ -58,7 +58,8 @@ test('the units shown before an upload count what is really done for it', () => 
   assert.deepEqual([[false, false], [false, true], [true, false], [true, true]].map(([picture, goesPublic]) => uploadUnits(price, { picture }, goesPublic)), [1, 52, 52, 102]);
 });
 
-test('a planned time survives the way through the date field, on this clock', () => {
+test('the date field of a planned time is on the clock of Manila, as in the Calendar', () => {
+  assert.deepEqual([toField('2026-12-22T09:30:00.000Z'), fromField('2026-12-22T17:30')], ['2026-12-22T17:30', '2026-12-22T09:30:00.000Z']);
   assert.equal(fromField(toField('2026-12-22T09:30:00.000Z')), '2026-12-22T09:30:00.000Z');
   assert.deepEqual([toField(null), fromField('')], ['', null]);
 });
