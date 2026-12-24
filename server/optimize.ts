@@ -76,7 +76,10 @@ export function createOptimize(deps: { store: Store; searches: Searches; channel
     await store.run('UPDATE keyword_cache SET payload = $1 WHERE cache_key = $2 AND payload = $3', [payload, LIST, row.payload]);
   }
 
-  return { list, refresh: async () => shown(await read()), refreshDaily, move, retitle };
+  /** After an upload: the next look at the list reads it anew. */
+  const forget = () => store.run('DELETE FROM keyword_cache WHERE cache_key = $1', [LIST]);
+
+  return { list, refresh: async () => shown(await read()), refreshDaily, move, retitle, forget };
 }
 
 export type Optimize = ReturnType<typeof createOptimize>;

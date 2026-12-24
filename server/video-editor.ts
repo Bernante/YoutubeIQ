@@ -16,22 +16,29 @@ const MAX_PICTURE = 3_000_000; // bytes; Vercel takes requests of 4.5 MB, and th
 /** The first bytes of the picture types YouTube takes. */
 const STARTS: Record<string, string> = { 'image/jpeg': 'ffd8ff', 'image/png': '89504e470d0a1a0a' };
 
-type Body = Record<string, unknown>;
+export type Body = Record<string, unknown>;
 type Version = { id: number; kind: 'details' | 'thumbnail'; replacedAt: string; changed: (Field | 'thumbnail')[] } & Details;
 
-function details(body: Body, key: string): Details {
+export function details(body: Body, key: string): Details {
   const { title, description, tags } = (body[key] ?? {}) as Partial<Record<Field, unknown>>;
   if (typeof title !== 'string' || typeof description !== 'string') throw new InputError(`${key} needs a title and a description as text`);
   if (!Array.isArray(tags) || !tags.every((t) => typeof t === 'string')) throw new InputError(`${key} needs tags as a list of texts`);
   return { title, description, tags };
 }
 
-function newPicture({ type, base64 }: Body): Picture {
+export function newPicture({ type, base64 }: Body): Picture {
   if (typeof type !== 'string' || typeof base64 !== 'string') throw new InputError('Send { "type": "image/png", "base64": "..." }');
   const bytes = Uint8Array.from(Buffer.from(base64, 'base64'));
   if (!Object.hasOwn(STARTS, type) || !Buffer.from(bytes.subarray(0, 8)).toString('hex').startsWith(STARTS[type])) throw new InputError('A thumbnail must be a JPG or PNG picture.');
   if (bytes.length > MAX_PICTURE) throw new InputError('This picture is bigger than 3 MB. Save it smaller (1280 x 720 is what YouTube advises) and try again.');
   return { type, bytes };
+}
+
+/** A picture as it is kept in the database, and back. */
+export const toDataUrl = ({ type, bytes }: Picture) => `data:${type};base64,${Buffer.from(bytes).toString('base64')}`;
+export function fromDataUrl(url: string | null | undefined): Picture | null {
+  const [, type, base64] = /^data:([\w/]+);base64,(.*)$/s.exec(url ?? '') ?? [];
+  return type ? { type, bytes: Uint8Array.from(Buffer.from(base64, 'base64')) } : null;
 }
 
 /** Tells one picture from another. */
@@ -153,9 +160,9 @@ export function createVideoEditor(deps: { store: Store; analytics: Analytics; my
   /** The thumbnail kept in one version. */
   async function oldPicture(id: string, version: number): Promise<Picture> {
     const row = await store.get<{ picture: string | null }>(`SELECT picture FROM video_versions WHERE video_id = $1 AND id = $2 ${await visible()}`, [id, version]);
-    const [, type, base64] = /^data:([\w/]+);base64,(.*)$/s.exec(row?.picture ?? '') ?? [];
-    if (!type) throw new VideoNotFoundError('This version has no thumbnail.');
-    return { type, bytes: Uint8Array.from(Buffer.from(base64, 'base64')) };
+    const picture = fromDataUrl(row?.picture);
+    if (!picture) throw new VideoNotFoundError('This version has no thumbnail.');
+    return picture;
   }
 
   const forgetPrivate = (tx: Queries) => tx.run('DELETE FROM video_versions WHERE private = 1');

@@ -66,6 +66,13 @@ export type Snippet = { title: string; description: string; tags: string[]; cate
 /** A new thumbnail, as bytes. */
 export type Picture = { type: string; bytes: Uint8Array<ArrayBuffer> };
 
+/** A video file on its way to YouTube. */
+export type UploadFile = { size: number; type: string };
+/** What of the file YouTube has: some bytes, or all of it, and then the new video's ID. */
+export type Uploaded = { received: number } | { videoId: string };
+/** videos.status as YouTube gives it, with what must be sent back in an update. */
+export type VideoStatus = { privacyStatus: string; publishAt?: string; embeddable?: boolean; license?: string; publicStatsViewable?: boolean };
+
 export type CaptionTrack = { id: string; language: string; automatic: boolean };
 
 export type Comment = {
@@ -89,6 +96,8 @@ export function durationSeconds(iso: string): number {
   const [d, h, min, s] = m.slice(1).map((x) => Number(x ?? 0));
   return ((d * 24 + h) * 60 + min) * 60 + s;
 }
+
+const isUploadAddress = (address: string) => URL.canParse(address) && /^https:\/\/[\w-]+\.googleapis\.com\/upload\/youtube\/v3\/videos\?/.test(new URL(address).href);
 
 const count = (x: string | undefined) => (x === undefined ? null : Number(x));
 
@@ -167,7 +176,7 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
       if (err instanceof NoAccessError || err instanceof YouTubeError) throw err; // from the sign-in
       throw new YouTubeError(`Can't reach YouTube (${err instanceof Error ? err.message : err}). Check the internet connection.`);
     }
-    if (res.ok) return res;
+    if (res.ok || res.status === 308) return res; // 308: YouTube waits for the rest of an upload
     const body = await res.json().catch(() => null);
     throw new YouTubeError(`YouTube API error: ${body?.error?.message ?? `HTTP ${res.status}`}`, res.status, body?.error?.errors?.[0]?.reason);
   }
@@ -231,6 +240,47 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
     await ask('/upload/youtube/v3/thumbnails/set', { videoId, uploadType: 'media' }, 50, { method: 'POST', headers: { 'content-type': type }, body: bytes });
   }
 
+  /**
+   * videos.insert (1 of the day's 100 uploads, which YouTube counts apart from the units): opens a resumable upload of a
+   * private video. Gives the address that takes the file without a sign-in, from pages on `origin`.
+   */
+  async function startUpload({ title, description, tags }: Pick<Snippet, 'title' | 'description' | 'tags'>, { size, type }: UploadFile, origin: string): Promise<string> {
+    const res = await ask('/upload/youtube/v3/videos', { uploadType: 'resumable', part: 'snippet,status' }, 0, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-length': String(size), 'x-upload-content-type': type, origin },
+      body: JSON.stringify({ snippet: { title, description, tags }, status: { privacyStatus: 'private' } }), // left out, YouTube makes it public
+    });
+    const session = res.headers.get('location') ?? '';
+    if (!isUploadAddress(session)) throw new YouTubeError('YouTube gave no address for the upload. Try again.');
+    return session;
+  }
+
+  /** How much of an upload YouTube has (free). A refused or forgotten one throws with YouTube's status. */
+  async function getUpload(session: string, size: number): Promise<Uploaded> {
+    if (!isUploadAddress(session)) throw new Error('Not an upload address of YouTube'); // the sign-in goes along
+    const res = await ask(session, {}, 0, { method: 'PUT', headers: { 'content-range': `bytes */${size}` } });
+    if (res.status === 308) return { received: Number(/-(\d+)$/.exec(res.headers.get('range') ?? '')?.[1] ?? -1) + 1 };
+    const id = (await res.json().catch(() => null))?.id;
+    if (!id) throw new YouTubeError('YouTube has the file but did not name the video. Try again.');
+    return { videoId: id };
+  }
+
+  /** videos.list (1 unit) for a video just uploaded; null when YouTube doesn't show it. `failed`: why YouTube can't use the file. */
+  async function getUploaded(id: string): Promise<{ video: VideoInfo; status: VideoStatus; processing: boolean; failed: string | null } | null> {
+    const v = (await call('videos', { part: 'snippet,contentDetails,status,processingDetails', id }, 1))?.items?.[0];
+    if (!v) return null;
+    const { privacyStatus, publishAt, embeddable, license, publicStatsViewable, uploadStatus, rejectionReason, failureReason } = v.status;
+    return {
+      video: toVideoInfo(v), status: { privacyStatus, publishAt, embeddable, license, publicStatsViewable }, processing: v.processingDetails?.processingStatus === 'processing',
+      failed: uploadStatus === 'rejected' || uploadStatus === 'failed' ? rejectionReason ?? failureReason ?? uploadStatus : null,
+    };
+  }
+
+  /** videos.update (50 units, the owner's sign-in): replaces who sees a video and when. */
+  async function updateStatus(id: string, status: VideoStatus): Promise<void> {
+    await call('videos', { part: 'status' }, 50, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, status }) });
+  }
+
   /** YouTube's popular chart for the US, all of it or one category: 1 unit per 50 videos, at most 200 videos. */
   async function getChart(categoryId?: string): Promise<VideoInfo[]> {
     const out: VideoInfo[] = [];
@@ -290,7 +340,7 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
     return { ids: (body?.items ?? []).map((i: any) => i.id?.channelId).filter(Boolean) };
   }
 
-  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getForEdit, updateVideo, setThumbnail, getChart, getChannelKeywords, getComments, getCaptionTracks, getCaptions, searchVideos, searchChannels, unitsSpent: () => spent };
+  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getForEdit, updateVideo, setThumbnail, startUpload, getUpload, getUploaded, updateStatus, getChart, getChannelKeywords, getComments, getCaptionTracks, getCaptions, searchVideos, searchChannels, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;

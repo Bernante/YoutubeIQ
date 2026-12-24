@@ -18,8 +18,8 @@ const NAMES: Record<Field | 'thumbnail', string> = { title: 'Title', thumbnail: 
 const MAX_MB = 3;
 
 /** Whole numbers: near a limit, and for the own video, every one counts. */
-const n = (x: number) => x.toLocaleString('en-US');
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+export const n = (x: number) => x.toLocaleString('en-US');
+export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 type EditorState = 'clean' | 'unsaved' | 'publishing';
 
@@ -212,9 +212,9 @@ function Editor({ video, role, onTitle, onState }: { video: OpenVideo; role: Me[
   );
 }
 
-const shown = (details: Details, field: Field) => (field === 'tags' ? details.tags.join(', ') : details[field]) || <em>Empty</em>;
+export const shown = (details: Details, field: Field) => (field === 'tags' ? details.tags.join(', ') : details[field]) || <em>Empty</em>;
 
-function Review({ title, actions, children }: { title: string; actions: ReactNode; children: ReactNode }) {
+export function Review({ title, actions, children }: { title: string; actions: ReactNode; children: ReactNode }) {
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => { head.current?.focus(); }, [title]);
   return (
@@ -229,7 +229,7 @@ function Review({ title, actions, children }: { title: string; actions: ReactNod
 }
 
 /** Old and new next to each other. */
-function Compare({ name, left, right }: { name: string; left: [string, ReactNode]; right: [string, ReactNode] }) {
+export function Compare({ name, left, right }: { name: string; left: [string, ReactNode]; right: [string, ReactNode] }) {
   return (
     <section className="compare-text" aria-label={name}>
       <h4>{name}</h4>
@@ -238,13 +238,13 @@ function Compare({ name, left, right }: { name: string; left: [string, ReactNode
   );
 }
 
-function Counter({ details, field }: { details: Details; field: Field }) {
+export function Counter({ details, field }: { details: Details; field: Field }) {
   const now = used(details, field), max = LIMITS[field];
   const state = now > max ? ' counter--over' : field === 'title' && now > LONG_TITLE ? ' counter--long' : '';
   return <p className={'hint counter' + state}>{n(now)} / {n(max)} characters{field === 'tags' && ', counted as YouTube does: with the gaps, and quotes around tags of more than one word'}</p>;
 }
 
-function Checklist({ list }: { list: Check[] }) {
+export function Checklist({ list }: { list: Check[] }) {
   return (
     <ul className="checklist" aria-label="Checklist">
       {list.map((c) => <li key={c.text} className={c.ok ? 'ok' : ''}>{c.ok ? <CheckIcon size={16} aria-label="Done:" /> : <X size={16} aria-label="Not yet:" />}<span>{c.text}</span></li>)}
@@ -252,7 +252,7 @@ function Checklist({ list }: { list: Check[] }) {
   );
 }
 
-function TitlePoints({ title }: { title: string }) {
+export function TitlePoints({ title }: { title: string }) {
   const { score, rules } = scoreTitle(title.trim());
   return (
     <>
@@ -263,7 +263,7 @@ function TitlePoints({ title }: { title: string }) {
   );
 }
 
-function Thumbnail({ now, chosen, canEdit, onChoose }: { now: string | null; chosen: NewPicture | null; canEdit: boolean; onChoose: (picture: NewPicture | null) => void }) {
+export function Thumbnail({ now, chosen, canEdit, onChoose }: { now: string | null; chosen: NewPicture | null; canEdit: boolean; onChoose: (picture: NewPicture | null) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [size, setSize] = useState<{ of: string; w: number; h: number } | null>(null);
   async function choose(file: File | undefined) {
@@ -295,19 +295,19 @@ function Thumbnail({ now, chosen, canEdit, onChoose }: { now: string | null; cho
           {chosen && <button className="btn btn--ghost" onClick={() => onChoose(null)}>Remove</button>}
         </div>
       )}
-      <p className="hint">JPG or PNG up to {MAX_MB} MB, best 1280 x 720. It goes to YouTube only after you publish.</p>
+      <p className="hint">JPG or PNG up to {MAX_MB} MB, best 1280 x 720. It goes to YouTube only after you confirm.</p>
     </>
   );
 }
 
-const readFile = (file: Blob) => new Promise<NewPicture>((resolve, reject) => {
+export const readFile = (file: Blob) => new Promise<NewPicture>((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => { const url = String(reader.result); resolve({ type: file.type, base64: url.slice(url.indexOf(',') + 1), url }); };
   reader.onerror = () => reject(reader.error);
   reader.readAsDataURL(file);
 });
 
-function Tags({ tags, canEdit, onChange }: { tags: string[]; canEdit: boolean; onChange: (tags: string[]) => void }) {
+export function Tags({ tags, canEdit, onChange }: { tags: string[]; canEdit: boolean; onChange: (tags: string[]) => void }) {
   const [text, setText] = useState('');
   const add = () => {
     const more = tidyTags([...tags, ...text.split(/[,\n]/)]);
@@ -326,7 +326,7 @@ function Tags({ tags, canEdit, onChange }: { tags: string[]; canEdit: boolean; o
   );
 }
 
-function Chapters({ description, list, onEdit }: { description: string; list: Check[]; onEdit: () => void }) {
+export function Chapters({ description, list, onEdit }: { description: string; list: Check[]; onEdit: () => void }) {
   const found = chaptersIn(description);
   return (
     <>

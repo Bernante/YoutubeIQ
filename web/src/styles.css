@@ -583,6 +583,8 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .optimize { padding-right: 16px; }
 .optimize-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
 .optimize-bar .segmented button { cursor: pointer; }
+.optimize-bar .segmented a { display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border-radius: 999px; color: var(--muted); font-weight: 600; text-decoration: none; }
+.optimize-bar .segmented a.on { background: var(--surface-3); color: var(--ink); }
 .optimize-bar .mv-search { flex: 1 1 260px; }
 .optimize .notice, .optimize-cost { margin-bottom: 16px; }
 .my-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 24px 16px; align-items: start; }
@@ -656,6 +658,19 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 0; }
 .facts dt { color: var(--muted); font-size: 12px; }
 .facts dd { margin: 0; font-weight: 600; }
+/* Drafts (your-channel 04) */
+.draft-blank { display: grid; place-items: center; height: 100%; color: var(--muted); }
+.draft-score { align-self: flex-start; }
+.draft-who { display: grid; gap: 12px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.draft-who legend { padding: 0 4px; font-weight: 600; }
+.draft-who label { display: flex; gap: 10px; cursor: pointer; }
+.draft-who input { accent-color: var(--accent); }
+.draft-who small { display: block; color: var(--muted); }
+.draft-review { display: grid; gap: 12px; margin: 0; }
+.draft-review dt { margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+.draft-review dd { margin: 0; }
+.draft-review img { display: block; width: 100%; max-width: 320px; border-radius: 8px; }
+.upload-bar { width: 100%; height: 10px; accent-color: var(--accent); }
 @media (max-width: 720px) {
   .drawer { border-radius: 0; }
   .drawer-body { padding: 16px 12px; }

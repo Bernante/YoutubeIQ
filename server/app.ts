@@ -12,6 +12,7 @@ import { createBreakout } from './breakout.ts';
 import { createCompetitors } from './competitors.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { toCsv } from './csv.ts';
+import { createDrafts } from './drafts.ts';
 import { createForYou } from './for-you.ts';
 import { createGroq } from './groq.ts';
 import { createJobs } from './jobs.ts';
@@ -30,7 +31,7 @@ import { createTracker } from './tracker.ts';
 import { createVideoEditor } from './video-editor.ts';
 import { createVideoHistory } from './video-history.ts';
 import { createVideoLooks } from './video-looks.ts';
-import { createYouTube, NoAccessError, YouTubeError } from './youtube.ts';
+import { createYouTube, NoAccessError, YouTubeError, type Picture } from './youtube.ts';
 
 export type AppDeps = {
   env: Record<string, string | undefined>;
@@ -101,6 +102,8 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['GET', /^\/api\/team$/], // people's email addresses
   ['POST', /^\/api\/keywords\/for-you\/run$/],
   ['POST', /^\/api\/optimize\/videos\/[^/]+\/(type|publish|thumbnail)$/], // the last two change my videos on YouTube
+  ['POST', /^\/api\/drafts(\/|$)/], // an upload puts a video on my channel
+  ['DELETE', /^\/api\/drafts\//],
   // The Claude plan is personal.
   ['POST', /^\/api\/ai\//],
   ['GET', /^\/api\/ai\//],
@@ -158,9 +161,17 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
+function sendPicture(res: http.ServerResponse, { type, bytes }: Picture) {
+  res.writeHead(200, { 'content-type': type, 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-cache' });
+  res.end(bytes);
+}
+
 export function createApp(deps: AppDeps) {
   const config = loadConfig(deps.env);
-  const allowedHosts = [...new Set([...LOCAL_HOSTS, new URL(serverSettings(deps.env).publicUrl).hostname, ...previewHosts(deps.env)])];
+  const { publicUrl } = serverSettings(deps.env);
+  const allowedHosts = [...new Set([...LOCAL_HOSTS, new URL(publicUrl).hostname, ...previewHosts(deps.env)])];
+  /** The address our page has in this browser: YouTube takes a file only from the page its upload was opened for. */
+  const pageOrigin = ({ headers: { origin, host } }: http.IncomingMessage) => (origin && URL.canParse(origin) && new URL(origin).host === host ? origin : publicUrl);
   const store = openStore(deps.dataDir, databaseUrl(deps.env));
   const auth = createAuth({ store, env: deps.env, now: deps.now, fetch: deps.fetch });
   const quota = createQuotaLedger(store, deps.now);
@@ -181,6 +192,7 @@ export function createApp(deps: AppDeps) {
   const myChannel = createMyChannel({ analytics, channels, tracker, searches, youtube, myYoutube, now: deps.now });
   const optimize = createOptimize({ store, searches, channels, analytics, myChannel, now: deps.now });
   const videoEditor = createVideoEditor({ store, analytics, myChannel, myYoutube, optimize, fetch: deps.fetch, now: deps.now });
+  const drafts = createDrafts({ store, env: deps.env, analytics, channels, myYoutube, optimize, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
   const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
@@ -280,11 +292,23 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'POST' && myVideo?.[2] === '/publish') return sendJson(res, 200, await videoEditor.publish(myVideo[1], await readJson(req)));
     if (req.method === 'POST' && myVideo?.[2] === '/thumbnail') return sendJson(res, 200, await videoEditor.publishThumbnail(myVideo[1], await readJson(req, MAX_PICTURE_BODY)));
     const oldPicture = req.method === 'GET' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/history\/(\d{1,15})\/picture$/);
-    if (oldPicture) {
-      const { type, bytes } = await videoEditor.oldPicture(oldPicture[1], Number(oldPicture[2]));
-      res.writeHead(200, { 'content-type': type, 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-cache' });
-      res.end(bytes);
-      return;
+    if (oldPicture) return sendPicture(res, await videoEditor.oldPicture(oldPicture[1], Number(oldPicture[2])));
+    if (req.method === 'GET' && path === '/api/drafts') return sendJson(res, 200, await drafts.list());
+    if (req.method === 'POST' && path === '/api/drafts') return sendJson(res, 201, await drafts.save(null, await readJson(req)));
+    const draft = path.match(/^\/api\/drafts\/(\d{1,15})(\/picture|\/upload|\/upload\/check|\/upload\/stop)?$/);
+    if (draft) {
+      const id = Number(draft[1]), route = `${req.method} ${draft[2] ?? ''}`;
+      if (route === 'GET /picture') return sendPicture(res, await drafts.picture(id));
+      if (route === 'POST ') return sendJson(res, 200, await drafts.save(id, await readJson(req)));
+      if (route === 'POST /picture') return sendJson(res, 200, await drafts.setPicture(id, await readJson(req, MAX_PICTURE_BODY)));
+      if (route === 'POST /upload') return sendJson(res, 200, await drafts.start(id, await readJson(req), pageOrigin(req)));
+      if (route === 'POST /upload/check') return sendJson(res, 200, await drafts.check(id));
+      if (route === 'POST /upload/stop') return sendJson(res, 200, await drafts.stop(id));
+      if (route === 'DELETE ') {
+        if (!(await drafts.remove(id))) return notFound(res);
+        res.writeHead(204).end();
+        return;
+      }
     }
     const captionsOf = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/transcript$/);
     if (captionsOf) return sendJson(res, 200, await myChannel.transcript(captionsOf[1]));
@@ -348,7 +372,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url);
     if (req.method === 'GET' && path === '/api/analytics/connection') return sendJson(res, 200, await analytics.connection());
     if (req.method === 'DELETE' && path === '/api/analytics/connection') {
-      await analytics.disconnect(async (tx) => { await ai.forgetPrivate(tx); await videoEditor.forgetPrivate(tx); });
+      await analytics.disconnect(async (tx) => { await ai.forgetPrivate(tx); await videoEditor.forgetPrivate(tx); await drafts.forgetPrivate(tx); });
       res.writeHead(204).end();
       return;
     }

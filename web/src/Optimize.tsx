@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpDown, RefreshCw, Search, Sparkles } from 'lucide-react';
+import { ArrowUpDown, RefreshCw, Search, Sparkles, Upload } from 'lucide-react';
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import type { MyVideos } from '../../server/optimize.ts';
 import { scoreTitle, TITLE_RULES } from '../../server/title-score.ts';
 import { api, quotaChanged, type Me } from './api.ts';
 import { firstTab, pickVideos, type Picked } from './my-videos.ts';
-import { videoLink } from './route.ts';
+import { draftLink, DRAFTS_LINK, videoLink } from './route.ts';
 import { shortNumber } from './score.ts';
 import { useApi } from './use-api.ts';
 import { ago, length, Skeletons } from './video.tsx';
@@ -14,7 +14,7 @@ import { VideoDrawer } from './VideoDrawer.tsx';
 type MyVideo = MyVideos['videos'][number];
 
 const TABS: [Picked['tab'], string][] = [['long', 'Videos'], ['short', 'Shorts']];
-const SHOW: [Picked['show'], string, string][] = [['all', 'All', 'Every video'], ['public', 'Public', 'Everybody can see them'], ['drafts', 'Drafts', 'Not public: private, unlisted and scheduled']];
+const SHOW: [Picked['show'], string, string][] = [['all', 'All', 'Every video'], ['public', 'Public', 'Everybody can see them'], ['drafts', 'Not public', 'Private, unlisted and scheduled']];
 const SORTS: [Picked['sort'], string][] = [['newest', 'Newest first'], ['views', 'Most views'], ['score', 'Lowest title score']];
 const VISIBILITY = { public: null, unlisted: 'Unlisted', private: 'Private', scheduled: 'Scheduled' };
 const LIST = '/api/optimize/videos';
@@ -60,6 +60,7 @@ export function Optimize({ role, video: openId }: { role: Me['role'] | null; vid
       <div className="optimize-bar">
         <div className="segmented" role="group" aria-label="Kind of video">
           {TABS.map(([k, label]) => <button key={k} className={picked.tab === k ? 'on' : ''} aria-pressed={picked.tab === k} onClick={() => setTab(k)}>{label}{list && ` ${list.videos.filter((v) => v.type === k).length}`}</button>)}
+          <a href={DRAFTS_LINK}>Drafts</a>
         </div>
         <div className="segmented" role="group" aria-label="Who can see it">
           {SHOW.map(([k, label, title]) => <button key={k} className={picked.show === k ? 'on' : ''} aria-pressed={picked.show === k} title={title} onClick={() => setRest({ ...rest, show: k })}>{label}</button>)}
@@ -77,6 +78,7 @@ export function Optimize({ role, video: openId }: { role: Me['role'] | null; vid
           </select>
         </label>
         <button className="btn btn--ghost" disabled={!list || busy} onClick={refresh}><RefreshCw size={16} aria-hidden /> Refresh</button>
+        {role === 'owner' && <a className="btn btn--primary" href={draftLink('new')}><Upload size={16} aria-hidden /> Upload</a>}
       </div>
       {list && (
         <p className="hint optimize-cost" role="status">
@@ -100,7 +102,7 @@ export function Optimize({ role, video: openId }: { role: Me['role'] | null; vid
 function emptyText(list: MyVideos, { tab, show, q }: Picked): string {
   const kind = tab === 'short' ? 'Shorts' : 'videos';
   if (q.trim()) return `None of these ${kind} has "${q.trim()}" in its title.`;
-  if (show === 'drafts') return list.missing ? 'Drafts need the wider Google permission.' : `No private, unlisted or scheduled ${kind}.`;
+  if (show === 'drafts') return list.missing ? 'Videos that are not public need the wider Google permission.' : `No private, unlisted or scheduled ${kind}.`;
   return show === 'public' ? `No public ${kind} yet.` : `No ${kind} on your channel yet.`;
 }
 

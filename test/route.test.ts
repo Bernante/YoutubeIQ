@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { channelsLink, keywordsLink, parseRoute, videoLink } from '../web/src/route.ts';
+import { draftLink, channelsLink, keywordsLink, parseRoute, videoLink } from '../web/src/route.ts';
 
 test('old Outliers and Keywords links redirect to their Research tabs', () => {
   assert.deepEqual(parseRoute('#/outliers'), { route: { page: 'research', tab: 'videos' }, redirect: '#/research/videos' });
@@ -67,4 +67,11 @@ test('Account Settings is one page; links to its old tabs open it', () => {
   for (const tab of ['my-account', 'apps-extras', 'email-preferences', 'team', 'nope', 'toString']) {
     assert.deepEqual(parseRoute('#/settings/' + tab), { route: { page: 'settings' }, redirect: '#/settings' }, tab);
   }
+});
+
+test('Optimize has its own links for the drafts, one draft and a new one', () => {
+  assert.deepEqual(parseRoute('#/optimize?view=drafts'), { route: { page: 'optimize', drafts: true } });
+  assert.deepEqual(parseRoute(draftLink(12)), { route: { page: 'optimize', drafts: true, draft: 12 } });
+  assert.deepEqual(parseRoute(draftLink('new')), { route: { page: 'optimize', drafts: true, draft: 'new' } });
+  for (const id of ['x', '-1', '1e3', '']) assert.deepEqual(parseRoute('#/optimize?draft=' + id), { route: { page: 'optimize' } }, id);
 });
