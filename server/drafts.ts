@@ -4,7 +4,7 @@ import type { Optimize } from './optimize.ts';
 import type { Params, Queries, Store } from './store.ts';
 import { VideoNotFoundError } from './tags.ts';
 import { decryptText, encryptText, tokenKey } from './token-crypt.ts';
-import { details, fromDataUrl, newPicture, toDataUrl, type Body } from './video-editor.ts';
+import { asTime, details, fromDataUrl, isAhead, newPicture, toDataUrl, type Body } from './video-editor.ts';
 import { problems, tidyTags, type Details } from './video-text.ts';
 import { NoAccessError, YouTubeError, type Picture, type UploadFile, type YouTube } from './youtube.ts';
 
@@ -14,14 +14,13 @@ import { NoAccessError, YouTubeError, type Picture, type UploadFile, type YouTub
  */
 const PRICE = { uploadsADay: 100, start: 1, look: 1, schedule: 50, thumbnail: 50 };
 const MAX_BYTES = 256 * 1024 ** 3; // YouTube's own limit
-/** YouTube publishes a video at once when its time has passed, so a time must be this far ahead when it is set. */
-const AHEAD_MS = 5 * 60_000;
 const SHORT_SECONDS = 180;
 
 type File = UploadFile & { name: string; modified: number };
 /** `videoId`: the file has arrived. `goesPublicAt`: the time I confirmed, while YouTube doesn't know it yet. */
 type Upload = { file: File; startedAt: string; goesPublicAt: string | null; videoId: string | null };
-export type VideoDraft = Details & { id: number; plannedAt: string | null; picture: boolean; version: number; updatedAt: string; upload: Upload | null };
+/** `idea`: no draft yet, only something I may make. */
+export type VideoDraft = Details & { id: number; idea: boolean; plannedAt: string | null; picture: boolean; version: number; updatedAt: string; upload: Upload | null };
 export type DraftList = { drafts: VideoDraft[]; missing: string | null; price: typeof PRICE };
 /**
  * Where a file is. `sending`: YouTube waits for it from byte `received` on, at `session`. `none`: nothing is on its way.
@@ -35,10 +34,10 @@ type Outcome = { publishAt: string | null; notice: string | null };
 export type UploadFinish = { state: 'processing' | 'done'; videoId: string } & Outcome;
 
 type Row = {
-  id: number; title: string; description: string; tags: string; hasPicture: boolean; planned_at: string | null; version: number; updated_at: string;
+  id: number; title: string; description: string; tags: string; idea: number; hasPicture: boolean; planned_at: string | null; version: number; updated_at: string;
   session: string | null; file: string | null; started_at: string | null; publish_at: string | null; video_id: string | null; outcome: string | null;
 };
-const COLUMNS = 'id, title, description, tags, picture IS NOT NULL AS "hasPicture", planned_at, version, updated_at, session, file, started_at, publish_at, video_id, outcome';
+const COLUMNS = 'id, title, description, tags, idea, picture IS NOT NULL AS "hasPicture", planned_at, version, updated_at, session, file, started_at, publish_at, video_id, outcome';
 const NO_UPLOAD = 'session = NULL, file = NULL, started_at = NULL, publish_at = NULL';
 const FINISHED = 'video_id IS NOT NULL AND publish_at IS NULL AND picture IS NULL';
 const CHANGED = 'This draft was changed in another window. Close it and open it again to see it as it is now.';
@@ -46,15 +45,9 @@ const CHANGED = 'This draft was changed in another window. Close it and open it 
 const LATER = /^(rateLimitExceeded|userRateLimitExceeded|quotaExceeded|dailyLimitExceeded)$/;
 
 const toDraft = (r: Row): VideoDraft => ({
-  id: r.id, title: r.title, description: r.description, tags: JSON.parse(r.tags), plannedAt: r.planned_at, picture: r.hasPicture, version: r.version, updatedAt: r.updated_at,
+  id: r.id, title: r.title, description: r.description, tags: JSON.parse(r.tags), idea: r.idea === 1, plannedAt: r.planned_at, picture: r.hasPicture, version: r.version, updatedAt: r.updated_at,
   upload: r.file ? { file: JSON.parse(r.file), startedAt: r.started_at!, goesPublicAt: r.publish_at, videoId: r.video_id } : null,
 });
-
-function plannedTime({ plannedAt }: Body): string | null {
-  if (plannedAt === null) return null;
-  if (typeof plannedAt !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d.*(Z|[+-]\d\d:\d\d)$/.test(plannedAt) || Number.isNaN(Date.parse(plannedAt))) throw new InputError('plannedAt must be null or a date and time with its time zone');
-  return new Date(plannedAt).toISOString();
-}
 
 function videoFile({ file }: Body): File {
   const { name, size, type, modified } = (file ?? {}) as Partial<Record<keyof File, unknown>>;
@@ -96,12 +89,13 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     return { drafts: rows.map(toDraft), missing: await analytics.missing(), price: PRICE };
   }
 
-  /** Texts may still be too long or empty here: a draft is for work that isn't ready. The upload checks them. */
+  /** Texts may still be too long or empty here: a draft is for work that isn't ready. The upload checks them. Without `idea` it stays what it is. */
   async function save(id: number | null, body: Body): Promise<VideoDraft> {
     const { title, description, tags } = details(body, 'draft');
-    const values = [title.trim(), description, JSON.stringify(tidyTags(tags)), plannedTime(body)];
-    if (id !== null) return toDraft(await change(id, body.seen, 'title = $1, description = $2, tags = $3, planned_at = $4', values));
-    return toDraft((await store.get<Row>(`INSERT INTO drafts (title, description, tags, planned_at, updated_at) VALUES ($1, $2, $3, $4, $5) RETURNING ${COLUMNS}`, [...values, deps.now().toISOString()]))!);
+    if (body.idea !== undefined && typeof body.idea !== 'boolean') throw new InputError('idea must be true or false');
+    const values = [title.trim(), description, JSON.stringify(tidyTags(tags)), body.plannedAt === null ? null : asTime(body.plannedAt, 'plannedAt'), body.idea === undefined ? null : Number(body.idea)];
+    if (id !== null) return toDraft(await change(id, body.seen, 'title = $1, description = $2, tags = $3, planned_at = $4, idea = COALESCE($5::int, idea)', values));
+    return toDraft((await store.get<Row>(`INSERT INTO drafts (title, description, tags, planned_at, idea, updated_at) VALUES ($1, $2, $3, $4, COALESCE($5::int, 0), $6) RETURNING ${COLUMNS}`, [...values, deps.now().toISOString()]))!);
   }
 
   const setPicture = async (id: number, body: Body) => toDraft(await change(id, body.seen, 'picture = $1', [body.remove === true ? null : toDataUrl(newPicture(body))]));
@@ -132,18 +126,16 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     const file = videoFile(body);
     if (body.goPublic !== 'never' && body.goPublic !== 'planned') throw new InputError('goPublic must be never or planned');
     const publishAt = body.goPublic === 'planned' ? row.planned_at : null;
-    if (body.goPublic === 'planned' && !(publishAt && isAhead(publishAt))) throw new InputError('The planned time must be at least 5 minutes from now.');
+    if (body.goPublic === 'planned' && !(publishAt && isAhead(publishAt, deps.now()))) throw new InputError('The planned time must be at least 5 minutes from now.');
 
     const picked = await myYoutube.getChannel({ mine: true });
     if (picked?.id !== (await deps.channels.mine()).id) throw new InputError(`Google is connected to ${picked?.title ?? 'an account without a channel'}, not to your channel. Nothing was uploaded. Re-authenticate in Channel Settings.`);
     const session = await myYoutube.startUpload(texts, file, origin);
-    const kept = await store.run('UPDATE drafts SET session = $1, file = $2, started_at = $3, publish_at = $4 WHERE id = $5 AND version = $6 AND file IS NULL',
+    const kept = await store.run('UPDATE drafts SET session = $1, file = $2, started_at = $3, publish_at = $4, idea = 0 WHERE id = $5 AND version = $6 AND file IS NULL',
       [encryptText(key, session), JSON.stringify(file), deps.now().toISOString(), publishAt, id, row.version]);
     if (!kept) throw new InputError('This draft was changed in another window just now. Nothing was uploaded.');
     return { session, received: 0 };
   }
-
-  const isAhead = (time: string) => Date.parse(time) - deps.now().getTime() >= AHEAD_MS;
 
   /** Asks YouTube how far the file is (free), and keeps the video's ID once all of it has arrived. Changes nothing on YouTube. */
   async function check(id: number): Promise<UploadCheck> {
@@ -190,7 +182,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
       if (found.video.visibility !== 'private') {
         // The same time: an earlier try did arrive, only its answer got lost.
         if (Date.parse(found.video.publishAt ?? '') !== Date.parse(row.publish_at)) say('Who can see this video was changed on YouTube meanwhile, so it was left as it is there.');
-      } else if (!isAhead(row.publish_at)) {
+      } else if (!isAhead(row.publish_at, deps.now())) {
         say('The planned time came before the upload was finished, so the video stays private. Set a new time in YouTube Studio.');
       } else {
         await myYoutube.updateStatus(videoId, { ...found.status, privacyStatus: 'private', publishAt: row.publish_at });

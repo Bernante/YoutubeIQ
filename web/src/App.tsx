@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
-  Bot, ChevronDown, Flame, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
+  Bot, CalendarDays, ChevronDown, Flame, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, SEARCH_COST, type ChannelList, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
+import { Calendar } from './Calendar.tsx';
 import { ChannelSettings } from './ChannelSettings.tsx';
 import { Competitors } from './Competitors.tsx';
 import { Drafts } from './Drafts.tsx';
@@ -25,6 +26,7 @@ const NAV: NavItem[] = [
   { page: 'race-to-4k', label: 'Race to 4K', icon: Trophy, soon: 'The YPP progress bar arrives in Week 2.' },
 ];
 const MORE: NavItem[] = [
+  { page: 'calendar', label: 'Calendar', icon: CalendarDays },
   { page: 'competitors', label: 'Competitors', icon: Users },
   { page: 'most-viewed', label: 'Most Viewed', icon: Flame },
 ];
@@ -207,6 +209,7 @@ export function App() {
           {route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} breakout={route.breakout} role={me?.role ?? null} />
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
+            : route.page === 'calendar' ? <Calendar role={me?.role ?? null} view={route.view} day={route.day} video={route.video} draft={route.draft} />
             : route.page === 'optimize' && route.drafts ? <Drafts role={me?.role ?? null} open={route.draft} />
             : route.page === 'optimize' ? <Optimize role={me?.role ?? null} video={route.video} />
             : route.page === 'settings' ? <AccountSettings me={me} />

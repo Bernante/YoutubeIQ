@@ -67,19 +67,19 @@ export function createOptimize(deps: { store: Store; searches: Searches; channel
     return { id, type };
   }
 
-  /** After publishing: the kept list gets the new title. When it was read anew meanwhile it stays as it is. */
-  async function retitle(id: string, title: string) {
+  /** After a change on YouTube: the kept list gets it too. When it was read anew meanwhile it stays as it is. */
+  async function changed(id: string, to: Partial<Pick<MyVideo, 'title' | 'publishAt'>>) {
     const row = await store.get<{ payload: string }>('SELECT payload FROM keyword_cache WHERE cache_key = $1', [LIST]);
     if (!row) return;
     const list: Saved = JSON.parse(row.payload);
-    const payload = JSON.stringify({ ...list, videos: list.videos.map((v) => (v.id === id ? { ...v, title } : v)) });
+    const payload = JSON.stringify({ ...list, videos: list.videos.map((v) => (v.id === id ? { ...v, ...to } : v)) });
     await store.run('UPDATE keyword_cache SET payload = $1 WHERE cache_key = $2 AND payload = $3', [payload, LIST, row.payload]);
   }
 
   /** After an upload: the next look at the list reads it anew. */
   const forget = () => store.run('DELETE FROM keyword_cache WHERE cache_key = $1', [LIST]);
 
-  return { list, refresh: async () => shown(await read()), refreshDaily, move, retitle, forget };
+  return { list, refresh: async () => shown(await read()), refreshDaily, move, changed, forget };
 }
 
 export type Optimize = ReturnType<typeof createOptimize>;

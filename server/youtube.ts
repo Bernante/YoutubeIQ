@@ -149,6 +149,8 @@ function toSnippet({ title, description, tags, categoryId, defaultLanguage, defa
   };
 }
 
+const toStatus = ({ privacyStatus, publishAt, embeddable, license, publicStatsViewable }: any): VideoStatus => ({ privacyStatus, publishAt, embeddable, license, publicStatsViewable });
+
 function toComment(c: any): Comment {
   const s = c.snippet;
   return {
@@ -223,10 +225,10 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
     return out;
   }
 
-  /** videos.list (1 unit) for one video of mine, with what `updateVideo` must send back; null when YouTube doesn't show it. */
-  async function getForEdit(id: string): Promise<{ video: VideoInfo; snippet: Snippet } | null> {
+  /** videos.list (1 unit) for one video of mine, with what `updateVideo` and `updateStatus` must send back; null when YouTube doesn't show it. */
+  async function getForEdit(id: string): Promise<{ video: VideoInfo; snippet: Snippet; status: VideoStatus } | null> {
     const v = (await call('videos', { part: 'snippet,contentDetails,statistics,status,liveStreamingDetails', id }, 1))?.items?.[0];
-    return v ? { video: toVideoInfo(v), snippet: toSnippet(v.snippet) } : null;
+    return v ? { video: toVideoInfo(v), snippet: toSnippet(v.snippet), status: toStatus(v.status) } : null;
   }
 
   /** videos.update (50 units, the owner's sign-in): replaces the whole snippet and gives it as YouTube saved it. */
@@ -270,9 +272,9 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
   async function getUploaded(id: string): Promise<{ video: VideoInfo; status: VideoStatus; ownThumbnail: boolean; processing: boolean; failed: string | null } | null> {
     const v = (await call('videos', { part: 'snippet,contentDetails,status,processingDetails', id }, 1))?.items?.[0];
     if (!v) return null;
-    const { privacyStatus, publishAt, embeddable, license, publicStatsViewable, uploadStatus, rejectionReason, failureReason } = v.status;
+    const { uploadStatus, rejectionReason, failureReason } = v.status;
     return {
-      video: toVideoInfo(v), status: { privacyStatus, publishAt, embeddable, license, publicStatsViewable }, ownThumbnail: v.contentDetails?.hasCustomThumbnail === true, processing: v.processingDetails?.processingStatus === 'processing',
+      video: toVideoInfo(v), status: toStatus(v.status), ownThumbnail: v.contentDetails?.hasCustomThumbnail === true, processing: v.processingDetails?.processingStatus === 'processing',
       failed: uploadStatus === 'rejected' || uploadStatus === 'failed' ? rejectionReason ?? failureReason ?? uploadStatus : null,
     };
   }

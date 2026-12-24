@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { draftLink, channelsLink, keywordsLink, parseRoute, videoLink } from '../web/src/route.ts';
+import { calendarLink, draftLink, channelsLink, keywordsLink, parseRoute, videoLink } from '../web/src/route.ts';
 
 test('old Outliers and Keywords links redirect to their Research tabs', () => {
   assert.deepEqual(parseRoute('#/outliers'), { route: { page: 'research', tab: 'videos' }, redirect: '#/research/videos' });
@@ -20,7 +20,7 @@ test('each Research tab has its own link', () => {
 });
 
 test('the other pages open by their own link, with no redirect', () => {
-  for (const page of ['chat', 'feed', 'optimize', 'race-to-4k', 'competitors', 'most-viewed', 'settings', 'channel-settings']) {
+  for (const page of ['chat', 'feed', 'optimize', 'race-to-4k', 'calendar', 'competitors', 'most-viewed', 'settings', 'channel-settings']) {
     assert.deepEqual(parseRoute('#/' + page), { route: { page } }, page);
   }
 });
@@ -74,4 +74,12 @@ test('Optimize has its own links for the drafts, one draft and a new one', () =>
   assert.deepEqual(parseRoute(draftLink(12)), { route: { page: 'optimize', drafts: true, draft: 12 } });
   assert.deepEqual(parseRoute(draftLink('new')), { route: { page: 'optimize', drafts: true, draft: 'new' } });
   for (const id of ['x', '-1', '1e3', '']) assert.deepEqual(parseRoute('#/optimize?draft=' + id), { route: { page: 'optimize' } }, id);
+});
+
+test('a Calendar link keeps the view and the day, also with a video or draft open over it', () => {
+  assert.equal(calendarLink({}), '#/calendar');
+  for (const to of [{ view: 'week' as const, day: '2026-12-24' }, { view: 'board' as const, draft: 'new' as const }, { day: '2026-12-01', video: 'MzwYKfSxToU' }, { day: '2026-12-01', draft: 12 }]) {
+    assert.deepEqual(parseRoute(calendarLink(to)), { route: { page: 'calendar', ...to } });
+  }
+  assert.deepEqual(parseRoute('#/calendar?view=year&day=2026-02-31&draft=x'), { route: { page: 'calendar' } });
 });
