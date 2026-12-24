@@ -76,6 +76,8 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 
 37. **Uploading videos (2026-12-24, your-channel 04, adds to #36):** the file goes from the owner's browser straight to YouTube, because Vercel takes at most 4.5 MB a request. The server opens the upload and keeps Google's token; the browser only gets the address of that one upload. Every upload starts as private. The time it goes public is set afterwards, by the server, only when the owner chose it in the confirm step and it is still at least 5 minutes ahead: YouTube publishes at once when a time has passed. This costs 51 units more than sending the time along with the file, and is worth it. Drafts are the owner's own texts and pictures, so the 30-day rule (#7) doesn't apply.
 
+38. **Calendar (2026-12-24, your-channel 05, adds to #36):** an idea is a draft that is marked as one, so it becomes a draft without copying. Dragging our own plans saves at once; dragging a scheduled YouTube video only opens the confirm step. The server moves it only when YouTube still has the time the page showed, the new time is at least 5 minutes ahead, and the old one is too: in the last 5 minutes the video could go public just before our change, which would make it private again. The old time is not kept in History: it is shown in the confirm step and in the message afterwards. Days and times are always those of Manila.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

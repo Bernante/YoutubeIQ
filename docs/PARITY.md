@@ -35,7 +35,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | YouTube Journey | Same | your-channel 12 |
 | Daily Video Ideas | Own data | ai-tools 06 |
 | Scheduled | Own data | ai-tools 11 |
-| Content Calendar | Same | your-channel 05 |
+| Content Calendar | Same | built (your-channel 05): month, week, day and board (Idea, Draft, Scheduled, Published), status filter, Today, month picker; drag to plan, a scheduled video moves on YouTube after a confirm; a list per day on a phone. No posting goals or AI hook |
 | My Assets | Same | thumbnails-video 03 |
 | Research hub: routes, tabs and redirects | Same | built |
 | For You dashboard | Own data | keywords, outliers and top search terms built (ticket 12); Breakout channels row built (keyword-extras 04); Rising card (data from ticket 14) left |

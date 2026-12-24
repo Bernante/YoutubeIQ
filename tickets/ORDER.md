@@ -27,7 +27,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 11 | Your channel | [Optimize: list of my videos](your-channel/issues/02-optimize-list-of-my-videos.md) | done |
 | 12 | Your channel | [Optimize: video details and publishing](your-channel/issues/03-optimize-video-details-and-publishing.md) | done |
 | 13 | Your channel | [Drafts and scheduling](your-channel/issues/04-drafts-and-scheduling.md) | done |
-| 14 | Your channel | [Calendar](your-channel/issues/05-calendar.md) | to do |
+| 14 | Your channel | [Calendar](your-channel/issues/05-calendar.md) | done |
 | 15 | Your channel | [Channel audit](your-channel/issues/06-channel-audit.md) | to do |
 | 16 | Your channel | [Real-time stats](your-channel/issues/07-real-time-stats.md) | to do |
 | 17 | Your channel | [Best time to post](your-channel/issues/08-best-time-to-post.md) | to do |
