@@ -16,7 +16,7 @@ const some = (x: number, one: string, many: string) => (x ? [`${n(x)} ${x === 1 
 /** The slides of a year. What isn't known has no slide; the page says why. */
 export function slidesOf({ year, counted, numbers, months, video, uploads }: YearInReview): Slide[] {
   const slides: Slide[] = [], published = uploads.total === 1 ? 'video published' : 'videos published';
-  const period = counted ? `${dayText(counted.start, { month: 'short', day: 'numeric' })} to ${longDay(counted.end)}` : '';
+  const upTo = (end: string) => `Jan 1 to ${longDay(end)}`, period = counted ? upTo(counted.end) : '';
   if (numbers) {
     const { views, hours, gained, lost, best } = numbers, nonstop = Math.round(hours / 24);
     slides.push(
@@ -27,14 +27,14 @@ export function slidesOf({ year, counted, numbers, months, video, uploads }: Yea
     if (video) slides.push({ key: 'best-video', title: `Best video of ${year}`, big: n(video.views), unit: noun('views', video.views), lines: [`${n(video.hours)} ${noun('hours', video.hours)}, ${period}`], video });
     if (best) {
       const only = months.filter((m) => m.views).length === 1;
-      slides.push({ key: 'best-month', title: `Best month of ${year}`, big: monthName(best.month), unit: `${n(best.views)} ${noun('views', best.views)}`, lines: [only ? 'The only month with views so far' : period], bars: months.map((m) => m.views) });
+      slides.push({ key: 'best-month', title: `Best month of ${year}`, big: monthName(best.month), unit: `${n(best.views)} ${noun('views', best.views)}`, lines: [...(only ? ['The only month with views'] : []), period], bars: months.map((m) => m.views) });
     }
   }
   const kinds = [...some(uploads.long, 'long video', 'long videos'), ...some(uploads.shorts, 'Short', 'Shorts')];
-  slides.push({ key: 'uploads', title: `Uploads in ${year}`, big: n(uploads.total), unit: published, lines: [kinds.join(', ') || 'None is public now'], bars: months.map((m) => m.uploads) });
+  slides.push({ key: 'uploads', title: `Uploads in ${year}`, big: n(uploads.total), unit: published, lines: [kinds.join(', ') || 'No public video came out', upTo(uploads.until)], bars: months.map((m) => m.uploads) });
   if (numbers) {
     slides.push({
-      key: 'my-year', title: `My ${year} on YouTube`, big: '', unit: '', lines: [period],
+      key: 'my-year', title: `My ${year} on YouTube`, big: '', unit: '', lines: [period, ...(uploads.until === counted?.end ? [] : [`Videos published: to ${longDay(uploads.until)}`])],
       rows: [['Views', n(numbers.views)], ['Hours watched', n(numbers.hours)], ['Subscribers', signed(numbers.gained - numbers.lost)], ['Videos published', n(uploads.total)], ...(numbers.best ? [['Best month', monthName(numbers.best.month)] as [string, string]] : [])],
     });
   }

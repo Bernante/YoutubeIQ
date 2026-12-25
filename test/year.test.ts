@@ -87,9 +87,10 @@ test('uploads are counted by the day they came out in Manila, long videos and Sh
     fakeVideo(channel, '2026-12-01T12:00:00Z', { privacy: 'unlisted' }),
   ]);
   const { body } = await h.get('/api/year?year=2026');
-  assert.deepEqual(body.uploads, { total: 2, long: 1, shorts: 1 });
+  assert.deepEqual(body.uploads, { total: 2, long: 1, shorts: 1, until: '2026-12-31' });
   assert.deepEqual(body.months.map((m: any) => m.uploads), [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]);
-  assert.equal((await h.get('/api/year?year=2027')).body.uploads.total, 1);
+  const now = (await h.get('/api/year?year=2027')).body.uploads;
+  assert.deepEqual([now.total, now.until], [1, '2027-03-21']);
 });
 
 test('without the connection there are no numbers but the reason, and what is public still shows', async (t) => {
@@ -120,6 +121,14 @@ test('a year YouTube has not counted a day of has no numbers, and in January the
   assert.equal((await h.get('/api/year?year=x')).status, 400);
 });
 
+test('the year goes to the last day YouTube has counted, however late it is, unless nobody watched for a week', async (t) => {
+  for (const [day, end] of [['2027-03-15', '2027-03-15'], ['2027-02-01', '2027-03-17']]) {
+    const h = await app(t, NOW, agentDesk(), [], { life: [{ day, views: 10 }] });
+    await connectChannel(h);
+    assert.equal((await h.get('/api/year')).body.counted.end, end);
+  }
+});
+
 test('a channel without a video or a view has an empty year, not an error', async (t) => {
   const h = await app(t, NOW, agentDesk(), []);
   await connectChannel(h);
@@ -138,7 +147,7 @@ test('a report that fails says so and does not take the rest along', async (t) =
   assert.match(body.videoNote, /answered 500/);
   google.fails = undefined;
   body = (await h.get('/api/year')).body;
-  assert.match(body.videoNote, /no video/i); // the report has none
+  assert.match(body.videoNote, /no video with views in 2027/);
   const asked = h.calls.length;
   await h.get('/api/year');
   assert.equal(h.calls.length, asked, 'kept: the page asks Google and YouTube nothing');

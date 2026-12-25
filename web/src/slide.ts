@@ -33,7 +33,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, most: number): string
   }
   if (rest) {
     let last = lines[most - 1];
-    while (!fits(last + '…')) last = last.slice(0, -1);
+    while (!fits(last + '…')) last = [...last].slice(0, -1).join(''); // whole emoji
     lines[most - 1] = last.trimEnd() + '…';
   }
   return lines;

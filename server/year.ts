@@ -7,8 +7,10 @@ import { pacificDay } from './pacific.ts';
 const TOP = 200; // the most YouTube gives: private and deleted videos can be among them
 const FIRSTS = [100, 1000, 10_000, 100_000, 1_000_000], ALWAYS = 10_000; // a later first shows once it is reached
 const BEST_DAYS = 3, DAYS_PER_BEST = 7; // of a few days nearly all would be "best"
+const SILENT_DAYS = 7; // no numbers for longer than this: nobody watched, YouTube is not that late
 const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
 
+const earlier = (a: string, b: string) => (a < b ? a : b);
 const hours = (minutes: number) => down(minutes / 60);
 const sum = (all: number[]) => all.reduce((a, b) => a + b, 0);
 
@@ -18,7 +20,7 @@ export function createYearInReview(deps: { life: Life; milestones: ReturnType<ty
 
   /** The year's most watched videos by ID, most views first. */
   const topVideos = (year: number) => life.asMe('year:' + year, async () => {
-    const rows = await life.report({ startDate: `${year}-01-01`, endDate: [`${year}-12-31`, pacificDay(deps.now())].sort()[0], metrics: ['views', 'estimatedMinutesWatched'], dimensions: ['video'], sort: '-views', maxResults: TOP });
+    const rows = await life.report({ startDate: `${year}-01-01`, endDate: earlier(`${year}-12-31`, pacificDay(deps.now())), metrics: ['views', 'estimatedMinutesWatched'], dimensions: ['video'], sort: '-views', maxResults: TOP });
     return { top: rows.map((r) => ({ id: String(r.video), views: Number(r.views ?? 0), minutes: Number(r.estimatedMinutesWatched ?? 0) })).sort((a, b) => b.views - a.views) };
   });
 
@@ -45,8 +47,9 @@ export function createYearInReview(deps: { life: Life; milestones: ReturnType<ty
     const year = Number(q.get('year') ?? (today.slice(5, 7) === '01' && years[1] ? years[1] : thisYear));
     if (!years.includes(year)) throw new InputError(`year must be one of ${years.join(', ')}`);
 
-    const late = plus(pacificDay(deps.now()), -LATE_DAYS), last = [days.at(-1)?.day ?? late, late].sort()[1];
-    const counted = { start: `${year}-01-01`, end: [`${year}-12-31`, last].sort()[0] };
+    const now = pacificDay(deps.now()), newest = days.at(-1)?.day ?? '';
+    const last = newest >= plus(now, -SILENT_DAYS) ? newest : plus(now, -LATE_DAYS);
+    const counted = { start: `${year}-01-01`, end: earlier(`${year}-12-31`, last) };
     const its = days.filter((d) => d.day >= counted.start && d.day <= counted.end), known = !('why' in lived) && counted.end >= counted.start;
     const uploads = published.filter((v) => v.day.startsWith(String(year)));
     const months = MONTHS.map((m) => {
@@ -66,8 +69,8 @@ export function createYearInReview(deps: { life: Life; milestones: ReturnType<ty
       numbers: !known ? null : { views: sum(its.map((d) => d.views)), hours: hours(sum(its.map((d) => d.minutes))), gained: sum(its.map((d) => d.gained)), lost: sum(its.map((d) => d.lost)), best: best.views ? { month: best.month, views: best.views } : null },
       months,
       video: mine ? { id: mine.id, title: mine.title, thumbnail: mine.thumbnail, views: list[at].views, hours: hours(list[at].minutes) } : null,
-      videoNote: !top ? null : 'why' in top ? top.why : at > 0 ? 'A video with more views is private, unlisted or deleted now.' : mine ? null : list.length ? 'The videos watched this year are private, unlisted or deleted now.' : 'YouTube Analytics has no video with views in this year yet.',
-      uploads: { total: uploads.length, long: uploads.filter((v) => v.type === 'long').length, shorts: uploads.filter((v) => v.type === 'short').length },
+      videoNote: !top ? null : 'why' in top ? top.why : at > 0 ? 'A video with more views is private, unlisted or deleted now.' : mine ? null : list.length ? 'The videos watched this year are private, unlisted or deleted now.' : `YouTube Analytics has counted no video with views in ${year}.`,
+      uploads: { total: uploads.length, long: uploads.filter((v) => v.type === 'long').length, shorts: uploads.filter((v) => v.type === 'short').length, until: earlier(`${year}-12-31`, today) },
       journey: await journey(published[0], 'why' in lived ? null : days),
     };
   }

@@ -11,7 +11,10 @@ import { journeyOf, slidesOf, words, type Slide } from './year-text.ts';
 /** Year in Review: my channel's year as slides to swipe through and save, and the way it came. */
 export function Year({ role }: { role: Me['role'] | null }) {
   const [year, setYear] = useState<number | null>(null);
-  const { data, error } = useApi<YearInReview>('/api/year' + (year ? '?year=' + year : ''));
+  const { data: fresh, error } = useApi<YearInReview>('/api/year' + (year ? '?year=' + year : ''));
+  const last = useRef<YearInReview | null>(null); // stays while another year loads, so the button pressed keeps the focus
+  if (fresh) last.current = fresh;
+  const data = last.current;
   if (error) return <p className="notice notice--error" role="alert">Couldn't load the year: {error}</p>;
   if (!data) return <span className="skeleton audit-skeleton" aria-label="Loading" />;
   return (
@@ -40,7 +43,7 @@ function Slides({ data, role, onYear }: { data: YearInReview; role: Me['role'] |
       </div>
       {why && <p className="notice">{why} {!connected && role === 'owner' && <a href="#/channel-settings">Open Channel Settings</a>}</p>}
       <p className={said?.failed ? 'year-said loss' : 'year-said'} role="status">{said?.text}</p>
-      <ul className="year-slides" ref={row} tabIndex={0} aria-label={`Slides of ${year}`}>
+      <ul key={year} className="year-slides" ref={row} tabIndex={0} aria-label={`Slides of ${year}`}>
         {slides.map((slide) => (
           <SlideCard key={slide.key} slide={slide} channel={channel.title} onSaved={(failed) => setSaid(failed ? { text: `The picture was not made: ${failed}`, failed: true } : { text: `"${slide.title}" was saved as a picture on this device. Nothing was posted.` })} year={year} />
         ))}
