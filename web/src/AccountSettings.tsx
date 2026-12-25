@@ -16,11 +16,11 @@ export function AccountSettings({ me }: { me: Me | null }) {
       <section className="card">
         <div className="card-head"><h2>Signed in</h2></div>
         <p className="setting-line"><strong>{me.email ?? 'No sign-in needed here'}</strong><span className="role">{me.role === 'owner' ? 'Owner' : 'Member'}</span></p>
-        <p className="hint">{me.role === 'owner' ? 'You can change competitors, topics and settings.' : 'You can see every page and search keywords. The owner changes competitors, topics and settings.'}</p>
+        <p className="hint">{me.role === 'owner' ? 'You see your own channel. Who may sign in, and the AI on your laptop, are yours to manage.' : 'You see your own channel, and everything about it is yours to change. The owner manages who may sign in, and the AI.'}</p>
       </section>
       {me.role === 'owner' && <Team />}
-      <ChannelConnection role={me.role} />
-      <Topics owner={me.role === 'owner'} />
+      <ChannelConnection />
+      {me.channel && <Topics />}
       {me.role === 'owner' && <LaptopAi />}
       <Limits />
     </div>
@@ -40,14 +40,14 @@ function Team() {
   );
 }
 
-function Topics({ owner }: { owner: boolean }) {
+function Topics() {
   const [list, setList] = useState<ForYouList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
   useEffect(() => { api<ForYouList>('GET', '/api/keywords/for-you').then(setList, (e: Error) => setError(e.message)); }, []);
   return (
     <section className="card">
-      <div className="card-head"><h2>Topics</h2>{owner && list && <button className="btn btn--ghost" onClick={() => setManaging(true)}>Manage</button>}</div>
+      <div className="card-head"><h2>Topics</h2>{list && <button className="btn btn--ghost" onClick={() => setManaging(true)}>Manage</button>}</div>
       {error ? <p className="notice notice--error">{error}</p> : !list ? <p className="hint">Loading…</p> : (
         <>
           {list.topics.length > 0 && <ul className="tag-list">{list.topics.map((t) => <li key={t} className="topic">{t}</li>)}</ul>}
@@ -87,7 +87,7 @@ function Limits() {
       {([['YouTube searches', searches.data], ['Everything else from YouTube (units)', units.data]] as const).map(([label, d]) => d && (
         <label key={label} className="limit"><span>{label}<strong>{fmt(d.used)} of {fmt(d.limit)} used</strong></span><progress value={d.used} max={d.limit} /></label>
       ))}
-      {searches.data && <p className="hint">Google's free limits, shared by the whole team. They reset {new Date(searches.data.resetsAt).toLocaleString()}.</p>}
+      {searches.data && <p className="hint">Google's free limits, shared by everybody who signs in here. They reset {new Date(searches.data.resetsAt).toLocaleString()}.</p>}
     </section>
   );
 }

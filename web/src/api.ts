@@ -31,4 +31,4 @@ export type Channel = {
 export type ChannelList = { channels: Channel[]; updatedAt: string | null };
 
 /** Who is signed in. On the laptop there is no sign-in: email is null and the role is owner. */
-export type Me = { email: string | null; role: 'owner' | 'member' };
+export type Me = { email: string | null; role: 'owner' | 'member'; /** null: this account has connected no channel yet. */ channel: Pick<Channel, 'id' | 'title' | 'handle' | 'thumbnail'> | null };

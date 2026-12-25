@@ -171,7 +171,9 @@ test('a check that YouTube does not answer stores nothing; the next one catches 
   await run(1, () => { videos[1].views += 10; });
   state.down = true;
   h.clock.advance(STEP);
-  await assert.rejects(check, /backendError/);
+  const down = await check();
+  assert.equal(down.status, 'error');
+  assert.match(down.detail!, /backendError/);
   state.down = false;
   await run(2, () => { videos[1].views += 1; });
   assert.equal((await read()).numbers.views60m.views, 12);
@@ -230,18 +232,18 @@ test('the owner chooses which numbers show, at least 3, and exact or rounded; it
   assert.deepEqual([now.show, now.exact], [['views60m', 'views48h', 'subscribers'], true]);
 });
 
-test('members see the numbers but only the owner changes which ones show; strangers get nothing', async (t) => {
+test('members see and choose their own numbers; strangers get nothing', async (t) => {
   const who = { email: 'member@gmail.com' };
   const h = await startTestApp({ now: NOW, env: AUTH_ENV, fixtures: fakeGoogle(who) });
   t.after(h.close);
   const cookie = sessionCookie(await signIn(h))!;
   const headers = { cookie, host: 'yiq.example', 'content-type': 'application/json' };
   assert.equal((await h.raw('/api/live-stats', { headers })).status, 200);
-  assert.equal((await h.raw('/api/settings/live-stats', { method: 'POST', headers, body: '{"show":["views60m","views48h","views7d"],"exact":true}' })).status, 403);
+  assert.equal((await h.raw('/api/settings/live-stats', { method: 'POST', headers, body: '{"show":["views60m","views48h","views7d"],"exact":true}' })).status, 200);
   assert.equal((await h.raw('/api/live-stats', { headers: { host: 'yiq.example' } })).status, 401);
 });
 
-test('checks go after 30 days, and with the channel when it is no longer followed', async (t) => {
+test('checks go after 30 days', async (t) => {
   const { h, check, channel } = await following(t);
   const kept = async () => Number((await h.app.store.get<{ n: number }>('SELECT count(*) AS n FROM live_checks'))!.n);
   await check();
@@ -252,8 +254,6 @@ test('checks go after 30 days, and with the channel when it is no longer followe
   await check();
   await h.app.jobs.run('daily');
   assert.equal(await kept(), 1);
-  await h.send('DELETE', '/api/channels/' + channel.id);
-  assert.equal(await kept(), 0);
 });
 
 test("Vercel's scheduler starts a check every 15 minutes; the function has no address and nobody else can start one", async (t) => {

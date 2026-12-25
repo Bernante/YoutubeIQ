@@ -5,7 +5,7 @@ import { api, quotaChanged } from './api.ts';
 
 type Setup = Awaited<ReturnType<Competitors['setup']>>;
 
-/** For the owner while there are no topics or no competitors yet: both can be set here, or skipped for good. */
+/** While there are no topics or no competitors yet: both can be set here, or skipped for good. */
 export function FirstSteps() {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [text, setText] = useState({ topics: '', channels: '' });

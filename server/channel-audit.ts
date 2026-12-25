@@ -1,10 +1,10 @@
-import { PRIVATE_CACHE, type Analytics, type ReportQuery } from './analytics.ts';
+import { myChannel, unlessSwitched } from './accounts.ts';
+import type { Analytics, ReportQuery } from './analytics.ts';
 import { ChannelNotFoundError, parseChannelInput, type Channels } from './channels.ts';
 import { MIN_BASE } from './compare.ts';
 import { table, type MyChannel } from './my-channel.ts';
 import { median } from './outliers.ts';
-import type { Searches } from './searches.ts';
-import { unlessSwitched } from './settings.ts';
+import { privateKey, type Searches } from './searches.ts';
 import type { Store } from './store.ts';
 import { isShort } from './tracker.ts';
 import { checks, used, type Details } from './video-text.ts';
@@ -13,7 +13,7 @@ import { NoAccessError, YouTubeError, type ChannelInfo, type ChannelRef, type Vi
 const DAY = 86_400_000;
 const KEPT = 'audit:';
 const byHandle = (handle: string) => KEPT + '@' + handle.replace(/^@/, '').toLowerCase();
-const LAST28 = PRIVATE_CACHE + 'audit28'; // goes with the connection
+const LAST28 = () => privateKey('audit28'); // goes with the connection
 /** What reading a channel costs: the channel, its newest uploads and those videos. */
 export const AUDIT_UNITS = 3;
 
@@ -190,7 +190,7 @@ export function createChannelAudit(deps: {
 
   /** The channel and its 50 newest public videos. */
   async function publicPart(input: string, fresh: boolean): Promise<Kept> {
-    const ref = input ? parseChannelInput(input) : await channels.own();
+    const ref = input ? parseChannelInput(input) : myChannel();
     const key = keyOf(ref);
     return daily(key, fresh, async () => {
       const info = await youtube.getChannel(ref);
@@ -267,10 +267,10 @@ export function createChannelAudit(deps: {
     const state = await analytics.connection();
     if (!state.connected) return state;
     try {
-      return await daily<Last28>(LAST28, fresh, async () => {
+      return await daily<Last28>(LAST28(), fresh, async () => {
         const made = await unlessSwitched(deps.store, readLast28);
         const failed = [made.traffic, made.searches, made.cards, made.watched].some((p) => 'error' in p);
-        return { made, keep: !failed && (await analytics.connection()).connected ? [LAST28] : [] }; // removed meanwhile: keep nothing
+        return { made, keep: !failed && (await analytics.connection()).connected ? [LAST28()] : [] }; // removed meanwhile: keep nothing
       });
     } catch (err) {
       if (err instanceof NoAccessError) return { connected: false, reconnect: true };
@@ -288,7 +288,7 @@ export function createChannelAudit(deps: {
   /** The audit of `input` (a handle, link or ID; empty: my channel). */
   async function read(input: string, fresh = false) {
     const kept = await publicPart(input.trim(), fresh), now = deps.now().getTime();
-    const isMine = await channels.isMine(kept.channel);
+    const isMine = channels.isMine(kept.channel);
     const categories = judge(kept, now), known = categories.filter((c) => c.points !== null);
     const score = known.length >= MIN_CATEGORIES ? Math.round((100 * sum(known.map((c) => c.points!))) / sum(known.map((c) => c.of))) : null;
 
@@ -314,8 +314,8 @@ export function createChannelAudit(deps: {
 
   /** After a change to one of my videos: the next look reads the public part anew. */
   async function forget() {
-    const mine = await channels.own(), kept = await searches.cached<Kept>(keyOf(mine));
-    await deps.store.run('DELETE FROM keyword_cache WHERE cache_key IN ($1, $2)', [byHandle(mine.handle), KEPT + ('id' in mine ? mine.id : kept?.channel.id)]);
+    const { id, handle } = myChannel();
+    await deps.store.run('DELETE FROM keyword_cache WHERE cache_key IN ($1, $2)', [byHandle(handle), KEPT + id]);
   }
 
   return { read, forget };

@@ -34,7 +34,8 @@ async function app(t: TestContext, opts: { env?: Record<string, string | undefin
   const h = await startTestApp({ now: NOW, env: opts.env ?? TEST_ENV, fixtures: (url, init) => (url.href === GROQ ? opts.groq?.(url, init) : youtube(url, init)) });
   t.after(h.close);
   const job = async (id: number) => (await h.get('/api/ai/jobs/' + id)).body;
-  return { h, ai: h.app.ai, job };
+  const { ai: jobs } = h.app;
+  return { h, ai: { ...jobs, add: (...q: Parameters<typeof jobs.add>) => h.asMe(() => jobs.add(...q)) }, job };
 }
 
 test('a job goes from waiting to working to done, and the page can follow it', async (t) => {

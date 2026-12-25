@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { startTestApp, tempDir, type FetchCall } from './harness.ts';
+import { startTestApp, tempDir, type FetchCall, SHOWN } from './harness.ts';
 import { AUTH_ENV, sessionCookie } from './fake-google.ts';
 
 /** Sign-in settings plus email sending (Resend), so the email + password form is on. */
@@ -78,7 +78,7 @@ test('sign-up: an allowed email gets a confirmation email; the link confirms it 
   assert.equal(confirm.status, 302);
   assert.equal(confirm.headers.get('location'), '/');
   const cookie = sessionCookie(confirm)!;
-  assert.deepEqual(JSON.parse(await (await h.raw('/api/me', { headers: { cookie } })).text()), { email: 'member@gmail.com', role: 'member' });
+  assert.deepEqual(JSON.parse(await (await h.raw('/api/me', { headers: { cookie } })).text()), { email: 'member@gmail.com', role: 'member', channel: SHOWN });
 
   assert.equal((await h.raw(linkIn(mail.html))).status, 400, 'a confirmation link works once');
 

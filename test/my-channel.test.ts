@@ -207,7 +207,7 @@ test('the best time to post is our own estimate from hourly view gains, in my ti
   const videos = [1, 2, 3].map((n) => fakeVideo(channel, '2026-12-20T18:00:00Z', { id: `mine000000${n}` }));
   const { h } = await app(t, undefined, { connected: false, videos });
   const audience = async (q = '?timezone=Asia/Manila') => (await h.get('/api/my-channel/audience' + q)).body;
-  assert.match((await audience()).note, /add your channel on Competitors/);
+  assert.match((await audience()).note, /connect your channel in Channel Settings/);
   await h.send('POST', '/api/channels', { input: '@agentdesk' });
   await h.app.jobs.run('hourly');
   const hours = async (count: number) => {

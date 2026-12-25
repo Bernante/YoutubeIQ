@@ -160,13 +160,3 @@ test('when YouTube cannot be asked, Refresh says so and the kept list stays', as
   assert.equal((await h.send('POST', REFRESH, {})).status, 502);
   assert.deepEqual((await h.get(LIST)).body, first);
 });
-
-test('a member sees and refreshes the list, but only the owner moves videos', async (t) => {
-  const who = { email: 'member@gmail.com' }, google = fakeGoogle(who), youtube = fakeYouTube([channel], everyKind());
-  const h = await startTestApp({ env: AUTH_ENV, now: NOW, fixtures: (url, init) => google(url) ?? youtube(url, init) });
-  t.after(h.close);
-  const headers = { cookie: sessionCookie(await signIn(h))!, 'content-type': 'application/json' };
-  assert.equal((await h.raw(LIST, { headers })).status, 200);
-  assert.equal((await h.raw(REFRESH, { method: 'POST', headers, body: '{}' })).status, 200);
-  assert.equal((await h.raw(LIST + '/publiccccc1/type', { method: 'POST', headers, body: '{"type":"short"}' })).status, 403);
-});

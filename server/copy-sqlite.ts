@@ -47,6 +47,12 @@ export async function copyFromSqlite(sqlitePath: string, store: Store): Promise<
         const target = Number((await tx.get<{ n: number }>(`SELECT count(*) AS n FROM ${table}`))!.n);
         counts.push({ table, source: rows.length, copied, target });
       }
+      // The file is from before accounts had channels: AGENT_DESK_HANDLE gives it one once (server/accounts.ts).
+      if (!await tx.get('SELECT 1 FROM accounts')) {
+        await tx.run("INSERT INTO competitors (channel_id, rival_id, added_at) SELECT 'old', id, added_at FROM channels ON CONFLICT DO NOTHING");
+        await tx.run("INSERT INTO channel_keywords (channel_id, keyword, saved_at) SELECT 'old', keyword, saved_at FROM saved_keywords ORDER BY added ON CONFLICT DO NOTHING");
+        await tx.run("INSERT INTO settings (key, value) VALUES ('old_data_waits', 'true') ON CONFLICT DO NOTHING");
+      }
       const short = counts.filter((c) => c.target < c.source);
       if (short.length) throw new Error(`Copy stopped, nothing saved: fewer rows than the SQLite file in ${short.map((c) => c.table).join(', ')}.`);
       return counts;

@@ -1,11 +1,11 @@
-import { PRIVATE_CACHE, type Analytics } from './analytics.ts';
+import { unlessSwitched } from './accounts.ts';
+import type { Analytics } from './analytics.ts';
 import { estimateBestHour, HOUR, SLOT_HOURS, slotOf, STANDS_OUT, TIMEZONE, viewsAt } from './best-time.ts';
 import { unread } from './channel-audit.ts';
 import type { Channels } from './channels.ts';
 import type { MyChannel } from './my-channel.ts';
 import { median } from './outliers.ts';
-import type { Searches } from './searches.ts';
-import { unlessSwitched } from './settings.ts';
+import { privateKey, type Searches } from './searches.ts';
 import type { Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
 import type { Check } from './video-looks.ts';
@@ -19,7 +19,7 @@ const FIRST = 48 * HOUR;
 const CLOSE = 12 * HOUR; // two days in, views rise slowly enough for a straight line between checks this far apart
 const MIN_OF_KIND = 5; // as for the outlier score
 const SETTLED = 7 * DAY, RECENT = 365 * DAY; // of the videos of other channels
-const WEEKDAYS = PRIVATE_CACHE + 'weekdays'; // goes with the connection
+const WEEKDAYS = () => privateKey('weekdays'); // goes with the connection
 const MIN_WEEKS = 4, MIN_WEEK_VIEWS = 70;
 
 /** `times`: how many times its channel's usual views a video got. */
@@ -104,11 +104,11 @@ export function createPostingTimes(deps: {
   async function weekdays(): Promise<Weekdays | { connected: true; error: string } | { connected: false; reconnect?: true }> {
     const state = await deps.analytics.connection();
     if (!state.connected) return state;
-    const kept = await deps.searches.cached<Weekdays>(WEEKDAYS);
+    const kept = await deps.searches.cached<Weekdays>(WEEKDAYS());
     if (kept) return kept;
     try {
       const made = await unlessSwitched(deps.store, readWeekdays);
-      if (made.connected && (await deps.analytics.connection()).connected) await deps.searches.keepAll(new Map([[WEEKDAYS, made]])); // removed meanwhile: keep nothing
+      if (made.connected && (await deps.analytics.connection()).connected) await deps.searches.keepAll(new Map([[WEEKDAYS(), made]])); // removed meanwhile: keep nothing
       return made;
     } catch (err) { return { connected: true, ...unread(err) }; }
   }
@@ -134,7 +134,7 @@ export function createPostingTimes(deps: {
       used: mine.videos >= MIN_MINE ? 'mine' as const : 'tracked' as const,
       mine: {
         ...mine, needed: MIN_MINE,
-        note: !me ? 'youtubeIQ does not follow your channel yet, so add your channel on Competitors.'
+        note: !me ? 'youtubeIQ does not follow your channel yet, so connect your channel in Channel Settings.'
           : `${count(mine.videos, 'video')} of yours can be compared by the views of the first 48 hours${mine.videos < MIN_MINE ? `; it takes ${MIN_MINE}` : ''}.${why.length ? ` Not counted: ${why.join('; ')}.` : ''}`,
       },
       tracked: {

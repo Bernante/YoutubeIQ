@@ -1,4 +1,6 @@
+import { myChannel, myId } from './accounts.ts';
 import { pacificDay } from './pacific.ts';
+import type { Channels } from './channels.ts';
 import type { createQuotaLedger } from './quota.ts';
 import type { Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
@@ -35,27 +37,28 @@ export function createTelegram(deps: { fetch: typeof globalThis.fetch; token: st
 }
 
 export function createAlerts(deps: {
-  store: Store; tracker: Pick<Tracker, 'videos'>; quota: Pick<ReturnType<typeof createQuotaLedger>, 'status'>;
+  store: Store; channels: Pick<Channels, 'shown'>; tracker: Pick<Tracker, 'videos'>; quota: Pick<ReturnType<typeof createQuotaLedger>, 'status'>;
   telegram: Telegram; now: () => Date; warnAt: number;
 }) {
   const { store } = deps;
   const record = (videoId: string, day: string, status: 'sent' | 'dropped', at: string) =>
-    store.run('INSERT INTO alerts (video_id, day, status, at) VALUES ($1, $2, $3, $4)', [videoId, day, status, at]);
+    store.run('INSERT INTO alerts (channel_id, video_id, day, status, at) VALUES ($1, $2, $3, $4, $5)', [myChannel().id, videoId, day, status, at]);
 
   /**
-   * Alerts today's new breakouts, strongest first, up to 5 a day. Candidates past today's 5 are marked dropped
+   * Alerts today's new breakouts of my channel's competitors, strongest first, up to 5 a day. Candidates past today's 5 are marked dropped
    * so they never arrive late. A failed send stops this round; the unsent ones are tried again next run.
    */
   async function sendOutlierAlerts(): Promise<string[]> {
     const at = deps.now().toISOString();
     const day = pacificDay(deps.now());
-    const seen = (id: string) => store.get('SELECT 1 FROM alerts WHERE video_id = $1 UNION ALL SELECT 1 FROM alert_history WHERE video_id = $1', [id]);
+    const seen = (id: string) => store.get('SELECT 1 FROM alerts WHERE channel_id = $1 AND video_id = $2 UNION ALL SELECT 1 FROM alert_history WHERE channel_id = $1 AND video_id = $2', [myId(), id]);
     const candidates = [];
     for (const v of await deps.tracker.videos()) {
-      if (v.outlierScore !== null && v.outlierScore >= MIN_SCORE && v.views >= MIN_VIEWS && !(await seen(v.id))) candidates.push(v);
+      if (v.channelId !== myId() && v.outlierScore !== null && v.outlierScore >= MIN_SCORE && v.views >= MIN_VIEWS && !(await seen(v.id))) candidates.push(v);
     }
     candidates.sort((a, b) => b.outlierScore! - a.outlierScore! || b.views - a.views);
-    const sentToday = await store.get<{ n: number }>(`SELECT COUNT(*) AS n FROM alerts WHERE day = $1 AND status = 'sent'`, [day]);
+    const sentToday = await store.get<{ n: number }>(`SELECT COUNT(*) AS n FROM alerts WHERE channel_id = $1 AND day = $2 AND status = 'sent'`, [myId(), day]);
+    const mine = candidates.length ? (await deps.channels.shown())!.title : '';
     let left = MAX_PER_DAY - Number(sentToday!.n);
     for (const v of candidates) {
       if (left <= 0) {
@@ -64,7 +67,7 @@ export function createAlerts(deps: {
       }
       try {
         await deps.telegram.send([
-          `Outlier ${v.outlierScore!.toFixed(1)}x`, v.title, v.channelTitle,
+          `Outlier ${v.outlierScore!.toFixed(1)}x, for ${mine}`, v.title, v.channelTitle,
           `${fmt(v.views)} views · ${fmt(v.vph)} VPH`, `https://www.youtube.com/watch?v=${v.id}`,
         ].join('\n'));
       } catch (err) {

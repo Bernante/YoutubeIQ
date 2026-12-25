@@ -47,7 +47,7 @@ export function ForYouStatus({ list, role, onChange }: { list: ForYouList; role:
     else onChange({ ...list, job }); // failed: "Run now" asks again
   };
   const asking = isOpen(list.job);
-  const runNow = role === 'owner' && !asking && (
+  const runNow = !asking && (
     <>
       <button className="btn btn--primary" onClick={() => run(list.job?.state === 'failed')} disabled={running}>{running ? 'Finding ideas…' : 'Run now'}</button>
       <span className="hint">{running ? 'This takes about 20 seconds.' : RUN_COST}</span>

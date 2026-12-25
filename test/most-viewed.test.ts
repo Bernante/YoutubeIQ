@@ -101,6 +101,7 @@ for (const [why, charts28] of [['errors', {}], ['is empty', { 28: [] }]] as [str
     const h = await setup({ all: [rain, ai, tagged], 24: [show], ...charts28 });
     t.after(h.close);
     assert.equal((await h.app.jobs.run('hourly')).status, 'ok');
+    await h.send('POST', '/api/settings/niche-keywords', { keywords: ['ai', 'claude'] });
     const tech = await list(h, '?category=28');
     assert.equal(tech.fallback, true);
     assert.deepEqual(tech.videos.map((v: any) => v.id), [ai.id, tagged.id]);
@@ -116,7 +117,9 @@ test('niche keywords can be changed in settings, and stay after a restart', asyn
   const first = await startTestApp({ now: NOW, dataDir, fixtures });
   try {
     await first.app.jobs.run('hourly');
-    assert.ok((await first.get('/api/settings/niche-keywords')).body.keywords.includes('claude'));
+    assert.deepEqual((await first.get('/api/settings/niche-keywords')).body.keywords, [], 'no niche is built in');
+    await first.send('POST', '/api/settings/topics', { topics: ['Claude Code'] });
+    assert.deepEqual((await first.get('/api/settings/niche-keywords')).body.keywords, ['claude code'], 'my topics until I choose');
     assert.deepEqual(await ids(first, '?category=28'), []);
     const saved = await first.send('POST', '/api/settings/niche-keywords', { keywords: [' Cat  Videos ', 'cat videos', '', 'c++'] });
     assert.deepEqual([saved.status, saved.body], [200, { keywords: ['cat videos', 'c++'] }]);

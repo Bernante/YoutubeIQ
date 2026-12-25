@@ -1,3 +1,4 @@
+import { actAs, myId, type Account } from './accounts.ts';
 import type { AiJobs } from './ai-jobs.ts';
 import { reason, type Alerts, type Telegram } from './alerts.ts';
 import type { Analytics } from './analytics.ts';
@@ -31,7 +32,7 @@ const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, 
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; alerts: Alerts; analytics: Analytics; feed: FeedMaker; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; everyChannel: () => Promise<Account[]>; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; alerts: Alerts; analytics: Analytics; feed: FeedMaker; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -48,20 +49,37 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
     return errors;
   }
 
+  /**
+   * A step done for every connected channel, one after the other: one that fails doesn't stop the others. Its errors;
+   * its notes go into `notes`. With several channels, each message says whose it is.
+   */
+  async function everyChannel(label: string, step: () => Promise<{ errors?: string[]; notes?: string[] }>, notes: string[] = []): Promise<string[]> {
+    const all = await deps.everyChannel(), errors: string[] = [];
+    for (const who of all) {
+      const said = (text: string) => label + (all.length > 1 ? `${who.channel!.handle}: ` : '') + text;
+      const out = await actAs(who, step).catch((err) => ({ errors: [reason(err)], notes: [] }));
+      errors.push(...(out.errors ?? []).map(said));
+      notes.push(...(out.notes ?? []).map(said));
+    }
+    return errors;
+  }
+
   /** Each job's steps: `errors` fail the run; `notes` are warnings that leave it ok. */
   const work: Record<JobName, (askedBy: string | null) => Promise<{ errors: string[]; notes?: string[] }>> = {
     async hourly() {
+      const notes: string[] = [];
       // Each step runs even when an earlier one fails: with the quota used up, the warning matters most.
       const errors = await runSteps([
-        ['', deps.tracker.pollUploads],
+        ['', () => deps.tracker.pollUploads()],
         ['View checks: ', deps.tracker.snapshotDue],
-        ['Alerts: ', deps.alerts.sendOutlierAlerts],
+        ['Alerts: ', () => everyChannel('', async () => ({ errors: await deps.alerts.sendOutlierAlerts() }))],
         ['Most Viewed: ', deps.mostViewed.pullCharts],
         ['AI: ', deps.ai.helpOut], // before For you, which may wait for an answer
-        ['For you: ', () => oneForYou(async () => (await deps.forYou.retry()).map((e) => 'For you: ' + e))],
+        ['For you: ', () => everyChannel('For you: ', () => oneForYou(async () => ({ errors: await deps.forYou.retry() })))],
         ['Quota warning: ', deps.alerts.sendQuotaWarning],
+        ['Feed: ', () => everyChannel('', async () => ({ notes: await deps.feed.hourly() }), notes)], // last, so it holds up nothing
       ]);
-      return { errors, notes: await deps.feed.hourly() }; // last, so it holds up nothing
+      return { errors, notes };
     },
     async daily() {
       const notes: string[] = [];
@@ -69,14 +87,10 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
         ['Channel stats: ', deps.channels.snapshotDaily],
         ['Cleanup: ', () => pruneYouTubeData(store, deps.now())],
         ['Reconnect reminder: ', deps.analytics.remindReconnect],
-        ['My videos: ', deps.optimize.refreshDaily],
-        ['For you: ', () => oneForYou(async () => {
-          const done = await deps.forYou.run();
-          notes.push(...done.notes.map((n) => 'For you: ' + n));
-          return done.errors.map((e) => 'For you: ' + e);
-        })],
+        ['My videos: ', () => everyChannel('My videos: ', async () => { await deps.optimize.refreshDaily(); return {}; })],
+        ['For you: ', () => everyChannel('For you: ', () => oneForYou(() => deps.forYou.run()), notes)],
         ['Rising: ', deps.rising.snapshot], // after For you, so today's new ideas are followed from today
-        ['Feed: ', async () => { notes.push(...await deps.feed.daily()); }], // after Rising, whose new counts it reads
+        ['Feed: ', () => everyChannel('', async () => ({ notes: await deps.feed.daily() }), notes)], // after Rising, whose new counts it reads
         ['Database size: ', async () => { notes.push(...await sizeWarning()); }],
       ]);
       return { errors, notes };
@@ -84,28 +98,31 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
     'for-you': (askedBy) => deps.forYou.run({ byHand: true, askedBy }), // "Run now" on the For you list
   };
 
+  /** For you is made for one channel at a time, so each has its own lock. */
+  const lockOf = (name: JobName) => (name === 'for-you' ? `${name}@${myId()}` : name);
+
   /** True when this run got the lock (stamped `at`). One statement, so two processes can't both get it. */
   async function lock(name: JobName, at: string): Promise<boolean> {
     const staleBefore = new Date(Date.parse(at) - (name === 'for-you' ? FOR_YOU_STALE_MS : STALE_LOCK_MS)).toISOString();
     const changes = await store.run(`
       INSERT INTO job_locks (name, acquired_at) VALUES ($1, $2)
-      ON CONFLICT (name) DO UPDATE SET acquired_at = excluded.acquired_at WHERE job_locks.acquired_at < $3`, [name, at, staleBefore]);
+      ON CONFLICT (name) DO UPDATE SET acquired_at = excluded.acquired_at WHERE job_locks.acquired_at < $3`, [lockOf(name), at, staleBefore]);
     if (changes > 0) {
       // Earlier runs still marked running never finished; say so in the log, and on Telegram unless the run before was cut off too.
       const before = await store.get<{ detail: string | null }>(`SELECT detail FROM job_runs WHERE name = $1 AND status NOT IN ('running', 'skipped') ORDER BY id DESC LIMIT 1`, [name]);
-      const unfinished = await store.run(`UPDATE job_runs SET status = 'error', detail = $1 WHERE name = $2 AND status = 'running'`, [NOT_FINISHED, name]);
+      const unfinished = await store.run(`UPDATE job_runs SET status = 'error', detail = $1 WHERE name = $2 AND status = 'running' AND started_at < $3`, [NOT_FINISHED, name, staleBefore]);
       if (unfinished > 0 && before?.detail !== NOT_FINISHED) await tell(`youtubeIQ: the ${name} job's last run did not finish (stopped for taking too long, or crashed).`);
     }
     return changes > 0;
   }
 
   /** Only our own lock: a later run may have taken it over if this one ran too long. */
-  const unlock = (name: JobName, at: string) => store.run('DELETE FROM job_locks WHERE name = $1 AND acquired_at = $2', [name, at]);
+  const unlock = (name: JobName, at: string) => store.run('DELETE FROM job_locks WHERE name = $1 AND acquired_at = $2', [lockOf(name), at]);
 
   /** For you's work inside the hourly and daily jobs, under "Run now"'s lock; nothing to do while another is going. */
-  async function oneForYou(work: () => Promise<string[]>): Promise<string[]> {
+  async function oneForYou<T extends object>(work: () => Promise<T>): Promise<T | Record<string, never>> {
     const at = iso();
-    if (!(await lock('for-you', at))) return [];
+    if (!(await lock('for-you', at))) return {};
     try { return await work(); } finally { await unlock('for-you', at); }
   }
 

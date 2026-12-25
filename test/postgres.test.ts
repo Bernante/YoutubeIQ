@@ -23,7 +23,7 @@ test('with DATABASE_URL set, the app keeps its data in that Postgres server', as
 test('a database server that cannot be reached gives an error naming DATABASE_URL', async (t) => {
   const pg = await startPostgresServer();
   await pg.close(); // its port now refuses connections
-  const h = await startTestApp({ env: { ...TEST_ENV, DATABASE_URL: pg.url } });
+  const h = await startTestApp({ env: { ...TEST_ENV, DATABASE_URL: pg.url }, mine: null });
   t.after(h.close);
 
   await assert.rejects(h.app.store.get('SELECT 1'), /Could not connect to the database in DATABASE_URL/);

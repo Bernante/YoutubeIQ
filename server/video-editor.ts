@@ -1,3 +1,4 @@
+import { me, myId } from './accounts.ts';
 import type { Audits } from './channel-audit.ts';
 import { createHash } from 'node:crypto';
 import type { Analytics } from './analytics.ts';
@@ -101,9 +102,9 @@ export function createVideoEditor(deps: { store: Store; analytics: Analytics; my
   async function replacing(video: VideoInfo, now: Details, changed: Version['changed'], picture: string | null, change: () => Promise<void>) {
     // Not once the connection was removed meanwhile: its private data is gone, and stays gone.
     const kept = await store.get<{ id: number }>(`
-      INSERT INTO video_versions (video_id, kind, replaced_at, changed, title, description, tags, picture, private)
-      SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9::int WHERE EXISTS (SELECT 1 FROM analytics_connection WHERE status = 'ok') RETURNING id`,
-    [video.id, picture ? 'thumbnail' : 'details', deps.now().toISOString(), JSON.stringify(changed), now.title, now.description, JSON.stringify(now.tags), picture, video.visibility === 'public' ? 0 : 1]);
+      INSERT INTO video_versions (video_id, kind, replaced_at, changed, title, description, tags, picture, private, channel_id)
+      SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9::int, $10 WHERE EXISTS (SELECT 1 FROM accounts WHERE email = $11 AND channel_id = $10 AND status = 'ok') RETURNING id`,
+    [video.id, picture ? 'thumbnail' : 'details', deps.now().toISOString(), JSON.stringify(changed), now.title, now.description, JSON.stringify(now.tags), picture, video.visibility === 'public' ? 0 : 1, myId(), me().key]);
     try {
       if (!kept) throw new NoAccessError();
       await change();
@@ -149,7 +150,7 @@ export function createVideoEditor(deps: { store: Store; analytics: Analytics; my
     if (typeof body.opened === 'string' && body.opened !== markOf(old)) return { published: false, picture: old, pictureMark: markOf(old) };
     // Otherwise History would keep the wrong picture as the old one.
     const last = await store.get<{ picture: string; replacedAt: string }>(
-      `SELECT picture, replaced_at AS "replacedAt" FROM video_versions WHERE video_id = $1 AND kind = 'thumbnail' ORDER BY id DESC LIMIT 1`, [id]);
+      `SELECT picture, replaced_at AS "replacedAt" FROM video_versions WHERE video_id = $1 AND channel_id = $2 AND kind = 'thumbnail' ORDER BY id DESC LIMIT 1`, [id, myId()]);
     if (last?.picture === old && deps.now().getTime() - Date.parse(last.replacedAt) < CATCH_UP_MS) {
       throw new YouTubeError('YouTube still shows the thumbnail from before your last change, so it could not be kept in History. Nothing was changed. Try again in 10 minutes.');
     }
@@ -197,19 +198,19 @@ export function createVideoEditor(deps: { store: Store; analytics: Analytics; my
   async function history(id: string): Promise<{ versions: Version[] }> {
     const rows = await store.all<Omit<Version, 'changed' | 'tags'> & { changed: string; tags: string }>(`
       SELECT id, kind, replaced_at AS "replacedAt", changed, title, description, tags FROM video_versions
-      WHERE video_id = $1 ${await visible()} ORDER BY id DESC`, [id]);
+      WHERE video_id = $1 AND channel_id = $2 ${await visible()} ORDER BY id DESC`, [id, myId()]);
     return { versions: rows.map((r) => ({ ...r, changed: JSON.parse(r.changed), tags: JSON.parse(r.tags) })) };
   }
 
   /** The thumbnail kept in one version. */
   async function oldPicture(id: string, version: number): Promise<Picture> {
-    const row = await store.get<{ picture: string | null }>(`SELECT picture FROM video_versions WHERE video_id = $1 AND id = $2 ${await visible()}`, [id, version]);
+    const row = await store.get<{ picture: string | null }>(`SELECT picture FROM video_versions WHERE video_id = $1 AND id = $2 AND channel_id = $3 ${await visible()}`, [id, version, myId()]);
     const picture = fromDataUrl(row?.picture);
     if (!picture) throw new VideoNotFoundError('This version has no thumbnail.');
     return picture;
   }
 
-  const forgetPrivate = (tx: Queries) => tx.run('DELETE FROM video_versions WHERE private = 1');
+  const forgetPrivate = (tx: Queries, channelId: string) => tx.run('DELETE FROM video_versions WHERE private = 1 AND channel_id = $1', [channelId]);
 
   return { open, publish, publishThumbnail, reschedule, history, oldPicture, forgetPrivate };
 }

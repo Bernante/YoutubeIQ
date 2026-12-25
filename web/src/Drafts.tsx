@@ -4,7 +4,7 @@ import type { DraftList, UploadCheck, UploadFinish, VideoDraft } from '../../ser
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import { scoreTitle } from '../../server/title-score.ts';
 import { changedFields, checks, LIMITS, LONG_TITLE, problems, used, type Details, type Field } from '../../server/video-text.ts';
-import { api, quotaChanged, type Me } from './api.ts';
+import { api, quotaChanged } from './api.ts';
 import { draftLink, DRAFTS_LINK, leaving, videoLink } from './route.ts';
 import { fromField, putToYouTube, sameFile, sendFile, toField, uploadUnits } from './upload.ts';
 import type { NewPicture } from './video-edit.ts';
@@ -20,7 +20,7 @@ const megabytes = (bytes: number) => (bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)}
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** Videos planned here before they exist on YouTube. `open`: the one in the drawer. */
-export function Drafts({ role, open }: { role: Me['role'] | null; open?: number | 'new' }) {
+export function Drafts({ open }: { open?: number | 'new' }) {
   const [list, setList] = useState<DraftList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = () => api<DraftList>('GET', LIST).then((l) => { setList(l); setError(null); }, (e: Error) => setError(e.message));
@@ -32,17 +32,17 @@ export function Drafts({ role, open }: { role: Me['role'] | null; open?: number 
   const close = () => { location.hash = DRAFTS_LINK; };
   return (
     <div className="optimize">
-      {open !== undefined && list && role && <DraftDrawer key={open} draft={draft} isNew={open === 'new'} role={role} list={list} onClose={close} />}
+      {open !== undefined && list && <DraftDrawer key={open} draft={draft} isNew={open === 'new'} list={list} onClose={close} />}
       <div className="optimize-bar">
         <div className="segmented" role="group" aria-label="Part of Optimize">
           <a href="#/optimize">Videos and Shorts</a>
           <a href={DRAFTS_LINK} className="on" aria-current="page">Drafts{list && ` ${list.drafts.length}`}</a>
         </div>
-        {role === 'owner' && <a className="btn btn--primary" href={draftLink('new')}><Plus size={16} aria-hidden /> New draft</a>}
+        <a className="btn btn--primary" href={draftLink('new')}><Plus size={16} aria-hidden /> New draft</a>
       </div>
       <p className="hint optimize-cost">Plan a video here, then upload its file. Drafts cost nothing, and only you and your team see them.</p>
       {error && <p className="notice notice--error" role="alert">Couldn't load your drafts: {error}</p>}
-      {list?.missing && <p className="notice">You can plan, but not upload yet. {list.missing} {role === 'owner' && <a href="#/channel-settings">Open Channel Settings</a>}</p>}
+      {list?.missing && <p className="notice">You can plan, but not upload yet. {list.missing} <a href="#/channel-settings">Open Channel Settings</a></p>}
       {!list ? !error && <ul className="my-grid" aria-busy><Skeletons count={4} className="my-skeleton" li /></ul>
         : !list.drafts.length ? <div className="empty"><Sparkles size={32} aria-hidden /><p>No drafts. Start one for your next video.</p></div>
         : <ul className="my-grid">{list.drafts.map((d) => <DraftCard key={d.id} draft={d} />)}</ul>}
@@ -67,7 +67,7 @@ function DraftCard({ draft: d }: { draft: VideoDraft }) {
 
 type Busy = 'clean' | 'unsaved' | 'uploading';
 
-export function DraftDrawer({ draft, isNew, role, list, onClose }: { draft: VideoDraft | null; isNew: boolean; role: Me['role']; list: DraftList; onClose: () => void }) {
+export function DraftDrawer({ draft, isNew, list, onClose }: { draft: VideoDraft | null; isNew: boolean; list: DraftList; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const state = useRef<Busy>('clean');
   const leave = useRef(new AbortController());
@@ -93,18 +93,18 @@ export function DraftDrawer({ draft, isNew, role, list, onClose }: { draft: Vide
           <button className="round-btn round-btn--32" onClick={() => { if (mayClose()) shut(); }} aria-label="Close"><X size={18} aria-hidden /></button>
         </header>
         {!draft && !isNew ? <p className="notice">This draft is gone. It was removed, or its video is finished and in Optimize.</p>
-          : draft?.upload ? <Uploading begun={draft} role={role} list={list} signal={() => leave.current.signal} onState={(s) => { state.current = s; }} onGone={shut} />
-          : <DraftEditor draft={draft} role={role} list={list} signal={() => leave.current.signal} onState={(s) => { state.current = s; }} onGone={shut} />}
+          : draft?.upload ? <Uploading begun={draft} list={list} signal={() => leave.current.signal} onState={(s) => { state.current = s; }} onGone={shut} />
+          : <DraftEditor draft={draft} list={list} signal={() => leave.current.signal} onState={(s) => { state.current = s; }} onGone={shut} />}
       </div>
     </dialog>
   );
 }
 
-type Inside = { role: Me['role']; list: DraftList; signal: () => AbortSignal; onState: (state: Busy) => void; onGone: () => void };
+type Inside = { list: DraftList; signal: () => AbortSignal; onState: (state: Busy) => void; onGone: () => void };
 
 const EMPTY: Details = { title: '', description: '', tags: [] };
 
-function DraftEditor({ draft, role, list, signal, onState, onGone }: Inside & { draft: VideoDraft | null }) {
+function DraftEditor({ draft, list, signal, onState, onGone }: Inside & { draft: VideoDraft | null }) {
   const [saved, setSaved] = useState(draft);
   const [text, setText] = useState<Details>(draft ? { title: draft.title, description: draft.description, tags: draft.tags } : EMPTY);
   const [time, setTime] = useState(toField(draft?.plannedAt ?? null));
@@ -118,7 +118,7 @@ function DraftEditor({ draft, role, list, signal, onState, onGone }: Inside & { 
   const [failed, setFailed] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
-  const canEdit = role === 'owner' && !busy;
+  const canEdit = !busy;
   const changed = changedFields(saved ?? EMPTY, text).length > 0 || time !== toField(saved?.plannedAt ?? null);
   const unsaved = changed || picture !== null;
   const wrong = problems(text);
@@ -159,7 +159,7 @@ function DraftEditor({ draft, role, list, signal, onState, onGone }: Inside & { 
     onGone();
   });
 
-  if (begun) return <Uploading begun={begun} file={file!} role={role} list={list} signal={signal} onState={onState} onGone={onGone} />;
+  if (begun) return <Uploading begun={begun} file={file!} list={list} signal={signal} onState={onState} onGone={onGone} />;
   if (confirming && saved && file) {
     const units = uploadUnits(list.price, saved, goPublic);
     const rows: [string, ReactNode][] = [
@@ -195,8 +195,7 @@ function DraftEditor({ draft, role, list, signal, onState, onGone }: Inside & { 
   const why = list.missing ? 'The upload needs a wider Google permission.' : wrong.length ? wrong[0].text : !file ? 'Choose the video file under "Time and file".' : null;
   return (
     <>
-      {role !== 'owner' ? <p className="notice">Only the owner can change drafts. You can read everything here.</p>
-        : list.missing && <p className="notice">You can plan, but not upload yet. {list.missing} <a href="#/channel-settings">Open Channel Settings</a></p>}
+      {list.missing && <p className="notice">You can plan, but not upload yet. {list.missing} <a href="#/channel-settings">Open Channel Settings</a></p>}
       <div className="segmented drawer-tabs" role="group" aria-label="Part of the draft">
         {TABS.map((t) => <button key={t} className={tab === t ? 'on' : ''} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
       </div>
@@ -250,14 +249,12 @@ function DraftEditor({ draft, role, list, signal, onState, onGone }: Inside & { 
         )}
         {failed && <p className="notice notice--error" role="alert">{failed}</p>}
       </div>
-      {role === 'owner' && (
-        <footer className="drawer-foot">
-          {saved && <button className="btn btn--ghost" disabled={busy} onClick={remove}><Trash2 size={16} aria-hidden /> Delete</button>}
-          <span className="hint" role="status">{note ?? (unsaved ? 'Not saved yet' : why ?? 'Ready to upload')}</span>
-          <button className="btn btn--ghost" disabled={busy || (!unsaved && saved !== null)} onClick={() => work(async () => { await save(); setNote('Draft saved.'); })}>Save draft</button>
-          <button className="btn btn--primary" disabled={busy || why !== null} title={why ?? undefined} onClick={review}><Upload size={16} aria-hidden /> Upload…</button>
-        </footer>
-      )}
+      <footer className="drawer-foot">
+        {saved && <button className="btn btn--ghost" disabled={busy} onClick={remove}><Trash2 size={16} aria-hidden /> Delete</button>}
+        <span className="hint" role="status">{note ?? (unsaved ? 'Not saved yet' : why ?? 'Ready to upload')}</span>
+        <button className="btn btn--ghost" disabled={busy || (!unsaved && saved !== null)} onClick={() => work(async () => { await save(); setNote('Draft saved.'); })}>Save draft</button>
+        <button className="btn btn--primary" disabled={busy || why !== null} title={why ?? undefined} onClick={review}><Upload size={16} aria-hidden /> Upload…</button>
+      </footer>
     </>
   );
 }
@@ -274,7 +271,7 @@ function ChooseFile({ file, onChoose, label }: { file: File | null; onChoose: (f
 }
 
 /** An upload that was confirmed: sends the file (`file`: at once), continues one that broke off, and finishes the video. */
-function Uploading({ begun, file: first, role, list, signal, onState, onGone }: Inside & { begun: VideoDraft; file?: File }) {
+function Uploading({ begun, file: first, list, signal, onState, onGone }: Inside & { begun: VideoDraft; file?: File }) {
   const about = begun.upload!;
   const [at, setAt] = useState<UploadCheck | UploadFinish | null>(null);
   const [sent, setSent] = useState<number | null>(null); // null: nothing is being sent
@@ -369,7 +366,7 @@ function Uploading({ begun, file: first, role, list, signal, onState, onGone }: 
     const left = [time && `make it public on ${when(time)}`, begun.picture && 'put the thumbnail on'].filter(Boolean).join(' and ');
     const units = left ? list.price.look + (time ? list.price.schedule : 0) + (begun.picture ? list.price.thumbnail : 0) : 0;
     return (
-      <Review title="The file is on YouTube" actions={role === 'owner' && <>
+      <Review title="The file is on YouTube" actions={<>
         <button className="btn btn--primary" disabled={busy} onClick={() => run(null)}>{busy ? 'Working…' : 'Finish'}</button>
         <button className="btn btn--ghost" disabled={busy} onClick={remove}>Remove the draft</button>
       </>}>
@@ -382,13 +379,13 @@ function Uploading({ begun, file: first, role, list, signal, onState, onGone }: 
   }
   const total = about.file.size, percent = sent === null ? null : Math.floor((sent / total) * 100);
   return (
-    <Review title={busy ? 'Uploading to YouTube' : 'This upload is not finished'} actions={role === 'owner' && (busy ? <span className="hint">Keep this page open. If it breaks off, you can continue later.</span>
-      : <><button className="btn btn--ghost" onClick={() => run(null)}>Check what has arrived</button><button className="btn btn--ghost" onClick={stopUpload}>Stop this upload</button></>)}>
+    <Review title={busy ? 'Uploading to YouTube' : 'This upload is not finished'} actions={busy ? <span className="hint">Keep this page open. If it breaks off, you can continue later.</span>
+      : <><button className="btn btn--ghost" onClick={() => run(null)}>Check what has arrived</button><button className="btn btn--ghost" onClick={stopUpload}>Stop this upload</button></>}>
       {title}
       <p className="hint">{about.file.name}, {megabytes(total)}, begun {when(about.startedAt)}. {about.goesPublicAt ? `It goes public on ${when(about.goesPublicAt)}, private until then.` : 'It stays private.'}</p>
       {busy && <><progress className="upload-bar" max={100} value={percent ?? undefined} aria-label="Upload" /><p role="status">{percent === null ? 'Asking YouTube…' : percent >= 100 ? 'YouTube is saving the file…' : `${percent}%, ${megabytes(sent!)} of ${megabytes(total)}`}</p></>}
       {problem}
-      {!busy && role === 'owner' && <><p>{at?.state === 'sending' && `YouTube has ${megabytes(at.received)} of ${megabytes(total)}. `}Choose the same file again to continue where it stopped.</p><ChooseFile file={null} onChoose={go} label="Choose the same file" /></>}
+      {!busy && <><p>{at?.state === 'sending' && `YouTube has ${megabytes(at.received)} of ${megabytes(total)}. `}Choose the same file again to continue where it stopped.</p><ChooseFile file={null} onChoose={go} label="Choose the same file" /></>}
       {!busy && list.missing && <p className="notice">{list.missing}</p>}
     </Review>
   );

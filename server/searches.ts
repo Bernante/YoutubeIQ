@@ -1,10 +1,13 @@
 import { nextPacificMidnight, pacificDay } from './pacific.ts';
-import { unlessSwitched } from './settings.ts';
+import { myChannel, myId, unlessSwitched } from './accounts.ts';
 import type { Store } from './store.ts';
 
 const CACHE_MS = 86_400_000;
-/** Cache keys of data only my connection gives, such as captions: it goes when the connection goes. */
-export const PRIVATE_CACHE = 'mine:';
+const PRIVATE_CACHE = 'mine:';
+/** What the cache keys of data only a channel's connection gives begin with, such as captions: it goes when the connection goes. */
+export const privateOf = (channelId: string) => `${PRIVATE_CACHE}${channelId}:`;
+/** Such a key for my channel. */
+export const privateKey = (name: string) => privateOf(myChannel().id) + name;
 /** YouTube's own daily limit for search.list, apart from the 10,000 units of the other endpoints (DECISIONS #31). */
 export const SEARCH_LIMIT = 100;
 
@@ -41,10 +44,10 @@ export function createSearches(deps: { store: Store; now: () => Date }) {
     return new Map(rows.map((r) => [r.cache_key, JSON.parse(r.payload)]));
   }
 
-  /** Everything stored in the last 24 hours under a key that starts with `prefix`, oldest first. */
-  async function recent<T extends Dated>(prefix: string): Promise<T[]> {
-    const rows = await store.all<{ payload: string }>('SELECT payload FROM keyword_cache WHERE starts_with(cache_key, $1) AND fetched_at > $2 ORDER BY fetched_at',
-      [prefix, new Date(deps.now().getTime() - CACHE_MS).toISOString()]);
+  /** What was made in the last 24 hours of searches for my channel, oldest first: `prefix` + a phrase, made of the search `searched` + that phrase. */
+  async function recent<T extends Dated>(prefix: string, searched: string): Promise<T[]> {
+    const rows = await store.all<{ payload: string }>(`SELECT k.payload FROM keyword_cache k JOIN channel_searches s ON s.channel_id = $3 AND s.cache_key = $4 || substr(k.cache_key, length($1) + 1)
+      WHERE starts_with(k.cache_key, $1) AND k.fetched_at > $2 ORDER BY k.fetched_at`, [prefix, new Date(deps.now().getTime() - CACHE_MS).toISOString(), myId(), searched]);
     return rows.map((r) => JSON.parse(r.payload));
   }
 
@@ -73,9 +76,15 @@ export function createSearches(deps: { store: Store; now: () => Date }) {
     return work;
   }
 
+  /** Remembers that my channel's account searched this: suggestions, Rising and breakout channels go by one's own searches. */
+  async function note(key: string) {
+    if (myId()) await store.run(`INSERT INTO channel_searches (channel_id, cache_key, searched_at) VALUES ($1, $2, $3)
+      ON CONFLICT (channel_id, cache_key) DO UPDATE SET searched_at = excluded.searched_at`, [myId(), key, deps.now().toISOString()]);
+  }
+
   /** Like `once`, for a search.list call: a fresh one takes 1 of the day's searches, given back when YouTube fails. */
-  function search<T>(key: string, call: () => Promise<T>): Promise<T & Dated> {
-    return once(key, async () => {
+  async function search<T>(key: string, call: () => Promise<T>): Promise<T & Dated> {
+    const found = await once(key, async () => {
       const day = pacificDay(deps.now());
       // One conditional statement, so two requests at once can't both take the last search.
       const taken = await store.run(`INSERT INTO keyword_searches (day, count) VALUES ($1, 1)
@@ -90,9 +99,11 @@ export function createSearches(deps: { store: Store; now: () => Date }) {
         throw err;
       }
     });
+    await note(key);
+    return found;
   }
 
-  return { limit, cached, cachedAll, recent, keepAll, once, search };
+  return { limit, cached, cachedAll, recent, keepAll, once, search, note };
 }
 
 export type Searches = ReturnType<typeof createSearches>;

@@ -145,7 +145,7 @@ export function createMilestones(deps: { life: Life; channels: Channels; liveSta
     const today = deps.now().toISOString().slice(0, 10); // our daily counts have UTC days
     if (now === null) return { why: HIDDEN };
     const points = days.flatMap((d) => (d.subscribers === null ? [] : [{ day: d.day, count: d.subscribers }]));
-    if (!points.length) return { why: 'Too little data for a date: add your channel on Competitors, so its subscribers are counted every day.' };
+    if (!points.length) return { why: 'Too little data for a date: connect your channel in Channel Settings, so its subscribers are counted every day.' };
     const start = plus(today, -PACE_DAYS), from = points.findLast((p) => p.day <= start);
     if (!from) {
       return { why: `Too little data for a date: youtubeIQ has counted your subscribers since ${text(points[0].day)}, and a pace takes ${PACE_DAYS} days. The first date can come around ${text(plus(points[0].day, PACE_DAYS))}.` };

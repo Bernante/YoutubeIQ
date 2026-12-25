@@ -297,7 +297,7 @@ test('the saved Google token is encrypted in the database file and still works a
   await first.close();
 
   const raw = openStore(dataDir);
-  const stored = (await raw.get<{ refresh_token: string }>('SELECT refresh_token FROM analytics_connection'))!.refresh_token;
+  const stored = (await raw.get<{ refresh_token: string }>('SELECT refresh_token FROM accounts'))!.refresh_token;
   await raw.close();
   assert.ok(!stored.includes('refresh-1'), 'a copied database or backup must not hold the plain token');
 

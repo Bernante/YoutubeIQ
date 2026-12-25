@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.ts';
 import { ConfigError } from '../server/config.ts';
-import { startTestApp, tempDir, type FetchCall } from './harness.ts';
+import { startTestApp, tempDir, type FetchCall, SHOWN } from './harness.ts';
 import { AUTH_ENV, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
 
 
@@ -59,12 +59,12 @@ test('an allowed Google account gets a session cookie and sees the data; /api/me
 
   assert.equal((await h.raw('/api/channels', { headers: { cookie } })).status, 200);
   const me = await h.raw('/api/me', { headers: { cookie } });
-  assert.deepEqual(JSON.parse(await me.text()), { email: 'member@gmail.com', role: 'member' });
+  assert.deepEqual(JSON.parse(await me.text()), { email: 'member@gmail.com', role: 'member', channel: SHOWN });
 
   who.email = 'Owner@Gmail.com';
   const ownerCookie = sessionCookie(await signIn(h))!;
   const ownerMe = await h.raw('/api/me', { headers: { cookie: ownerCookie } });
-  assert.deepEqual(JSON.parse(await ownerMe.text()), { email: 'owner@gmail.com', role: 'owner' });
+  assert.deepEqual(JSON.parse(await ownerMe.text()), { email: 'owner@gmail.com', role: 'owner', channel: SHOWN });
 });
 
 test('OWNER_EMAIL can list several owners: each one signs in as owner', async (t) => {
@@ -74,7 +74,7 @@ test('OWNER_EMAIL can list several owners: each one signs in as owner', async (t
   for (const email of ['second-owner@gmail.com', 'owner@gmail.com']) {
     who.email = email;
     const cookie = sessionCookie(await signIn(h))!;
-    assert.deepEqual(JSON.parse(await (await h.raw('/api/me', { headers: { cookie } })).text()), { email, role: 'owner' });
+    assert.deepEqual(JSON.parse(await (await h.raw('/api/me', { headers: { cookie } })).text()), { email, role: 'owner', channel: SHOWN });
   }
 });
 
@@ -181,7 +181,7 @@ for (const key of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'OWNER_EMAIL']) {
 test('on the laptop no Google settings are needed and the one person there is the owner', async (t) => {
   const h = await startTestApp();
   t.after(h.close);
-  assert.deepEqual((await h.get('/api/me')).body, { email: null, role: 'owner' });
+  assert.deepEqual((await h.get('/api/me')).body, { email: null, role: 'owner', channel: SHOWN });
   assert.equal((await h.raw('/auth/login')).status, 404);
 });
 

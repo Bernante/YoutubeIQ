@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import type { YearInReview } from '../../server/year.ts';
-import type { Me } from './api.ts';
 import { videoLink } from './route.ts';
 import { drawSlide, HEIGHT } from './slide.ts';
 import { useApi } from './use-api.ts';
@@ -9,7 +8,7 @@ import { pictureName, saveCanvas, SIZE } from './win.ts';
 import { journeyOf, slidesOf, words, type Slide } from './year-text.ts';
 
 /** Year in Review: my channel's year as slides to swipe through and save, and the way it came. */
-export function Year({ role }: { role: Me['role'] | null }) {
+export function Year() {
   const [year, setYear] = useState<number | null>(null);
   const { data: fresh, error } = useApi<YearInReview>('/api/year' + (year ? '?year=' + year : ''));
   const last = useRef<YearInReview | null>(null); // stays while another year loads, so the button pressed keeps the focus
@@ -19,13 +18,13 @@ export function Year({ role }: { role: Me['role'] | null }) {
   if (!data) return <span className="skeleton audit-skeleton" aria-label="Loading" />;
   return (
     <div className="audit year">
-      <Slides data={data} role={role} onYear={setYear} />
+      <Slides data={data} onYear={setYear} />
       <Journey data={data} />
     </div>
   );
 }
 
-function Slides({ data, role, onYear }: { data: YearInReview; role: Me['role'] | null; onYear: (year: number) => void }) {
+function Slides({ data, onYear }: { data: YearInReview; onYear: (year: number) => void }) {
   const { channel, year, years, connected, why, video, videoNote } = data;
   const slides = useMemo(() => slidesOf(data), [data]);
   const row = useRef<HTMLUListElement>(null);
@@ -41,7 +40,7 @@ function Slides({ data, role, onYear }: { data: YearInReview; role: Me['role'] |
           <button className="btn btn--ghost" aria-label="Next slide" onClick={() => turn(1)}><ChevronRight size={16} aria-hidden /></button>
         </div>
       </div>
-      {why && <p className="notice">{why} {!connected && role === 'owner' && <a href="#/channel-settings">Open Channel Settings</a>}</p>}
+      {why && <p className="notice">{why} {!connected && <a href="#/channel-settings">Open Channel Settings</a>}</p>}
       <p className={said?.failed ? 'year-said loss' : 'year-said'} role="status">{said?.text}</p>
       <ul key={year} className="year-slides" ref={row} tabIndex={0} aria-label={`Slides of ${year}`}>
         {slides.map((slide) => (

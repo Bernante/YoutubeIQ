@@ -1,12 +1,14 @@
-import { PRIVATE_CACHE, type Analytics } from './analytics.ts';
+import { actAs, type Account } from './accounts.ts';
+import type { Analytics } from './analytics.ts';
+import { reason } from './alerts.ts';
 import { InputError, type Channels } from './channels.ts';
 import type { JobResult } from './jobs.ts';
 import { MIN_SHOWN, NUMBERS, type NumberName } from './live-numbers.ts';
 import type { MyChannel } from './my-channel.ts';
 import { pacificDay } from './pacific.ts';
 import type { createQuotaLedger } from './quota.ts';
-import type { Searches } from './searches.ts';
-import { readSetting, writeSetting } from './settings.ts';
+import { privateKey, type Searches } from './searches.ts';
+import { readMine, writeMine } from './settings.ts';
 import type { Store } from './store.ts';
 import { NoAccessError, YouTubeError, type YouTube } from './youtube.ts';
 
@@ -14,7 +16,7 @@ const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 /** As in vercel.json. */
 const STEP_MINUTES = 15;
 const NEWEST = 50; // one videos.list call takes 50
-/** YouTube units a Pacific day: 96 checks, and the subscribers 3 times. */
+/** YouTube units a Pacific day for one channel: 96 checks, and the subscribers 3 times. */
 const MAX_UNITS = 99;
 const SUBSCRIBERS_EVERY = 8 * HOUR - 5 * MINUTE;
 const TWICE = 5 * MINUTE; // a start this soon after the last check is the same one delivered again
@@ -80,17 +82,31 @@ function viewsOf(name: keyof typeof PERIODS, checks: Check[], titles: Map<string
  */
 export function createLiveStats(deps: {
   store: Store; youtube: YouTube; channels: Channels; searches: Searches; analytics: Analytics; myChannel: MyChannel;
-  quota: Pick<ReturnType<typeof createQuotaLedger>, 'status'>; /** No checks from this many units a day on. */ stopAt: number; now: () => Date;
+  quota: Pick<ReturnType<typeof createQuotaLedger>, 'status'>; /** No checks from this many units a day on. */ stopAt: number; everyChannel: () => Promise<Account[]>; now: () => Date;
 }) {
   const { store, youtube } = deps;
   const followedMine = async () => (await deps.channels.list()).channels.find((c) => c.isMine);
   const newestVideos = (channelId: string) => store.all<{ id: string; title: string }>('SELECT id, title FROM videos WHERE channel_id = $1 ORDER BY published_at DESC LIMIT $2', [channelId, NEWEST]);
 
-  /** Started every 15 minutes (vercel.json). New videos come from the hourly job, which looks for uploads anyway. */
+  /** Started every 15 minutes (vercel.json): every connected channel, one after the other. One that fails doesn't stop the others. */
   async function check(): Promise<JobResult> {
+    const all = await deps.everyChannel(), done: JobResult[] = [];
+    for (const who of all) {
+      const result = await actAs(who, checkMine).catch((err): JobResult => ({ status: 'error', units: 0, detail: reason(err) }));
+      done.push(all.length > 1 && result.detail ? { ...result, detail: `${who.channel!.handle}: ${result.detail}` } : result);
+    }
+    if (!done.length) return { status: 'skipped', units: 0, detail: 'No channel is connected.' };
+    return {
+      status: (['error', 'ok', 'skipped'] as const).find((status) => done.some((d) => d.status === status))!,
+      units: done.reduce((sum, d) => sum + d.units, 0), detail: done.flatMap((d) => d.detail ?? []).join('\n') || null,
+    };
+  }
+
+  /** New videos come from the hourly job, which looks for uploads anyway. */
+  async function checkMine(): Promise<JobResult> {
     const skipped = (detail: string): JobResult => ({ status: 'skipped', units: 0, detail });
     const mine = await followedMine();
-    if (!mine) return skipped('My channel is not followed on Competitors.');
+    if (!mine) return skipped('My channel is not counted yet.');
     const videos = await newestVideos(mine.id);
     if (!videos.length) return skipped('My channel has no videos yet.');
     const quota = await deps.quota.status(), now = deps.now();
@@ -98,7 +114,7 @@ export function createLiveStats(deps: {
     const before = await store.get<{ takenAt: string; counts: string }>('SELECT taken_at AS "takenAt", counts FROM live_checks WHERE channel_id = $1 ORDER BY taken_at DESC LIMIT 1', [mine.id]);
     if (before && now.getTime() - Date.parse(before.takenAt) < TWICE) return skipped('The last check was only just made.');
     const day = pacificDay(now);
-    const spent = Number((await store.get<{ units: number }>('SELECT coalesce(sum(units), 0) AS units FROM live_checks WHERE day = $1', [day]))!.units);
+    const spent = Number((await store.get<{ units: number }>('SELECT coalesce(sum(units), 0) AS units FROM live_checks WHERE channel_id = $1 AND day = $2', [mine.id, day]))!.units);
     if (spent >= MAX_UNITS) return skipped(`These checks used their ${MAX_UNITS} units of today.`);
 
     const seen = (await youtube.getVideos(videos.map((v) => v.id))).filter((v) => !v.upcoming);
@@ -133,7 +149,7 @@ export function createLiveStats(deps: {
     const state = await deps.analytics.connection();
     if (!state.connected) return { minutes: null, ...state };
     try {
-      const key = `${PRIVATE_CACHE}watch7d:${Math.floor(deps.now().getTime() / WATCH_EVERY)}`;
+      const key = privateKey('watch7d:' + Math.floor(deps.now().getTime() / WATCH_EVERY));
       const { updatedAt, ...watch } = await deps.searches.once(key, async () => {
         const all = await deps.myChannel.analytics(new URLSearchParams({ days: '7' }));
         if (!all.connected || !(await deps.analytics.connection()).connected) throw new NoAccessError(); // removed meanwhile: keep nothing
@@ -147,14 +163,14 @@ export function createLiveStats(deps: {
     }
   }
 
-  const display = async (): Promise<Display> => (await readSetting<Display>(store, DISPLAY)) ?? { show: [...NUMBERS], exact: false };
+  const display = async (): Promise<Display> => (await readMine<Display>(store, DISPLAY)) ?? { show: [...NUMBERS], exact: false };
 
   /** Which numbers show, and exact or rounded: one choice for the page and the extension. */
   async function setDisplay({ show, exact }: Record<string, unknown>): Promise<Display> {
     if (!Array.isArray(show) || show.some((s) => !NUMBERS.includes(s)) || new Set(show).size < MIN_SHOWN) throw new InputError(`Choose at least ${MIN_SHOWN} of ${NUMBERS.join(', ')}.`);
     if (typeof exact !== 'boolean') throw new InputError('exact must be true or false');
     const chosen = { show: NUMBERS.filter((name) => show.includes(name)), exact };
-    await writeSetting(store, DISPLAY, chosen);
+    await writeMine(store, DISPLAY, chosen);
     return chosen;
   }
 

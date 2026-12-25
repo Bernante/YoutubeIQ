@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { startTestApp } from './harness.ts';
+import { OWN, startTestApp } from './harness.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeChannel, type FakeVideo } from './fake-youtube.ts';
 
 const HOUR = 3_600_000;
@@ -14,7 +14,7 @@ function uploads(ch: FakeChannel, views: number[], extra: Partial<FakeVideo> = {
 }
 
 async function setup(channels: FakeChannel[], videos: FakeVideo[]) {
-  const h = await startTestApp({ now: NOW, fixtures: fakeYouTube(channels, videos) });
+  const h = await startTestApp({ now: NOW, mine: OWN, fixtures: fakeYouTube(channels, videos) });
   for (const c of channels) await h.send('POST', '/api/channels', { input: c.id });
   await h.app.jobs.run('hourly');
   return h;

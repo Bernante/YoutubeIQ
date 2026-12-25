@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { startTestApp, tempDir } from './harness.ts';
+import { OWN, startTestApp, tempDir } from './harness.ts';
 import { fakeChannel, fakeVideo, fakeYouTube } from './fake-youtube.ts';
 
 const HOUR = 3_600_000;
@@ -14,7 +14,7 @@ const dayCounts = (h: Awaited<ReturnType<typeof startTestApp>>, id: string) =>
 test('the daily job updates channel stats and stores one snapshot per tracked channel per day', async (t) => {
   const a = fakeChannel(1, '@a');
   const b = fakeChannel(2, '@b');
-  const h = await startTestApp({ now: NOW, fixtures: fakeYouTube([a, b]) });
+  const h = await startTestApp({ now: NOW, mine: OWN, fixtures: fakeYouTube([a, b]) });
   t.after(h.close);
   await h.send('POST', '/api/channels', { input: a.id });
   await h.send('POST', '/api/channels', { input: b.id });
@@ -25,7 +25,7 @@ test('the daily job updates channel stats and stores one snapshot per tracked ch
   b.views = 105_000;
   h.clock.advance(2 * HOUR);
   const run1 = await h.app.jobs.run('daily');
-  assert.deepEqual([run1.status, run1.units], ['ok', 1]); // 1 batched channels.list call for both channels
+  assert.deepEqual([run1.status, run1.units], ['ok', 2]); // 1 batched channels.list call for both channels, and 1 to look for topics in my own
 
   // Running daily again on the same day updates that day's snapshot rather than adding a duplicate.
   a.views = 52_500;
@@ -77,7 +77,7 @@ test('daily cleanup expires old stats and cache rows, keeps user data, and allow
   assert.deepEqual([channels[0].views, channels[0].subscribers, channels[0].videoCount, updatedAt], [null, null, null, null]);
   assert.deepEqual(await dayCounts(h, channel.id), []);
   assert.equal((await h.get('/api/videos/' + video.id)).status, 404);
-  assert.deepEqual((await db.all('SELECT cache_key FROM keyword_cache')).map((r) => r.cache_key), ['boundary']);
+  assert.deepEqual((await db.all("SELECT cache_key FROM keyword_cache WHERE cache_key NOT LIKE 'mine:%'")).map((r) => r.cache_key), ['boundary']);
   assert.deepEqual((await db.all('SELECT video_id FROM alerts')).map((r) => r.video_id), ['recent']);
   assert.equal((await db.get('SELECT keyword FROM saved_keywords'))?.keyword, 'tutorial');
   assert.equal((await db.get("SELECT value FROM settings WHERE key = 'region'"))?.value, 'US');

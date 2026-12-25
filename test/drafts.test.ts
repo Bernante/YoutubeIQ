@@ -255,11 +255,11 @@ test('a file that has arrived is not forgotten: not by Remove, Stop without a co
   const removed = await h.send('DELETE', `/api/drafts/${d.id}`);
   assert.deepEqual([removed.status, (await list()).length], [400, 1]);
   assert.match(removed.body.error, /Stop the upload first/);
-  await h.app.store.run("UPDATE analytics_connection SET status = 'revoked'");
+  await h.app.store.run("UPDATE accounts SET status = 'revoked'");
   const stop = await h.send('POST', `/api/drafts/${d.id}/upload/stop`, {});
   assert.equal(stop.status, 403);
   assert.match(stop.body.error, /not stopped.*Re-authenticate/);
-  await h.app.store.run("UPDATE analytics_connection SET status = 'ok'");
+  await h.app.store.run("UPDATE accounts SET status = 'ok'");
   const planned = await create({ plannedAt: SOON }), other = (await start(planned, { goPublic: 'planned' })).body;
   send(session, 0, 10);
   send(other.session, 0, 10);
@@ -354,17 +354,6 @@ test('removing the connection forgets running uploads and finished ones, and kee
   await h.send('DELETE', '/api/analytics/connection');
   assert.deepEqual([(await list()).length, (await list())[0].upload], [1, null]);
   assert.equal((await h.app.store.all('SELECT * FROM drafts')).length, 1);
-});
-
-test('a member sees the drafts, but only the owner writes, removes or uploads them', async (t) => {
-  const google = fakeGoogle({ email: 'member@gmail.com' }), youtube = fakeYouTube([channel]);
-  const h = await startTestApp({ env: AUTH_ENV, now: NOW, fixtures: (url, init) => google(url) ?? youtube(url, init) });
-  t.after(h.close);
-  const headers = { cookie: sessionCookie(await signIn(h))!, 'content-type': 'application/json' };
-  assert.equal((await h.raw('/api/drafts', { headers })).status, 200);
-  for (const [method, path] of [['POST', ''], ['POST', '/1'], ['DELETE', '/1'], ['POST', '/1/picture'], ['POST', '/1/upload'], ['POST', '/1/upload/check'], ['POST', '/1/upload/finish'], ['POST', '/1/upload/stop']]) {
-    assert.equal((await h.raw('/api/drafts' + path, { method, headers, body: method === 'POST' ? '{}' : undefined })).status, 403, method + path);
-  }
 });
 
 test('a video scheduled after the list was read shows as scheduled there, so the Calendar has it', async (t) => {

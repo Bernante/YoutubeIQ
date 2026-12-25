@@ -336,17 +336,3 @@ test('a card that fails leaves the job and the other cards alone', async (t) => 
   assert.match(daily.detail!, /Feed, missing details: .*broken/);
   assert.deepEqual(h.telegram.filter((m: any) => /failed/.test(m.text)), []);
 });
-
-test('a member reads the Feed; only the owner takes a card away', async (t) => {
-  const who = { email: 'owner@gmail.com' }, google = fakeGoogle(who), rival = fakeChannel(2, '@rival', 'Rival');
-  const youtube = fakeYouTube([rival], [...usual(rival), fakeVideo(rival, before(DAY), { views: 5_000, likes: 200 })]);
-  const h = await startTestApp({ now: NOW, env: AUTH_ENV, fixtures: (url, init) => google(url) ?? youtube(url, init) });
-  t.after(h.close);
-  const as = async (email: string) => { who.email = email; const cookie = sessionCookie(await signIn(h))!; return (method: string, path: string, body?: unknown) => h.raw(path, { method, headers: { cookie, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); };
-  const owner = await as('owner@gmail.com'), member = await as('member@gmail.com');
-  await owner('POST', '/api/channels', { input: rival.id });
-  await h.app.jobs.run('hourly');
-  const { cards } = JSON.parse(await (await member('GET', '/api/feed')).text());
-  const path = `/api/feed/cards/${cards[0].id}/dismissed`;
-  assert.deepEqual([(await member('POST', path, {})).status, (await member('DELETE', path)).status, (await owner('POST', path, {})).status], [403, 403, 204]);
-});

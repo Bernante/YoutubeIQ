@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Search, Type, UserPlus, WandSparkles, X, type LucideIcon } from 'lucide-react';
-import { api, quotaChanged, type ChannelList, type Me } from './api.ts';
+import { api, quotaChanged, type ChannelList } from './api.ts';
 import { ViewsChart } from './ViewsChart.tsx';
 import { shortNumber } from './score.ts';
 import { AdChip, ago, n, OutlierScore, type Video } from './video.tsx';
@@ -13,7 +13,6 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
   const [snapshots, setSnapshots] = useState<{ takenAt: string; views: number }[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [channels, setChannels] = useState<ChannelList | null>(null);
-  const [me, setMe] = useState<Me | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   useEffect(() => {
@@ -21,7 +20,6 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
     if (video.tracked !== false) api<{ snapshots: { takenAt: string; views: number }[] }>('GET', `/api/videos/${video.id}`, undefined, ctrl.signal)
       .then((d) => setSnapshots(d.snapshots), (e: Error) => { if (e.name !== 'AbortError') setError(e.message); });
     api<ChannelList>('GET', '/api/channels', undefined, ctrl.signal).then(setChannels, () => {});
-    api<Me>('GET', '/api/me', undefined, ctrl.signal).then(setMe, () => {});
     return () => ctrl.abort();
   }, [video.id]);
 
@@ -45,7 +43,7 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
     { label: 'Remix title', icon: Type },
     { label: 'Remix thumbnail', icon: WandSparkles },
     { label: 'Find similar videos', icon: Search, href: '#/research/thumbnails?similar=' + video.id },
-    ...(me?.role === 'owner' ? [{ label: 'Add as competitor', icon: UserPlus, run: track }] : []),
+    { label: 'Add as competitor', icon: UserPlus, run: track },
   ];
 
   return (

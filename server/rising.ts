@@ -1,3 +1,4 @@
+import { myId } from './accounts.ts';
 import { InputError } from './channels.ts';
 import { currentScore, normalize, SCORE_KEY, scoreKeyword, wordCount, type KeywordScore } from './keywords.ts';
 import { pacificDay } from './pacific.ts';
@@ -154,7 +155,7 @@ type ChartRow = { keyword: string; video_ids: string; first_at: string; score: s
 /**
  * Keywords > Rising (docs/keywords-rea.md, DECISIONS #25). vidIQ ranks keywords by its own search estimates across
  * YouTube, which nobody else gets. Ours counts views daily instead: All keywords are tags shared by videos on YouTube's
- * US trending charts; Niche keywords are Saved ones, For you ideas and those searched in the last 30 days, each
+ * US trending charts; Niche keywords are my channel's Saved ones, For you ideas and those searched in the last 30 days, each
  * measured on its search's top 10. A top 10 is good for 30 days after its search (YouTube's storage rule, and it goes
  * stale): a Saved keyword not searched since waits for a new search, as no search.list is spent here.
  */
@@ -162,19 +163,22 @@ export function createRising(deps: { store: Store; youtube: YouTube; now: () => 
   const { store } = deps;
   const cutoff = () => new Date(deps.now().getTime() - KEEP_DAYS * DAY).toISOString();
 
-  /** Niche: Saved keywords, For you ideas and those searched in the last 30 days; `video_ids` null: no recent top 10. */
+  /** Niche: my channel's Saved keywords, For you ideas and those searched in the last 30 days; `video_ids` null: no recent top 10. */
   const niche = () => store.all<Row>(`
     WITH known AS (
-      SELECT keyword FROM rising_keywords WHERE kind = 'niche' AND ids_at >= $1
-      UNION SELECT keyword FROM saved_keywords
-      UNION SELECT keyword FROM for_you_ideas)
+      SELECT k.keyword FROM rising_keywords k JOIN channel_searches m ON m.channel_id = $3 AND m.cache_key = 'search:' || k.keyword AND m.searched_at >= $1
+        WHERE k.kind = 'niche' AND k.ids_at >= $1
+      UNION SELECT keyword FROM channel_keywords WHERE channel_id = $3
+      UNION SELECT keyword FROM for_you_ideas WHERE channel_id = $3)
     SELECT known.keyword, r.video_ids, r.first_at, s.keyword IS NOT NULL AS saved, f.topic,
       k.payload AS cached, s.score AS saved_score, f.score AS idea_score
     FROM known
     LEFT JOIN rising_keywords r ON r.kind = 'niche' AND r.keyword = known.keyword AND r.ids_at >= $1
-    LEFT JOIN saved_keywords s ON s.keyword = known.keyword
-    LEFT JOIN for_you_ideas f ON f.keyword = known.keyword
-    LEFT JOIN keyword_cache k ON k.cache_key = $2 || known.keyword`, [cutoff(), SCORE_KEY]);
+    LEFT JOIN channel_keywords s ON s.channel_id = $3 AND s.keyword = known.keyword
+    LEFT JOIN for_you_ideas f ON f.channel_id = $3 AND f.keyword = known.keyword
+    LEFT JOIN keyword_cache k ON k.cache_key = $2 || known.keyword`, [cutoff(), SCORE_KEY, myId()]);
+  /** The top 10s of every channel's niche keywords: the daily count is for all of them at once. */
+  const nicheTops = () => store.all<{ video_ids: string }>(`SELECT video_ids FROM rising_keywords WHERE kind = 'niche' AND ids_at >= $1`, [cutoff()]);
   const charted = () => store.all<ChartRow>(`SELECT keyword, video_ids, first_at, score, language, category
     FROM rising_keywords WHERE kind = 'chart' AND ids_at >= $1`, [cutoff()]);
   const ids = (json: string | null): string[] => (json ? JSON.parse(json) : []);
@@ -213,7 +217,7 @@ export function createRising(deps: { store: Store; youtube: YouTube; now: () => 
   async function snapshot() {
     await followSearches();
     const trending = chartKeywords(await store.all('SELECT id, tags, views FROM chart_videos'));
-    const all = [...new Set([...(await niche()).flatMap((r) => ids(r.video_ids)), ...[...trending.values()].flat(),
+    const all = [...new Set([...(await nicheTops()).flatMap((r) => ids(r.video_ids)), ...[...trending.values()].flat(),
       ...(await charted()).flatMap((r) => ids(r.video_ids))])];
     if (!all.length) return;
     const at = deps.now().toISOString(), day = pacificDay(new Date(at));

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Check, Download } from 'lucide-react';
 import type { Milestones as Data } from '../../server/milestones.ts';
-import type { Me } from './api.ts';
 import { useApi } from './use-api.ts';
 import { longDay, n, noun, savePicture, type Win } from './win.ts';
 
@@ -11,13 +10,13 @@ const FIRST = 4; // reached milestones shown at once
 const Out = ({ href, children }: { href: string; children: string }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>;
 
 /** Milestones: how far my channel is from YouTube's Partner Program, and what it has reached so far. */
-export function Milestones({ role }: { role: Me['role'] | null }) {
+export function Milestones() {
   const { data, error } = useApi<Data>('/api/milestones');
   if (error) return <p className="notice notice--error" role="alert">Couldn't load the milestones: {error}</p>;
   if (!data) return <span className="skeleton audit-skeleton" aria-label="Loading" />;
   return (
     <div className="audit miles">
-      <Partner partner={data.partner} role={role} />
+      <Partner partner={data.partner} />
       <Reached channel={data.channel.title} kinds={data.kinds} />
     </div>
   );
@@ -40,13 +39,13 @@ function Need({ need }: { need: Tier['needs'][number] }) {
   );
 }
 
-function Partner({ partner, role }: { partner: Data['partner']; role: Me['role'] | null }) {
+function Partner({ partner }: { partner: Data['partner'] }) {
   const { tiers, counted, connected, checked, sources } = partner;
   return (
     <section className="card">
       <div className="card-head"><h2>YouTube Partner Program</h2><Out href="https://studio.youtube.com">Open YouTube Studio</Out></div>
       <p className="hint">YouTube Studio is the official count: open Earn in its menu. The numbers here are youtubeIQ's reading of YouTube's reports and can be higher.</p>
-      {!connected && role === 'owner' && <p className="notice miles-connect">Watch hours and Shorts views need your Google connection. <a href="#/channel-settings">Open Channel Settings</a></p>}
+      {!connected && <p className="notice miles-connect">Watch hours and Shorts views need your Google connection. <a href="#/channel-settings">Open Channel Settings</a></p>}
       <div className="miles-tiers">
         {tiers.map(({ key, name, gives, needs }) => {
           const required = needs.filter((x) => x.key === 'subscribers' || x.key === 'uploads'), either = needs.filter((x) => !required.includes(x));

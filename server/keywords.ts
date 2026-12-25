@@ -1,3 +1,4 @@
+import { myChannel, myId } from './accounts.ts';
 import { SearchLimitError, type Searches } from './searches.ts';
 import { InputError } from './channels.ts';
 import { MAX_KEYWORDS, normalize, tidy } from './keyword-list.ts';
@@ -132,8 +133,9 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
       // As old as its search: a score from a rank check's search must not stay longer than that search.
       return { ...scoreKeyword(keyword, total, ids.flatMap((id) => byId.get(id) ?? []), ideas, deps.now()), updatedAt };
     });
-    // A saved keyword keeps its latest score past the cache's cleanup.
-    await store.run('UPDATE saved_keywords SET score = $1 WHERE keyword = $2', [JSON.stringify(scored), keyword]);
+    await searches.note('search:' + keyword); // mine too when the score was still there from another channel's search
+    // A saved keyword keeps its latest score past the cache's cleanup, whoever saved it.
+    await store.run('UPDATE channel_keywords SET score = $1 WHERE keyword = $2', [JSON.stringify(scored), keyword]);
     return scored;
   }
 
@@ -214,20 +216,20 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
     const keyword = normalize(raw);
     if (!keyword) return null;
     const score = (await cachedScores([keyword])).get(keyword);
-    await store.run(`INSERT INTO saved_keywords (keyword, saved_at, score) VALUES ($1, $2, $3)
-      ON CONFLICT (keyword) DO UPDATE SET score = coalesce(excluded.score, saved_keywords.score)`,
-    [keyword, deps.now().toISOString(), score ? JSON.stringify(score) : null]);
+    await store.run(`INSERT INTO channel_keywords (channel_id, keyword, saved_at, score) VALUES ($1, $2, $3, $4)
+      ON CONFLICT (channel_id, keyword) DO UPDATE SET score = coalesce(excluded.score, channel_keywords.score)`,
+    [myChannel().id, keyword, deps.now().toISOString(), score ? JSON.stringify(score) : null]);
     return keyword;
   }
 
   /** Saved keywords, newest first, each with its freshest score (null if never searched). */
   async function saved(): Promise<Idea[]> {
-    const rows = await store.all<{ keyword: string; score: string | null }>('SELECT keyword, score FROM saved_keywords ORDER BY saved_at DESC, added DESC');
+    const rows = await store.all<{ keyword: string; score: string | null }>('SELECT keyword, score FROM channel_keywords WHERE channel_id = $1 ORDER BY saved_at DESC, added DESC', [myId()]);
     const scores = await cachedScores(rows.map((r) => r.keyword));
     return rows.map((r) => ({ keyword: r.keyword, words: wordCount(r.keyword), score: scores.get(r.keyword) ?? currentScore(r.score) }));
   }
 
-  const unsave = async (raw: string) => (await store.run('DELETE FROM saved_keywords WHERE keyword = $1', [normalize(raw)])) > 0;
+  const unsave = async (raw: string) => (await store.run('DELETE FROM channel_keywords WHERE channel_id = $1 AND keyword = $2', [myId(), normalize(raw)])) > 0;
 
   /** Where a video stands in YouTube's results for a keyword; null when it isn't in the top 50. */
   async function rank(videoId: string, raw: string) {

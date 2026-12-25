@@ -101,7 +101,7 @@ test('a failed transaction reports its own error even when the transaction is al
 test('a database folder that fails to open is not left locked, so the next try reports the real problem again', async (t) => {
   const notAFolder = join(tempDir('yiq-bad-'), 'file');
   writeFileSync(notAFolder, 'not a database folder');
-  const { app, close } = await startTestApp({ dataDir: notAFolder });
+  const { app, close } = await startTestApp({ dataDir: notAFolder, mine: null });
   t.after(close);
 
   const problem = () => app.store.get('SELECT 1').then(() => 'opened', (err) => String(err?.message ?? err));

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { api, type ChannelList, type Me } from './api.ts';
+import { Link2 } from 'lucide-react';
+import { api, type ChannelList } from './api.ts';
 import { useApi } from './use-api.ts';
 import { ago } from './video.tsx';
 
@@ -8,7 +9,17 @@ type Connection = { connected: false; reconnect?: true } | { connected: true; co
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-export const ChannelSettings = ({ role }: { role: Me['role'] | null }) => <div className="settings"><ChannelConnection role={role} /></div>;
+export const ChannelSettings = () => <div className="settings"><ChannelConnection /></div>;
+
+/** In place of a page about my channel, while this account has none. */
+export const ConnectFirst = () => (
+  <div className="empty">
+    <Link2 size={32} aria-hidden />
+    <strong>Connect your channel</strong>
+    <p>youtubeIQ shows you your own YouTube channel: its videos, competitors, keywords and drafts. Connect it once with your Google account.</p>
+    <a className="btn btn--primary" href="/api/analytics/connect">Connect your YouTube channel</a>
+  </div>
+);
 
 /** What the connection may do. */
 function Permissions({ manage }: { manage: boolean }) {
@@ -25,7 +36,7 @@ function Permissions({ manage }: { manage: boolean }) {
   );
 }
 
-/** The owner's clicks at Google. */
+/** The clicks at Google. */
 const Steps = ({ button }: { button: string }) => (
   <details className="steps">
     <summary>How to allow everything, click by click</summary>
@@ -39,13 +50,12 @@ const Steps = ({ button }: { button: string }) => (
 );
 
 /** My YouTube channel and its Google connection, which Top Search Terms and the channel's own numbers need. */
-export function ChannelConnection({ role }: { role: Me['role'] | null }) {
+export function ChannelConnection() {
   const { data, error } = useApi<Connection>('/api/analytics/connection');
   const mine = useApi<ChannelList>('/api/channels').data?.channels.find((c) => c.isMine);
   const [removed, setRemoved] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const connection: Connection | null = removed ? { connected: false } : data;
-  const owner = role === 'owner';
   const saved = connection && (connection.connected || connection.reconnect);
   const button = saved ? 'Re-authenticate' : 'Connect your YouTube channel';
 
@@ -68,12 +78,10 @@ export function ChannelConnection({ role }: { role: Me['role'] | null }) {
                 : connection.reconnect ? 'The saved sign-in no longer works. Re-authenticate.' : 'Not connected to Google'}</small>
             </span>
           </span>
-          {owner ? (
-            <span className="auth-actions">
-              <a className={'btn ' + (connection.connected ? 'btn--ghost' : 'btn--primary')} href="/api/analytics/connect">{button}</a>
-              {saved && <button className="btn btn--ghost btn--danger" onClick={remove}>Remove connection</button>}
-            </span>
-          ) : role && <p className="hint">Only the owner can connect the channel.</p>}
+          <span className="auth-actions">
+            <a className={'btn ' + (connection.connected ? 'btn--ghost' : 'btn--primary')} href="/api/analytics/connect">{button}</a>
+            {saved && <button className="btn btn--ghost btn--danger" onClick={remove}>Remove connection</button>}
+          </span>
         </div>
       )}
       {connection?.connected && (
@@ -85,8 +93,8 @@ export function ChannelConnection({ role }: { role: Me['role'] | null }) {
           </p>
         </>
       )}
-      {owner && connection && <p className="hint">youtubeIQ shows the channel you pick at Google. To change it, click {button} and pick another one. Drafts, topics and Feed cards of the channel before are kept and come back when you pick it again.</p>}
-      {owner && connection && (!connection.connected || connection.missing) && <Steps button={button} />}
+      {connection && <p className="hint">youtubeIQ shows you the channel you pick at Google; nobody else sees it. To change it, click {button} and pick another one. What belongs to the channel before, such as competitors, drafts and topics, is kept and comes back when you pick it again.</p>}
+      {connection && (!connection.connected || connection.missing) && <Steps button={button} />}
       <p className="hint">youtubeIQ never deletes anything on YouTube, and changes a video only when you press a button that says so.</p>
     </section>
   );

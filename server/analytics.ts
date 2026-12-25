@@ -1,13 +1,14 @@
 import type http from 'node:http';
+import { isUnclaimed, me, myId, unclaimed, unlessSwitched, type Account } from './accounts.ts';
 import type { Telegram } from './alerts.ts';
 import { cookie, randomToken, readCookies, sameText } from './auth.ts';
-import { ChannelNotFoundError, InputError, type Channels } from './channels.ts';
+import { InputError, type Channels } from './channels.ts';
 import { isVercelPreview, LOCAL_HOSTS, serverSettings } from './config.ts';
 import { pacificDay } from './pacific.ts';
 import { decryptText, encryptText, MIN_TOKEN_KEY, tokenKey } from './token-crypt.ts';
-import { PRIVATE_CACHE } from './searches.ts';
-import { unlessSwitched } from './settings.ts';
+import { privateKey, privateOf } from './searches.ts';
 import { sendPage } from './sign-in-page.ts';
+import { hashToken } from './sign-in-tools.ts';
 import { QuotaExceededError, type createQuotaLedger } from './quota.ts';
 import type { Queries, Store } from './store.ts';
 import { createYouTube, NoAccessError, YouTubeError, type ChannelInfo } from './youtube.ts';
@@ -25,7 +26,7 @@ const DAY = 86_400_000;
 // While the Google sign-in app is in Testing mode, Google ends the access after 7 days (DECISIONS.md #16).
 const ENDS_AFTER_MS = 7 * DAY;
 const REMIND_AFTER_MS = 6 * DAY;
-const BACK = '/#/channel-settings'; // the channel is connected once, in Channel Settings
+const BACK = '/#/channel-settings';
 
 type NotConnected = { connected: false; reconnect?: true };
 /** `missing`: why private videos, captions and changing videos don't work; null when they do. */
@@ -57,16 +58,23 @@ class RevokedError extends NoAccessError {}
  */
 class NotHereError extends NoAccessError {}
 
-const CACHE_PREFIX = 'tst:';
-const cacheKey = (days: number) => CACHE_PREFIX + days;
-export { PRIVATE_CACHE };
+/** What the rest of the app does when an account's channel changes. */
+export type ChannelChange = {
+  /** Before another channel takes the place of mine: my connection still works. */
+  prepare: () => Promise<unknown>;
+  /** Nobody is connected to `channelId` any more: what only its connection gave goes. */
+  forget: (tx: Queries, channelId: string) => Promise<unknown>;
+  /** `who` connected a channel it didn't have before. */
+  connected: (who: Account) => Promise<unknown>;
+};
 
 type ClientKind = 'desktop' | 'web';
 
 /**
  * "Connect my channel" (ticket 13, online: vercel-supabase 11, wider: your-channel 01): Google sign-in for my YouTube
  * Analytics and, when I allow it, my private videos and captions. On the laptop it uses the Desktop OAuth client from .env; online the Web
- * client that signs people in. The refresh token is kept encrypted in the database, with the client that made it.
+ * client that signs people in. Each account (server/accounts.ts) has its own connection, which says what its channel is.
+ * The refresh token is kept encrypted in the database, with the client that made it.
  */
 export function createAnalytics(deps: {
   store: Store; env: Record<string, string | undefined>; now: () => Date; fetch: typeof globalThis.fetch; telegram: Telegram;
@@ -86,10 +94,12 @@ export function createAnalytics(deps: {
   const key = tokenKey(deps.env, 'youtubeiq analytics token');
 
   type Row = { refresh_token: string; status: string; connected_at: string; reminded_at: string | null; client: ClientKind; scopes: string };
-  const readRow = () => store.get<Row>('SELECT refresh_token, status, connected_at, reminded_at, client, scopes FROM analytics_connection WHERE id = 1');
-  const clearCache = (tx: Queries = store) => tx.run(`DELETE FROM keyword_cache WHERE cache_key LIKE '${CACHE_PREFIX}%' OR cache_key LIKE '${PRIVATE_CACHE}%'`);
-  /** `of`: the saved refresh token it was made with, because another server process may save a new connection. */
-  let cachedAccess: { of: string; token: string; expiresAt: number } | null = null;
+  /** My account's own connection, never another account's. */
+  const readRow = () => store.get<Row>('SELECT refresh_token, status, connected_at, reminded_at, client, scopes FROM accounts WHERE email = $1 AND channel_id = $2 AND refresh_token IS NOT NULL', [me().key, myId()]);
+  const clearCache = (tx: Queries, channelId: string) => tx.run('DELETE FROM keyword_cache WHERE starts_with(cache_key, $1)', [privateOf(channelId)]);
+  const isConnected = async (q: Queries, channelId: string) => Boolean(await q.get("SELECT 1 FROM accounts WHERE channel_id = $1 AND status = 'ok'", [channelId]));
+  /** Access tokens by the saved refresh token they were made with: one app serves several accounts. */
+  const access = new Map<string, { token: string; expiresAt: number }>();
 
   function encrypt(text: string): string {
     if (!key) throw new InputError('No key to encrypt the Google access with: set TOKEN_KEY.'); // connect refuses before this
@@ -103,12 +113,12 @@ export function createAnalytics(deps: {
 
   /** Google ended `row`; a connection saved since then stays. */
   async function markRevoked(row: Row) {
-    await store.run("UPDATE analytics_connection SET status = 'revoked' WHERE id = 1 AND refresh_token = $1", [row.refresh_token]);
-    cachedAccess = null;
+    await store.run("UPDATE accounts SET status = 'revoked' WHERE email = $1 AND refresh_token = $2", [me().key, row.refresh_token]);
+    access.delete(row.refresh_token);
   }
 
   function remember(of: string, body: { access_token?: string; expires_in?: number }) {
-    cachedAccess = body.access_token ? { of, token: body.access_token, expiresAt: deps.now().getTime() + ((body.expires_in ?? 3600) - 60) * 1000 } : null;
+    if (body.access_token) access.set(of, { token: body.access_token, expiresAt: deps.now().getTime() + ((body.expires_in ?? 3600) - 60) * 1000 });
   }
 
   const googleForm = (url: string, form: Record<string, string>) => deps.fetch(url, {
@@ -122,23 +132,31 @@ export function createAnalytics(deps: {
     res.end();
   }
 
-  /** Sends me to Google; the one-time state ties Google's answer to this browser. */
-  function connect(res: http.ServerResponse) {
-    if (isVercelPreview(deps.env)) {
-      throw new InputError("Re-authenticate (Channel Settings) doesn't work on a branch preview: Google only accepts addresses listed in advance. Use the live app.");
-    }
+  /** Why nobody can connect a channel here; null when it works. */
+  function blocked(): string | null {
+    if (isVercelPreview(deps.env)) return "Connecting a channel doesn't work on a branch preview: Google only accepts addresses listed in advance. Use the live app.";
     const client = CLIENTS[activeClient];
-    if (!client.id || !client.secret) throw new InputError(`Add ${client.settings} first${onLaptop ? ' (scripts/setup-wizard.sh)' : ''}.`);
-    if (!onLaptop && tokenKeyText.length < MIN_TOKEN_KEY) {
-      throw new InputError(`Add TOKEN_KEY (at least ${MIN_TOKEN_KEY} characters) to Vercel's settings and redeploy first: it encrypts the saved Google access.`);
-    }
+    if (!client.id || !client.secret) return `Add ${client.settings} first${onLaptop ? ' (scripts/setup-wizard.sh)' : ''}.`;
+    if (!onLaptop && tokenKeyText.length < MIN_TOKEN_KEY) return `Add TOKEN_KEY (at least ${MIN_TOKEN_KEY} characters) to Vercel's settings and redeploy first: it encrypts the saved Google access.`;
+    return null;
+  }
+
+  /** My email, as Google should suggest it; '' without sign-in. */
+  const myEmail = () => (isUnclaimed(me().key) ? '' : me().key);
+
+  /** Sends me to Google; the one-time state ties Google's answer to this browser and account. `straightOn`: right after signing in, without asking for the account again. */
+  function connect(res: http.ServerResponse, { straightOn = false } = {}) {
+    const why = blocked();
+    if (why) throw new InputError(why);
+    const client = CLIENTS[activeClient];
     const state = randomToken();
     const to = new URL(GOOGLE_AUTH);
     to.search = new URLSearchParams({
       client_id: client.id, redirect_uri: redirectUri, response_type: 'code', scope: ASKED_FOR.join(' '), state,
-      access_type: 'offline', prompt: 'select_account consent', // so I can pick another channel; consent: Google only hands out a refresh token when asked
+      access_type: 'offline', prompt: straightOn ? 'consent' : 'select_account consent', // so I can pick another channel; consent: Google only hands out a refresh token when asked
+      ...(myEmail() ? { login_hint: myEmail() } : {}),
     }).toString();
-    redirect(res, to.href, [cookie(STATE_COOKIE, state, 10 * 60)]);
+    redirect(res, to.href, [cookie(STATE_COOKIE, `${state}.${hashToken(me().key)}`, 10 * 60)]);
   }
 
   /** The channel I picked at Google; null for an account without one. */
@@ -147,22 +165,25 @@ export function createAnalytics(deps: {
 
   /**
    * Google sends me back here with a one-time code (or an error); swap the code for a refresh token and keep that. The
-   * channel I picked there is mine from then on. `others`: what the rest of the app does when that is another one than
-   * before: `prepare` while the old connection still works, `move` together with the change.
+   * channel I picked there is my account's from then on.
    */
-  async function callback(req: http.IncomingMessage, res: http.ServerResponse, url: URL, others: { prepare: () => Promise<unknown>; move: (tx: Queries, from: string, to: string) => Promise<unknown> }) {
+  async function callback(req: http.IncomingMessage, res: http.ServerResponse, url: URL, others: ChannelChange) {
     const clearState = cookie(STATE_COOKIE, '', 0);
-    const back = { href: BACK, label: 'Back to Channel Settings' };
-    const expected = readCookies(req).get(STATE_COOKIE);
+    const who = me(), before = who.channel?.id;
+    const back = before ? { href: BACK, label: 'Back to Channel Settings' } : { href: '/', label: 'Open youtubeIQ' };
+    const [expected, startedBy] = (readCookies(req).get(STATE_COOKIE) ?? '').split('.');
     const state = url.searchParams.get('state');
-    if (!expected || !state || !sameText(state, expected)) {
+    if (!expected || !startedBy || !state || !sameText(state, expected)) {
       return sendPage(res, 400, 'Connect expired', 'That link is old or was opened in another browser. Start again from Channel Settings.', [clearState], back);
+    }
+    if (!sameText(startedBy, hashToken(who.key))) {
+      return sendPage(res, 400, 'Nothing was changed', 'You signed in with another account meanwhile. Start again from Channel Settings.', [clearState], back);
     }
     const code = url.searchParams.get('code');
     if (!code) {
       const denied = url.searchParams.get('error') === 'access_denied';
       return sendPage(res, 400, denied ? 'Connect cancelled' : 'Connect failed',
-        denied ? 'You cancelled at Google, so nothing was connected.' : `Google answered: ${url.searchParams.get('error') ?? 'no code'}. Try again.`, [clearState], back);
+        denied ? 'You cancelled at Google, so nothing was connected. You can connect your channel any time in Channel Settings.' : `Google answered: ${url.searchParams.get('error') ?? 'no code'}. Try again.`, [clearState], back);
     }
     const client = CLIENTS[activeClient];
     const tokenRes = await googleForm(GOOGLE_TOKEN, { code, client_id: client.id, client_secret: client.secret, redirect_uri: redirectUri, grant_type: 'authorization_code' });
@@ -174,14 +195,9 @@ export function createAnalytics(deps: {
     if (!body.access_token || ASKED_FOR.some((scope) => !scopes.includes(scope))) { // without the videos Google doesn't say which channel it is
       return sendPage(res, 400, 'Nothing was changed', 'youtubeIQ needs your YouTube Analytics and your videos, also to see which channel you picked. Start again and tick every box at Google.', [clearState], back);
     }
-    let picked: ChannelInfo | null, before: string;
+    let picked: ChannelInfo | null;
     try {
       picked = await pickedChannel(body.access_token);
-      before = await deps.channels.mine().then((mine) => mine.id, async (err) => {
-        if (!(err instanceof ChannelNotFoundError)) throw err;
-        const gone = await deps.channels.own(); // deleted on YouTube: another one can still take its place
-        return 'id' in gone ? gone.id : gone.handle;
-      });
     } catch (err) {
       if (!(err instanceof YouTubeError || err instanceof QuotaExceededError)) throw err;
       return sendPage(res, 502, 'Nothing was changed', `YouTube could not say which channel you picked: ${err.message}`, [clearState], back);
@@ -189,27 +205,38 @@ export function createAnalytics(deps: {
     if (!picked) {
       return sendPage(res, 400, 'No channel there', 'The Google account you picked has no YouTube channel. Nothing was changed. Start again and pick the account of your channel.', [clearState], back);
     }
-    const channel = picked, switched = channel.id !== before;
-    if (switched) await others.prepare();
-    await deps.channels.track(channel);
-    const saved = encrypt(body.refresh_token);
+    const channel = picked, switched = channel.id !== before, now = deps.now().toISOString();
+    if (before && switched) await others.prepare();
+    const saved = encrypt(body.refresh_token), key = myEmail();
     await store.transaction(async (tx) => {
-      if (switched) await others.move(tx, before, channel.id);
-      await deps.channels.setMine(tx, channel);
-      await tx.run(`INSERT INTO analytics_connection (id, refresh_token, status, connected_at, reminded_at, client, scopes) VALUES (1, $1, 'ok', $2, NULL, $3, $4)
-        ON CONFLICT (id) DO UPDATE SET refresh_token = excluded.refresh_token, status = 'ok', connected_at = excluded.connected_at,
-          reminded_at = NULL, client = excluded.client, scopes = excluded.scopes`,
-      [saved, deps.now().toISOString(), activeClient, scopes.join(' ')]);
-      await clearCache(tx);
+      await deps.channels.count(tx, channel);
+      // The row from before accounts goes, and so does the one this place showed until now.
+      await tx.run('DELETE FROM accounts WHERE email IN ($1, $2)', [unclaimed(channel.id), isUnclaimed(who.key) ? who.key : unclaimed(channel.id)]);
+      await tx.run(`INSERT INTO accounts (email, is_owner, channel_id, handle, linked_at, refresh_token, status, connected_at, client, scopes) VALUES ($1, $2, $3, $4, $5, $6, 'ok', $5, $7, $8)
+        ON CONFLICT (email) DO UPDATE SET is_owner = excluded.is_owner, channel_id = excluded.channel_id, handle = excluded.handle, linked_at = excluded.linked_at,
+          refresh_token = excluded.refresh_token, status = 'ok', connected_at = excluded.connected_at, reminded_at = NULL, client = excluded.client, scopes = excluded.scopes`,
+      [key, who.owner ? 1 : 0, channel.id, channel.handle, now, saved, activeClient, scopes.join(' ')]);
+      await clearCache(tx, channel.id);
+      if (before && switched) await forgetUnlessConnected(tx, before, others.forget);
     });
     remember(saved, body);
-    redirect(res, BACK, [clearState]);
+    if (switched) await others.connected({ key, owner: who.owner, channel: { id: channel.id, handle: channel.handle } });
+    redirect(res, before ? BACK : '/', [clearState]);
+  }
+
+  /** The private data of a channel goes with its last connection. True: it went. */
+  async function forgetUnlessConnected(tx: Queries, channelId: string, forget: ChannelChange['forget']): Promise<boolean> {
+    if (await isConnected(tx, channelId)) return false;
+    await clearCache(tx, channelId);
+    await forget(tx, channelId);
+    return true;
   }
 
   /** A valid access token, refreshed from the stored refresh token (with the client that made it) when the last one is about to expire. */
   async function accessToken(row: Row): Promise<string> {
     const refreshToken = decrypt(row.refresh_token);
-    if (cachedAccess?.of === row.refresh_token && cachedAccess.expiresAt > deps.now().getTime()) return cachedAccess.token;
+    const last = access.get(row.refresh_token);
+    if (last && last.expiresAt > deps.now().getTime()) return last.token;
     const client = CLIENTS[row.client];
     if (!client.id || !client.secret) throw new NotHereError(); // made with a client this place doesn't have
     const res = await googleForm(GOOGLE_TOKEN, { refresh_token: refreshToken, client_id: client.id, client_secret: client.secret, grant_type: 'refresh_token' });
@@ -229,7 +256,7 @@ export function createAnalytics(deps: {
     try {
       let res = await ask();
       if (res.status === 401) {
-        cachedAccess = null;
+        access.delete(row.refresh_token);
         res = await ask();
         if (res.status === 401) throw new RevokedError();
       }
@@ -277,7 +304,7 @@ export function createAnalytics(deps: {
     const row = await readRow();
     if (!row) return { connected: false };
     if (row.status === 'revoked') return { connected: false, reconnect: true };
-    const cached = await store.get<{ payload: string; fetched_at: string }>('SELECT payload, fetched_at FROM keyword_cache WHERE cache_key = $1', [cacheKey(days)]);
+    const cached = await store.get<{ payload: string; fetched_at: string }>('SELECT payload, fetched_at FROM keyword_cache WHERE cache_key = $1', [privateKey('terms:' + days)]);
     if (cached && deps.now().getTime() - Date.parse(cached.fetched_at) < CACHE_MS) return JSON.parse(cached.payload);
 
     const now = deps.now();
@@ -287,7 +314,7 @@ export function createAnalytics(deps: {
     const result: TopSearchTerms = { connected: true, days, terms, updatedAt: now.toISOString() };
     await store.run(`INSERT INTO keyword_cache (cache_key, payload, fetched_at) VALUES ($1, $2, $3)
       ON CONFLICT (cache_key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at`,
-    [cacheKey(days), JSON.stringify(result), now.toISOString()]);
+    [privateKey('terms:' + days), JSON.stringify(result), now.toISOString()]);
     return result;
   }
 
@@ -302,7 +329,7 @@ export function createAnalytics(deps: {
     return {
       connected: true, connectedAt: row.connected_at, endsAt: new Date(Date.parse(row.connected_at) + ENDS_AFTER_MS).toISOString(),
       missing: row.scopes.split(' ').includes(MANAGE_VIDEOS) ? null
-        : "This needs Google's permission to manage your YouTube videos: the owner can click Re-authenticate in Channel Settings and tick every box.",
+        : "This needs Google's permission to manage your YouTube videos: click Re-authenticate in Channel Settings and tick every box.",
     };
   }
 
@@ -310,23 +337,24 @@ export function createAnalytics(deps: {
   async function missing(): Promise<string | null> {
     const now = await connection();
     if (now.connected) return now.missing;
-    return now.reconnect ? 'The Google connection of your channel no longer works: the owner can click Re-authenticate in Channel Settings.'
-      : 'Your channel is not connected to Google: the owner can connect it in Channel Settings.';
+    return now.reconnect ? 'The Google connection of your channel no longer works: click Re-authenticate in Channel Settings.'
+      : 'Your channel is not connected to Google: connect it in Channel Settings.';
   }
 
   /**
-   * Forgets the channel here, with all private data (`forgetMore`: what others keep), and asks Google to end the access
-   * (best effort: forgetting it here is what matters).
+   * Removes my account's connection. The channel stays mine. Its private data goes too (`forget`: what others keep),
+   * and Google is asked to end the access (best effort: forgetting it here is what matters), unless another account is
+   * connected to the same channel.
    */
-  async function disconnect(forgetMore: (tx: Queries) => Promise<unknown>) {
+  async function disconnect(forget: ChannelChange['forget']) {
     const row = await readRow();
-    await store.transaction(async (tx) => {
-      await tx.run('DELETE FROM analytics_connection WHERE id = 1');
-      await clearCache(tx);
-      await forgetMore(tx);
+    const isLast = await store.transaction(async (tx) => {
+      await tx.run('UPDATE accounts SET refresh_token = NULL, status = NULL, connected_at = NULL, reminded_at = NULL, client = NULL, scopes = NULL WHERE email = $1', [me().key]);
+      return Boolean(myId()) && forgetUnlessConnected(tx, myId(), forget);
     });
-    cachedAccess = null;
     if (!row) return;
+    access.delete(row.refresh_token);
+    if (!isLast) return;
     let token: string;
     try { token = decrypt(row.refresh_token); } catch { return; }
     await googleForm(GOOGLE_REVOKE, { token }).catch(() => {});
@@ -334,14 +362,15 @@ export function createAnalytics(deps: {
 
   /** Daily job: one Telegram reminder per connection, a day before Google's 7-day Testing-mode limit. */
   async function remindReconnect() {
-    const row = await readRow();
-    if (!row || row.status !== 'ok' || row.reminded_at) return;
-    if (deps.now().getTime() - Date.parse(row.connected_at) < REMIND_AFTER_MS) return;
-    await deps.telegram.send('youtubeIQ: reconnect your channel. Google ends the YouTube Analytics connection tomorrow (sign-in app in Testing mode). '
-      + 'Open Channel Settings (account menu) and click Re-authenticate.');
-    await store.run('UPDATE analytics_connection SET reminded_at = $1 WHERE id = 1', [deps.now().toISOString()]);
+    const due = await store.all<{ email: string; handle: string; connected_at: string }>("SELECT email, handle, connected_at FROM accounts WHERE status = 'ok' AND reminded_at IS NULL AND connected_at <= $1 ORDER BY connected_at",
+      [new Date(deps.now().getTime() - REMIND_AFTER_MS).toISOString()]);
+    for (const { email, handle, connected_at } of due) {
+      await deps.telegram.send(`youtubeIQ: reconnect ${handle || 'your channel'}. Google ends its YouTube Analytics connection tomorrow (sign-in app in Testing mode). `
+        + 'Sign in with its account, open Channel Settings (account menu) and click Re-authenticate.');
+      await store.run('UPDATE accounts SET reminded_at = $1 WHERE email = $2 AND connected_at = $3', [deps.now().toISOString(), email, connected_at]);
+    }
   }
 
-  return { connect, callback, connection, missing, fetchAsMe, report, topSearchTerms, disconnect, remindReconnect };
+  return { blocked, connect, callback, connection, missing, fetchAsMe, report, topSearchTerms, disconnect, remindReconnect };
 }
 export type Analytics = ReturnType<typeof createAnalytics>;
