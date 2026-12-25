@@ -73,7 +73,6 @@ DECLARE
       AND c.id IS DISTINCT FROM (SELECT value::jsonb ->> 'id' FROM settings WHERE key = 'my_channel')
     ORDER BY c.added_at LIMIT 1);
   since TEXT;  -- from here on `now_id` was the channel
-  account TEXT;
 BEGIN
   IF now_id IS NULL AND (EXISTS (SELECT 1 FROM channels) OR EXISTS (SELECT 1 FROM settings WHERE key LIKE 'topics\_%')
     OR EXISTS (SELECT 1 FROM saved_keywords) OR EXISTS (SELECT 1 FROM drafts)) THEN
@@ -86,11 +85,10 @@ BEGIN
   since := COALESCE(since, '9999');
 
   IF now_id <> 'old' THEN
-    -- The account that connected it, when only one had opened youtubeIQ in the day before (a visit moves the end of its session to 30 days later).
-    SELECT CASE WHEN count(DISTINCT s.email) = 1 THEN min(s.email) END INTO account FROM sessions s, analytics_connection a
-      WHERE a.id = 1 AND s.expires_at::timestamptz - interval '30 days' BETWEEN a.connected_at::timestamptz - interval '1 day' AND a.connected_at::timestamptz;
+    -- Nothing says which account connected it, and a wrong guess would give somebody a channel that isn't theirs: the
+    -- connection stays with the channel, for the jobs, until an account connects that channel itself.
     INSERT INTO accounts (email, channel_id, handle, linked_at, refresh_token, status, connected_at, reminded_at, client, scopes)
-      SELECT COALESCE(account, '?' || now_id), now_id, m.value::jsonb ->> 'handle', COALESCE(a.connected_at, ''), a.refresh_token, a.status, a.connected_at, a.reminded_at, a.client, a.scopes
+      SELECT '?' || now_id, now_id, m.value::jsonb ->> 'handle', COALESCE(a.connected_at, ''), a.refresh_token, a.status, a.connected_at, a.reminded_at, a.client, a.scopes
       FROM settings m LEFT JOIN analytics_connection a ON a.id = 1 WHERE m.key = 'my_channel';
   END IF;
   INSERT INTO accounts (email, channel_id, handle, linked_at) SELECT '?' || id, id, handle, '' FROM channels WHERE id = first_id AND first_id <> now_id;
@@ -114,7 +112,7 @@ BEGIN
   UPDATE for_you_ideas SET channel_id = now_id;
   UPDATE drafts SET channel_id = COALESCE(kept_for, now_id);
   UPDATE ai_jobs SET channel_id = CASE WHEN created_at >= since THEN now_id ELSE first_id END;
-  UPDATE video_versions v SET channel_id = COALESCE((SELECT channel_id FROM videos WHERE id = v.video_id), now_id);
+  UPDATE video_versions v SET channel_id = COALESCE((SELECT channel_id FROM videos WHERE id = v.video_id), CASE WHEN replaced_at >= since THEN now_id ELSE first_id END);
   UPDATE alerts SET channel_id = first_id;
   UPDATE alert_history SET channel_id = first_id;
   -- Breakout videos, suggested competitors and keywords came from the competitors and searches; the other cards are about the channel itself.

@@ -113,7 +113,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     if (!gone) { await find(id); throw new InputError('Its upload has begun. Stop the upload first.'); }
   }
 
-  /** The owner's confirm: opens the upload for exactly the draft the page showed. No byte is sent and nothing exists on YouTube yet. */
+  /** After a person's confirm: opens the upload for exactly the draft the page showed. No byte is sent and nothing exists on YouTube yet. */
   async function start(id: number, body: Body, origin: string): Promise<{ session: string; received: number }> {
     const missing = await analytics.missing();
     if (missing || !key) throw new NoAccessError(missing ?? '');

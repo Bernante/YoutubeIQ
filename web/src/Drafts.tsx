@@ -40,7 +40,7 @@ export function Drafts({ open }: { open?: number | 'new' }) {
         </div>
         <a className="btn btn--primary" href={draftLink('new')}><Plus size={16} aria-hidden /> New draft</a>
       </div>
-      <p className="hint optimize-cost">Plan a video here, then upload its file. Drafts cost nothing, and only you and your team see them.</p>
+      <p className="hint optimize-cost">Plan a video here, then upload its file. Drafts cost nothing, and nobody sees them on YouTube.</p>
       {error && <p className="notice notice--error" role="alert">Couldn't load your drafts: {error}</p>}
       {list?.missing && <p className="notice">You can plan, but not upload yet. {list.missing} <a href="#/channel-settings">Open Channel Settings</a></p>}
       {!list ? !error && <ul className="my-grid" aria-busy><Skeletons count={4} className="my-skeleton" li /></ul>

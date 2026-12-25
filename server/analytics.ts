@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { isUnclaimed, me, myId, unclaimed, unlessSwitched, type Account } from './accounts.ts';
+import { isUnclaimed, me, myId, unclaimed, unlessSwitched, type Account, type Accounts } from './accounts.ts';
 import type { Telegram } from './alerts.ts';
 import { cookie, randomToken, readCookies, sameText } from './auth.ts';
 import { InputError, type Channels } from './channels.ts';
@@ -78,7 +78,7 @@ type ClientKind = 'desktop' | 'web';
  */
 export function createAnalytics(deps: {
   store: Store; env: Record<string, string | undefined>; now: () => Date; fetch: typeof globalThis.fetch; telegram: Telegram;
-  channels: Channels; quota: ReturnType<typeof createQuotaLedger>;
+  channels: Channels; accounts: Pick<Accounts, 'counts' | 'isConnected'>; quota: ReturnType<typeof createQuotaLedger>;
 }) {
   const { store } = deps;
   const env = (name: string) => deps.env[name]?.trim() ?? '';
@@ -97,7 +97,6 @@ export function createAnalytics(deps: {
   /** My account's own connection, never another account's. */
   const readRow = () => store.get<Row>('SELECT refresh_token, status, connected_at, reminded_at, client, scopes FROM accounts WHERE email = $1 AND channel_id = $2 AND refresh_token IS NOT NULL', [me().key, myId()]);
   const clearCache = (tx: Queries, channelId: string) => tx.run('DELETE FROM keyword_cache WHERE starts_with(cache_key, $1)', [privateOf(channelId)]);
-  const isConnected = async (q: Queries, channelId: string) => Boolean(await q.get("SELECT 1 FROM accounts WHERE channel_id = $1 AND status = 'ok'", [channelId]));
   /** Access tokens by the saved refresh token they were made with: one app serves several accounts. */
   const access = new Map<string, { token: string; expiresAt: number }>();
 
@@ -209,7 +208,7 @@ export function createAnalytics(deps: {
     if (before && switched) await others.prepare();
     const saved = encrypt(body.refresh_token), key = myEmail();
     await store.transaction(async (tx) => {
-      await deps.channels.count(tx, channel);
+      await deps.channels.keepCounted(tx, channel);
       // The row from before accounts goes, and so does the one this place showed until now.
       await tx.run('DELETE FROM accounts WHERE email IN ($1, $2)', [unclaimed(channel.id), isUnclaimed(who.key) ? who.key : unclaimed(channel.id)]);
       await tx.run(`INSERT INTO accounts (email, is_owner, channel_id, handle, linked_at, refresh_token, status, connected_at, client, scopes) VALUES ($1, $2, $3, $4, $5, $6, 'ok', $5, $7, $8)
@@ -226,7 +225,7 @@ export function createAnalytics(deps: {
 
   /** The private data of a channel goes with its last connection. True: it went. */
   async function forgetUnlessConnected(tx: Queries, channelId: string, forget: ChannelChange['forget']): Promise<boolean> {
-    if (await isConnected(tx, channelId)) return false;
+    if (await deps.accounts.isConnected(tx, channelId)) return false;
     await clearCache(tx, channelId);
     await forget(tx, channelId);
     return true;
@@ -350,7 +349,7 @@ export function createAnalytics(deps: {
     const row = await readRow();
     const isLast = await store.transaction(async (tx) => {
       await tx.run('UPDATE accounts SET refresh_token = NULL, status = NULL, connected_at = NULL, reminded_at = NULL, client = NULL, scopes = NULL WHERE email = $1', [me().key]);
-      return Boolean(myId()) && forgetUnlessConnected(tx, myId(), forget);
+      return Boolean(me().channel) && forgetUnlessConnected(tx, myId(), forget);
     });
     if (!row) return;
     access.delete(row.refresh_token);
@@ -362,8 +361,8 @@ export function createAnalytics(deps: {
 
   /** Daily job: one Telegram reminder per connection, a day before Google's 7-day Testing-mode limit. */
   async function remindReconnect() {
-    const due = await store.all<{ email: string; handle: string; connected_at: string }>("SELECT email, handle, connected_at FROM accounts WHERE status = 'ok' AND reminded_at IS NULL AND connected_at <= $1 ORDER BY connected_at",
-      [new Date(deps.now().getTime() - REMIND_AFTER_MS).toISOString()]);
+    const due = (await store.all<{ email: string; handle: string; connected_at: string }>("SELECT email, handle, connected_at FROM accounts WHERE status = 'ok' AND reminded_at IS NULL AND connected_at <= $1 ORDER BY connected_at",
+      [new Date(deps.now().getTime() - REMIND_AFTER_MS).toISOString()])).filter(deps.accounts.counts);
     for (const { email, handle, connected_at } of due) {
       await deps.telegram.send(`youtubeIQ: reconnect ${handle || 'your channel'}. Google ends its YouTube Analytics connection tomorrow (sign-in app in Testing mode). `
         + 'Sign in with its account, open Channel Settings (account menu) and click Re-authenticate.');

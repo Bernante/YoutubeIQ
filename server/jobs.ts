@@ -156,7 +156,7 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
     }
   }
 
-  /** Runs a job unless the same job is already running; every run is logged in job_runs. `askedBy`: the owner who pressed Run now. */
+  /** Runs a job unless the same job is already running; every run is logged in job_runs. `askedBy`: who pressed Run now. */
   async function run(name: JobName, askedBy: string | null = null): Promise<JobResult> {
     const startedAt = iso();
     if (!(await lock(name, startedAt))) {

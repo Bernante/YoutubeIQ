@@ -1,4 +1,4 @@
-import { me, myChannel, myId } from './accounts.ts';
+import { connectedSql, me, myChannel, myId } from './accounts.ts';
 import { MIN_SCORE, MIN_VIEWS, reason } from './alerts.ts';
 import type { Analytics } from './analytics.ts';
 import { DEFAULT_PERIOD } from './analytics-periods.ts';
@@ -68,7 +68,7 @@ export function createFeed(deps: {
    */
   const keep = <K extends Kind>(kind: K, event: string, data: Data[K], isPrivate = false) => store.run(
     `INSERT INTO feed_cards (event, kind, made_at, data, private, channel_id) SELECT $1, $2, $3, $4, $5::int, $6
-      WHERE $5::int = 0 OR EXISTS (SELECT 1 FROM accounts WHERE email = $7 AND channel_id = $6 AND status = 'ok') ON CONFLICT DO NOTHING`,
+      WHERE $5::int = 0 OR ${connectedSql('$7', '$6')} ON CONFLICT DO NOTHING`,
     [`${kind}:${event}`, kind, deps.now().toISOString(), JSON.stringify(data), isPrivate ? 1 : 0, myChannel().id, me().key]);
 
   /** New videos of the channels I follow that do as well as an alert asks, a few a day. */
@@ -208,7 +208,8 @@ export function createFeed(deps: {
 
   async function cards(): Promise<Card[]> {
     const rows = await store.all<{ id: number; kind: Kind; madeAt: string; data: string }>(
-      'SELECT id, kind, made_at AS "madeAt", data FROM feed_cards WHERE channel_id = $1 AND dismissed_at IS NULL AND made_at > $2 ORDER BY made_at DESC, id DESC', [myId(), ago(SHOWN_DAYS)]);
+      `SELECT id, kind, made_at AS "madeAt", data FROM feed_cards WHERE channel_id = $1 AND dismissed_at IS NULL AND made_at > $2
+        AND (private = 0 OR ${connectedSql('$3', '$1')}) ORDER BY made_at DESC, id DESC`, [myId(), ago(SHOWN_DAYS), me().key]);
     const followed = new Set((await channels.list()).channels.map((c) => c.id)), unwanted = await deps.competitors.dismissedIds();
     return rows.map(({ data, ...row }) => ({ ...row, ...JSON.parse(data) }) as Card).flatMap((card): Card[] => {
       if (card.kind === 'breakout') return followed.has(card.video.channelId) ? [card] : [];

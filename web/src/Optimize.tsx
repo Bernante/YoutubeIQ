@@ -108,7 +108,7 @@ function emptyText(list: MyVideos, { tab, show, q }: Picked): string {
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-function MyCard({ video: v, onMove, busy }: { video: MyVideo; onMove: (() => void) | null; busy: boolean }) {
+function MyCard({ video: v, onMove, busy }: { video: MyVideo; onMove: () => void; busy: boolean }) {
   const href = videoLink(v.id);
   const { score, rules } = v.titleScore;
   const other = v.type === 'long' ? 'Shorts' : 'Videos';
@@ -129,7 +129,7 @@ function MyCard({ video: v, onMove, busy }: { video: MyVideo; onMove: (() => voi
       <a href={href} className="my-title">{v.title}</a>
       <span className="my-line">
         <span>{v.visibility === 'scheduled' && v.publishAt ? `Scheduled for ${when(v.publishAt)}` : `${shortNumber(v.views)} views · ${ago(v.publishedAt)}`}</span>
-        {onMove && <button className="link-btn" disabled={busy} onClick={onMove} aria-label={`Move to ${other}: ${v.title}`}>Move to {other}</button>}
+        <button className="link-btn" disabled={busy} onClick={onMove} aria-label={`Move to ${other}: ${v.title}`}>Move to {other}</button>
       </span>
     </li>
   );

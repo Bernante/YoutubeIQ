@@ -104,8 +104,8 @@ test('the daily snapshot costs 1 unit per 50 videos (each video once) and never 
   const before = h.calls.length;
   const run = await h.app.jobs.run('daily');
   const asked = h.calls.slice(before).map((c) => new URL(c.url).pathname);
-  assert.deepEqual(asked.filter((p) => p.startsWith('/youtube/')), ['/youtube/v3/videos', '/youtube/v3/channels']); // 50 videos: one videos.list
-  assert.equal(run.units, 2); // the other one: the Feed asks for the numbers of channels it may suggest
+  assert.deepEqual(asked.filter((p) => p.startsWith('/youtube/')), ['/youtube/v3/channels', '/youtube/v3/videos', '/youtube/v3/channels']); // 50 videos: one videos.list
+  assert.equal(run.units, 3); // the others: my own channel, which isn't counted here, and the numbers of channels the Feed may suggest
   assert.equal((await rising()).keywords.length, 6);
 });
 
@@ -138,7 +138,7 @@ test('a Saved keyword never searched is listed, waiting for its first search', a
   t.after(h.close);
   await h.send('POST', '/api/keywords/saved', { keyword: 'Claude Skills' }); // e.g. bookmarked from Top Search Terms
   const run = await h.app.jobs.run('daily');
-  assert.equal(run.units, 0);
+  assert.equal(run.units, 1); // my own channel, which isn't counted here
   assert.deepEqual((await rising()).keywords.map((r: any) => [r.keyword, r.growth, r.needsSearch, r.score]),
     [['claude skills', null, true, null]]);
 });

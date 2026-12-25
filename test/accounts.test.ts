@@ -116,6 +116,10 @@ test('the first visit after signing in goes straight on to Google, with that ema
     assert.equal((await ada.as('GET', path)).status, 200, path);
   }
 
+  // What the version before this one writes until the deploy is through belongs to nobody yet.
+  await h.app.store.exec(`INSERT INTO drafts (title, description, tags, updated_at) VALUES ('Not mine', '', '[]', '${NOW}'); INSERT INTO for_you_ideas (keyword, topic, updated_at) VALUES ('not mine', 'x', '${NOW}');`);
+  assert.doesNotMatch(JSON.stringify([await ada.get('/api/drafts'), await ada.get('/api/keywords/for-you'), await ada.get('/api/keywords/rising?scope=niche')]), /not mine/i);
+
   const { to: byHand, back } = await ada.connect();
   assert.equal(byHand.searchParams.get('login_hint'), ADA);
   assert.match(byHand.searchParams.get('prompt')!, /select_account/);
@@ -238,10 +242,14 @@ test('two emails with the same channel share its data, each with a connection of
   await ada.get('/api/keywords/top-search-terms');
   await cleo.connect();
   assert.deepEqual(titles((await cleo.get('/api/drafts')).drafts), ['Shared']);
+  await h.app.jobs.run('hourly');
+  const terms = async (p: typeof ada) => (await p.get('/api/feed')).cards.some((c: any) => c.kind === 'terms');
+  assert.deepEqual([await terms(ada), await terms(cleo)], [true, true]);
   const revoked = () => h.calls.filter((c) => c.url.endsWith('/revoke')).length;
   await ada.as('DELETE', '/api/analytics/connection');
   assert.equal(revoked(), 0, 'ending it at Google would end the other one too');
   assert.deepEqual([(await ada.get('/api/analytics/connection')).connected, (await cleo.get('/api/analytics/connection')).connected], [false, true]);
+  assert.deepEqual([await terms(ada), await terms(cleo)], [false, true], 'private cards show only with a connection of one\'s own');
   await cleo.as('DELETE', '/api/analytics/connection');
   assert.equal(revoked(), 1);
   assert.doesNotMatch(JSON.stringify(await h.app.store.all('SELECT * FROM keyword_cache')), new RegExp('only ' + garden.id), 'the private data went with the last connection');
@@ -321,12 +329,21 @@ test('the jobs run for every connected channel; one that fails does not stop the
 
 test('an email that lost its access is left out of the jobs', async (t) => {
   const pg = await startPostgresServer();
-  const { h, w } = await both(t, { env: { ...ENV, DATABASE_URL: pg.url } });
+  const { h, w, ada } = await both(t, { env: { ...ENV, DATABASE_URL: pg.url } });
+  w.picks[CLEO] = garden;
+  const cleo = await person(h, w, CLEO);
+  await cleo.connect();
   const { h: later } = await start(t, w, { env: { ...ENV, DATABASE_URL: pg.url, ALLOWED_EMAILS: '' } });
   t.after(pg.close);
   assert.equal((await h.app.liveStats.check()).units, 4);
   later.clock.advance(HOUR);
   assert.equal((await later.app.liveStats.check()).units, 1);
+  // Cleo has Ada's channel too, but doesn't count any more: Ada's connection is the last one.
+  assert.equal((await ada.send(later, 'DELETE', '/api/analytics/connection')).status, 204);
+  assert.equal(later.calls.filter((c) => c.url.endsWith('/revoke')).length, 1);
+  later.clock.advance(7 * DAY);
+  await later.app.jobs.run('daily');
+  assert.doesNotMatch(JSON.stringify(later.telegram), /reconnect/);
 });
 
 test('a member manages the own channel like the owner; who may sign in and the AI stay with the owner', async (t) => {

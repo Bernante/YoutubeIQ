@@ -1,4 +1,4 @@
-import { me, myId } from './accounts.ts';
+import { connectedSql, me, myId } from './accounts.ts';
 import type { Audits } from './channel-audit.ts';
 import { createHash } from 'node:crypto';
 import type { Analytics } from './analytics.ts';
@@ -59,7 +59,7 @@ const markOf = (picture: string) => createHash('sha256').update(picture).digest(
 export const refused = (err: unknown) => !(err instanceof YouTubeError) || (err.status !== undefined && err.status < 500);
 
 /**
- * The details of one of my videos, and changing them on YouTube: only on the owner's click, never over a change made
+ * The details of one of my videos, and changing them on YouTube: only on a person's click, never over a change made
  * elsewhere, and with the old version kept.
  */
 export function createVideoEditor(deps: { store: Store; analytics: Analytics; myChannel: MyChannel; myYoutube: YouTube; optimize: Optimize; audit: Pick<Audits, 'forget'>; fetch: typeof globalThis.fetch; now: () => Date }) {
@@ -103,7 +103,7 @@ export function createVideoEditor(deps: { store: Store; analytics: Analytics; my
     // Not once the connection was removed meanwhile: its private data is gone, and stays gone.
     const kept = await store.get<{ id: number }>(`
       INSERT INTO video_versions (video_id, kind, replaced_at, changed, title, description, tags, picture, private, channel_id)
-      SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9::int, $10 WHERE EXISTS (SELECT 1 FROM accounts WHERE email = $11 AND channel_id = $10 AND status = 'ok') RETURNING id`,
+      SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9::int, $10 WHERE ${connectedSql('$11', '$10')} RETURNING id`,
     [video.id, picture ? 'thumbnail' : 'details', deps.now().toISOString(), JSON.stringify(changed), now.title, now.description, JSON.stringify(now.tags), picture, video.visibility === 'public' ? 0 : 1, myId(), me().key]);
     try {
       if (!kept) throw new NoAccessError();

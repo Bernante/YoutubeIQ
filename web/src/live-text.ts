@@ -35,7 +35,7 @@ export function about(name: NumberName, stats: LiveStats): string[] {
   if (name === 'watch7d') {
     const watch = numbers.watch7d;
     if ('error' in watch) return [`No watch time just now: ${watch.error}`];
-    if ('connected' in watch) return [`${watch.reconnect ? 'The Google connection of your channel no longer works' : 'Your channel is not connected to Google'}: watch time comes from there. The owner can connect it in Channel Settings.`];
+    if ('connected' in watch) return [`${watch.reconnect ? 'The Google connection of your channel no longer works' : 'Your channel is not connected to Google'}: watch time comes from there. Connect it in Channel Settings.`];
     return [`${day(watch.start)} to ${day(watch.end)}: the last 7 days YouTube Analytics has counted, in its Pacific time. It runs 2 to 3 days late.`];
   }
   if (!followed) return ['Connect your channel in Channel Settings first: its videos are counted from then on.'];

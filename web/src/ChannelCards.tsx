@@ -232,7 +232,7 @@ export function Suggestions({ onTracked }: { onTracked: () => void }) {
   );
 }
 
-function ChannelCard({ channel: c, track, dismiss }: { channel: FoundChannel; track?: () => Promise<void>; dismiss?: () => void }) {
+function ChannelCard({ channel: c, track, dismiss }: { channel: FoundChannel; track: () => Promise<void>; dismiss?: () => void }) {
   const grown = [growth('Views', c.viewsGrowth7d, c.viewsGrowth30d), growth('Subscribers', c.subsGrowth7d, c.subsGrowth30d)].filter((x) => x !== null);
   return (
     <li className="ccard">
@@ -246,7 +246,7 @@ function ChannelCard({ channel: c, track, dismiss }: { channel: FoundChannel; tr
         {c.why && <span className="block ccard-why">{whyText(c.why)}</span>}
         {c.best && <span className="ccard-best"><ScoreBadge score={c.best.outlierScore} /><a href={`https://www.youtube.com/watch?v=${c.best.id}`} target="_blank" rel="noreferrer" title={c.best.title}>{c.best.title}</a></span>}
       </span>
-      {c.tracked ? <span className="track-pill track-pill--on"><Check size={12} aria-hidden /> Tracked</span> : track && <TrackButton title={c.title} track={track} />}
+      {c.tracked ? <span className="track-pill track-pill--on"><Check size={12} aria-hidden /> Tracked</span> : <TrackButton title={c.title} track={track} />}
       {!c.tracked && dismiss && <button className="ccard-dismiss" onClick={dismiss} aria-label={`Don't suggest ${c.title}`} title="Don't suggest this channel"><X size={16} aria-hidden /></button>}
     </li>
   );

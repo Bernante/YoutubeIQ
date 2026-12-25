@@ -2,6 +2,7 @@
 //   node server/copy-sqlite.ts [path to youtubeiq.db]   (default: data/youtubeiq.db)
 // Close the app first: the store's database can be open in one program at a time.
 import { DatabaseSync } from 'node:sqlite';
+import { UNKNOWN, WAITS } from './accounts.ts';
 import type { Params, Store } from './store.ts';
 
 /**
@@ -27,10 +28,14 @@ export async function copyFromSqlite(sqlitePath: string, store: Store): Promise<
   try {
     const present = new Set((src.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name));
     return await store.transaction(async (tx) => {
-      const counts: CopyCount[] = [];
+      const counts: CopyCount[] = [], hasAccounts = Boolean(await tx.get('SELECT 1 FROM accounts'));
       for (const table of TABLES.filter((t) => present.has(t))) {
         // SQLite's rowid was the save order of keywords; Postgres keeps it in its own column.
         const rows = src.prepare(`SELECT ${table === 'saved_keywords' ? 'rowid AS added, ' : ''}* FROM ${table}`).all() as Record<string, Params[number]>[];
+        if (table === 'alerts' || table === 'alert_history') {
+          if (hasAccounts) rows.length = 0; // copied by an earlier run, which gave them their channel
+          for (const row of rows) row.channel_id = UNKNOWN;
+        }
         let copied = 0;
         if (rows.length) {
           const columns = Object.keys(rows[0]);
@@ -48,10 +53,10 @@ export async function copyFromSqlite(sqlitePath: string, store: Store): Promise<
         counts.push({ table, source: rows.length, copied, target });
       }
       // The file is from before accounts had channels: AGENT_DESK_HANDLE gives it one once (server/accounts.ts).
-      if (!await tx.get('SELECT 1 FROM accounts')) {
-        await tx.run("INSERT INTO competitors (channel_id, rival_id, added_at) SELECT 'old', id, added_at FROM channels ON CONFLICT DO NOTHING");
-        await tx.run("INSERT INTO channel_keywords (channel_id, keyword, saved_at) SELECT 'old', keyword, saved_at FROM saved_keywords ORDER BY added ON CONFLICT DO NOTHING");
-        await tx.run("INSERT INTO settings (key, value) VALUES ('old_data_waits', 'true') ON CONFLICT DO NOTHING");
+      if (!hasAccounts) {
+        await tx.run("INSERT INTO competitors (channel_id, rival_id, added_at) SELECT $1, id, added_at FROM channels ON CONFLICT DO NOTHING", [UNKNOWN]);
+        await tx.run("INSERT INTO channel_keywords (channel_id, keyword, saved_at) SELECT $1, keyword, saved_at FROM saved_keywords ORDER BY added ON CONFLICT DO NOTHING", [UNKNOWN]);
+        await tx.run("INSERT INTO settings (key, value) VALUES ($1, 'true') ON CONFLICT DO NOTHING", [WAITS]);
       }
       const short = counts.filter((c) => c.target < c.source);
       if (short.length) throw new Error(`Copy stopped, nothing saved: fewer rows than the SQLite file in ${short.map((c) => c.table).join(', ')}.`);

@@ -175,9 +175,7 @@ export function createApp(deps: AppDeps) {
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
   const searches = createSearches({ store, now: deps.now });
   const channels = createChannels({ store, youtube, searches, now: deps.now });
-  const accounts = createAccounts({ store, now: deps.now, oldHandle: deps.env.AGENT_DESK_HANDLE?.trim() });
-  /** Every connected channel, for the jobs. Where nobody signs in (GitHub's daily job), who lost access isn't known. */
-  const everyChannel = () => accounts.everyChannel(auth.enabled ? auth.mayUse : undefined);
+  const accounts = createAccounts({ store, now: deps.now, oldHandle: deps.env.AGENT_DESK_HANDLE?.trim(), mayUse: auth.enabled ? auth.mayUse : undefined }); // GitHub's daily job knows no list
   const looks = createVideoLooks({ store, fetch: deps.fetch, now: deps.now });
   const tracker = createTracker({ store, youtube, looks, now: deps.now });
   const outlierSearch = createOutlierSearch({ youtube, searches, tracker, now: deps.now });
@@ -187,13 +185,13 @@ export function createApp(deps: AppDeps) {
   const alerts = createAlerts({ store, channels, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
 
   const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
-  const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram, channels, quota });
+  const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram, channels, accounts, quota });
   const myYoutube = createYouTube({ fetch: analytics.fetchAsMe, quota });
   const myChannel = createMyChannel({ analytics, channels, tracker, searches, youtube, myYoutube, now: deps.now });
   const optimize = createOptimize({ store, searches, channels, analytics, myChannel, now: deps.now });
   const audit = createChannelAudit({ store, youtube, channels, searches, analytics, myChannel, now: deps.now });
   const postingTimes = createPostingTimes({ store, channels, tracker, searches, analytics, myChannel, now: deps.now });
-  const liveStats = createLiveStats({ store, youtube, channels, searches, analytics, myChannel, quota, stopAt: quotaWarnLevel(deps.env), everyChannel, now: deps.now });
+  const liveStats = createLiveStats({ store, youtube, channels, searches, analytics, myChannel, quota, stopAt: quotaWarnLevel(deps.env), everyChannel: accounts.everyChannel, now: deps.now });
   const life = createLife({ youtube, searches, analytics, optimize, now: deps.now });
   const milestones = createMilestones({ life, channels, liveStats, now: deps.now });
   const yearInReview = createYearInReview({ life, milestones, now: deps.now });
@@ -209,7 +207,7 @@ export function createApp(deps: AppDeps) {
   const rising = createRising({ store, youtube, now: deps.now });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
-    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, alerts, analytics, feed, telegram, now: deps.now,
+    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, alerts, analytics, feed, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 

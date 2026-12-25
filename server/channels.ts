@@ -90,14 +90,14 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     const found = await known(store, ref) ?? await deps.youtube.getChannel(ref);
     if (!found) throw new ChannelNotFoundError(`Channel not found: ${input.trim()}`);
     return store.transaction(async (tx) => {
-      const isNew = 'uploadsPlaylist' in found && await count(tx, found);
+      const isNew = 'uploadsPlaylist' in found && await keepCounted(tx, found);
       const added = found.id === own.id ? isNew : await tx.run('INSERT INTO competitors (channel_id, rival_id, added_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [own.id, found.id, deps.now().toISOString()]) > 0;
       return { status: added ? 'added' as const : 'already' as const, channel: toChannel((await byId(tx, found.id))!) };
     });
   }
 
   /** Counts a channel from now on. False: it was counted already, for whomever. */
-  async function count(tx: Queries, info: ChannelInfo): Promise<boolean> {
+  async function keepCounted(tx: Queries, info: ChannelInfo): Promise<boolean> {
     const now = deps.now().toISOString();
     const isNew = await tx.run(`
       INSERT INTO channels (id, title, handle, thumbnail, uploads_playlist, subscribers, views, video_count, added_at, stats_at)
@@ -206,7 +206,7 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     return byChannel;
   }
 
-  return { isMine, shown, list, mine, lookUp, add, count, addMany, numbers, withGrowth, searchByName, remove, snapshotDaily, dailyTotals };
+  return { isMine, shown, list, mine, lookUp, add, keepCounted, addMany, numbers, withGrowth, searchByName, remove, snapshotDaily, dailyTotals };
 }
 
 export type Channels = ReturnType<typeof createChannels>;

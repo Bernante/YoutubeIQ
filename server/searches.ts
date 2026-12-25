@@ -1,5 +1,5 @@
 import { nextPacificMidnight, pacificDay } from './pacific.ts';
-import { myChannel, myId, unlessSwitched } from './accounts.ts';
+import { me, myChannel, myId, unlessSwitched } from './accounts.ts';
 import { SEARCH_LIMIT } from './quota.ts';
 import type { Store } from './store.ts';
 
@@ -15,12 +15,12 @@ export class SearchLimitError extends Error {}
 /** Everything cached carries when its data was fetched. */
 type Dated = { updatedAt: string };
 
-/** The team's YouTube searches of the day (SEARCH_LIMIT) and the 24-hour cache that keeps repeats free. */
+/** The YouTube searches of the day, one limit for everybody (SEARCH_LIMIT), and the 24-hour cache that keeps repeats free. */
 export function createSearches(deps: { store: Store; now: () => Date }) {
   const { store } = deps;
   const running = new Map<string, Promise<Dated>>();
 
-  /** Today's team-wide searches (owner and members together, docs/DECISIONS.md #16). */
+  /** Today's searches of all accounts together (docs/DECISIONS.md #48). */
   async function limit() {
     const t = deps.now();
     const used = (await store.get<{ count: number }>('SELECT count FROM keyword_searches WHERE day = $1', [pacificDay(t)]))?.count ?? 0;
@@ -77,7 +77,7 @@ export function createSearches(deps: { store: Store; now: () => Date }) {
 
   /** Remembers that my channel's account searched this: suggestions, Rising and breakout channels go by one's own searches. */
   async function note(key: string) {
-    if (myId()) await store.run(`INSERT INTO channel_searches (channel_id, cache_key, searched_at) VALUES ($1, $2, $3)
+    if (me().channel) await store.run(`INSERT INTO channel_searches (channel_id, cache_key, searched_at) VALUES ($1, $2, $3)
       ON CONFLICT (channel_id, cache_key) DO UPDATE SET searched_at = excluded.searched_at`, [myId(), key, deps.now().toISOString()]);
   }
 

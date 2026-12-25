@@ -1,4 +1,4 @@
-import { me, myId } from './accounts.ts';
+import { connectedSql, me, myId, NO_CHANNEL } from './accounts.ts';
 import { reason, type Telegram } from './alerts.ts';
 import type { Groq } from './groq.ts';
 import { isYouTubePicture, NOT_YOUTUBES } from './pictures.ts';
@@ -186,7 +186,8 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
   }
 
   /** A question about my channel; of one asked without a channel only who asked it sees the answer. */
-  const row = (id: number) => store.get<Row>("SELECT * FROM ai_jobs WHERE id = $1 AND channel_id = $2 AND (channel_id <> '' OR coalesce(asked_by, '') = $3)", [id, myId(), me().key]);
+  const row = (id: number) => store.get<Row>(`SELECT * FROM ai_jobs WHERE id = $1 AND channel_id = $2 AND (channel_id <> $4 OR coalesce(asked_by, '') = $3)
+    AND (private = 0 OR ${connectedSql('$3', '$2')})`, [id, myId(), me().key, NO_CHANNEL]);
 
   /** A job as the page shows it; null when my channel has none with this id. */
   async function look(id: number): Promise<JobView | null> {

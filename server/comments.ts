@@ -150,7 +150,7 @@ export function createComments(deps: {
   }
 
   /**
-   * Posts one public reply (51 units), on the owner's click. `seen`: the IDs of the replies the page shows. YouTube has no
+   * Posts one public reply (51 units), on a person's click. `seen`: the IDs of the replies the page shows. YouTube has no
    * protection against the same reply twice, so it is written down here first, and looked for on YouTube before it goes out.
    */
   async function reply(commentId: string, body: Body): Promise<Replied> {

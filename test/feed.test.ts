@@ -154,7 +154,7 @@ test('a video that is gone from YouTube is not my latest one, and old counts giv
 
 test('without my channel or without a video the Feed says so', async (t) => {
   const { h } = await app(t, [fakeChannel(2, '@rival')], []);
-  assert.match((await h.get('/api/feed')).body.latest.note, /Add your channel on Competitors/);
+  assert.match((await h.get('/api/feed')).body.latest.note, /Connect your channel in Channel Settings first/);
   const empty = await app(t, [mine()], []);
   assert.deepEqual((await empty.h.get('/api/feed')).body.latest, { video: null, verdict: null, note: 'Your channel has no public video yet.' });
 });
@@ -325,7 +325,7 @@ test('a card that fails leaves the job and the other cards alone', async (t) => 
   const me = mine(), rival = fakeChannel(2, '@rival', 'Rival');
   const videos = [fakeVideo(me, before(10 * DAY)), ...usual(rival), fakeVideo(rival, before(DAY), { views: 5_000, likes: 200 })];
   const broken = { on: false };
-  const { h, cards } = await app(t, [me, rival], videos, { fails: (url) => broken.on && url.searchParams.has('forHandle') }); // how the audit and the milestones ask for my channel
+  const { h, cards } = await app(t, [me, rival], videos, { fails: (url) => broken.on && url.pathname.endsWith('/channels') && url.searchParams.get('id') === me.id }); // how the audit and the milestones ask for my channel
   broken.on = true;
   const hourly = await h.app.jobs.run('hourly');
   assert.equal(hourly.status, 'ok');
