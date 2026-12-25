@@ -153,10 +153,11 @@ function toSnippet({ title, description, tags, categoryId, defaultLanguage, defa
 
 const toStatus = ({ privacyStatus, publishAt, embeddable, license, publicStatsViewable }: any): VideoStatus => ({ privacyStatus, publishAt, embeddable, license, publicStatsViewable });
 
+/** YouTube gives the text as it was typed (textOriginal) only to its writer; in the other one a link can look different. */
 function toComment(c: any): Comment {
   const s = c.snippet;
   return {
-    id: c.id, videoId: s.videoId ?? null, text: s.textDisplay ?? '', author: s.authorDisplayName ?? '', authorChannelId: s.authorChannelId?.value ?? null,
+    id: c.id, videoId: s.videoId ?? null, text: s.textOriginal ?? s.textDisplay ?? '', author: s.authorDisplayName ?? '', authorChannelId: s.authorChannelId?.value ?? null,
     authorImage: s.authorProfileImageUrl ?? null, likes: Number(s.likeCount ?? 0), publishedAt: s.publishedAt, edited: s.updatedAt !== s.publishedAt,
   };
 }

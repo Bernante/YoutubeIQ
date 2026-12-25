@@ -11,8 +11,9 @@ const refuse = (status: number, reason: string) => Response.json({ error: { mess
 /** A stand-in for YouTube's comments: commentThreads.list, comments.list (replies) and comments.insert. `me`: the channel of the sign-in. */
 export function fakeComments(threads: FakeThread[], me: FakeChannel): Responder {
   let made = 0;
-  const comment = (c: FakeComment, video: string) => ({ id: c.id, snippet: {
-    videoId: video, textDisplay: c.text, authorDisplayName: c.author, authorProfileImageUrl: 'https://yt3.example/a.jpg', ...(c.channelId ? { authorChannelId: { value: c.channelId } } : {}),
+  /** YouTube shows links in its own way; the text as it was typed only goes to its writer. */
+  const comment = (c: FakeComment, video: string, toMe = false) => ({ id: c.id, snippet: {
+    videoId: video, textDisplay: c.text.replace(/https:\/\/youtu\.be\/\S+/g, 'A video title'), ...(toMe && c.channelId === me.id ? { textOriginal: c.text } : {}), authorDisplayName: c.author, authorProfileImageUrl: 'https://yt3.example/a.jpg', ...(c.channelId ? { authorChannelId: { value: c.channelId } } : {}),
     likeCount: 0, publishedAt: c.at ?? AT, updatedAt: c.at ?? AT,
   } });
   return (url, init) => {
@@ -26,8 +27,8 @@ export function fakeComments(threads: FakeThread[], me: FakeChannel): Responder 
       const found = seen.filter((t) => (ids ? ids.includes(t.id) : q.has('videoId') ? t.video === q.get('videoId') : t.on === q.get('allThreadsRelatedToChannelId')));
       const from = Number(q.get('pageToken') ?? 0), next = from + Number(q.get('maxResults') ?? 20);
       return { ...(next < found.length ? { nextPageToken: String(next) } : {}), items: found.slice(from, next).map((t) => ({ id: t.id, snippet: {
-        channelId: t.on, videoId: t.video, canReply: signedIn && !t.locked, totalReplyCount: t.replies.length, topLevelComment: comment(t, t.video),
-      }, ...(t.replies.length ? { replies: { comments: t.replies.slice(0, 5).map((r) => comment(r, t.video)) } } : {}) })) };
+        channelId: t.on, videoId: t.video, canReply: signedIn && !t.locked, totalReplyCount: t.replies.length, topLevelComment: comment(t, t.video, signedIn),
+      }, ...(t.replies.length ? { replies: { comments: t.replies.slice(0, 5).map((r) => comment(r, t.video, signedIn)) } } : {}) })) };
     }
     if (url.pathname !== '/youtube/v3/comments') return undefined;
     if (init?.method === 'POST') {
@@ -38,11 +39,11 @@ export function fakeComments(threads: FakeThread[], me: FakeChannel): Responder 
       if (!textOriginal) return refuse(400, 'commentTextRequired');
       const reply = { id: `${parentId}.${++made}`, author: me.handle, channelId: me.id, text: textOriginal };
       thread.replies.push(reply);
-      return comment(reply, thread.video);
+      return comment(reply, thread.video, true);
     }
     const thread = seen.find((t) => t.id === q.get('parentId'));
     if (!thread) return refuse(404, 'commentNotFound');
     const from = Number(q.get('pageToken') ?? 0), next = from + Number(q.get('maxResults') ?? 20);
-    return { ...(next < thread.replies.length ? { nextPageToken: String(next) } : {}), items: thread.replies.slice(from, next).map((r) => comment(r, thread.video)) };
+    return { ...(next < thread.replies.length ? { nextPageToken: String(next) } : {}), items: thread.replies.slice(from, next).map((r) => comment(r, thread.video, signedIn)) };
   };
 }

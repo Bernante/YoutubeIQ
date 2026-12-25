@@ -20,10 +20,7 @@ export type SavedComment = { id: string; videoId: string; savedAt: string };
 export type ReplyTemplate = { id: number; videoId: string | null; text: string };
 export type Kept = { saved: SavedComment[]; templates: ReplyTemplate[] };
 
-/**
- * `replies`: all there are now. Not posted, `why`: `same`, this text is there already; `answered`, I answered elsewhere
- * since the page was loaded.
- */
+/** `replies`: all there are now. Not posted, `why`: `same`, this text is there already; `answered`, there is an answer of mine the page didn't show. */
 export type Replied = { replies: Comment[] } & ({ posted: true } | { posted: false; why: 'same' | 'answered' });
 
 const LATE_MS = 10 * 60_000; // YouTube can show a new reply late; until then a repeat is refused rather than risked
@@ -108,10 +105,10 @@ export function createComments(deps: {
 
   /** The saved comments as they are on YouTube now (1 unit per 50). `comment` is null for one YouTube doesn't show. */
   async function saved() {
-    const list = (await kept()).saved;
+    const list = (await kept()).saved, { id, title } = await mine();
     const { got, missing } = await deps.myChannel.asMe((youtube) => readThreads(youtube, list.map((s) => s.id)));
     const { comments, notice } = await withSubscribers(got), byId = new Map(comments.map((c) => [c.id, c]));
-    return { saved: list.map((s) => ({ ...s, comment: (byId.get(s.id) ?? null) as InboxComment | null })), missing, notice };
+    return { channel: { id, title }, saved: list.map((s) => ({ ...s, comment: (byId.get(s.id) ?? null) as InboxComment | null })), missing, notice };
   }
 
   async function save({ id, videoId }: Body): Promise<Kept> {
@@ -163,14 +160,18 @@ export function createComments(deps: {
     const missing = await deps.analytics.missing();
     if (missing) throw new NoAccessError(missing);
 
-    const mark = createHash('sha256').update(tidy(text)).digest('hex'), at = deps.now();
+    const mark = createHash('sha256').update(tidy(text)).digest('hex'), at = deps.now(), late = new Date(at.getTime() - LATE_MS).toISOString();
     const isNew = await store.run(`INSERT INTO sent_replies (comment_id, mark, sent_at) VALUES ($1, $2, $3)
       ON CONFLICT (comment_id, mark) DO UPDATE SET sent_at = excluded.sent_at, reply_id = NULL WHERE sent_replies.sent_at <= $4`,
-    [commentId, mark, at.toISOString(), new Date(at.getTime() - LATE_MS).toISOString()]) > 0;
+    [commentId, mark, at.toISOString(), late]) > 0;
     const arrived = (id: string) => store.run('UPDATE sent_replies SET reply_id = $1 WHERE comment_id = $2 AND mark = $3', [id, commentId, mark]);
     const forget = async () => { if (isNew) await store.run('DELETE FROM sent_replies WHERE comment_id = $1 AND mark = $2 AND sent_at = $3', [commentId, mark, at.toISOString()]); };
     if (!isNew && (await store.get<{ reply_id: string | null }>('SELECT reply_id FROM sent_replies WHERE comment_id = $1 AND mark = $2', [commentId, mark]))?.reply_id) {
       throw new InputError('You already posted this reply to this comment. It was not posted again.');
+    }
+    if (await store.get('SELECT 1 FROM sent_replies WHERE comment_id = $1 AND mark <> $2 AND reply_id IS NULL AND sent_at > $3', [commentId, mark, late])) {
+      await forget();
+      throw new InputError('Another reply of yours to this comment is on its way, or its answer got lost. Nothing was posted. Look at it on YouTube, or try again in 10 minutes.');
     }
 
     let there: Awaited<ReturnType<typeof toAnswer>>;
@@ -195,7 +196,7 @@ export function createComments(deps: {
       }
       console.error(`Reply to ${commentId}: ${err instanceof Error ? err.message : err}`);
     }
-    if (!made) throw new YouTubeError("YouTube's answer got lost, so your reply may or may not be there. Press Reply again: youtubeIQ looks for it first and never posts it twice.");
+    if (!made) throw new YouTubeError("YouTube's answer got lost, so your reply may or may not be there. Look at the comment on YouTube before you press Reply again; youtubeIQ looks for it too, and posts it anew after 10 minutes at the earliest.");
     await arrived(made.id);
     return { posted: true, replies: [...there.all, made] };
   }

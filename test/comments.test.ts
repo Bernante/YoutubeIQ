@@ -120,6 +120,29 @@ test("when YouTube's answer gets lost, the reply is looked for before it is post
   assert.equal((await reply('t2', 'Thanks!')).body.posted, true, 'it never arrived');
 });
 
+test('a reply with a link is known again, though YouTube shows the link in its own way', async (t) => {
+  const { h, posted, reply } = await app(t, [thread('t1', 'Hi')]);
+  const text = 'See https://youtu.be/mineeeeeeee for more';
+  assert.equal((await reply('t1', text)).body.replies[0].text, text);
+  h.clock.advance(60 * MINUTE);
+  assert.deepEqual([(await reply('t1', text)).body.why, posted().length], ['same', 1]);
+});
+
+test('while one reply is on its way or got lost, no other text goes to that comment either', async (t) => {
+  const { h, google, threads, posted, reply } = await app(t, [thread('t1', 'Hi'), thread('t2', 'Hi'), thread('t3', 'Hi')]);
+  await Promise.all([reply('t1', 'One'), reply('t1', 'Two')]); // two windows
+  assert.ok(threads[0].replies.length <= 1);
+  google.onWrite = () => new Response('down', { status: 503 });
+  await reply('t2', 'Thanks!');
+  google.onWrite = undefined;
+  const before = posted().length, other = await reply('t2', 'Thank you!');
+  assert.deepEqual([other.status, posted().length], [400, before]);
+  assert.match(other.body.error, /10 minutes/);
+  assert.equal((await reply('t3', 'Thank you!')).body.posted, true, 'other comments go on');
+  h.clock.advance(11 * MINUTE);
+  assert.equal((await reply('t2', 'Thank you!')).body.posted, true);
+});
+
 test('a reply YouTube refuses can be sent again at once', async (t) => {
   const { google, reply } = await app(t, [thread('t1', 'Hi')]);
   google.onWrite = () => Response.json({ error: { message: 'Slow down', errors: [{ reason: 'rateLimitExceeded' }] } }, { status: 403 });
@@ -150,6 +173,7 @@ test('a saved comment keeps only its ID here; opening the list reads it anew and
   threads[0].text = 'Edited';
   threads.splice(1, 1); // deleted on YouTube
   const { body } = await h.get('/api/comments/saved');
+  assert.deepEqual(body.channel, { id: channel.id, title: 'Agent Desk' });
   assert.deepEqual(body.saved.map((s: any) => [s.id, s.comment?.text ?? null, s.comment?.subscribers]), [['t2', null, undefined], ['t1', 'Edited', 2000]]);
   assert.deepEqual((await h.send('DELETE', '/api/comments/saved?id=t2')).body.saved.map((s: any) => s.id), ['t1']);
   for (const wrong of [{}, { id: 'a b', videoId: VIDEO }, { id: 't1', videoId: 'short' }]) assert.equal((await h.send('POST', '/api/comments/saved', wrong)).status, 400);

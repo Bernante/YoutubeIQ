@@ -93,7 +93,8 @@ function InboxView(props: Shared) {
           onReplies={(id, replies) => setInbox((i) => i && { ...i, comments: withReplies(i.comments, id, replies) })}
           empty={inbox.notice ?? (props.video ? 'No comments under this video yet.' : 'No comments on your channel yet.')}
           about={`of the ${n(loaded)} ${inbox.nextPageToken ? 'newest' : ''} comments match`}
-          tools={<button className="btn btn--ghost" disabled={busy} onClick={() => load()} title="1 unit, and 1 for up to 50 new commenters"><RefreshCw size={16} aria-hidden /> Refresh</button>}>
+          cost="Refresh costs 1 to 3 YouTube units."
+          tools={<button className="btn btn--ghost" disabled={busy} onClick={() => load()}><RefreshCw size={16} aria-hidden /> Refresh</button>}>
           {inbox.nextPageToken && <button className="btn btn--ghost comments-more" disabled={busy} onClick={() => load(inbox.nextPageToken!)}>{busy ? 'Loading…' : 'Load 100 more (1 to 3 units)'}</button>}
         </CommentList>
       )}
@@ -104,11 +105,11 @@ function InboxView(props: Shared) {
 const withReplies = <T extends InboxComment>(comments: T[], id: string, replies: InboxComment['replies']) => comments.map((c) => (c.id === id ? { ...c, replies, replyCount: replies.length } : c));
 
 function Saved(props: Shared) {
-  const { data, error } = useApi<SavedList>(AT + '/saved'), channel = useApi<{ channels: (Channel & { isMine: boolean })[] }>('/api/channels').data?.channels.find((c) => c.isMine);
+  const { data, error } = useApi<SavedList>(AT + '/saved');
   const [replied, setReplied] = useState<[string, InboxComment['replies']][]>([]);
   useEffect(() => { if (data) quotaChanged(); }, [data]);
   if (error) return <p className="notice notice--error" role="alert">Couldn't load your saved comments: {error}</p>;
-  if (!data || !channel) return <Loading />;
+  if (!data) return <Loading />;
   const here = data.saved.filter((s) => props.kept.saved.some((k) => k.id === s.id) && (!props.video || s.videoId === props.video));
   const comments = replied.reduce((list, [id, replies]) => withReplies(list, id, replies), here.flatMap((s) => s.comment ?? []));
   const gone = here.filter((s) => !s.comment);
@@ -118,11 +119,12 @@ function Saved(props: Shared) {
       {data.notice && <p className="notice">{data.notice}</p>}
       {gone.map((s) => (
         <p key={s.id} className="notice drawer-row">
-          <span>A comment you saved {ago(s.savedAt)} under "{titleOf(props.videos, s.videoId)}" can't be shown: YouTube says it is deleted{data.missing ? ', or its video is not public' : ''}.</span>
+          <span>A comment you saved {ago(s.savedAt)} under "{titleOf(props.videos, s.videoId)}" can't be shown. It was deleted, or its video has no public comments any more.</span>
           {props.isOwner && <KeepButton {...props} id={s.id} videoId={s.videoId} />}
         </p>
       ))}
-      <CommentList {...props} channel={channel} canReply={props.isOwner && !data.missing} comments={comments} busy={false} about={`of ${n(comments.length)} saved comments match`}
+      <CommentList {...props} channel={data.channel} canReply={props.isOwner && !data.missing} comments={comments} busy={false} about={`of ${n(comments.length)} saved comments match`}
+        cost="Opening this list costs 1 YouTube unit for every 50 saved comments and 1 for up to 50 new commenters, more when some are gone."
         onReplies={(id, replies) => setReplied((r) => [...r, [id, replies]])} empty={gone.length ? 'No other saved comments.' : 'No saved comments. Press Save under a comment in the inbox to find it here later.'} />
     </>
   );
@@ -130,10 +132,10 @@ function Saved(props: Shared) {
 
 type ListProps = Shared & {
   channel: Channel; canReply: boolean; comments: InboxComment[]; busy: boolean; onReplies: (id: string, replies: InboxComment['replies']) => void;
-  empty: string; about: string; tools?: ReactNode; children?: ReactNode;
+  empty: string; about: string; cost: string; tools?: ReactNode; children?: ReactNode;
 };
 
-function CommentList({ channel, canReply, comments, busy, onReplies, empty, about, tools, children, ...shared }: ListProps) {
+function CommentList({ channel, canReply, comments, busy, onReplies, empty, about, cost, tools, children, ...shared }: ListProps) {
   const [filter, setFilter] = useState(NO_FILTER);
   const [texts, setTexts] = useState<Record<string, string>>({}); // here, so a reply half written survives a filter
   const [open, setOpen] = useState<string[]>([]); // comments with their reply box open
@@ -141,10 +143,10 @@ function CommentList({ channel, canReply, comments, busy, onReplies, empty, abou
   const [bulk, setBulk] = useState(false);
   const [done, setDone] = useState<string[]>([]); // answered just now: they stay in the list, with the word that it worked
   const writing = Object.values(texts).some((t) => t.trim());
-  const [posting, setPosting] = useState(false); // several at once
-  useStay(writing || posting, posting ? 'Stop here? What was posted stays on YouTube, and the rest is not posted.' : 'Leave this page? The reply you are writing is lost.');
+  const [bulkState, setBulkState] = useState<BulkState>('clean');
+  useStay(writing || bulkState !== 'clean', bulkState === 'posting' ? 'Stop here? What was posted stays on YouTube, and the rest is not posted.' : 'Leave this page? The reply you are writing is lost.');
 
-  const matches = pickComments(comments, filter, channel.id), shown = comments.filter((c) => matches.includes(c) || done.includes(c.id));
+  const matches = pickComments(comments, filter, channel.id), shown = comments.filter((c) => matches.includes(c) || done.includes(c.id) || open.includes(c.id)); // what I am writing to stays too
   const free = (c: InboxComment) => canReply && answerOf(c, channel.id) !== 'own';
   const picked = shown.filter((c) => free(c) && chosen.includes(c.id)); // only what can be seen
   const set = (to: Partial<Filter>) => { setFilter({ ...filter, ...to }); setDone([]); };
@@ -159,7 +161,7 @@ function CommentList({ channel, canReply, comments, busy, onReplies, empty, abou
     } finally { quotaChanged(); }
   }
 
-  if (!comments.length) return <><div className="empty"><MessagesSquare size={32} aria-hidden /><p>{empty}</p></div>{children}</>;
+  if (!comments.length) return <><div className="empty"><MessagesSquare size={32} aria-hidden /><p>{empty}</p>{tools}</div>{children}</>;
   const filtered = JSON.stringify(filter) !== JSON.stringify(NO_FILTER);
   return (
     <>
@@ -182,7 +184,7 @@ function CommentList({ channel, canReply, comments, busy, onReplies, empty, abou
           <label className="field">At least this many subscribers<input type="number" min={0} value={filter.subscribers || ''} onChange={(e) => set({ subscribers: Math.max(0, Number(e.target.value) || 0) })} placeholder="0" /></label>
         </div>
         <p className="hint" role="status">
-          {n(matches.length)} {about}. The words are looked for in the comment itself, not in its replies.
+          {n(matches.length)} {about}. The words are looked for in the comment itself, not in its replies. {cost}
           {filter.subscribers > 0 && ' Commenters who hide their subscribers are left out.'}
         </p>
       </div>
@@ -193,7 +195,7 @@ function CommentList({ channel, canReply, comments, busy, onReplies, empty, abou
           {picked.length > AT_ONCE && <span className="hint">{AT_ONCE} at most in one go.</span>}
         </div>
       )}
-      {bulk && <BulkReply comments={picked} channel={channel} templates={shared.kept.templates} send={send} busy={posting} onBusy={setPosting} onPosted={(id) => pick(id, false)} onClose={() => setBulk(false)} />}
+      {bulk && <BulkReply comments={picked} channel={channel} templates={shared.kept.templates} send={send} onState={setBulkState} onPosted={(id) => pick(id, false)} onClose={() => { setBulk(false); setBulkState('clean'); }} />}
       {!shown.length ? <div className="empty"><MessagesSquare size={32} aria-hidden /><p>None of the loaded comments match these filters.</p></div> : (
         <ul className={'comment-list' + (busy ? ' is-loading' : '')} aria-busy={busy}>
           {shown.map((c) => (
@@ -207,6 +209,8 @@ function CommentList({ channel, canReply, comments, busy, onReplies, empty, abou
     </>
   );
 }
+
+type BulkState = 'clean' | 'writing' | 'posting';
 
 /** Asks before the page is left while `busy`. One at a time: `leaving` has room for one. */
 function useStay(busy: boolean, question: string) {
@@ -240,9 +244,9 @@ function CommentItem({ comment: c, channel, canReply, send, onReplies, text, onT
     setBusy(false);
   }
   const post = () => work(async () => {
-    onDone();
     const got = await send(c, text);
-    if (!got.posted && got.why === 'answered') return setNote('You answered this comment elsewhere since the page was loaded, so nothing was posted. Your answer is above. Press Reply again to post this one too.');
+    if (!got.posted && got.why === 'answered') return setNote('You already answered this comment, and the page did not show it, so nothing was posted. Your answer is above now. Press Reply again to post this one too.');
+    onDone();
     onText('');
     onOpen(false);
     setNote(got.posted ? 'Your reply is on YouTube.' : 'This reply is already on YouTube, so it was not posted again.');
@@ -289,7 +293,7 @@ function CommentItem({ comment: c, channel, canReply, send, onReplies, text, onT
               <TemplatePick templates={templates} onPick={(t) => onText(fillTemplate(t.text, { user: c.author, channel: channel.title }))} />
               <button className="btn btn--ghost" disabled={busy} onClick={() => { onText(''); onOpen(false); }}>Cancel</button>
             </div>
-            <TextProblem text={text} />
+            <TextProblem text={text} filled />
             <p className="hint">Goes out in public on YouTube as {channel.title} as soon as you press Reply. Costs {units} of today's {n(DAILY_LIMIT)} YouTube units: 50 to post it, {units - 50} to look first whether you answered already.{answer === 'mine' && ' You already answered this comment.'}</p>
           </div>
         )}
@@ -304,10 +308,11 @@ const Author = ({ comment: c }: { comment: Pick<InboxComment, 'author' | 'author
   c.authorChannelId ? <a className="comment-author" href={'https://www.youtube.com/channel/' + encodeURIComponent(c.authorChannelId)} target="_blank" rel="noreferrer">{c.author}</a> : <span className="comment-author">{c.author || 'Somebody'}</span>
 );
 
-function TextProblem({ text }: { text: string }) {
+/** `filled`: this text goes out as it is, so no placeholder may be left. */
+function TextProblem({ text, filled }: { text: string; filled?: boolean }) {
   const long = text.trim().length;
   if (long > MAX_COMMENT) return <p className="notice notice--error" role="alert">{n(long)} characters; YouTube takes {n(MAX_COMMENT)} at most.</p>;
-  return null;
+  return filled && hasPlaceholder(text) ? <p className="notice" role="alert">This text still has {'{user-name}'} or {'{channel name}'} in it. Type the name instead, or choose the template again.</p> : null;
 }
 
 function TemplatePick({ templates, onPick }: { templates: ReplyTemplate[]; onPick: (template: ReplyTemplate) => void }) {
@@ -326,25 +331,28 @@ function KeepButton({ kept, onKept, id, videoId }: Shared & { id: string; videoI
   const [failed, setFailed] = useState(false);
   const isSaved = kept.saved.some((s) => s.id === id);
   const toggle = () => (isSaved ? api<Kept>('DELETE', `${AT}/saved?id=${encodeURIComponent(id)}`) : api<Kept>('POST', AT + '/saved', { id, videoId })).then((k) => { setFailed(false); onKept(k); }, () => setFailed(true));
-  return <button className="link-btn" aria-pressed={isSaved} onClick={toggle}>{isSaved ? <BookmarkCheck size={14} aria-hidden /> : <Bookmark size={14} aria-hidden />} {failed ? 'Not saved, try again' : isSaved ? 'Saved' : 'Save'}</button>;
+  return <button className="link-btn" aria-pressed={isSaved} onClick={toggle}>{isSaved ? <BookmarkCheck size={14} aria-hidden /> : <Bookmark size={14} aria-hidden />} {failed ? (isSaved ? 'Still saved, try again' : 'Not saved, try again') : isSaved ? 'Saved' : 'Save'}</button>;
 }
 
 type Sent = 'waiting' | 'posting' | 'posted' | 'same' | 'answered' | { error: string };
 const SENT: Record<Exclude<Sent, object>, string> = {
-  waiting: 'Not posted', posting: 'Posting…', posted: 'Posted', same: 'Was there already, not posted again', answered: 'Not posted: you answered it elsewhere since the page was loaded',
+  waiting: 'Not posted', posting: 'Posting…', posted: 'Posted', same: 'Was there already, not posted again', answered: 'Not posted: you already answered it, and the page did not show that',
 };
 
 /** One text for several comments: write it, look at every reply that would go out, confirm once. Posts one by one and stops at the first fault. */
-function BulkReply({ comments, channel, templates, send, busy, onBusy, onPosted, onClose }: {
-  comments: InboxComment[]; channel: Channel; templates: ReplyTemplate[]; send: ItemProps['send']; busy: boolean; onBusy: (busy: boolean) => void; onPosted: (id: string) => void; onClose: () => void;
+function BulkReply({ comments, channel, templates, send, onState, onPosted, onClose }: {
+  comments: InboxComment[]; channel: Channel; templates: ReplyTemplate[]; send: ItemProps['send']; onState: (state: BulkState) => void; onPosted: (id: string) => void; onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null), stop = useRef(false);
   const [to] = useState(comments); // the list I confirm stays as it is while replies come in
   const [text, setText] = useState('');
   const [checking, setChecking] = useState(false);
   const [sent, setSent] = useState<Record<string, Sent> | null>(null);
+  const [busy, setBusy] = useState(false);
   const quota = useApi<{ used: number; limit: number }>('/api/quota').data;
   useEffect(() => { ref.current?.showModal(); return () => { stop.current = true; }; }, []);
+  const state = busy ? 'posting' : text.trim() && !sent ? 'writing' : 'clean';
+  useEffect(() => { onState(state); }, [state]);
   const mayClose = () => (busy ? false : sent || !text.trim() || confirm('Close without posting? Your text is lost.'));
   const close = () => { if (mayClose()) ref.current?.close(); };
 
@@ -353,7 +361,7 @@ function BulkReply({ comments, channel, templates, send, busy, onBusy, onPosted,
   const tooLong = replies.some((r) => r.text.length > MAX_COMMENT);
 
   async function postAll() {
-    onBusy(true);
+    setBusy(true);
     stop.current = false;
     const mark = (id: string, state: Sent) => setSent((s) => ({ ...s, [id]: state }));
     setSent(Object.fromEntries(to.map((c) => [c.id, 'waiting'])));
@@ -369,13 +377,14 @@ function BulkReply({ comments, channel, templates, send, busy, onBusy, onPosted,
         break;
       }
     }
-    onBusy(false);
+    setBusy(false);
   }
 
   const stateOf = (id: string) => { const s = sent?.[id]; return s && (typeof s === 'object' ? 'Not posted: ' + s.error : SENT[s]); };
   const posted = Object.values(sent ?? {}).filter((s) => s === 'posted').length;
   return (
-    <dialog ref={ref} className="dialog drawer" aria-labelledby="bulk-title" onClose={onClose} onCancel={(e) => { if (!mayClose()) e.preventDefault(); }}>
+    <dialog ref={ref} className="dialog drawer" aria-labelledby="bulk-title" onClose={() => (busy ? ref.current?.showModal() : onClose())} // a second Esc closes it whatever onCancel says
+      onCancel={(e) => { if (!mayClose()) e.preventDefault(); }}>
       <div className="drawer-body">
         <header className="dialog-head">
           <h2 id="bulk-title">Reply to {to.length} comment{to.length === 1 ? '' : 's'}</h2>
