@@ -3,6 +3,7 @@ import { InputError, type Channels } from './channels.ts';
 import type { MyChannel } from './my-channel.ts';
 import type { OutlierSearch } from './outlier-search.ts';
 import { isYouTubePicture, NOT_YOUTUBES } from './pictures.ts';
+import { QuotaExceededError } from './quota.ts';
 import { SearchLimitError } from './searches.ts';
 import { parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { scoreTitle, words, type TitleScore } from './title-score.ts';
@@ -12,6 +13,7 @@ import { CHAPTER_SECONDS, MIN_CHAPTERS } from './video-text.ts';
 import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
 
 const MAX_TITLE = 100; // YouTube's own limit
+const MAX_DRAFT = 500; // a title still being written may be too long
 const IDEA_LENGTH = 69;
 const MIN_IDEAS = 5, MAX_IDEAS = 10, SPARE_IDEAS = 3; // spare ones stand in for copies
 const BEST_TITLES = 10, OUTLIER_TITLES = 15, MIN_OUTLIERS = 5;
@@ -81,8 +83,8 @@ type TitleData = {
 };
 export type Advice = { works: string[]; improve: { what: string; how: string }[] };
 /** The answer of `titles`. `title` is the one `works` and `improve` are about, when one was given. */
-export type TitleIdeas = Partial<Advice> & {
-  label: string; notice: string | null; title?: string; titles: ({ title: string; why: string } & TitleScore)[]; disliked: string[];
+export type TitlesAnswer = Partial<Advice> & {
+  label: string; notice: string | null; title?: string; titles: ({ title: string; why: string } & TitleScore)[];
   /** What of the video the AI was given. */
   basedOn: string[];
 };
@@ -114,11 +116,11 @@ export const SHAPES: Record<keyof typeof LABELS, Shape> = {
     const rules = Object.keys(THUMBNAIL_RULES).map((rule) => ({ rule, of: THUMBNAIL_POINTS, ...rated[rule] }));
     return { label: LABELS['thumbnail-score'], score: rules.reduce((sum, r) => sum + r.points, 0), rules, works, improve };
   },
-  titles: ({ titles: ideas, ...advice }, data: TitleData): TitleIdeas => {
+  titles: ({ titles: ideas, ...advice }, data: TitleData): TitlesAnswer => {
     const titles = titleIdeas(ideas, data), { video } = data;
     const given = { captions: data.captions, title: video?.title, description: video?.description, tags: video?.tags.join() };
     const basedOn = Object.entries(given).filter(([, text]) => text).map(([name]) => name);
-    return { label: LABELS.titles, title: data.title, ...advice, titles, disliked: data.disliked ?? [], basedOn, notice: titles.length < data.count ? 'There are fewer ideas than asked: copies of titles that exist already were left out.' : null };
+    return { label: LABELS.titles, title: data.title, ...advice, titles, basedOn, notice: titles.length < data.count ? 'There are fewer ideas than asked: copies of titles that exist already were left out.' : null };
   },
   chapters: (answer, data) => {
     const chapters = chapterList(answer.chapters, data);
@@ -135,10 +137,10 @@ export function createAiTools(deps: { ai: AiJobs; youtube: YouTube; channels: Ch
   const { ai, youtube, tracker } = deps;
 
   /** The video the request is about (1 unit); undefined when it names none. */
-  async function videoOf(body: Body) {
+  async function videoOf(body: Body, read: YouTube['getVideos'] = youtube.getVideos) {
     const input = text(body, 'video', 500);
     if (!input) return undefined;
-    const [video] = await youtube.getVideos([parseVideoInput(input)]);
+    const [video] = await read([parseVideoInput(input)]);
     if (!video) throw new VideoNotFoundError();
     return video;
   }
@@ -209,16 +211,6 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
     return { notice, titles: picked.slice(0, OUTLIER_TITLES).map((v) => ({ title: v.title, timesUsualViews: v.outlierScore })) };
   }
 
-  /** The video title ideas are for (1 unit): one of mine also when it isn't public. */
-  async function videoForTitles(body: Body) {
-    const input = text(body, 'video', 500);
-    if (!input) return undefined;
-    const id = parseVideoInput(input);
-    const { got: [video] } = await deps.myChannel.asMe((mine) => mine.getVideos([id]));
-    if (!video) throw new VideoNotFoundError();
-    return video;
-  }
-
   /** What is said in one of my videos (251 units; asking again within a day is free). `notice`: why it can't be read. */
   async function spoken(id: string): Promise<{ captions?: string; notice: string | null }> {
     try {
@@ -226,7 +218,7 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
       if (lines) return { captions: lines.map((l) => l.text).join(' ').slice(0, MAX_SPOKEN), notice: null };
       return { notice: missing ?? rest.notice ?? null };
     } catch (err) {
-      if (!(err instanceof YouTubeError)) throw err;
+      if (!(err instanceof YouTubeError || err instanceof QuotaExceededError)) throw err;
       return { notice: "This video's captions could not be read just now." };
     }
   }
@@ -237,17 +229,24 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
    */
   async function titles(body: Body, askedBy: string | null) {
     const idea = text(body, 'idea', 5000), description = text(body, 'description', 5000), phrase = text(body, 'phrase', 100);
-    const title = text(body, 'title', MAX_TITLE), like = text(body, 'like', 200), disliked = texts(body, 'disliked', 50, 200);
+    const title = text(body, 'title', MAX_DRAFT), like = text(body, 'like', 200), disliked = texts(body, 'disliked', 50, 200);
     const count = body.count ?? MAX_IDEAS, avoid = texts(body, 'previousTitles', 50, 200);
     if (!Number.isInteger(count) || (count as number) < MIN_IDEAS || (count as number) > MAX_IDEAS) throw new InputError(`count must be a whole number from ${MIN_IDEAS} to ${MAX_IDEAS}`);
-    const video = await videoForTitles(body), type = typeOf(body, video);
+    const { myChannel } = deps;
+    const video = await videoOf(body, async (ids) => (await myChannel.asMe((me) => me.getVideos(ids))).got), type = typeOf(body, video);
     if (!idea && !description && !video) throw new InputError('Type an idea, or give a video.');
     const topic = phrase ?? (idea && idea.length <= MAX_TITLE ? idea : undefined);
     // Searches are kept for the whole team, so the title of a video that isn't public must not become one.
     const hidden = video !== undefined && video.visibility !== 'public';
     const { titles: outlierTitles, notice } = await outliers(topic, hidden ? undefined : video, type);
-    const said = video && video.channelId === (await deps.channels.mine()).id ? await spoken(video.id) : { notice: null };
+    const isMine = video !== undefined && video.channelId === (await deps.channels.mine()).id;
+    const said = isMine ? await spoken(video.id) : { notice: null };
+    const myBestTitles = await myBest(type);
     const notices = [said.notice, hidden && !topic ? 'This video is not public, so its title is not used for a search.' : null, notice].filter(Boolean);
+    if ((await myChannel.asMe(async () => null)).missing) { // removed meanwhile: keep nothing only the connection gave
+      if (video?.visibility === 'private' || video?.visibility === 'scheduled') throw new VideoNotFoundError();
+      delete said.captions;
+    }
     const job = await ai.add('titles', {
       instructions: `You write titles for a YouTube channel. The new video is described by "idea", "description" or "video"; "type" says if it is a long video or a Short.
 Give ${count as number + SPARE_IDEAS} different titles, each ${IDEA_LENGTH} characters at most, better 30 to 60, with one short reason why it works. Write them in the language of the new video: the one its title and description are written in, also when "captions" or the examples are in another one. English when it is described in English.
@@ -258,10 +257,10 @@ Every title must be true to the new video and about this video, not about its to
         // `id` comes first: `about` in server/ai-jobs.ts finds a video's questions by it.
         video: video && { id: video.id, title: video.title, language: video.language ?? undefined, description: (description ?? video.description).slice(0, 2000), tags: video.tags },
         idea, description: video ? undefined : description, captions: said.captions, title,
-        type, phrase, count, myBestTitles: await myBest(type), outlierTitles, avoid, like, disliked: disliked.length ? disliked : undefined,
+        type, phrase, count, myBestTitles, outlierTitles, avoid, like, disliked: disliked.length ? disliked : undefined,
       },
       schema: object({ ...(title ? ADVICE : {}), titles: list(object({ title: line(IDEA_LENGTH), why: line(200) }), count as number, count as number + SPARE_IDEAS) }),
-      ...(said.captions || hidden ? { private: true as const } : {}),
+      ...(isMine || hidden ? { private: true as const } : {}), // captions, and words I haven't published: only for my laptop
     }, askedBy);
     return { ...job, notice: notices.join(' ') || null };
   }

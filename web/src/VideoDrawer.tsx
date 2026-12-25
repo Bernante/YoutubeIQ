@@ -66,7 +66,6 @@ function Editor({ video, role, onTitle, onState }: { video: OpenVideo; role: Me[
   const [small, setSmall] = useState(false); // YouTube only gives a small copy of it
   const [tab, setTab] = useState<Tab>('Title');
   const [phrase, setPhrase] = useState(''); // the search phrase the titles aim for
-  const [avoided, setAvoided] = useState<string[] | null>(null); // title ideas I don't want; null: not looked up yet
   const [confirming, setConfirming] = useState(false);
   const [theirs, setTheirs] = useState<Details | null>(null); // what YouTube has by now, when somebody changed it
   const [busy, setBusy] = useState(false);
@@ -179,9 +178,9 @@ function Editor({ video, role, onTitle, onState }: { video: OpenVideo; role: Me[
             {wrongIn('title')}
             <Checklist list={lists.title} />
             <TitlePoints title={draft.title} phrase={phrase} />
-            {role === 'owner' && <TitleIdeas id={video.id} draft={draft} phrase={phrase} onPhrase={setPhrase} avoided={avoided} onAvoid={setAvoided} canEdit={canEdit} onPick={(title) => change({ title })} />}
           </>
         )}
+        {role === 'owner' && <TitleIdeas id={video.id} hidden={tab !== 'Title'} draft={draft} phrase={phrase} onPhrase={setPhrase} canEdit={canEdit} onPick={(title) => change({ title })} />}
         {tab === 'Thumbnail' && <Thumbnail now={picture.url} chosen={draft.picture} canEdit={canEdit} onChoose={(p) => change({ picture: p })} />}
         {tab === 'Description' && (
           <>

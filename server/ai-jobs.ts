@@ -186,31 +186,35 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
 
   const row = (id: number) => store.get<Row>('SELECT * FROM ai_jobs WHERE id = $1', [id]);
 
-  /** A job as the page shows it; null when there is none with this id. */
-  async function look(id: number): Promise<JobView | null> {
-    await giveUp();
-    const job = await row(id);
-    if (!job) return null;
+  /** Jobs as the page shows them. */
+  async function views(jobs: Row[]): Promise<JobView[]> {
+    if (!jobs.length) return [];
+    const now = { worker: await worker(), limitUntil: await limitUntil('claude') };
+    return jobs.map((job) => ({ ...view(job), ...now }));
+  }
+
+  function view(job: Row): Omit<JobView, 'worker' | 'limitUntil'> {
     const abandoned = job.state === 'working' && job.started_at! < ago(STALE_MS); // its worker stopped: it is taken again
     const answer = job.answer === null ? null : JSON.parse(job.answer), shape = deps.shapes?.[job.kind];
     return {
       id: job.id, kind: job.kind, state: abandoned ? 'waiting' : job.state,
       answer: answer !== null && shape ? shape(answer, (JSON.parse(job.input) as Question).data) : answer,
       error: job.error, answeredBy: job.answered_by, createdAt: job.created_at, finishedAt: job.finished_at,
-      worker: await worker(), limitUntil: await limitUntil('claude'),
     };
+  }
+
+  /** One job; null when there is none with this id. */
+  async function look(id: number): Promise<JobView | null> {
+    await giveUp();
+    const job = await row(id);
+    return job ? (await views([job]))[0] : null;
   }
 
   /** The newest questions of a tool about one video (`data.video.id`), so a page that was closed meanwhile finds its answers again. */
   async function about(kind: string, videoId: string): Promise<JobView[]> {
     // A quote inside a text is stored as \", so only the data's own video can match.
-    const rows = await store.all<{ id: number }>('SELECT id FROM ai_jobs WHERE kind = $1 AND position($2 in input) > 0 ORDER BY id DESC LIMIT 5', [kind, `"video":{"id":"${videoId}"`]);
-    const jobs: JobView[] = [];
-    for (const { id } of rows) {
-      const job = await look(id);
-      if (job) jobs.push(job);
-    }
-    return jobs;
+    await giveUp();
+    return views(await store.all<Row>('SELECT * FROM ai_jobs WHERE kind = $1 AND position($2 in input) > 0 ORDER BY id DESC LIMIT 20', [kind, `"video":{"id":"${videoId}"`]));
   }
 
   /** The same for a page that waits for the job: with the laptop off, Groq may answer first. */
