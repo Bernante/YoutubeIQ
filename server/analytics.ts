@@ -5,6 +5,8 @@ import { ChannelNotFoundError, InputError, type Channels } from './channels.ts';
 import { isVercelPreview, LOCAL_HOSTS, serverSettings } from './config.ts';
 import { pacificDay } from './pacific.ts';
 import { decryptText, encryptText, MIN_TOKEN_KEY, tokenKey } from './token-crypt.ts';
+import { PRIVATE_CACHE } from './searches.ts';
+import { unlessSwitched } from './settings.ts';
 import { sendPage } from './sign-in-page.ts';
 import { QuotaExceededError, type createQuotaLedger } from './quota.ts';
 import type { Queries, Store } from './store.ts';
@@ -57,8 +59,7 @@ class NotHereError extends NoAccessError {}
 
 const CACHE_PREFIX = 'tst:';
 const cacheKey = (days: number) => CACHE_PREFIX + days;
-/** Cache keys of data only my connection gives, such as captions: it goes when the connection goes. */
-export const PRIVATE_CACHE = 'mine:';
+export { PRIVATE_CACHE };
 
 type ClientKind = 'desktop' | 'web';
 
@@ -177,8 +178,9 @@ export function createAnalytics(deps: {
     try {
       picked = await pickedChannel(body.access_token);
       before = await deps.channels.mine().then((mine) => mine.id, async (err) => {
-        if (err instanceof ChannelNotFoundError) return (await deps.channels.own()).handle; // deleted on YouTube: another one can still take its place
-        throw err;
+        if (!(err instanceof ChannelNotFoundError)) throw err;
+        const gone = await deps.channels.own(); // deleted on YouTube: another one can still take its place
+        return 'id' in gone ? gone.id : gone.handle;
       });
     } catch (err) {
       if (!(err instanceof YouTubeError || err instanceof QuotaExceededError)) throw err;
@@ -280,7 +282,7 @@ export function createAnalytics(deps: {
     if (cached && deps.now().getTime() - Date.parse(cached.fetched_at) < CACHE_MS) return JSON.parse(cached.payload);
 
     const now = deps.now();
-    const answer = await report(searchTermsQuery(days, now));
+    const answer = await unlessSwitched(store, () => report(searchTermsQuery(days, now)));
     if (!answer.connected) return answer;
     const terms = (answer.report.rows ?? []).map(([term, views, minutes]) => ({ term: String(term), views: Number(views), minutes: Number(minutes) })).sort((a, b) => b.views - a.views);
     const result: TopSearchTerms = { connected: true, days, terms, updatedAt: now.toISOString() };

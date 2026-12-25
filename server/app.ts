@@ -201,7 +201,7 @@ export function createApp(deps: AppDeps) {
   const myChannel = createMyChannel({ analytics, channels, tracker, searches, youtube, myYoutube, now: deps.now });
   const optimize = createOptimize({ store, searches, channels, analytics, myChannel, now: deps.now });
   const audit = createChannelAudit({ store, youtube, channels, searches, analytics, myChannel, now: deps.now });
-  const postingTimes = createPostingTimes({ channels, tracker, searches, analytics, myChannel, now: deps.now });
+  const postingTimes = createPostingTimes({ store, channels, tracker, searches, analytics, myChannel, now: deps.now });
   const liveStats = createLiveStats({ store, youtube, channels, searches, analytics, myChannel, quota, stopAt: quotaWarnLevel(deps.env), now: deps.now });
   const milestones = createMilestones({ youtube, channels, searches, analytics, optimize, liveStats, now: deps.now });
   const videoEditor = createVideoEditor({ store, analytics, myChannel, myYoutube, optimize, audit, fetch: deps.fetch, now: deps.now });

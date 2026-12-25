@@ -2,7 +2,7 @@ import { PRIVATE_CACHE, type Analytics } from './analytics.ts';
 import { InputError, type Channels } from './channels.ts';
 import type { MyChannel, MyVideo } from './my-channel.ts';
 import type { Searches } from './searches.ts';
-import { writeSetting } from './settings.ts';
+import { unlessSwitched, writeSetting } from './settings.ts';
 import type { Store } from './store.ts';
 import { VideoNotFoundError } from './tags.ts';
 import { scoreTitle } from './title-score.ts';
@@ -25,7 +25,7 @@ export function createOptimize(deps: { store: Store; searches: Searches; channel
 
   /** Reads every video from YouTube and keeps the list. */
   async function read(): Promise<Saved> {
-    const { videos, ...rest } = await deps.myChannel.allVideos();
+    const { videos, ...rest } = await unlessSwitched(store, deps.myChannel.allVideos);
     const list = { videos: videos.map(({ description, tags, ...v }) => v), ...rest, updatedAt: deps.now().toISOString() };
     await deps.searches.keepAll(new Map([[LIST, list]]));
     return list;

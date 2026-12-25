@@ -24,7 +24,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 14. **Build:** React + Vite, plain CSS, Node 24 + `node:sqlite` server. Kept on the cloud server (2026-12-07): the SQLite file sits on the server's own disk.
 15. **Reverse engineering (changed 2026-12-07):** REA, decompiling and network capture on vidIQ are allowed. Known risk: vidIQ terms, Section 5 (u)(v)(y), forbid it (account ban, legal risk).
 
-16. **Users and sign-in (2026-12-07):** several users, one shared team space (same Agent Desk channel, competitors, outliers, alerts).
+16. **Users and sign-in (2026-12-07):** several users, one shared team space (same channel, since #45 the connected one, competitors, outliers, alerts).
    - Sign in with Google. Two gates: the test users on the Google Cloud sign-in page (Audience, app in Testing) and the app's own `ALLOWED_EMAILS`, checked on every sign-in.
    - `OWNER_EMAIL` (a comma list since 2026-12-18: the user signs in with several of their own Gmail accounts, all owners) adds or removes competitors and changes settings; members view everything and run keyword searches. More roles later if REA on vidIQ's Enterprise team roles shows something worth copying (follow-up, run from the laptop).
    - The 100 keyword searches a day (#7) are one team-wide limit; the page shows how many are left today.

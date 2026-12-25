@@ -24,7 +24,7 @@ const mine = (): FakeVideo[] => [
 ];
 
 /** Google's side: what the owner ticks (`scopes`), which channel they pick, and whether the access was ended. */
-function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boolean; tracks?: Track[]; report?: unknown; dataDown?: boolean; onDownload?: () => Promise<unknown> } = {}) {
+function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boolean; tracks?: Track[]; report?: unknown; dataDown?: boolean; onDownload?: () => Promise<unknown>; /** While my connection reads YouTube, but not while it is made. */ onRead?: () => Promise<unknown> } = {}) {
   const youtube = fakeYouTube([channel, other], mine());
   let codes = 0;
   const fixtures = async (url: URL, init?: RequestInit) => {
@@ -36,6 +36,7 @@ function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boole
     if (url.href === 'https://oauth2.googleapis.com/revoke') return {};
     if (url.origin === 'https://youtubeanalytics.googleapis.com') return google.report;
     if (google.dataDown && url.origin === 'https://www.googleapis.com') return new Response('down', { status: 503 });
+    if (google.onRead && (url.pathname === '/youtube/v3/playlistItems' || url.searchParams.get('mine') === 'true')) await google.onRead();
     if (url.searchParams.get('mine') === 'true') return youtube(new URL(url.href.replace('mine=true', 'id=' + (google.picked ?? channel).id)), init);
     if (url.pathname === '/youtube/v3/search') return { items: [] };
     if (url.pathname === '/youtube/v3/captions') return { items: (google.tracks ?? []).map(({ id, ...snippet }) => ({ id, snippet: { status: 'serving', isDraft: false, ...snippet } })) };
@@ -145,6 +146,20 @@ test('what belongs to a channel waits while another one is mine', async (t) => {
   google.picked = other;
   await connect(h);
   assert.deepEqual([await drafts(), await topics(), await cards()], [['For the other'], ['funny clips'], ['milestone My Other Channel']]);
+});
+
+test('what was still being read for the old channel during a switch is not kept for the new one', async (t) => {
+  const { h, google } = await app(t, { report: { columnHeaders: [{ name: 'insightTrafficSourceDetail' }, { name: 'views' }], rows: [['ai agents', 9]] } });
+  await connect(h);
+  const swap = async () => { google.onRead = undefined; google.picked = other; await connect(h); };
+  google.onRead = swap;
+  assert.equal((await h.send('POST', '/api/optimize/videos/refresh', {})).status, 403);
+  assert.deepEqual(ids((await h.get('/api/optimize/videos')).body), ['othervideo1']);
+  const id = (await h.send('POST', '/api/drafts', { draft: { title: 'For the other', description: '', tags: [] }, plannedAt: null })).body;
+  google.onRead = async () => { google.onRead = undefined; google.picked = channel; await connect(h); };
+  const file = { name: 'a.mp4', size: 10, type: 'video/mp4', modified: 1 };
+  assert.notEqual((await h.send('POST', `/api/drafts/${id.id}/upload`, { seen: id.version, file, goPublic: 'never' })).status, 200);
+  assert.deepEqual((await h.app.store.all('SELECT session, file FROM drafts')), [{ session: null, file: null }]);
 });
 
 test('connecting my channel again leaves everything where it is', async (t) => {

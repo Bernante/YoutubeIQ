@@ -4,6 +4,7 @@ import { MIN_BASE } from './compare.ts';
 import { table, type MyChannel } from './my-channel.ts';
 import { median } from './outliers.ts';
 import type { Searches } from './searches.ts';
+import { unlessSwitched } from './settings.ts';
 import type { Store } from './store.ts';
 import { isShort } from './tracker.ts';
 import { checks, used, type Details } from './video-text.ts';
@@ -270,7 +271,7 @@ export function createChannelAudit(deps: {
     if (!state.connected) return state;
     try {
       return await daily<Last28>(LAST28, fresh, async () => {
-        const made = await readLast28();
+        const made = await unlessSwitched(deps.store, readLast28);
         const failed = [made.traffic, made.searches, made.cards, made.watched].some((p) => 'error' in p);
         return { made, keep: !failed && (await analytics.connection()).connected ? [LAST28] : [] }; // removed meanwhile: keep nothing
       });

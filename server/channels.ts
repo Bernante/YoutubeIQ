@@ -2,7 +2,7 @@ import type { Queries, Store } from './store.ts';
 import { gainPct, type DayTotals } from './compare.ts';
 import { normalize } from './keywords.ts';
 import type { Searches } from './searches.ts';
-import { readSetting, writeSetting } from './settings.ts';
+import { MY_CHANNEL, readSetting, writeSetting } from './settings.ts';
 import type { ChannelInfo, ChannelRef, YouTube } from './youtube.ts';
 
 export class InputError extends Error {}
@@ -29,8 +29,6 @@ export function parseChannelInput(raw: string): ChannelRef {
   throw new InputError(`Not a channel URL, @handle or channel ID: ${input}`);
 }
 
-/** Name in the settings table: the channel I connected last. Never connected one: AGENT_DESK_HANDLE. */
-const MY_CHANNEL = 'my_channel';
 type Own = { id: string; handle: string } | { handle: string };
 
 type Row = {

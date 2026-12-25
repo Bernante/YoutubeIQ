@@ -1,3 +1,4 @@
+import { NoAccessError } from './youtube.ts';
 import type { Queries } from './store.ts';
 
 /** A value from the settings table, or null when it was never set. */
@@ -15,4 +16,16 @@ export async function parkSettings(tx: Queries, keys: string[], from: string, to
     await tx.run('UPDATE settings SET key = $1 WHERE key = $2', [`${key}@${from}`, key]);
     await tx.run('UPDATE settings SET key = $1 WHERE key = $2', [key, `${key}@${to}`]);
   }
+}
+
+/** The channel I connected last, as { id, handle }. Never connected one: AGENT_DESK_HANDLE counts. */
+export const MY_CHANNEL = 'my_channel';
+/** Its ID, or '-': to see whether I switched while something was being read. */
+export const channelNow = async (q: Queries) => (await readSetting<{ id: string }>(q, MY_CHANNEL))?.id ?? '-';
+
+/** `work` about my channel; its answer is thrown away when I switched to another one meanwhile, so it never shows as that one's. */
+export async function unlessSwitched<T>(q: Queries, work: () => Promise<T>): Promise<T> {
+  const before = await channelNow(q), made = await work();
+  if (await channelNow(q) !== before) throw new NoAccessError('Another channel was connected just now. Load the page again.');
+  return made;
 }

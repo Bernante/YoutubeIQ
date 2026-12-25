@@ -5,7 +5,7 @@ import { currentScore, normalize, wordCount, type Keywords, type KeywordScore } 
 import { pacificDay } from './pacific.ts';
 import { QuotaExceededError } from './quota.ts';
 import { SearchLimitError } from './searches.ts';
-import { parkSettings, readSetting, writeSetting } from './settings.ts';
+import { channelNow, parkSettings, readSetting, unlessSwitched, writeSetting } from './settings.ts';
 import type { Queries, Store } from './store.ts';
 import type { YouTube } from './youtube.ts';
 
@@ -76,7 +76,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
   async function askTopics(askedBy: string | null = null): Promise<JobView> {
     const open = await openJob();
     if (open && open.state !== 'failed') return open;
-    const job = await deps.ai.add('topics', { instructions: INSTRUCTIONS, data: { titles: await myTitles() }, schema: SCHEMA }, askedBy);
+    const job = await deps.ai.add('topics', { instructions: INSTRUCTIONS, data: { titles: await unlessSwitched(store, myTitles) }, schema: SCHEMA }, askedBy);
     await writeSetting(store, ASKED, { id: job.id, at: iso(), used: false } satisfies Asked);
     return job;
   }
@@ -139,7 +139,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
 
   /** New ideas for `list`, scored one by one until the day's searches run out; the rest keep their last score. */
   async function refreshIdeas(list: string[], { errors, notes }: Outcome) {
-    const old = await ideaRows();
+    const old = await ideaRows(), channel = await channelNow(store);
     const picked = await pickIdeas(list, old, notes);
     if (!picked.size) return; // autocomplete is down: yesterday's ideas stay
     const rows: IdeaRow[] = [];
@@ -159,6 +159,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
         : { keyword, topic, score: last?.score ?? null, updated_at: last?.updated_at ?? iso() });
     }
     await store.transaction(async (tx) => {
+      if (await channelNow(tx) !== channel) return; // another channel is mine by now: its ideas come with its own run
       await tx.run('DELETE FROM for_you_ideas');
       for (const r of rows) {
         await tx.run('INSERT INTO for_you_ideas (keyword, topic, score, updated_at) VALUES ($1, $2, $3, $4)', [r.keyword, r.topic, r.score, r.updated_at]);

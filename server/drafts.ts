@@ -1,6 +1,7 @@
 import type { Analytics } from './analytics.ts';
 import { InputError, type Channels } from './channels.ts';
 import type { Optimize } from './optimize.ts';
+import { unlessSwitched } from './settings.ts';
 import type { Params, Queries, Store } from './store.ts';
 import { VideoNotFoundError } from './tags.ts';
 import { decryptText, encryptText, tokenKey } from './token-crypt.ts';
@@ -67,7 +68,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
 
   async function find(id: number): Promise<Row> {
     const row = await store.get<Row>(`SELECT ${COLUMNS} FROM drafts WHERE id = $1 AND kept_for IS NULL`, [id]);
-    if (!row) throw new VideoNotFoundError('This draft is gone. It was removed, or its video is finished.');
+    if (!row) throw new VideoNotFoundError('This draft is gone. It was removed, its video is finished, or it belongs to another channel of yours.');
     return row;
   }
 
@@ -101,7 +102,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
   const setPicture = async (id: number, body: Body) => toDraft(await change(id, body.seen, 'picture = $1', [body.remove === true ? null : toDataUrl(newPicture(body))]));
 
   async function picture(id: number): Promise<Picture> {
-    const found = fromDataUrl((await store.get<{ picture: string | null }>('SELECT picture FROM drafts WHERE id = $1', [id]))?.picture);
+    const found = fromDataUrl((await store.get<{ picture: string | null }>('SELECT picture FROM drafts WHERE id = $1 AND kept_for IS NULL', [id]))?.picture);
     if (!found) throw new VideoNotFoundError('This draft has no thumbnail.');
     return found;
   }
@@ -128,10 +129,12 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     const publishAt = body.goPublic === 'planned' ? row.planned_at : null;
     if (body.goPublic === 'planned' && !(publishAt && isAhead(publishAt, deps.now()))) throw new InputError('The planned time must be at least 5 minutes from now.');
 
-    const picked = await myYoutube.getChannel({ mine: true });
-    if (picked?.id !== (await deps.channels.mine()).id) throw new InputError(`Google is connected to ${picked?.title ?? 'an account without a channel'}, not to your channel. Nothing was uploaded. Re-authenticate in Channel Settings.`);
-    const session = await myYoutube.startUpload(texts, file, origin);
-    const kept = await store.run('UPDATE drafts SET session = $1, file = $2, started_at = $3, publish_at = $4, idea = 0 WHERE id = $5 AND version = $6 AND file IS NULL',
+    const session = await unlessSwitched(store, async () => {
+      const picked = await myYoutube.getChannel({ mine: true });
+      if (picked?.id !== (await deps.channels.mine()).id) throw new InputError(`Google is connected to ${picked?.title ?? 'an account without a channel'}, not to your channel. Nothing was uploaded. Re-authenticate in Channel Settings.`);
+      return myYoutube.startUpload(texts, file, origin);
+    });
+    const kept = await store.run('UPDATE drafts SET session = $1, file = $2, started_at = $3, publish_at = $4, idea = 0 WHERE id = $5 AND version = $6 AND file IS NULL AND kept_for IS NULL',
       [encryptText(key, session), JSON.stringify(file), deps.now().toISOString(), publishAt, id, row.version]);
     if (!kept) throw new InputError('This draft was changed in another window just now. Nothing was uploaded.');
     return { session, received: 0 };

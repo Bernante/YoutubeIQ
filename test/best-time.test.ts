@@ -2,7 +2,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { judgeTime, type BestTime } from '../server/best-time.ts';
 import { startTestApp, TEST_ENV } from './harness.ts';
-import { connectChannel } from './fake-google.ts';
+import { connectReadOnly } from './fake-google.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeChannel, type FakeVideo } from './fake-youtube.ts';
 
 const NOW = '2026-12-20T20:00:00Z', HOUR = 3_600_000, DAY = 24 * HOUR; // Monday 21 December, 4:00 in Manila
@@ -14,8 +14,8 @@ async function app(t: TestContext, videos: FakeVideo[], opts: { follow?: FakeCha
   const h = await startTestApp({
     env: { ...TEST_ENV, YOUTUBE_OAUTH_CLIENT_ID: 'desk-client', YOUTUBE_OAUTH_CLIENT_SECRET: 'desk-secret' }, now: opts.now ?? NOW,
     fixtures: (url, init) => {
-      if (url.href === 'https://oauth2.googleapis.com/token') return { access_token: 'access', refresh_token: 'refresh', expires_in: 3599, scope: 'https://www.googleapis.com/auth/yt-analytics.readonly' };
-      return url.origin + url.pathname === REPORTS ? opts.report?.() : youtube(url, init);
+      if (url.href === 'https://oauth2.googleapis.com/token') return { access_token: 'access', refresh_token: 'refresh', expires_in: 3599, scope: 'https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/youtube.force-ssl' };
+      return url.origin + url.pathname === REPORTS ? opts.report?.() : youtube(url.searchParams.get('mine') ? new URL(url.href.replace('mine=true', 'id=' + mine.id)) : url, init);
     },
   });
   t.after(h.close);
@@ -118,7 +118,7 @@ test('views by day of the week come from YouTube Analytics, each week compared w
   // 18 December is a Friday. Fridays get twice the views of the other days, and one Tuesday goes wild.
   const { h, read } = await app(t, [], { report: () => daily(90, (i) => (i === 10 ? 100_000 : i % 7 === 0 ? 40 : 20)) });
   assert.deepEqual((await read()).weekdays, { connected: false });
-  await connectChannel(h);
+  await connectReadOnly(h);
   const weekdays = (await read()).weekdays as any;
   assert.deepEqual([weekdays.connected, weekdays.end, weekdays.weeks], [true, '2026-12-18', 12]);
   assert.deepEqual(weekdays.days, [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, times: day === 5 ? 1.75 : 0.88 }))); // 160 a week: 22.9 a day
@@ -130,7 +130,7 @@ test('views by day of the week come from YouTube Analytics, each week compared w
 test('with under 4 weeks of views, or when Google does not answer, there are no days of the week and the page says why', async (t) => {
   let answer: unknown = daily(90, (i) => (i < 14 ? 50 : 0));
   const { h, read } = await app(t, [], { report: () => answer });
-  await connectChannel(h);
+  await connectReadOnly(h);
   const few = (await read()).weekdays as any;
   assert.deepEqual([few.weeks, few.days], [2, []]);
   assert.match(few.note, /Too little data: 2 weeks/);

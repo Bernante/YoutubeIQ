@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp, TEST_ENV } from './harness.ts';
-import { connectChannel } from './fake-google.ts';
+import { connectReadOnly } from './fake-google.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeVideo } from './fake-youtube.ts';
 
 const NOW = '2026-12-20T20:00:00Z'; // noon Pacific
@@ -17,14 +17,14 @@ async function app(t: { after: (fn: () => unknown) => void }, report?: unknown, 
     env: ENV, now: opts.now ?? NOW,
     fixtures: (url, init) => {
       if (url.href === 'https://oauth2.googleapis.com/token') {
-        return google.revoked ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : { access_token: 'access-1', refresh_token: 'refresh-1', expires_in: 3599, scope: 'https://www.googleapis.com/auth/yt-analytics.readonly' };
+        return google.revoked ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : { access_token: 'access-1', refresh_token: 'refresh-1', expires_in: 3599, scope: 'https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/youtube.force-ssl' };
       }
       if (url.pathname === '/youtube/v3/commentThreads') return opts.comments?.(url.searchParams);
-      return url.origin + url.pathname === REPORTS ? (typeof report === 'function' ? report() : report) : youtube(url, init);
+      return url.origin + url.pathname === REPORTS ? (typeof report === 'function' ? report() : report) : youtube(url.searchParams.get('mine') ? new URL(url.href.replace('mine=true', 'id=' + channel.id)) : url, init);
     },
   });
   t.after(h.close);
-  if (opts.connected !== false) await connectChannel(h);
+  if (opts.connected !== false) await connectReadOnly(h);
   const asked = () => new URL(h.calls.findLast((c) => c.url.startsWith(REPORTS))!.url).searchParams;
   return { h, asked, google };
 }

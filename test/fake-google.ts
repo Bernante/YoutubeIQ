@@ -38,3 +38,9 @@ export async function connectChannel(h: TestApp, session = '') {
   const cookie = [session, start.setCookies.find((c) => c.startsWith('yiq_connect='))!.split(';')[0]].filter(Boolean).join('; ');
   return { to, back: await h.raw(`/api/analytics/callback?code=google-code&state=${to.searchParams.get('state')}`, { headers: { cookie } }) };
 }
+
+/** A connection from before every box at Google was needed: it reads Analytics, but may not see or change the videos. */
+export async function connectReadOnly(h: TestApp) {
+  await connectChannel(h);
+  await h.app.store.run('UPDATE analytics_connection SET scopes = $1', ['https://www.googleapis.com/auth/yt-analytics.readonly']);
+}

@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp, TEST_ENV } from './harness.ts';
-import { AUTH_ENV, connectChannel, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
+import { AUTH_ENV, connectChannel, connectReadOnly, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
 import { fakeUploads } from './fake-uploads.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeVideo } from './fake-youtube.ts';
 
@@ -327,13 +327,13 @@ test('what YouTube would refuse, a file that is no video, a draft changed meanwh
 });
 
 test('without the wider permission drafts work, and the page and the upload say what is missing', async (t) => {
-  const { h, create, start, writes } = await app(t, { scope: ANALYTICS });
+  const { h, create, start, writes } = await app(t);
   for (const said of [/not connected to Google.*Channel Settings/, /permission to manage your YouTube videos.*Re-authenticate/]) {
     const d = await create(), res = await start(d);
     assert.equal(res.status, 403);
     assert.match(res.body.error, said);
     assert.match((await h.get('/api/drafts')).body.missing, said);
-    await connectChannel(h);
+    await connectReadOnly(h);
   }
   assert.deepEqual(writes(), []);
 });

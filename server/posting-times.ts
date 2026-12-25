@@ -5,6 +5,8 @@ import type { Channels } from './channels.ts';
 import type { MyChannel } from './my-channel.ts';
 import { median } from './outliers.ts';
 import type { Searches } from './searches.ts';
+import { unlessSwitched } from './settings.ts';
+import type { Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
 import type { Check } from './video-looks.ts';
 
@@ -77,7 +79,7 @@ function myMap(videos: Video[], checks: Map<string, Check[]>, now: number) {
 
 /** Best time to post: how videos did by the day and hour they came out, my own or those of the channels I follow. */
 export function createPostingTimes(deps: {
-  channels: Channels; tracker: Tracker; searches: Searches; analytics: Analytics; myChannel: MyChannel; now: () => Date;
+  store: Store; channels: Channels; tracker: Tracker; searches: Searches; analytics: Analytics; myChannel: MyChannel; now: () => Date;
 }) {
   /** Which days of the week bring my channel the most views, in the last whole weeks YouTube Analytics has counted. */
   async function readWeekdays() {
@@ -105,7 +107,7 @@ export function createPostingTimes(deps: {
     const kept = await deps.searches.cached<Weekdays>(WEEKDAYS);
     if (kept) return kept;
     try {
-      const made = await readWeekdays();
+      const made = await unlessSwitched(deps.store, readWeekdays);
       if (made.connected && (await deps.analytics.connection()).connected) await deps.searches.keepAll(new Map([[WEEKDAYS, made]])); // removed meanwhile: keep nothing
       return made;
     } catch (err) { return { connected: true, ...unread(err) }; }

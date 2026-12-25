@@ -1,7 +1,10 @@
 import { nextPacificMidnight, pacificDay } from './pacific.ts';
+import { unlessSwitched } from './settings.ts';
 import type { Store } from './store.ts';
 
 const CACHE_MS = 86_400_000;
+/** Cache keys of data only my connection gives, such as captions: it goes when the connection goes. */
+export const PRIVATE_CACHE = 'mine:';
 /** YouTube's own daily limit for search.list, apart from the 10,000 units of the other endpoints (DECISIONS #31). */
 export const SEARCH_LIMIT = 100;
 
@@ -61,7 +64,7 @@ export function createSearches(deps: { store: Store; now: () => Date }) {
     const work = (async () => {
       const hit = await cached<T>(key);
       if (hit) return hit;
-      const made = await make();
+      const made = key.startsWith(PRIVATE_CACHE) ? await unlessSwitched(store, make) : await make();
       await store.run(`INSERT INTO keyword_cache (cache_key, payload, fetched_at) VALUES ($1, $2, $3)
         ON CONFLICT (cache_key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at`, [key, JSON.stringify(made), made.updatedAt]);
       return made;

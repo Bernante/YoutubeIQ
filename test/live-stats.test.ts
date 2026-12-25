@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { createLiveHandler, createVercelHandler } from '../server/vercel.ts';
 import { fakeClock, fakeFetch, startPostgresServer, startTestApp, TEST_ENV } from './harness.ts';
-import { AUTH_ENV, connectChannel, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
+import { AUTH_ENV, connectReadOnly, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeVideo } from './fake-youtube.ts';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR, STEP = 15 * MINUTE;
@@ -24,10 +24,10 @@ async function following(t: T, opts: { videos?: (channel: ReturnType<typeof fake
   const h = await startTestApp({
     now: NOW, env: { ...TEST_ENV, YOUTUBE_OAUTH_CLIENT_ID: 'desk-client', YOUTUBE_OAUTH_CLIENT_SECRET: 'desk-secret', ...opts.env },
     fixtures: (url, init) => {
-      if (url.href === 'https://oauth2.googleapis.com/token') return { access_token: 'a', refresh_token: 'r', expires_in: 3599, scope: 'https://www.googleapis.com/auth/yt-analytics.readonly' };
+      if (url.href === 'https://oauth2.googleapis.com/token') return { access_token: 'a', refresh_token: 'r', expires_in: 3599, scope: 'https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/youtube.force-ssl' };
       if (url.origin + url.pathname === REPORTS) return opts.report?.();
       if (state.down && url.hostname === 'www.googleapis.com') return Response.json({ error: { message: 'backendError' } }, { status: 500 });
-      return youtube(url, init);
+      return youtube(url.searchParams.get('mine') ? new URL(url.href.replace('mine=true', 'id=' + channel.id)) : url, init);
     },
   });
   t.after(h.close);
@@ -200,7 +200,7 @@ test('watch time of 7 days comes from YouTube Analytics with the days it covers,
     },
   });
   assert.deepEqual((await read()).numbers.watch7d, { minutes: null, connected: false });
-  await connectChannel(h);
+  await connectReadOnly(h);
   const failed = await read();
   assert.match(failed.numbers.watch7d.error, /500/);
   assert.equal(failed.numbers.subscribers.count, 1000, 'the other numbers still come');
