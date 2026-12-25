@@ -2,12 +2,15 @@
 
 **What to build:** The owner on 2026-12-25, after ticket 14: "update also some features that are based on the channel" and "no, follow what account is signed in". So the Google account that is signed in to youtubeIQ decides which channel shows, and every feature about a channel uses that channel's own data. Sign in with the account of Deks Clips: Deks Clips, its competitors, keywords, drafts and numbers. Sign in with the account of Agent Desk: Agent Desk with all of its own.
 
+And: "it depends on what account's channel, not on what you know as accounts and channels". So no channel, account or niche is built in: Agent Desk and Deks Clips are only examples here, and any account that signs in works the same way.
+
 **Blocked by:** None.
 
 **Status:** to do
 
 - [ ] The channel belongs to the signed-in account (email), not to the whole app. Two accounts signed in at the same time, in two browsers, each see their own channel, also on two server processes.
-- [ ] An owner who signs in and has no channel yet goes straight on to Google's permission page for that same account, once. After that, signing in shows their channel without any other step. They can cancel and still use the app, with a clear "Connect your channel" instead of another account's channel.
+- [ ] Nothing is built in: `AGENT_DESK_HANDLE`, `DEFAULT_NICHE` and other names of one channel no longer decide what anybody sees. A test with made-up accounts and channels proves it.
+- [ ] Whoever signs in and has no channel yet goes straight on to Google's permission page for that same account, once. After that, signing in shows their channel without any other step. They can cancel and still use the app, with a clear "Connect your channel" instead of another account's channel.
 - [ ] Several connections at the same time: signing in with, connecting or removing one never touches another's connection or data.
 - [ ] These are kept per channel: competitors, dismissed suggestions, first steps skipped, For You topics and ideas, saved keywords, niche keywords (Most Viewed), Rising "my niche", drafts and Calendar, Feed cards, Optimize list, Milestones, Year in Review, Audit, Best time to post, live numbers, top search terms, the examples of the AI tools.
 - [ ] Outliers of followed channels, breakout cards and Telegram alerts use only the competitors of the channel they are for; an alert says which channel it is for.
@@ -23,8 +26,9 @@ The owner doesn't want to be asked (DECISIONS #32). Record these under the next 
 - **Which account:** the email of the session, however it signed in (Google, password, Claude). The permission page gets `login_hint=<that email>`, so Google offers the same account. A channel picked there under another Google account still counts for the signed-in email: it is the owner's own click.
 - **Later sign-ins** need nothing more: the saved connection of that email is used until Google ends it; then the page asks to re-authenticate.
 - **Two emails with the same channel** share that channel's data; each has its own link to it.
-- **Members** (`ALLOWED_EMAILS`, no owner) see the channel the owner connected last, read-only as today.
-- **No sign-in** (laptop app, branch preview): the channel connected last, else `AGENT_DESK_HANDLE`.
+- **Members** (`ALLOWED_EMAILS`, no owner) work the same way: their own account, their own channel, and they may change what belongs to it. What belongs to the whole app (the list of who may sign in, shared limits) stays with the owner. Nobody can change or upload to a channel of another account.
+- **Who may sign in at all** stays the allowlist. Opening it to everybody would let strangers use the shared daily limits, so that is not part of this.
+- **No sign-in** (laptop app, branch preview): the channel connected last there; none connected: no channel, with "Connect your channel". `AGENT_DESK_HANDLE` becomes optional and is only read once, to give the old data its channel.
 - **Shared by all, because it is public or a limit:** quota and search counts, the cache of public searches, Most Viewed charts, Rising "all keywords", stored videos and counts of followed channels (each counted once, however many channels follow it), jobs, Account Settings.
 - **Removing a competitor** takes it from this channel only. Its videos are deleted when no channel follows it any more.
 
