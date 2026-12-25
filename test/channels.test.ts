@@ -7,7 +7,7 @@ const nate = fakeChannel(1, '@nateherk', 'Nate Herk | AI Automation');
 const mine = fakeChannel(2, '@AgentDesk', 'Agent Desk');
 
 async function app() {
-  return startTestApp({ fixtures: fakeYouTube([nate, mine]) });
+  return startTestApp({ mine, fixtures: fakeYouTube([nate, mine]) });
 }
 
 test('adding a channel by its YouTube URL tracks it with its stats', async (t) => {
@@ -33,7 +33,7 @@ test('a channel can also be added by @handle, bare handle or channel ID, each co
   }
 });
 
-test('my own channel (AGENT_DESK_HANDLE) is marked as mine', async (t) => {
+test('my own channel is marked as mine', async (t) => {
   const h = await app();
   t.after(h.close);
   await h.send('POST', '/api/channels', { input: '@agentdesk' });

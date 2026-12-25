@@ -39,14 +39,21 @@ export const createHourlyHandler = (deps: Omit<AppDeps, 'dataDir'>) => createSch
 /** The 15-minute check of my videos' views. */
 export const createLiveHandler = (deps: Omit<AppDeps, 'dataDir'>) => createScheduledHandler('live', deps, (app) => app.liveStats.check());
 
+/** Asks Vercel to run the function until `work` is done, also after its answer is sent (what waitUntil of @vercel/functions does). */
+function keepAwake(work: Promise<void>): Promise<void> {
+  const vercel = (globalThis as { [key: symbol]: { get?: () => { waitUntil?: (work: Promise<unknown>) => void } | undefined } | undefined })[Symbol.for('@vercel/request-context')];
+  vercel?.get?.()?.waitUntil?.(work);
+  return work;
+}
+
 /** The Vercel function: runs the laptop server's own request handler for every /api, /auth and page request. */
 export function createVercelHandler(deps: Omit<AppDeps, 'dataDir'>) {
   checkSettings(deps);
-  return (req: http.IncomingMessage, res: http.ServerResponse) => new Promise<void>((resolve) => {
+  return (req: http.IncomingMessage, res: http.ServerResponse) => keepAwake(new Promise<void>((resolve) => {
     // A frozen function must not hold a Supabase pooler connection: each request opens its own and closes it at the end.
     // shortcut: a whole app per request (fine for a few users), keep one app per instance if requests get slow.
     const app = createApp(deps);
-    res.once('close', () => void app.store.close().catch((err) => console.error(err)).finally(resolve));
+    res.once('close', () => void app.settled().then(() => app.store.close()).catch((err) => console.error(err)).finally(resolve));
     app.handle(req, res);
-  });
+  }));
 }

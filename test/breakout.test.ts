@@ -23,7 +23,7 @@ async function setup(t: { after: (fn: () => unknown) => void }, results: Record<
   const channels = [small, big, calm, tiny, mine];
   const youtube = fakeYouTube(channels, [...Object.values(results).flat(), ...channels.flatMap((c) => [...usual(c), ...usual(c, { durationSec: 40 })])]);
   const google = opts.who && fakeGoogle(opts.who);
-  const h = await startTestApp({ now: NOW, env: opts.env, fixtures: (url, init) => (url.pathname === '/youtube/v3/search'
+  const h = await startTestApp({ now: NOW, mine, env: opts.env, fixtures: (url, init) => (url.pathname === '/youtube/v3/search'
     ? { items: (results[url.searchParams.get('q')!] ?? []).map((v) => ({ id: { videoId: v.id } })) } : google?.(url) ?? youtube(url, init)) });
   t.after(h.close);
   const search = async (q: string, kind = 'video') => assert.equal((await h.get(`/api/outliers/search?kind=${kind}&q=${q}`)).status, 200);
@@ -64,7 +64,7 @@ test('a channel found by several searches is listed once, with its strongest vid
   const channel = { ...small };
   const all = [hit(small, 6_000), strong];
   const youtube = fakeYouTube([channel], [...all, ...usual(small)]);
-  const h = await startTestApp({ now: NOW, fixtures: (url, init) => (url.pathname === '/youtube/v3/search'
+  const h = await startTestApp({ now: NOW, mine, fixtures: (url, init) => (url.pathname === '/youtube/v3/search'
     ? { items: [{ id: { videoId: all[Number(url.searchParams.get('q'))].id } }] } : youtube(url, init)) });
   t.after(h.close);
   await h.get('/api/outliers/search?kind=video&q=1');
@@ -85,7 +85,7 @@ test("a later search that couldn't read a channel's uploads doesn't hide the cha
   const video = hit(small, 6_000);
   const youtube = fakeYouTube([small], [video, ...usual(small)]);
   let down = false;
-  const h = await startTestApp({ now: NOW, fixtures: (url, init) => {
+  const h = await startTestApp({ now: NOW, mine, fixtures: (url, init) => {
     if (url.pathname === '/youtube/v3/search') return { items: [{ id: { videoId: video.id } }] };
     return down && url.pathname === '/youtube/v3/playlistItems' ? new Response(null, { status: 500 }) : youtube(url, init);
   } });

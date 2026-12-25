@@ -243,7 +243,8 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
     const said = isMine ? await spoken(video.id) : { notice: null };
     const myBestTitles = await myBest(type);
     const notices = [said.notice, hidden && !topic ? 'This video is not public, so its title is not used for a search.' : null, notice].filter(Boolean);
-    if ((await myChannel.asMe(async () => null)).missing) { // removed meanwhile: keep nothing only the connection gave
+    const connected = !(await myChannel.asMe(async () => null)).missing;
+    if (!connected) { // removed meanwhile: keep nothing only the connection gave
       if (video?.visibility === 'private' || video?.visibility === 'scheduled') throw new VideoNotFoundError();
       delete said.captions;
     }
@@ -260,7 +261,7 @@ Every title must be true to the new video and about this video, not about its to
         type, phrase, count, myBestTitles, outlierTitles, avoid, like, disliked: disliked.length ? disliked : undefined,
       },
       schema: object({ ...(title ? ADVICE : {}), titles: list(object({ title: line(IDEA_LENGTH), why: line(200) }), count as number, count as number + SPARE_IDEAS) }),
-      ...(isMine || hidden ? { private: true as const } : {}), // captions, and words I haven't published: only for my laptop
+      ...(connected && (said.captions || hidden) ? { private: true as const } : {}),
     }, askedBy);
     return { ...job, notice: notices.join(' ') || null };
   }

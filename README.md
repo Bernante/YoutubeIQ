@@ -1,6 +1,6 @@
 # youtubeIQ
 
-Our own YouTube research tool for our YouTube channels, one at a time (the one connected in **Channel Settings**): keywords, outlier videos, trending videos, competitors and the channel's own numbers. Everything comes from YouTube's Data API, its Analytics API and our own formulas (`docs/calibration.md`); there are no credits or paid plans. The one limit is Google's: 100 searches and 10,000 other units a day (**Account Settings** > **Daily limits**).
+Our own YouTube research tool for our YouTube channels: each signed-in account sees the channel it connected in **Channel Settings**: keywords, outlier videos, trending videos, competitors and the channel's own numbers. Everything comes from YouTube's Data API, its Analytics API and our own formulas (`docs/calibration.md`); there are no credits or paid plans. The one limit is Google's: 100 searches and 10,000 other units a day (**Account Settings** > **Daily limits**).
 
 Decisions: `docs/DECISIONS.md`. What is built and what comes next: `docs/PARITY.md`, `tickets/ORDER.md`.
 
@@ -72,7 +72,7 @@ youtubeIQ runs on Vercel (pages and server code, `vercel.json`) with its databas
   - **Backup:** GitHub's **Jobs** workflow also starts it, but it only does something when no run started for 80 minutes.
   - **3 hours without a finished run:** the next start, by Vercel or GitHub, sends one Telegram message, and no other until the runs are hourly again.
   - Previews have the schedule too, switched off.
-- **Other scheduled jobs:** GitHub's **Jobs** workflow (`.github/workflows/jobs.yml`) runs `daily` at 19:00 UTC (03:00 Manila) on the live database, and `hourly` as a backup, with the same secrets as the app (`DATABASE_URL_PRODUCTION`, `YOUTUBE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `AGENT_DESK_HANDLE`; optional: secret `GROQ_API_KEY`, variables `QUOTA_WARN_UNITS` and `GROQ_MODEL_SMALL`). To run one by hand: GitHub > **Actions** > **Jobs** > **Run workflow**, pick the job. A job that starts failing sends one Telegram message; the daily job warns in the job log (`/api/jobs`) when the database passes 400 MB of Supabase's free 500 MB.
+- **Other scheduled jobs:** GitHub's **Jobs** workflow (`.github/workflows/jobs.yml`) runs `daily` at 19:00 UTC (03:00 Manila) on the live database, and `hourly` as a backup, with the same secrets as the app (`DATABASE_URL_PRODUCTION`, `YOUTUBE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; optional: secret `GROQ_API_KEY`, variables `QUOTA_WARN_UNITS` and `GROQ_MODEL_SMALL`). To run one by hand: GitHub > **Actions** > **Jobs** > **Run workflow**, pick the job. A job that starts failing sends one Telegram message; the daily job warns in the job log (`/api/jobs`) when the database passes 400 MB of Supabase's free 500 MB.
   - GitHub may start a scheduled run hours late when it is busy; the next run catches up.
   - **60-day rule:** in a public repository, GitHub turns scheduled workflows off after 60 days without any change to the repository, and emails you first. To turn it back on: **Actions** > **Jobs** > **Enable workflow**. A private repository has no such rule.
   - **Free minutes:** a private repository gets 2,000 free GitHub Actions minutes a month; the hourly backup start alone uses roughly 750 (each start is rounded up to a whole minute). Public repositories have no limit.

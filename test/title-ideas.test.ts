@@ -108,12 +108,10 @@ test('with too few units left for the captions the ideas come without them', asy
   assert.equal(data.captions, undefined);
 });
 
-test('my drafts go only to the laptop, and a title that is still too long gets ideas too', async (t) => {
-  const { h, done } = await app(t, { connected: false });
+test('a title that is still too long gets ideas too', async (t) => {
+  const { done } = await app(t, { connected: false });
   const long = 'My server '.repeat(15).trim();
   assert.equal((await done({ video: ID, title: long, count: 5 }, { ...REVIEW, titles: FIVE })).answer.title, long);
-  await h.send('POST', '/api/ai/titles', { video: ID, title: 'Not published yet', count: 5 });
-  assert.equal(await h.app.ai.work(async () => { throw new Error('asked'); }, 'groq'), false);
 });
 
 test('nothing private is kept when the connection is removed while the question is made', async (t) => {
@@ -156,6 +154,10 @@ test('ideas asked for while the laptop is off are there when the video is opened
   const second = await done({ video: ID, count: 5 }, { titles: ideas('One', 'Two', 'Three', 'Four', 'Five') });
   assert.deepEqual((await saved()).map((j) => j.id), [second.added.id, waiting[0].id], 'the newest first');
   assert.deepEqual(await saved(HIDDEN), []);
+  await h.app.store.run('UPDATE accounts SET channel_id = $1', [rival.id]);
+  assert.deepEqual(await saved(), [], 'another channel sees none of them');
+  await h.app.store.run('UPDATE accounts SET channel_id = $1', [mine.id]);
+  assert.equal((await saved()).length, 2);
   assert.equal((await h.get('/api/ai/titles?video=nope')).status, 400);
 });
 

@@ -182,7 +182,7 @@ test("my channel's comments come with their replies; one video's can be sorted b
       replies: { comments: [comment('t1.a', 'Like this', { authorChannelId: { value: channel.id }, updatedAt: '2026-12-19T12:00:00Z' })] } }] };
   } });
   const viewer = { author: '@viewer', authorImage: 'https://yt3.example/v.jpg', likes: 2, publishedAt: '2026-12-19T10:00:00Z' };
-  assert.deepEqual((await h.get('/api/my-channel/comments')).body, { nextPageToken: 'more', missing: 'Your channel is not connected to Google: the owner can connect it in Channel Settings.', notice: null, comments: [{
+  assert.deepEqual((await h.get('/api/my-channel/comments')).body, { nextPageToken: 'more', missing: 'Your channel is not connected to Google: connect it in Channel Settings.', notice: null, comments: [{
     id: 't1', videoId: 'mineeeeeeee', text: 'How do I start?', ...viewer, authorChannelId: 'UCviewer', edited: false, replyCount: 7,
     replies: [{ id: 't1.a', videoId: 'mineeeeeeee', text: 'Like this', ...viewer, authorChannelId: channel.id, edited: true }],
   }] });
@@ -207,7 +207,7 @@ test('the best time to post is our own estimate from hourly view gains, in my ti
   const videos = [1, 2, 3].map((n) => fakeVideo(channel, '2026-12-20T18:00:00Z', { id: `mine000000${n}` }));
   const { h } = await app(t, undefined, { connected: false, videos });
   const audience = async (q = '?timezone=Asia/Manila') => (await h.get('/api/my-channel/audience' + q)).body;
-  assert.match((await audience()).note, /add your channel on Competitors/);
+  assert.match((await audience()).note, /connect your channel in Channel Settings/);
   await h.send('POST', '/api/channels', { input: '@agentdesk' });
   await h.app.jobs.run('hourly');
   const hours = async (count: number) => {

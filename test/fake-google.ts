@@ -42,5 +42,5 @@ export async function connectChannel(h: TestApp, session = '') {
 /** A connection from before every box at Google was needed: it reads Analytics, but may not see or change the videos. */
 export async function connectReadOnly(h: TestApp) {
   await connectChannel(h);
-  await h.app.store.run('UPDATE analytics_connection SET scopes = $1', ['https://www.googleapis.com/auth/yt-analytics.readonly']);
+  await h.app.store.run('UPDATE accounts SET scopes = $1', ['https://www.googleapis.com/auth/yt-analytics.readonly']);
 }

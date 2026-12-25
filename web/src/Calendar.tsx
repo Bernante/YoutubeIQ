@@ -5,7 +5,7 @@ import type { DraftList, VideoDraft } from '../../server/drafts.ts';
 import type { MyVideos } from '../../server/optimize.ts';
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import type { Rescheduled } from '../../server/video-editor.ts';
-import { api, quotaChanged, type Me } from './api.ts';
+import { api, quotaChanged } from './api.ts';
 import { outcome, verdict } from './best-time-text.ts';
 import { at, board, clockText, dayOf, dayText, dropTime, inMonth, monthDays, onDay, STAGES, step, timeOf, tooSoon, toItems, weekDays, whenText, type Item, type Stage, type View } from './calendar.ts';
 import { DraftDrawer } from './Drafts.tsx';
@@ -30,10 +30,10 @@ function usePhone(): boolean {
   return phone;
 }
 
-type Props = { role: Me['role'] | null; view?: View; day?: string; video?: string; draft?: number | 'new' };
+type Props = { view?: View; day?: string; video?: string; draft?: number | 'new' };
 
 /** Posted and scheduled videos from YouTube with my own ideas and drafts, by day or by stage. `video`, `draft`: the one open in its drawer. */
-export function Calendar({ role, view = 'month', day: picked, video: openVideo, draft: openDraft }: Props) {
+export function Calendar({ view = 'month', day: picked, video: openVideo, draft: openDraft }: Props) {
   const [videos, setVideos] = useState<MyVideos | null>(null);
   const [drafts, setDrafts] = useState<DraftList | null>(null);
   const [failed, setFailed] = useState<{ videos?: string; drafts?: string }>({});
@@ -61,7 +61,6 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
   const { items: all, hidden } = toItems(videos?.videos ?? [], drafts?.drafts ?? []);
   const items = show === 'all' ? all : all.filter((i) => i.stage === show);
   const loose = items.filter((i) => !i.at && i.draft);
-  const owner = role === 'owner';
 
   /** Saves a draft with another time or stage. */
   async function plan(draft: VideoDraft, to: { plannedAt?: string | null; idea?: boolean }, done: string): Promise<boolean> {
@@ -97,7 +96,7 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
 
   const letGo = () => { held.current = null; setDragged(null); setOver(null); };
   /** Makes an element take cards; `id` is only for its highlight. */
-  const target = (id: string, take: (item: Item) => void, takes: (item: Item) => boolean = () => true) => (!owner ? {} : {
+  const target = (id: string, take: (item: Item) => void, takes: (item: Item) => boolean = () => true) => ({
     'data-over': over === id ? '' : undefined,
     onDragOver: (e: DragEvent) => { if (held.current && takes(held.current) && !busy) { e.preventDefault(); if (over !== id) setOver(id); } },
     onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null); },
@@ -107,8 +106,8 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
 
   const card = (item: Item, look: 'line' | 'card', more?: ReactNode) => (
     <Entry key={item.key} item={item} peak={best && planned(item) ? verdict(best, item.at) : null} look={look} href={link(item.draft ? { draft: item.draft.id } : { video: item.video.id })} faded={dragged === item.key}
-      drag={owner && !busy && !item.fixed && !phone ? { draggable: true, onDragStart: (e) => { e.dataTransfer.setData('text/plain', item.title); e.dataTransfer.effectAllowed = 'move'; held.current = item; setDragged(item.key); }, onDragEnd: letGo } : null}
-      onMove={owner && !item.fixed ? () => { if (busy) return; setProblem(null); setSaid(null); setMoving({ item, to: item.at }); } : null}>{more}</Entry>
+      drag={!busy && !item.fixed && !phone ? { draggable: true, onDragStart: (e) => { e.dataTransfer.setData('text/plain', item.title); e.dataTransfer.effectAllowed = 'move'; held.current = item; setDragged(item.key); }, onDragEnd: letGo } : null}
+      onMove={!item.fixed ? () => { if (busy) return; setProblem(null); setSaid(null); setMoving({ item, to: item.at }); } : null}>{more}</Entry>
   );
   const dayHead = (date: string, format: Intl.DateTimeFormatOptions) => <a className="cal-day" href={link({ view: 'day', day: date })} aria-label={dayText(date, { weekday: 'long', month: 'long', day: 'numeric' })} aria-current={date === today ? 'date' : undefined}>{dayText(date, format)}</a>;
 
@@ -118,8 +117,8 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
 
   return (
     <div className="calendar">
-      {openVideo && <VideoDrawer key={openVideo} id={openVideo} role={role} onTitle={() => {}} onClose={() => go({})} />}
-      {openDraft !== undefined && drafts && role && <DraftDrawer key={openDraft} draft={drafts.drafts.find((d) => d.id === openDraft) ?? null} isNew={openDraft === 'new'} role={role} list={drafts} onClose={() => go({})} />}
+      {openVideo && <VideoDrawer key={openVideo} id={openVideo} onTitle={() => {}} onClose={() => go({})} />}
+      {openDraft !== undefined && drafts && <DraftDrawer key={openDraft} draft={drafts.drafts.find((d) => d.id === openDraft) ?? null} isNew={openDraft === 'new'} list={drafts} onClose={() => go({})} />}
       {moving && <MoveDialog {...moving} best={best} onClose={() => setMoving(null)} onPlan={planFor}
         onVideo={(id, publishAt, done) => { setVideos((l) => l && { ...l, videos: l.videos.map((v) => (v.id === id ? { ...v, publishAt } : v)) }); if (done) setSaid(done); }} onLost={loadVideos} />}
       {adding && <IdeaDialog onClose={() => setAdding(false)} onAdded={(d) => { setDrafts((l) => l && { ...l, drafts: [d, ...l.drafts] }); setProblem(null); setSaid(`"${d.title}" is on your list of ideas.`); }} />}
@@ -147,13 +146,13 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
             <button className={view === 'board' ? '' : 'on'} aria-pressed={view !== 'board'} onClick={() => { if (view === 'board') go({ view: 'month' }); }}>Calendar</button>
             <button className={view === 'board' ? 'on' : ''} aria-pressed={view === 'board'} onClick={() => go({ view: 'board' })}>Board</button>
           </div>
-          {role === 'owner' && <><button className="btn btn--ghost" onClick={() => setAdding(true)}><Lightbulb size={16} aria-hidden /> New idea</button><a className="btn btn--primary" href={link({ draft: 'new' })}><Plus size={16} aria-hidden /> New video</a></>}
+          <button className="btn btn--ghost" onClick={() => setAdding(true)}><Lightbulb size={16} aria-hidden /> New idea</button><a className="btn btn--primary" href={link({ draft: 'new' })}><Plus size={16} aria-hidden /> New video</a>
         </div>
       </div>
 
       <p className="hint">
         Times are in Manila (Asia/Manila). Published and scheduled videos come from YouTube, ideas and drafts are yours.
-        {role === 'owner' && (phone ? ' Use the clock on a card to change its time.' : ' Drag a card to another day, or use its clock.')}
+        {phone ? ' Use the clock on a card to change its time.' : ' Drag a card to another day, or use its clock.'}
         {hidden > 0 && <> {hidden} private {hidden === 1 ? 'video has' : 'videos have'} no time, so {hidden === 1 ? 'it is' : 'they are'} only in <a href="#/optimize">Optimize</a>.</>}
       </p>
       <p className="hint">
@@ -163,7 +162,7 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
       {problem && <p className="notice notice--error" role="alert">{problem}</p>}
       {failed.videos && <p className="notice notice--error" role="alert">Couldn't load your videos: {failed.videos}</p>}
       {failed.drafts && <p className="notice notice--error" role="alert">Couldn't load your ideas and drafts: {failed.drafts}</p>}
-      {videos?.missing && <p className="notice">{videos.missing} {role === 'owner' && <a href="#/channel-settings">Open Channel Settings</a>}</p>}
+      {videos?.missing && <p className="notice">{videos.missing} <a href="#/channel-settings">Open Channel Settings</a></p>}
 
       {loading ? <span className="skeleton cal-skeleton" aria-label="Loading" /> : view === 'board' ? (
         <div className="cal-board">
@@ -173,7 +172,7 @@ export function Calendar({ role, view = 'month', day: picked, video: openVideo, 
               <section key={stage} aria-label={NAMES[stage]} {...(own ? target(stage, turn, (i) => i.draft !== undefined && i.stage !== stage) : {})}>
                 <h3><span className={'cal-dot cal-dot--' + stage} aria-hidden /> {NAMES[stage]} <span className="hint">{cards.length}</span></h3>
                 {!cards.length && <p className="hint">{stage === 'scheduled' && (videos?.missing || failed.videos) ? "youtubeIQ can't see scheduled videos just now." : stage === 'published' && failed.videos ? 'Not loaded.' : EMPTY[stage]}</p>}
-                <ul>{cards.map((i) => card(i, 'card', i.draft && !i.fixed && owner && <button className="link-btn" onClick={() => turn(i)}>{i.draft.idea ? 'Make it a draft' : 'Back to ideas'}</button>))}</ul>
+                <ul>{cards.map((i) => card(i, 'card', i.draft && !i.fixed && <button className="link-btn" onClick={() => turn(i)}>{i.draft.idea ? 'Make it a draft' : 'Back to ideas'}</button>))}</ul>
               </section>
             );
           })}

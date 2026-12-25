@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Flame, GalleryHorizontal, Gauge, LogOut, MessageSquarePlus, MessagesSquare, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
-import { api, SEARCH_COST, type ChannelList, type Me } from './api.ts';
+import { api, SEARCH_COST, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
 import { BestTime } from './BestTime.tsx';
 import { Calendar } from './Calendar.tsx';
 import { ChannelAudit } from './ChannelAudit.tsx';
-import { ChannelSettings } from './ChannelSettings.tsx';
+import { ChannelSettings, ConnectFirst } from './ChannelSettings.tsx';
 import { Comments } from './Comments.tsx';
 import { Competitors } from './Competitors.tsx';
 import { Drafts } from './Drafts.tsx';
@@ -19,7 +19,6 @@ import { MostViewed } from './MostViewed.tsx';
 import { Optimize } from './Optimize.tsx';
 import { Research } from './Research.tsx';
 import { leaving, parseRoute, type Route, type Tab } from './route.ts';
-import { useApi } from './use-api.ts';
 import { useDismiss } from './use-dismiss.ts';
 import { ComingSoon } from './video.tsx';
 import { Year } from './Year.tsx';
@@ -46,7 +45,10 @@ const MORE: NavItem[] = [
 const SETTINGS: NavItem = { page: 'settings', label: 'Account Settings', icon: SettingsIcon };
 const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Settings', icon: Settings2 };
 
-/** Who is signed in and their role; null until the server answers. */
+/** Pages about my own channel: without one they show how to connect it. */
+const MY_PAGES: Route['page'][] = ['feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'year', 'competitors'];
+
+/** Who is signed in, their role and channel; null until the server answers. */
 function useMe(): Me | null {
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => { api<Me>('GET', '/api/me').then(setMe, () => {}); }, []);
@@ -114,7 +116,7 @@ const initials = (title: string) => title.split(/\s+/).filter(Boolean).slice(0, 
 
 /** The foot of the sidebar: who is signed in; it opens the account menu with the settings and my channel. */
 function AccountRow({ me }: { me: Me | null }) {
-  const mine = useApi<ChannelList>('/api/channels').data?.channels.find((c) => c.isMine);
+  const mine = me?.channel;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -205,22 +207,23 @@ export function App() {
           <div id="topbar-tools" />
           <QuotaCounter />
         </header>
-        <LiveStats role={me?.role ?? null} />
+        {(!me || me.channel) && <LiveStats />}
         <main className="content">
-          {route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} breakout={route.breakout} role={me?.role ?? null} />
-            : route.page === 'feed' ? <Feed role={me?.role ?? null} />
-            : route.page === 'competitors' ? <Competitors role={me?.role ?? null} add={route.add} versus={route.versus} />
-            : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
-            : route.page === 'calendar' ? <Calendar role={me?.role ?? null} view={route.view} day={route.day} video={route.video} draft={route.draft} />
-            : route.page === 'comments' ? <Comments role={me?.role ?? null} video={route.video} view={route.kept} />
+          {me && !me.channel && (MY_PAGES.includes(route.page) || (route.page === 'research' && route.tab === 'for-you')) ? <ConnectFirst />
+            : route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} breakout={route.breakout} role={me?.role ?? null} />
+            : route.page === 'feed' ? <Feed />
+            : route.page === 'competitors' ? <Competitors add={route.add} versus={route.versus} />
+            : route.page === 'most-viewed' ? <MostViewed />
+            : route.page === 'calendar' ? <Calendar view={route.view} day={route.day} video={route.video} draft={route.draft} />
+            : route.page === 'comments' ? <Comments video={route.video} view={route.kept} />
             : route.page === 'best-time' ? <BestTime />
-            : route.page === 'milestones' ? <Milestones role={me?.role ?? null} />
-            : route.page === 'year' ? <Year role={me?.role ?? null} />
-            : route.page === 'audit' ? <ChannelAudit key={route.channel} role={me?.role ?? null} channel={route.channel} video={route.video} />
-            : route.page === 'optimize' && route.drafts ? <Drafts role={me?.role ?? null} open={route.draft} />
-            : route.page === 'optimize' ? <Optimize role={me?.role ?? null} video={route.video} />
+            : route.page === 'milestones' ? <Milestones />
+            : route.page === 'year' ? <Year />
+            : route.page === 'audit' ? <ChannelAudit key={route.channel} channel={route.channel} video={route.video} />
+            : route.page === 'optimize' && route.drafts ? <Drafts open={route.draft} />
+            : route.page === 'optimize' ? <Optimize video={route.video} />
             : route.page === 'settings' ? <AccountSettings me={me} />
-            : route.page === 'channel-settings' ? <ChannelSettings role={me?.role ?? null} />
+            : route.page === 'channel-settings' ? <ChannelSettings />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}
         </main>
       </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, BookmarkCheck, Link2 } from 'lucide-react';
 import { DEFAULT_PERIOD, PERIODS } from '../../server/analytics-periods.ts';
-import { api, SEARCH_COST, type Me } from './api.ts';
+import { api, SEARCH_COST } from './api.ts';
 import { ago, n } from './video.tsx';
 
 type Term = { term: string; views: number; minutes: number };
@@ -14,9 +14,7 @@ export function TopSearchTerms({ savedSet, toggleSave }: { savedSet: Set<string>
   const [days, setDays] = useState<number>(DEFAULT_PERIOD);
   const [data, setData] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [me, setMe] = useState<Me | null>(null);
 
-  useEffect(() => { api<Me>('GET', '/api/me').then(setMe, () => {}); }, []);
   useEffect(() => {
     setData(null);
     setError(null);
@@ -26,8 +24,6 @@ export function TopSearchTerms({ savedSet, toggleSave }: { savedSet: Set<string>
     return () => ctrl.abort();
   }, [days]);
 
-  const owner = me?.role === 'owner';
-
   if (error) return <p className="notice notice--error">{error}</p>;
   if (data && !data.connected) {
     return (
@@ -35,8 +31,7 @@ export function TopSearchTerms({ savedSet, toggleSave }: { savedSet: Set<string>
         <Link2 size={32} aria-hidden />
         <strong>Your YouTube channel isn't connected</strong>
         {data.reconnect && <p>Google no longer accepts the saved sign-in (it was removed or expired). Connect again to see your search terms.</p>}
-        {owner ? <a className="btn btn--primary" href="/api/analytics/connect">Connect your YouTube channel</a>
-          : me && <p className="hint">Only the owner can connect the channel.</p>}
+        <a className="btn btn--primary" href="/api/analytics/connect">Connect your YouTube channel</a>
       </div>
     );
   }

@@ -1,5 +1,6 @@
 import { adTagged, likelyAd, outlierScores } from './outliers.ts';
 import { QuotaExceededError } from './quota.ts';
+import { myId } from './accounts.ts';
 import type { Store } from './store.ts';
 import type { VideoLooks } from './video-looks.ts';
 import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
@@ -57,6 +58,9 @@ const LATEST = `
   JOIN ranked s1 ON s1.video_id = v.id AND s1.rn = 1
   LEFT JOIN ranked s2 ON s2.video_id = v.id AND s2.rn = 2`;
 
+/** Videos of my channel ($1) and its competitors, in a query where `v` is the video. */
+const FOLLOWED = '(v.channel_id = $1 OR v.channel_id IN (SELECT rival_id FROM competitors WHERE channel_id = $1))';
+
 export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pick<VideoLooks, 'record'>; now: () => Date }) {
   const { store, youtube } = deps;
 
@@ -77,10 +81,10 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
     await deps.looks.record(videos.filter((v) => !v.upcoming), takenAt); // last: the counts are saved even if this fails
   }
 
-  /** New uploads of every tracked channel (1 unit per channel + 1 per 50 new videos). Errors are per channel. */
-  async function pollUploads(): Promise<string[]> {
+  /** New uploads of every channel somebody follows, or of `only` one (1 unit per channel + 1 per 50 new videos). Errors are per channel. */
+  async function pollUploads(only?: string): Promise<string[]> {
     const errors: string[] = [];
-    const channels = await store.all<{ id: string; title: string; uploads_playlist: string; video_count: number }>('SELECT id, title, uploads_playlist, video_count FROM channels');
+    const channels = await store.all<{ id: string; title: string; uploads_playlist: string; video_count: number }>('SELECT id, title, uploads_playlist, video_count FROM channels WHERE $1::text IS NULL OR id = $1', [only ?? null]);
     for (const c of channels) {
       try {
         const uploads = await youtube.getUploads(c.uploads_playlist);
@@ -120,17 +124,15 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
     return { ...video, likelyAd: likelyAd({ adTagged: r.ad_tagged === 1, views: r.views, likes: r.likes }) };
   }
 
-  /** Videos with their latest numbers and outlier score; scores need all of a channel's videos, so filter by channel only. */
+  /** Videos of my channel and its competitors, or of one of them, with their latest numbers and outlier score; scores need all of a channel's videos, so filter by channel only. */
   async function videos(channelId?: string) {
-    const rows = channelId
-      ? await store.all<VideoRow>(`${LATEST} WHERE v.channel_id = $1`, [channelId])
-      : await store.all<VideoRow>(LATEST);
+    const rows = await store.all<VideoRow>(`${LATEST} WHERE ${FOLLOWED} AND ($2::text IS NULL OR v.channel_id = $2)`, [myId(), channelId ?? null]);
     const list = rows.map(toVideo);
     const scores = outlierScores(list);
     return list.map((v) => ({ ...v, outlierScore: scores.get(v.id) ?? null }));
   }
 
-  const storedIds = async () => new Set((await store.all<{ id: string }>('SELECT id FROM videos')).map((r) => r.id));
+  const followedIds = async () => new Set((await store.all<{ id: string }>(`SELECT v.id FROM videos v WHERE ${FOLLOWED}`, [myId()])).map((r) => r.id));
 
   /** `channelIds` and `since` narrow the list before it is cut to `limit`. */
   async function listVideos(opts: { sort: VideoSort; channelId?: string; channelIds?: string[]; since?: string; limit?: number }) {
@@ -165,7 +167,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
     return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => ({ tag, videos: count }));
   }
 
-  return { pollUploads, snapshotDue, videos, storedIds, listVideos, getVideo, viewChecks, channelTags };
+  return { pollUploads, snapshotDue, videos, followedIds, listVideos, getVideo, viewChecks, channelTags };
 }
 
 export type Tracker = ReturnType<typeof createTracker>;

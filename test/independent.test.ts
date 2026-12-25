@@ -26,8 +26,8 @@ test('an old vidIQ connection left in the database is never used, and its stored
   await h.send('POST', '/api/channels', { input: rival.id });
   await h.send('POST', '/api/settings/topics', { topics: ['AI'] });
   await h.send('POST', '/api/keywords/saved', { keyword: 'old one' });
-  await h.app.store.run('UPDATE saved_keywords SET score = $1', [JSON.stringify({ keyword: 'old one', source: 'vidiq', overall: 70.8, rare: false, demand: 5, updatedAt: NOW })]);
-  for (const job of ['hourly', 'daily', 'for-you'] as const) await h.app.jobs.run(job);
+  await h.app.store.run('UPDATE channel_keywords SET score = $1', [JSON.stringify({ keyword: 'old one', source: 'vidiq', overall: 70.8, rare: false, demand: 5, updatedAt: NOW })]);
+  for (const job of ['hourly', 'daily', 'for-you'] as const) await h.asMe(() => h.app.jobs.run(job));
   for (const path of ['/api/me', '/api/team', '/api/drafts', '/api/quota', '/api/jobs', '/api/analytics/connection',
     '/api/keywords?q=claude', '/api/keywords/list?q=claude&tab=matching', '/api/keywords/for-you', '/api/keywords/rising?scope=niche', '/api/keywords/top-search-terms',
     '/api/outliers', '/api/outliers/search?kind=video', '/api/outliers/search?kind=video&q=claude', '/api/outliers/similar?video=' + VIDEO, '/api/trending?kind=video', '/api/most-viewed',

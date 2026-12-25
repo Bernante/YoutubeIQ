@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { RefreshCw, Search } from 'lucide-react';
 import type { ChannelAudit as Audit, Compared } from '../../server/channel-audit.ts';
 import { DAILY_LIMIT } from '../../server/quota.ts';
-import { api, quotaChanged, type Me } from './api.ts';
+import { api, quotaChanged } from './api.ts';
 import { auditLink } from './route.ts';
 import { ago, length } from './video.tsx';
 import { n, VideoDrawer } from './VideoDrawer.tsx';
@@ -19,7 +19,7 @@ const SOURCES: Record<string, string> = {
 };
 
 /** Channel Audit: my channel's score, quick wins, the last 28 days and what to improve; or the public part of any `channel`. */
-export function ChannelAudit({ role, channel, video }: { role: Me['role'] | null; channel?: string; video?: string }) {
+export function ChannelAudit({ channel, video }: { channel?: string; video?: string }) {
   const [audit, setAudit] = useState<Audit | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,7 +42,7 @@ export function ChannelAudit({ role, channel, video }: { role: Me['role'] | null
   };
   return (
     <div className="audit">
-      {video && <VideoDrawer key={video} id={video} role={role} onTitle={() => {}} onClose={() => { location.hash = auditLink({}); }} />}
+      {video && <VideoDrawer key={video} id={video} onTitle={() => {}} onClose={() => { location.hash = auditLink({}); }} />}
       <form className="optimize-bar" role="search" onSubmit={check}>
         <label className="mv-search">
           <Search size={18} aria-hidden />
@@ -61,7 +61,7 @@ export function ChannelAudit({ role, channel, video }: { role: Me['role'] | null
           <Score audit={audit} />
           <Wins audit={audit} />
           <Videos audit={audit} />
-          {audit.last28 ? <Last28 last28={audit.last28} role={role} /> : <p className="notice">{audit.missing}</p>}
+          {audit.last28 ? <Last28 last28={audit.last28} /> : <p className="notice">{audit.missing}</p>}
         </div>
       )}
     </div>
@@ -161,14 +161,14 @@ function Table({ title, rows, none = 'None' }: { title: string; rows: Row[]; non
 /** One report, or why it isn't there. */
 const Failed = ({ what, error }: { what: string; error: string }) => <p className="notice notice--error">No {what} just now: {error}</p>;
 
-function Last28({ last28, role }: { last28: NonNullable<Audit['last28']>; role: Me['role'] | null }) {
+function Last28({ last28 }: { last28: NonNullable<Audit['last28']> }) {
   const head = <div className="card-head"><h2>Last 28 days against the 28 before</h2></div>;
   if (!last28.connected) {
     return (
       <section className="card">
         {head}
         <p>{last28.reconnect ? 'The Google connection of your channel no longer works.' : 'Your channel is not connected to Google.'} Views, watch time, subscribers, retention, traffic sources, search terms, end screens and cards come from there.</p>
-        {role === 'owner' ? <a className="btn btn--primary" href="#/channel-settings">Open Channel Settings</a> : <p className="hint">Only the owner can connect the channel.</p>}
+        <a className="btn btn--primary" href="#/channel-settings">Open Channel Settings</a>
       </section>
     );
   }

@@ -1,10 +1,10 @@
-import { PRIVATE_CACHE, type Analytics, type Report } from './analytics.ts';
+import type { Analytics, Report } from './analytics.ts';
 import { PERIODS } from './analytics-periods.ts';
 import { InputError, type Channels } from './channels.ts';
 import { estimateBestHour } from './best-time.ts';
 import { pacificDay } from './pacific.ts';
 import { QuotaExceededError } from './quota.ts';
-import type { Searches } from './searches.ts';
+import { privateKey, type Searches } from './searches.ts';
 import { parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { isShort, type Tracker } from './tracker.ts';
 import { parseTranscript, type Line } from './transcript.ts';
@@ -286,7 +286,7 @@ export function createMyChannel(deps: {
   /** The captions of one of my videos as timed lines, kept for a day. `lines` is null when `missing` or `notice` says why. */
   async function transcript(id: string) {
     try {
-      const { got, missing } = await asMe<Captions | null>((youtube) => deps.searches.once(`${PRIVATE_CACHE}captions:${id}`, () => readCaptions(youtube, id)), () => null);
+      const { got, missing } = await asMe<Captions | null>((youtube) => deps.searches.once(privateKey('captions:' + id), () => readCaptions(youtube, id)), () => null);
       if (got) return { ...got, missing: null };
       return { lines: null, missing: `The captions of your own videos can't be read. ${missing}` };
     } catch (err) {

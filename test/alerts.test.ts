@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestApp, TEST_ENV } from './harness.ts';
+import { OWN, startTestApp, TEST_ENV } from './harness.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeChannel, type FakeVideo } from './fake-youtube.ts';
 
 const HOUR = 3_600_000;
@@ -17,7 +17,7 @@ const hit = (ch: FakeChannel, views: number, extra: Partial<FakeVideo> = {}) =>
   fakeVideo(ch, hoursBefore(10), { views, likes: Math.round(views / 50), ...extra });
 
 async function setup(channels: FakeChannel[], videos: FakeVideo[], opts: { env?: Record<string, string> } = {}) {
-  const h = await startTestApp({ now: NOW, fixtures: fakeYouTube(channels, videos), env: { ...TEST_ENV, ...opts.env } });
+  const h = await startTestApp({ now: NOW, mine: OWN, fixtures: fakeYouTube(channels, videos), env: { ...TEST_ENV, ...opts.env } });
   for (const c of channels) await h.send('POST', '/api/channels', { input: c.id });
   return h;
 }
@@ -43,7 +43,7 @@ test('a video at 3x its channel median with 1,000+ views is alerted; below eithe
   assert.deepEqual(titles(h).sort(), ['1,000 views', 'three x']);
 });
 
-test('an alert gives score, title, channel, views, VPH and the YouTube link, to the configured chat', async (t) => {
+test('an alert gives score, my channel, title, channel, views, VPH and the YouTube link, to the configured chat', async (t) => {
   const a = fakeChannel(1, '@a', 'Nate Herk');
   const v = hit(a, 5_000, { title: 'Claude agents for everyone' }); // 10 h old: 500 VPH
   const h = await setup([a], [...base(a, 1_000), v]);
@@ -51,7 +51,7 @@ test('an alert gives score, title, channel, views, VPH and the YouTube link, to 
   await h.app.jobs.run('hourly');
   assert.deepEqual(h.telegram, [{
     chat_id: TEST_ENV.TELEGRAM_CHAT_ID,
-    text: `Outlier 5.0x\nClaude agents for everyone\nNate Herk\n5,000 views · 500 VPH\nhttps://www.youtube.com/watch?v=${v.id}`,
+    text: `Outlier 5.0x, for @own\nClaude agents for everyone\nNate Herk\n5,000 views · 500 VPH\nhttps://www.youtube.com/watch?v=${v.id}`,
   }]);
   assert.ok(h.calls.some((c) => c.url === `https://api.telegram.org/bot${TEST_ENV.TELEGRAM_BOT_TOKEN}/sendMessage`));
 });
@@ -133,7 +133,7 @@ test('a failed Telegram send is logged in the job run, the rest of the job still
   const yt = fakeYouTube([a], [...base(a, 1_000), v]);
   let telegramDown = true;
   const h = await startTestApp({
-    now: NOW,
+    now: NOW, mine: OWN,
     fixtures: (url, init) => url.hostname === 'api.telegram.org'
       ? (telegramDown ? Response.json({ ok: false, description: 'Bad Gateway' }, { status: 502 }) : undefined)
       : yt(url, init),
@@ -174,7 +174,7 @@ test('when Telegram can\'t be reached, the job log says so without the bot token
   const a = fakeChannel(1, '@a');
   const yt = fakeYouTube([a], [...base(a, 1_000), hit(a, 4_000)]);
   const h = await startTestApp({
-    now: NOW,
+    now: NOW, mine: OWN,
     fixtures: (url, init) => {
       if (url.hostname === 'api.telegram.org') throw new TypeError(`fetch failed for ${url.href}`); // some runtimes put the URL in
       return yt(url, init);

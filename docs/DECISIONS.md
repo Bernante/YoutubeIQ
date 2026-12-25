@@ -6,7 +6,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 2. **Start:** Friday 2026-12-18.
 3. **Folder (changed 2026-12-07):** tickets as markdown in `tickets/`. Code lives on GitHub (`Bernante/YoutubeIQ`); every push to `main` goes live on Vercel after a GitHub Actions check (#21; was the cloud server, #17).
 4. **Version 1 scope:** A1 Competitors, A2 Outliers + A15 Trend Alerts, A3 Most Viewed, A4 Keywords + rank checker + tag extractor. Week 2 decided after using v1.
-5. **Own channel:** Agent Desk only. Since 2026-12-25 the one connected at Google (#45).
+5. **Own channel:** Agent Desk only. Since 2026-12-25 the channel connected by the account that is signed in (#45, #48).
 6. **Competitors:** Claude finds 10 niche channels (AI agents / Claude tools for non-coders) + Kevin Stratvert + Dan Martell; user approves the list before tracking. Approved 2026-12-07: `docs/competitors.md`.
 7. **YouTube data:** Data API v3 + Analytics API (free, 10,000 units/day, resets midnight Pacific).
    - Keyword searches capped at 100 a day (changed 2026-12-22: Google counts searches apart from the 10,000 units, 1 each), each cached 24 h.
@@ -113,7 +113,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **A dismissed card is gone for the whole team**, so only the owner can do it, with Undo.
    - **No switch for automatic thumbnails:** it turned AI-made pictures in vidIQ's cards on and off, and there are none here (#31). A switch without an effect would be a dead button.
 
-45. **My channel is the one connected at Google (2026-12-25, your-channel 14, replaces #5 and changes #16):** the owner has several channels and wants the picked one to show, instead of "Another channel".
+45. **My channel is the one connected at Google (2026-12-25, your-channel 14, replaces #5 and changes #16; "for the whole team" replaced by #48):** the owner has several channels and wants the picked one to show, instead of "Another channel".
    - **One channel at a time, for the whole team.** The sign-in to youtubeIQ gives only name and email, so the channel comes from "Connect" in Channel Settings. `AGENT_DESK_HANDLE` only counts until a channel was connected; removing the connection doesn't change the channel.
    - **Switching loses nothing of ours:** drafts, topics and the Feed's cards about a channel wait with its ID and come back with it. For You's ideas are made anew. The channel before stays followed on Competitors, so its counts go on. Competitors, saved keywords and other settings are the team's and stay.
    - **Private data goes with its connection** (as in your-channel 01), also at a switch: private texts, captions, uploads under way.
@@ -134,6 +134,17 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **"Unanswered"** means without a reply from my channel. YouTube sends 5 replies of a thread at most; when mine isn't among them the page says that it can't tell, and "Show all replies" settles it.
    - **Saved comments and templates belong to a channel** by its ID, so a switch (#45) needs no moving.
    - A member can read everything; replying, saving and templates are the owner's.
+
+48. **Each signed-in account sees its own channel (2026-12-25, your-channel 15, replaces "one channel at a time, for the whole team" in #45 and the shared space in #16):** the owner: "it depends on what account's channel, not on what you know as accounts and channels".
+   - **The email of the sign-in decides,** however it signed in. Each email has its own channel and its own connection to Google. Nothing about a channel, account or niche is built in. `AGENT_DESK_HANDLE` is optional and only read once, to give data from before accounts its channel.
+   - **Without a channel** the first visit goes straight on to Google, once per email. After that it is a "Connect your channel" card, never somebody else's channel.
+   - **Everything about a channel belongs to the channel,** not to the email: competitors, topics, keywords, drafts, cards, templates, alerts. So two emails with the same channel share it, and picking a channel again brings all of it back.
+   - **Members manage their own channel like the owner.** This also replaces "only the owner" in #44 (dismissing a card) and #47 (replies, templates). Only the owner has: the list of who may sign in, and the AI jobs, because they use the owner's Claude plan. For a member's channel, topics come from its own tags and titles instead of the AI.
+   - **Shared by all:** units, searches, stored public videos and counts, the cache of public searches, Most Viewed, Rising "all keywords", the jobs.
+   - **Jobs** take the connected channels one after the other. One that fails is a line in the job's detail with its name. An email that lost its access is skipped, where the list of allowed emails is known (Vercel).
+   - **Alerts:** at most 5 a day for each channel, only from its competitors, and the message names the channel. My own videos are not alerted.
+   - **Removing a connection** ends it at Google only when no other email uses the same channel, and the private data goes with the last one.
+   - **The laptop app and previews** have no sign-in: there the channel connected last counts.
 
 ## Order of work from 2026-12-18
 

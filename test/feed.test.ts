@@ -154,7 +154,7 @@ test('a video that is gone from YouTube is not my latest one, and old counts giv
 
 test('without my channel or without a video the Feed says so', async (t) => {
   const { h } = await app(t, [fakeChannel(2, '@rival')], []);
-  assert.match((await h.get('/api/feed')).body.latest.note, /Add your channel on Competitors/);
+  assert.match((await h.get('/api/feed')).body.latest.note, /Connect your channel in Channel Settings first/);
   const empty = await app(t, [mine()], []);
   assert.deepEqual((await empty.h.get('/api/feed')).body.latest, { video: null, verdict: null, note: 'Your channel has no public video yet.' });
 });
@@ -325,7 +325,7 @@ test('a card that fails leaves the job and the other cards alone', async (t) => 
   const me = mine(), rival = fakeChannel(2, '@rival', 'Rival');
   const videos = [fakeVideo(me, before(10 * DAY)), ...usual(rival), fakeVideo(rival, before(DAY), { views: 5_000, likes: 200 })];
   const broken = { on: false };
-  const { h, cards } = await app(t, [me, rival], videos, { fails: (url) => broken.on && url.searchParams.has('forHandle') }); // how the audit and the milestones ask for my channel
+  const { h, cards } = await app(t, [me, rival], videos, { fails: (url) => broken.on && url.pathname.endsWith('/channels') && url.searchParams.get('id') === me.id }); // how the audit and the milestones ask for my channel
   broken.on = true;
   const hourly = await h.app.jobs.run('hourly');
   assert.equal(hourly.status, 'ok');
@@ -335,18 +335,4 @@ test('a card that fails leaves the job and the other cards alone', async (t) => 
   assert.equal(daily.status, 'ok');
   assert.match(daily.detail!, /Feed, missing details: .*broken/);
   assert.deepEqual(h.telegram.filter((m: any) => /failed/.test(m.text)), []);
-});
-
-test('a member reads the Feed; only the owner takes a card away', async (t) => {
-  const who = { email: 'owner@gmail.com' }, google = fakeGoogle(who), rival = fakeChannel(2, '@rival', 'Rival');
-  const youtube = fakeYouTube([rival], [...usual(rival), fakeVideo(rival, before(DAY), { views: 5_000, likes: 200 })]);
-  const h = await startTestApp({ now: NOW, env: AUTH_ENV, fixtures: (url, init) => google(url) ?? youtube(url, init) });
-  t.after(h.close);
-  const as = async (email: string) => { who.email = email; const cookie = sessionCookie(await signIn(h))!; return (method: string, path: string, body?: unknown) => h.raw(path, { method, headers: { cookie, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); };
-  const owner = await as('owner@gmail.com'), member = await as('member@gmail.com');
-  await owner('POST', '/api/channels', { input: rival.id });
-  await h.app.jobs.run('hourly');
-  const { cards } = JSON.parse(await (await member('GET', '/api/feed')).text());
-  const path = `/api/feed/cards/${cards[0].id}/dismissed`;
-  assert.deepEqual([(await member('POST', path, {})).status, (await member('DELETE', path)).status, (await owner('POST', path, {})).status], [403, 403, 204]);
 });

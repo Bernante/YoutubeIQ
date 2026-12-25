@@ -26,7 +26,7 @@ export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { t
 type EditorState = 'clean' | 'unsaved' | 'publishing';
 
 /** One of my videos: change its texts and thumbnail, see what it had before, and publish after a look at old and new. */
-export function VideoDrawer({ id, role, onTitle, onClose }: { id: string; role: Me['role'] | null; onTitle: (title: string) => void; onClose: () => void }) {
+export function VideoDrawer({ id, onTitle, onClose }: { id: string; onTitle: (title: string) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const state = useRef<EditorState>('clean');
   const { data, error } = useApi<OpenVideo>('/api/optimize/videos/' + id);
@@ -52,20 +52,21 @@ export function VideoDrawer({ id, role, onTitle, onClose }: { id: string; role: 
           <button className="round-btn round-btn--32" onClick={close} aria-label="Close"><X size={18} aria-hidden /></button>
         </header>
         {error ? <p className="notice notice--error" role="alert">Couldn't open this video: {error}</p>
-          : !data || !role ? <span className="skeleton drawer-skeleton" aria-label="Loading" />
-          : <Editor video={data} role={role} onTitle={onTitle} onState={(now) => { state.current = now; }} />}
+          : !data ? <span className="skeleton drawer-skeleton" aria-label="Loading" />
+          : <Editor video={data} onTitle={onTitle} onState={(now) => { state.current = now; }} />}
       </div>
     </dialog>
   );
 }
 
-function Editor({ video, role, onTitle, onState }: { video: OpenVideo; role: Me['role']; onTitle: (title: string) => void; onState: (now: EditorState) => void }) {
+function Editor({ video, onTitle, onState }: { video: OpenVideo; onTitle: (title: string) => void; onState: (now: EditorState) => void }) {
   const [opened, setOpened] = useState<Details>(video); // what YouTube has, as far as we know
   const [editing, setEditing] = useState<Editing>(() => startEditing(video));
   const [picture, setPicture] = useState({ url: video.picture, mark: video.pictureMark }); // the thumbnail YouTube has
   const [small, setSmall] = useState(false); // YouTube only gives a small copy of it
   const [tab, setTab] = useState<Tab>('Title');
   const [phrase, setPhrase] = useState(''); // the search phrase the titles aim for
+  const mayAsk = useApi<Me>('/api/me').data?.role === 'owner'; // the AI works on the owner's Claude plan
   const [confirming, setConfirming] = useState(false);
   const [theirs, setTheirs] = useState<Details | null>(null); // what YouTube has by now, when somebody changed it
   const [busy, setBusy] = useState(false);
@@ -74,7 +75,7 @@ function Editor({ video, role, onTitle, onState }: { video: OpenVideo; role: Me[
 
   const { draft } = editing;
   const changed = changes(opened, draft), wrong = problems(draft);
-  const canEdit = role === 'owner' && !busy;
+  const canEdit = !busy;
   const unsaved = changed.length > 0;
   const state = busy ? 'publishing' : unsaved ? 'unsaved' : 'clean';
   useEffect(() => { onState(state); }, [state]);
@@ -162,8 +163,7 @@ function Editor({ video, role, onTitle, onState }: { video: OpenVideo; role: Me[
   return (
     <>
       <p className="drawer-video"><strong>{opened.title}</strong> <a href={'https://www.youtube.com/watch?v=' + video.id} target="_blank" rel="noreferrer">Open on YouTube <ExternalLink size={12} aria-hidden /></a></p>
-      {role !== 'owner' ? <p className="notice">Only the owner can change videos. You can read everything here.</p>
-        : video.missing && <p className="notice">You can't publish yet. {video.missing} <a href="#/channel-settings">Open Channel Settings</a></p>}
+      {video.missing && <p className="notice">You can't publish yet. {video.missing} <a href="#/channel-settings">Open Channel Settings</a></p>}
       <div className="segmented drawer-tabs" role="group" aria-label="Part of the video">
         {TABS.map((t) => <button key={t} className={tab === t ? 'on' : ''} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}{touched[t] && <span className="drawer-dot" role="img" aria-label="changed" />}</button>)}
       </div>
@@ -180,7 +180,7 @@ function Editor({ video, role, onTitle, onState }: { video: OpenVideo; role: Me[
             <TitlePoints title={draft.title} phrase={phrase} />
           </>
         )}
-        {role === 'owner' && <TitleIdeas id={video.id} hidden={tab !== 'Title'} draft={draft} phrase={phrase} onPhrase={setPhrase} canEdit={canEdit} onPick={(title) => change({ title })} />}
+        {mayAsk && <TitleIdeas id={video.id} hidden={tab !== 'Title'} draft={draft} phrase={phrase} onPhrase={setPhrase} canEdit={canEdit} onPick={(title) => change({ title })} />}
         {tab === 'Thumbnail' && <Thumbnail now={picture.url} chosen={draft.picture} canEdit={canEdit} onChoose={(p) => change({ picture: p })} />}
         {tab === 'Description' && (
           <>
@@ -204,14 +204,12 @@ function Editor({ video, role, onTitle, onState }: { video: OpenVideo; role: Me[
         {tab === 'History' && <History id={video.id} canEdit={canEdit} onPutBack={(back) => { change(back); setTab('picture' in back ? 'Thumbnail' : 'Title'); }} />}
         {tab === 'Overview' && <Overview video={video} />}
       </div>
-      {role === 'owner' && (
-        <footer className="drawer-foot">
-          <button className="btn btn--ghost" disabled={!editing.past.length} onClick={() => setEditing(undo)}><Undo2 size={16} aria-hidden /> Undo</button>
-          <button className="btn btn--ghost" disabled={!unsaved} onClick={() => change({ title: opened.title, description: opened.description, tags: opened.tags, picture: null })}><RotateCcw size={16} aria-hidden /> Reset</button>
-          <span className="hint" role="status">{done ?? (wrong.length && unsaved ? wrong[0].text : unsaved ? `Changed: ${changed.map((c) => NAMES[c].toLowerCase()).join(', ')}` : 'No changes yet')}</span>
-          <button className="btn btn--primary" disabled={!unsaved || wrong.length > 0 || video.missing !== null} onClick={() => { setFailed(null); setConfirming(true); }}>Publish changes</button>
-        </footer>
-      )}
+      <footer className="drawer-foot">
+        <button className="btn btn--ghost" disabled={!editing.past.length} onClick={() => setEditing(undo)}><Undo2 size={16} aria-hidden /> Undo</button>
+        <button className="btn btn--ghost" disabled={!unsaved} onClick={() => change({ title: opened.title, description: opened.description, tags: opened.tags, picture: null })}><RotateCcw size={16} aria-hidden /> Reset</button>
+        <span className="hint" role="status">{done ?? (wrong.length && unsaved ? wrong[0].text : unsaved ? `Changed: ${changed.map((c) => NAMES[c].toLowerCase()).join(', ')}` : 'No changes yet')}</span>
+        <button className="btn btn--primary" disabled={!unsaved || wrong.length > 0 || video.missing !== null} onClick={() => { setFailed(null); setConfirming(true); }}>Publish changes</button>
+      </footer>
     </>
   );
 }

@@ -28,7 +28,7 @@ export function level(score: number) {
   return score < 20 ? 'Very low' : score < 40 ? 'Low' : score < 60 ? 'Medium' : score < 80 ? 'High' : 'Very high';
 }
 
-/** Keywords tab: ideas for my channel until a topic is searched, then its scores and autocomplete ideas; several keywords (`terms`) side by side; and the team's saved keywords. */
+/** Keywords tab: ideas for my channel until a topic is searched, then its scores and autocomplete ideas; several keywords (`terms`) side by side; and my saved keywords. */
 export function Keywords({ q, terms, role }: { q?: string; terms?: string[]; role: Me['role'] | null }) {
   // ?sub=top: the Top Search Terms tab (links from Research's top three).
   const [sub, setSub] = useState<'for-you' | 'top' | 'rising' | 'saved' | 'rank' | 'tags'>(() => (new URLSearchParams(location.hash.split('?')[1]).get('sub') === 'top' ? 'top' : 'for-you'));
@@ -109,7 +109,7 @@ export function Keywords({ q, terms, role }: { q?: string; terms?: string[]; rol
         <button className={'subtab' + (sub === 'rank' ? ' on' : '')} onClick={() => setSub('rank')}>Rank checker</button>
         <button className={'subtab' + (sub === 'tags' ? ' on' : '')} onClick={() => setSub('tags')}>Tag extractor</button>
         <span className="push" />
-        {ideas && role === 'owner' && <button className="subtab" onClick={() => setManaging(true)} disabled={!forYou}><Settings2 size={16} aria-hidden /> Manage</button>}
+        {ideas && <button className="subtab" onClick={() => setManaging(true)} disabled={!forYou}><Settings2 size={16} aria-hidden /> Manage</button>}
       </div>
       {managing && forYou && <ManageTopics list={forYou} onSaved={setForYou} onClose={() => setManaging(false)} />}
       {ideas && forYou && <ForYouStatus list={forYou} role={role} onChange={setForYou} />}

@@ -54,7 +54,7 @@ export function estimateBestHour(videos: Check[][] | null, timezone: string) {
   const basis = { videos: used, views, hours: byHour.filter((h) => h.checks >= MIN_CHECKS).length };
   const about = { estimate: true as const, timezone, basis };
   const source = 'Our own estimate from how fast your videos gained views at each hour in the last 30 days; YouTube shares its "When your viewers are on YouTube" chart only in YouTube Studio.';
-  if (!videos) return { ...about, status: 'too-little-data' as const, bestHour: null, hours: [], note: 'Too little data: youtubeIQ does not follow your channel yet, so add your channel on Competitors.' };
+  if (!videos) return { ...about, status: 'too-little-data' as const, bestHour: null, hours: [], note: 'Too little data: youtubeIQ does not follow your channel yet, so connect your channel in Channel Settings.' };
   if (used < MIN_VIDEOS || views < MIN_VIEWS || basis.hours < 24) {
     return {
       ...about, status: 'too-little-data' as const, bestHour: null, hours: [],

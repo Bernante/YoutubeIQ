@@ -343,7 +343,7 @@ pause
 # ── 9 ────────────────────────────────────────────────────────────────────
 stage "Vercel settings"
 say "Writing the live and preview settings to the youtubeiq Vercel project (values hidden):"
-for k in YOUTUBE_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID AGENT_DESK_HANDLE; do set_vercel "$k" "$(laptop "$k")" production,preview; done
+for k in YOUTUBE_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do set_vercel "$k" "$(laptop "$k")" production,preview; done
 set_vercel GROQ_API_KEY "${GROQ_API_KEY:-}" production,preview
 set_vercel DATABASE_URL "$DATABASE_URL_PRODUCTION" production
 set_vercel DATABASE_URL "$DATABASE_URL_PREVIEW" preview
@@ -352,7 +352,7 @@ pause
 
 # ── 10 ───────────────────────────────────────────────────────────────────
 stage "GitHub secrets (checks, scheduled jobs, backups)"
-for k in YOUTUBE_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID AGENT_DESK_HANDLE; do set_secret "$k" "$(laptop "$k")"; done
+for k in YOUTUBE_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do set_secret "$k" "$(laptop "$k")"; done
 [[ -n "${GROQ_API_KEY:-}" ]] && set_secret GROQ_API_KEY "$GROQ_API_KEY"
 set_secret DATABASE_URL_PRODUCTION "$DATABASE_URL_PRODUCTION"
 set_secret DATABASE_URL_PREVIEW "$DATABASE_URL_PREVIEW"

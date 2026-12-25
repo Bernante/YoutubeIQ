@@ -238,7 +238,7 @@ test('with the laptop off and no Groq key the daily job is ok and says so; my ow
   const { body } = await h.send('POST', '/api/keywords/for-you/run', {}); // by hand it waits for the laptop
   assert.deepEqual([body.job.state, body.job.worker.on], ['waiting', false]);
   await h.send('POST', '/api/settings/topics', { topics: ['n8n'] });
-  assert.equal((await h.app.jobs.run('for-you')).detail, null);
+  assert.equal((await h.asMe(() => h.app.jobs.run('for-you'))).detail, null);
   assert.deepEqual((await forYou()).ideas.map((i: any) => i.keyword), ['n8n tutorial', 'n8n ai agent']);
 });
 
@@ -260,7 +260,7 @@ test("a topic whose autocomplete fails keeps its ideas; a rarely searched idea c
 test('two For you runs at once (nightly job and Run now) do the work and count its searches once', async (t) => {
   const { h, groq, forYou, used } = await setup();
   t.after(h.close);
-  await Promise.all([h.app.jobs.run('daily'), h.app.jobs.run('for-you')]);
+  await Promise.all([h.app.jobs.run('daily'), h.asMe(() => h.app.jobs.run('for-you'))]);
   assert.equal(groq.calls.length, 1);
   assert.deepEqual([await used(), (await forYou()).searchesUsed], [10, 10]);
 });
@@ -268,11 +268,11 @@ test('two For you runs at once (nightly job and Run now) do the work and count i
 test('a Run now that was cut off blocks the next one for 10 minutes, not an hour', async (t) => {
   const { h, forYou } = await setup();
   t.after(h.close);
-  await h.app.store.run('INSERT INTO job_locks (name, acquired_at) VALUES ($1, $2)', ['for-you', NOW]);
+  await h.app.store.run('INSERT INTO job_locks (name, acquired_at) VALUES ($1, $2)', ['for-you@' + mine.id, NOW]);
   h.clock.advance(5 * 60_000);
-  assert.equal((await h.app.jobs.run('for-you')).status, 'skipped');
+  assert.equal((await h.asMe(() => h.app.jobs.run('for-you'))).status, 'skipped');
   h.clock.advance(6 * 60_000);
-  assert.equal((await h.app.jobs.run('for-you')).status, 'ok');
+  assert.equal((await h.asMe(() => h.app.jobs.run('for-you'))).status, 'ok');
   assert.equal((await forYou()).ideas.length, 10);
 });
 

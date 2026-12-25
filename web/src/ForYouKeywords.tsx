@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Download, Gem, Search, X } from 'lucide-react';
 import type { JobView } from '../../server/ai-jobs.ts';
 import { toCsv } from '../../server/csv.ts';
-import { SEARCH_LIMIT } from '../../server/searches.ts';
+import { SEARCH_LIMIT } from '../../server/quota.ts';
 import { AiJobStatus, isOpen } from './AiJob.tsx';
 import { api, quotaChanged, type Me } from './api.ts';
 import { DEMAND_LABEL, demandOf, NO_FILTERS, type KeywordFilters } from './keyword-filters.ts';
@@ -47,7 +47,7 @@ export function ForYouStatus({ list, role, onChange }: { list: ForYouList; role:
     else onChange({ ...list, job }); // failed: "Run now" asks again
   };
   const asking = isOpen(list.job);
-  const runNow = role === 'owner' && !asking && (
+  const runNow = !asking && (
     <>
       <button className="btn btn--primary" onClick={() => run(list.job?.state === 'failed')} disabled={running}>{running ? 'Finding ideas…' : 'Run now'}</button>
       <span className="hint">{running ? 'This takes about 20 seconds.' : RUN_COST}</span>

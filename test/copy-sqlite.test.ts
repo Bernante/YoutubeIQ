@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { copyFromSqlite } from '../server/copy-sqlite.ts';
-import { startTestApp, tempDir } from './harness.ts';
+import { startTestApp, TEST_ENV, tempDir } from './harness.ts';
 
 const NOW = '2026-12-18T12:00:00.000Z';
 
@@ -57,7 +57,7 @@ function laptopFile(): string {
 
 test('the copy moves every row from the laptop SQLite file, keeps the analytics connection out, and a rerun adds nothing', async (t) => {
   const file = laptopFile();
-  const h = await startTestApp({ now: NOW });
+  const h = await startTestApp({ now: NOW, mine: null, env: { ...TEST_ENV, AGENT_DESK_HANDLE: 'big' } });
   t.after(h.close);
 
   const counts = await copyFromSqlite(file, h.app.store);

@@ -98,7 +98,7 @@ test('a preview answers at its own Vercel addresses with sign-in off (Vercel log
   for (const host of [PREVIEW.VERCEL_URL, PREVIEW.VERCEL_BRANCH_URL]) {
     const me = await getAs(entry.url + '/api/me', host);
     assert.equal(me.status, 200, host);
-    assert.deepEqual(JSON.parse(me.body), { email: null, role: 'owner' });
+    assert.deepEqual(JSON.parse(me.body), { email: null, role: 'owner', channel: null });
   }
   assert.equal((await getAs(entry.url + '/api/me', 'evil.example')).status, 403);
 });

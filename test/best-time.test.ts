@@ -104,7 +104,7 @@ test('views at 48 hours are not guessed from checks far apart', async (t) => {
 test('without my channel or any other followed, the answer says what to do', async (t) => {
   const { read } = await app(t, [], { follow: [] });
   const best = await read();
-  assert.match(best.mine.note, /add your channel on Competitors/);
+  assert.match(best.mine.note, /connect your channel in Channel Settings/);
   assert.match(best.tracked.note, /You follow no other channel yet/);
   assert.equal(best.hours.status, 'too-little-data');
 });

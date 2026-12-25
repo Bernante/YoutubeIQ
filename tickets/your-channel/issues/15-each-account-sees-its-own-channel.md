@@ -6,18 +6,18 @@ And: "it depends on what account's channel, not on what you know as accounts and
 
 **Blocked by:** None.
 
-**Status:** to do
+**Status:** done
 
-- [ ] The channel belongs to the signed-in account (email), not to the whole app. Two accounts signed in at the same time, in two browsers, each see their own channel, also on two server processes.
-- [ ] Nothing is built in: `AGENT_DESK_HANDLE`, `DEFAULT_NICHE` and other names of one channel no longer decide what anybody sees. A test with made-up accounts and channels proves it.
-- [ ] Whoever signs in and has no channel yet goes straight on to Google's permission page for that same account, once. After that, signing in shows their channel without any other step. They can cancel and still use the app, with a clear "Connect your channel" instead of another account's channel.
-- [ ] Several connections at the same time: signing in with, connecting or removing one never touches another's connection or data.
-- [ ] These are kept per channel: competitors, dismissed suggestions, first steps skipped, For You topics and ideas, saved keywords, niche keywords (Most Viewed), Rising "my niche", drafts and Calendar, Feed cards, Optimize list, Milestones, Year in Review, Audit, Best time to post, live numbers, top search terms, the examples of the AI tools.
-- [ ] Outliers of followed channels, breakout cards and Telegram alerts use only the competitors of the channel they are for; an alert says which channel it is for.
-- [ ] A channel that is new here has something to show at once: its videos, first counts and topics are read right after connecting, not at the next hourly or nightly run. Its competitors start empty, with suggestions from its own topics.
-- [ ] The hourly, 15-minute and daily jobs work for every connected channel, one after the other; one that fails doesn't stop the others. The day's units and searches stay one shared limit.
-- [ ] What exists now goes to the right channel: competitors, saved keyword, parked topics and parked cards to Agent Desk; the connection and what was made since to Deks Clips. Nothing is lost.
-- [ ] Tests at the seam cover the points above, among them two accounts side by side.
+- [x] The channel belongs to the signed-in account (email), not to the whole app. Two accounts signed in at the same time, in two browsers, each see their own channel, also on two server processes.
+- [x] Nothing is built in: `AGENT_DESK_HANDLE`, `DEFAULT_NICHE` and other names of one channel no longer decide what anybody sees. A test with made-up accounts and channels proves it.
+- [x] Whoever signs in and has no channel yet goes straight on to Google's permission page for that same account, once. After that, signing in shows their channel without any other step. They can cancel and still use the app, with a clear "Connect your channel" instead of another account's channel.
+- [x] Several connections at the same time: signing in with, connecting or removing one never touches another's connection or data.
+- [x] These are kept per channel: competitors, dismissed suggestions, first steps skipped, For You topics and ideas, saved keywords, niche keywords (Most Viewed), Rising "my niche", drafts and Calendar, Feed cards, Optimize list, Milestones, Year in Review, Audit, Best time to post, live numbers, top search terms, the examples of the AI tools.
+- [x] Outliers of followed channels, breakout cards and Telegram alerts use only the competitors of the channel they are for; an alert says which channel it is for.
+- [x] A channel that is new here has something to show at once: its videos, first counts and topics are read right after connecting, not at the next hourly or nightly run. Its competitors start empty, with suggestions from its own topics.
+- [x] The hourly, 15-minute and daily jobs work for every connected channel, one after the other; one that fails doesn't stop the others. The day's units and searches stay one shared limit.
+- [x] What exists now goes to the right channel: competitors, saved keyword, parked topics and parked cards to Agent Desk; the connection and what was made since to Deks Clips. Nothing is lost.
+- [x] Tests at the seam cover the points above, among them two accounts side by side.
 
 ## Decided
 
@@ -40,3 +40,15 @@ The owner doesn't want to be asked (DECISIONS #32). Record these under the next 
 - Global keys in `settings`: `suggestions_dismissed`, `setup_skipped`, `niche_keywords`, `topics_*`, `for_you_*`, `feed_tried`. Global tables: `saved_keywords`, `for_you_ideas`. `feed_cards.event` is unique over everything. `DEFAULT_NICHE` in `server/most-viewed.ts` is Agent Desk's niche: a new channel starts from its own topics.
 - On Vercel every request makes its own app (`server/vercel.ts`), on the laptop and in tests one app answers many at once. So the channel must belong to the request, for example with `AsyncLocalStorage` around `api()` and around each channel's turn in a job, read by `own()`; never a variable of the app.
 - Live: my channel is Deks Clips (`@deksclipstv`), connected on 2026-12-25 at 14:05 UTC. Agent Desk (`@agentdesklab`) and 12 AI channels are followed; those 12 are Agent Desk's competitors. One saved keyword. No drafts.
+
+## Built (2026-12-25, merge `MERGE`)
+
+- **Whose channel:** `server/accounts.ts`. `api()` in `server/app.ts` runs each request inside `actAs(account, ...)`, the jobs run each channel's turn inside it too (`everyChannel` in `server/jobs.ts`). Inside, `me()` is the account, `myChannel()` its channel (without one: status 409, "Connect your YouTube channel first"), `myId()` the ID to look things up with.
+- **Tables** (migration 023): `accounts` (one row per email: channel and its own Google connection), `competitors`, `channel_searches`, `channel_keywords`; `channel_id` in drafts, AI jobs, video versions, Feed cards, For You ideas, alerts. Settings of one channel are named `<name>@<channel ID>` (`readMine`, `writeMine` in `server/settings.ts`).
+- **First visit** without a channel: `/` sends the email on to Google once, with that email filled in. After a cancel, pages about my channel show the card "Connect your channel"; Keywords, Videos, Shorts, Channels and Most Viewed work without a channel.
+- **Right after connecting** the first videos and counts are read before the page opens; topics and ideas follow in the background (up to 10 searches).
+- **Topics without AI:** the tags of my videos, then pairs of words that at least 2 titles share. The owner's AI finds better ones later; a member's channel keeps these.
+- **What was there** went to the channel it was made for. **The Google connection stayed with Deks Clips' channel, not with an email:** nothing in the database says for sure who made it, and a guess could give somebody a channel that isn't theirs. The jobs go on using it. Each account connects once by itself, then it is that account's.
+- **Not as the ticket said:** nothing.
+- **Tests:** `test/accounts.test.ts` (made-up accounts and channels side by side, also on two server processes; every way into somebody else's channel is tried with its real IDs), `test/migrations.test.ts` (023 on data like the live one), `test/web-imports.test.ts` (the web app must not import server code that needs Node.js: the page would stay blank, and no other check notices).
+- **Not checked:** two real Google accounts on the live site. That needs the owner's own sign-ins and consent (`docs/HANDOFF.md`, "Waiting for the owner").

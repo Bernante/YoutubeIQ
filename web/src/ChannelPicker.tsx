@@ -10,9 +10,9 @@ export const MINE = '#2fe0a0';
 /** What can be tracked without a search: an address, @handle or channel ID. */
 const EXACT = /^(@|https?:|www\.|(m\.)?youtube\.com|UC[\w-]{22}$)/i;
 
-/** "Compare channels": find or track a channel, and tick the ones to compare. Members compare; only the owner changes the list. */
-export function ChannelPicker({ mine, others, selected, select, reload, close, isOwner }: {
-  mine: Channel | undefined; others: Channel[]; selected: string[]; select: (ids: string[]) => void; reload: () => void; close: () => void; isOwner: boolean;
+/** "Compare channels": find or track a channel, and tick the ones to compare. */
+export function ChannelPicker({ mine, others, selected, select, reload, close }: {
+  mine: Channel | undefined; others: Channel[]; selected: string[]; select: (ids: string[]) => void; reload: () => void; close: () => void;
 }) {
   const [input, setInput] = useState('');
   const [bulk, setBulk] = useState(false);
@@ -66,27 +66,25 @@ export function ChannelPicker({ mine, others, selected, select, reload, close, i
 
   return (
     <div className="picker" role="dialog" aria-label="Compare channels">
-      {isOwner ? (
-        <form className="add-form" onSubmit={submit}>
-          {bulk ? (
-            <textarea autoFocus value={input} onChange={(e) => setInput(e.target.value)} rows={5} aria-label="Channels, one per line" placeholder={'One channel per line:\n@nateherk\nhttps://www.youtube.com/@KevinStratvert'} />
-          ) : (
-            <label className="input-box">
-              <input autoFocus value={input} onChange={(e) => { setInput(e.target.value); setName(null); }} aria-label="Find or track a channel" placeholder="Find or track a channel" title={`Name, address, @handle or ID. A name searches YouTube: ${SEARCH_COST}`} />
-              <button className="icon-btn" disabled={busy} aria-label="Search"><Search size={16} aria-hidden /></button>
-            </label>
-          )}
-          <div className="add-actions">
-            {bulk && <button className="btn btn--primary" disabled={busy || !input.trim()}>{busy ? 'Adding…' : 'Add all'}</button>}
-            <button type="button" className="link-btn" onClick={() => { setBulk(!bulk); setName(null); setNotice(null); }}>{bulk ? 'Add one' : 'Add many'}</button>
-            <button type="button" className="link-btn" aria-expanded={suggest} onClick={() => { setSuggest(!suggest); setName(null); }}>Suggested competitors</button>
-          </div>
-        </form>
-      ) : <p className="hint">Only the owner can add or remove competitors.</p>}
+      <form className="add-form" onSubmit={submit}>
+        {bulk ? (
+          <textarea autoFocus value={input} onChange={(e) => setInput(e.target.value)} rows={5} aria-label="Channels, one per line" placeholder={'One channel per line:\n@nateherk\nhttps://www.youtube.com/@KevinStratvert'} />
+        ) : (
+          <label className="input-box">
+            <input autoFocus value={input} onChange={(e) => { setInput(e.target.value); setName(null); }} aria-label="Find or track a channel" placeholder="Find or track a channel" title={`Name, address, @handle or ID. A name searches YouTube: ${SEARCH_COST}`} />
+            <button className="icon-btn" disabled={busy} aria-label="Search"><Search size={16} aria-hidden /></button>
+          </label>
+        )}
+        <div className="add-actions">
+          {bulk && <button className="btn btn--primary" disabled={busy || !input.trim()}>{busy ? 'Adding…' : 'Add all'}</button>}
+          <button type="button" className="link-btn" onClick={() => { setBulk(!bulk); setName(null); setNotice(null); }}>{bulk ? 'Add one' : 'Add many'}</button>
+          <button type="button" className="link-btn" aria-expanded={suggest} onClick={() => { setSuggest(!suggest); setName(null); }}>Suggested competitors</button>
+        </div>
+      </form>
       {notice && <p className={'notice notice--' + notice.kind} role="status">{notice.text}</p>}
-      {name && <div className="found-channels"><ChannelResults path={'/api/channels/search?q=' + encodeURIComponent(name)} canTrack={isOwner} onTracked={reload}
+      {name && <div className="found-channels"><ChannelResults path={'/api/channels/search?q=' + encodeURIComponent(name)} onTracked={reload}
         hint={(d) => `${d.channels.length} channels for "${name}"`} empty={() => 'YouTube found no channels for this name.'} /></div>}
-      {suggest && <div className="found-channels"><Suggestions canTrack={isOwner} onTracked={reload} /></div>}
+      {suggest && <div className="found-channels"><Suggestions onTracked={reload} /></div>}
       <div className="picker-head">
         <strong>Comparing {selected.length + 1} {selected.length ? 'channels' : 'channel'}</strong>
         <button className="link-btn" disabled={selected.length === others.length} onClick={() => select(others.map((c) => c.id))}>Select all</button>
@@ -105,7 +103,7 @@ export function ChannelPicker({ mine, others, selected, select, reload, close, i
               <a className="menu-item" href={competitorsLink({ versus: c.id })} onClick={close}><GitCompareArrows size={14} aria-hidden /> Compare with my channel</a>
               <a className="menu-item" href={`https://www.youtube.com/channel/${c.id}`} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden /> View channel on YouTube</a>
               <a className="menu-item" href={`/api/channels/${c.id}/tags.csv`} download><Download size={14} aria-hidden /> Export tags (CSV)</a>
-              {isOwner && <button className="menu-item" onClick={() => remove(c)}><Trash2 size={14} aria-hidden /> Untrack competitor</button>}
+              <button className="menu-item" onClick={() => remove(c)}><Trash2 size={14} aria-hidden /> Untrack competitor</button>
             </details>
           </li>
         ))}

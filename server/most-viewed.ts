@@ -1,9 +1,10 @@
 import { InputError } from './channels.ts';
 import { adTagged, likelyAd, matches, parseFilters, type OutlierFilters } from './outliers.ts';
 import { normalize } from './keywords.ts';
+import type { ForYou } from './for-you.ts';
 import type { createOutlierSearch } from './outlier-search.ts';
 import type { Searches } from './searches.ts';
-import { readSetting, writeSetting } from './settings.ts';
+import { readMine, writeMine } from './settings.ts';
 import type { Queries, Store } from './store.ts';
 import { isShort, vph, type Tracker } from './tracker.ts';
 import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
@@ -13,8 +14,8 @@ const DAY = 86_400_000;
 /** YouTube's categories we pull next to the chart of everything: Science & Technology and Entertainment (DECISIONS #11). */
 const CATEGORIES = ['28', '24'] as const;
 export type ChartCategory = 'all' | (typeof CATEGORIES)[number];
-/** Our niche (AI agents and Claude tools for non-coders) until the owner changes it in settings. */
-const DEFAULT_NICHE = ['ai', 'ai agent', 'ai agents', 'claude', 'chatgpt', 'gpt', 'gemini', 'openai', 'anthropic', 'automation'];
+/** Setting: my channel's niche keywords; not set: its topics. */
+const NICHE = 'niche_keywords';
 const MAX_NICHE = 50;
 const PERIOD_DAYS = { '48h': 2, '7d': 7, '30d': 30 } as const;
 const SORTS = ['vph', 'views', 'score'] as const;
@@ -54,7 +55,7 @@ function matchesNiche(video: { title: string; tags: string[] }, keywords: string
 
 /** YouTube's US popular charts, ranked by views per hour (A3). */
 export function createMostViewed(deps: {
-  store: Store; youtube: YouTube; tracker: Tracker; searches: Searches; outlierSearch: ReturnType<typeof createOutlierSearch>; now: () => Date;
+  store: Store; youtube: YouTube; tracker: Tracker; searches: Searches; outlierSearch: ReturnType<typeof createOutlierSearch>; topics: ForYou['topics']; now: () => Date;
 }) {
   const { store, youtube, tracker } = deps;
 
@@ -123,7 +124,7 @@ export function createMostViewed(deps: {
   }
 
   async function nicheKeywords(): Promise<string[]> {
-    return (await readSetting<string[]>(store, 'niche_keywords')) ?? DEFAULT_NICHE;
+    return (await readMine<string[]>(store, NICHE)) ?? (await deps.topics()).topics.map(normalize);
   }
 
   async function setNicheKeywords(input: unknown): Promise<string[]> {
@@ -131,7 +132,7 @@ export function createMostViewed(deps: {
     const keywords = [...new Set(input.map(normalize).filter(Boolean))];
     if (!keywords.length) throw new InputError('Keep at least one niche keyword.');
     if (keywords.length > MAX_NICHE) throw new InputError(`Use at most ${MAX_NICHE} niche keywords.`);
-    await writeSetting(store, 'niche_keywords', keywords);
+    await writeMine(store, NICHE, keywords);
     return keywords;
   }
 
@@ -184,7 +185,7 @@ export function createMostViewed(deps: {
     const rows = await store.all<ChartRow>('SELECT v.*, c.subscribers FROM chart_videos v LEFT JOIN chart_channels c ON c.id = v.channel_id');
     const fastest = rows.map(toVideo).filter(wanted(query)).sort(by('vph')).slice(0, TRENDING);
     const usual = await usualViews(fastest.map((v) => v.id), kind);
-    const stored = await tracker.storedIds();
+    const stored = await tracker.followedIds();
     const videos = fastest.map((v) => {
       const views = usual.get(v.id);
       return { ...v, tracked: stored.has(v.id), outlierScore: views && !v.likelyAd ? Math.round((v.views / views) * 100) / 100 : null };

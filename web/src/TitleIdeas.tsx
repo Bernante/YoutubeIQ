@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Sparkles, X } from 'lucide-react';
 import type { JobView } from '../../server/ai-jobs.ts';
 import type { TitlesAnswer } from '../../server/ai-tools.ts';
-import { DAILY_LIMIT } from '../../server/quota.ts';
-import { SEARCH_LIMIT } from '../../server/searches.ts';
+import { DAILY_LIMIT, SEARCH_LIMIT } from '../../server/quota.ts';
 import type { Details } from '../../server/video-text.ts';
 import { AiJobStatus } from './AiJob.tsx';
 import { api, quotaChanged } from './api.ts';
@@ -70,7 +69,7 @@ export function TitleIdeas({ id, hidden, draft, phrase, onPhrase, canEdit, onPic
         <input value={phrase} maxLength={100} onChange={(e) => onPhrase(e.target.value)} placeholder="What people type to find this video" />
       </label>
       <button className="btn btn--ghost" disabled={busy || !canEdit} onClick={() => ask()}><Sparkles size={16} aria-hidden /> {asking ? 'Asking…' : !jobs ? 'Looking for earlier ideas…' : ideas.length ? 'Get other ideas' : 'Get title ideas'}</button>
-      <p className="hint">Written by Claude on your laptop. The first time costs up to 1 of today's {SEARCH_LIMIT} searches and about 500 of {DAILY_LIMIT.toLocaleString('en-US')} YouTube units, half of them for the captions; more ideas within 24 hours cost about 5 units.</p>
+      <p className="hint">Written by the AI, normally Claude on your laptop. The first time costs up to 1 of today's {SEARCH_LIMIT} searches and about 500 of {DAILY_LIMIT.toLocaleString('en-US')} YouTube units, half of them for the captions; more ideas within 24 hours cost about 5 units.</p>
       {failed && <p className="notice notice--error" role="alert">{failed}</p>}
       {followed && followed.state !== 'done' && <AiJobStatus key={followed.id} job={followed} onEnd={ended} />}
       {open && <p className="hint">You can close this video meanwhile: the ideas will be here when you open it again. Your title's score above needs no AI.</p>}
