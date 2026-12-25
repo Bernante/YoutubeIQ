@@ -4,14 +4,15 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
+- 2026-12-25: your-channel 15 is live (merge `MERGE`): **each signed-in account sees its own channel**, with its own competitors, keywords, topics, drafts, cards and alerts. Details: "Built" in `tickets/your-channel/issues/15-each-account-sees-its-own-channel.md`; rules: DECISIONS #48. Not checked: two real Google accounts on the live site (needs the owner, see "Waiting for the owner").
+- **For every new feature about a channel:** `myChannel()` / `myId()` from `server/accounts.ts` in each query, a `channel_id` in each new table (add it to `OF_CHANNEL` only if data from before accounts can be in it), settings through `readMine` / `writeMine`, jobs through `everyChannel` in `server/jobs.ts`, private rows through `connectedSql`. No route needs `OWNER_ONLY` because it changes a channel; only what belongs to the whole app does. Add it to the side-by-side tests in `test/accounts.test.ts`.
+- **The web app may import from `server/` only files that need nothing of Node.js.** Else every page stays blank, while the types, the build and all other tests pass. `test/web-imports.test.ts` checks it.
+- Old tables `saved_keywords`, `analytics_connection` and the columns `kept_for` are no longer read.
 - 2026-12-25: your-channel 13 is live (merge `dc46e59`): **Comments** under More tools: what viewers wrote, filters, saved comments, templates, and replying to one or several. Details and routes: "Built" in `tickets/your-channel/issues/13-comments-inbox.md`; rules: DECISIONS #47. Not checked: the page on the live site itself, because it needs a sign-in, and a reply with the real YouTube (stand-in only; it needs the owner's own click, see "Waiting for the owner").
 - **A reply is public.** No session ever posts, changes or deletes a real comment: test writes only with `test/fake-comments.ts`. Any other feature that replies (ai-tools 12, extension) must go through `POST /api/comments/<id>/reply`, which keeps a reply from going out twice.
-- For your-channel 15: `saved_comments` and `reply_templates` already carry `channel_id` (from `channels.mine()`), so they follow the channel by themselves. `sent_replies` goes by comment and needs nothing. `POST` and `DELETE` under `/api/comments/` are in `OWNER_ONLY`.
 - 2026-12-25: your-channel 12 is live (merge `22993c8`): **Year in Review** under More tools, with the year as slides that can be saved as pictures and the channel's journey (first video, first 100, 1,000 and 10,000 views, best days). Details: "Built" in `tickets/your-channel/issues/12-year-in-review-and-channel-journey.md`; rules: DECISIONS #46. Not checked: the page on the live site itself, because it needs a sign-in, and the year's numbers from the real Google (stand-in only).
-- **My channel on the live site is Deks Clips**, connected by the owner on 2026-12-25 at 22:05 Manila time (looked up read-only).
 - **The first live daily job with the Feed's cards ran and was ok:** 2026-12-25, 07:24 to 07:32 Manila time, 34 units, 3 new cards (weekly recap, missing details, suggested competitors), no card failed. No trending keyword card yet, which is right: it needs more nightly counts. All hourly runs since the Feed went live were ok too. The cards that need the Google connection were not made, because there is none.
-- **Next: row 23 of `tickets/ORDER.md`, ai-tools 02** (AI titles for my videos): `tickets/ai-tools/issues/02-ai-titles-for-my-videos.md`. your-channel 15 (next line) changes many files at the same time: two builds must not reach `main` at once.
-- **your-channel 15 is being built in a session of its own** (asked by the owner on 2026-12-25): the channel and all its features follow the signed-in account. It changes `server/channels.ts`, `analytics.ts`, `app.ts`, the jobs and most lists, and takes the next free migration and decision numbers after your-channel 13's. The owner confirmed that ticket 14 works live: Deks Clips shows.
+- **Next: row 23 of `tickets/ORDER.md`, ai-tools 02** (AI titles for my videos): `tickets/ai-tools/issues/02-ai-titles-for-my-videos.md`.
 - 2026-12-25: your-channel 14 is live (merge `17fbec4`): the channel picked at Google in Channel Settings is my channel from then on, and switching back brings its drafts, topics and Feed cards back. Until one is connected it stays Agent Desk. For code about my channel use `channels.own()` / `channels.mine()`, and `unlessSwitched` around anything read for a private cache. Details: "Built" in `tickets/your-channel/issues/14-my-channel-is-the-one-i-connect.md`; rules: DECISIONS #45. The owner made the switch to Deks Clips with the real Google on the same day.
 - GitHub's check runs one at a time for all branches that are not `main`, so a push to another branch can drop a waiting check: "cancelled" after a few seconds is not a failure, `gh run rerun <id>` starts it again.
 - For any page that looks back over my channel: `createLife` in `server/life.ts` (every day since the channel was made, my public videos, `asMe` for reports with the reason when there are none). For another picture to save: `blank` and `saveCanvas` in `web/src/win.ts`.
@@ -72,7 +73,7 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 - Live site: https://youtube-iq-azure.vercel.app (Vercel project `youtube-iq`). A push to `main` goes live after the GitHub check `check`. Every pushed branch gets a preview.
 - `gh` is at `C:\Program Files\GitHub CLI`. Settings are in the gitignored `server.env`; never print them. The live database is `DATABASE_URL_PRODUCTION` there, the preview one `DATABASE_URL_PREVIEW`; `npm run migrate` reads `DATABASE_URL`. In Git Bash put `MSYS_NO_PATHCONV=1` before `vercel curl "/api/..."`, or the path gets rewritten.
-- Next database migration number: 023 (promised to your-channel 15, with DECISIONS #48; look at its branch first). Run it on the preview database first, then on the live one before merging. Migrations only add.
+- Next database migration number: 025, next decision: #49. Run it on the preview database first, then on the live one before merging. Migrations only add.
 - Tests: 4 shards with `--test-concurrency=1`. More at once runs the laptop out of memory and gives false failures.
 - YouTube searches: 100 a day, counted apart from the 10,000 units (1 each). The live site and a local app with the same key share Google's real limit but not our counter.
 - The databases are reached through Supabase's pooler, which shares connections: a plain `SET` stays on for the next program. For a read-only look use `BEGIN READ ONLY` ... `COMMIT`, never `SET default_transaction_read_only`: on 2026-12-23 that made the live daily job fail once (run again the same hour, see the Jobs log on GitHub).
@@ -82,6 +83,14 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 ## Waiting for the owner
 
 Nothing blocks the next ticket.
+
+- **Connect each of your channels once** (new since your-channel 15; every account now has its own channel, so nothing shows until you did this):
+  1. Open https://console.cloud.google.com/auth/audience and pick the youtubeIQ project at the top. Under **Test users** both Google accounts must be listed (the one of Deks Clips and the one of Agent Desk). If one is missing: **Add users**, type its email, **Save**. Google lets nobody else in while the app is in "Testing".
+  2. Open the live site and sign in with the account of the first channel. You go straight on to Google. Pick the channel, tick every box, click **Continue**. If Google says it hasn't verified this app, click **Continue** (it is your own app).
+  3. You are back in youtubeIQ, on the Feed of that channel. Its competitors, keywords and topics from before are there.
+  4. Log out (account menu, bottom left), sign in with the account of the other channel, and do the same. Or use a second browser and look at both at the same time.
+  5. Clicked **Cancel** at Google? Open any page and click **Connect your YouTube channel**.
+  - An account that may not sign in to youtubeIQ yet has to be added to `ALLOWED_EMAILS` in the Vercel settings first.
 
 - **Turn on the AI on your laptop** (once; it uses your own Claude plan). Until then AI jobs on the live site wait.
   1. Open PowerShell and run these two lines, one after the other:
@@ -98,7 +107,6 @@ Nothing blocks the next ticket.
   3. On the live site open the account menu (bottom left) > **Account Settings**. **AI on your laptop** says **On** within a minute.
   - To turn it off again: `npm run ai-worker:remove` in the same folder.
 
-- **Top Search Terms** needs the channel connected to Google. If the page asks for it, click **Connect your YouTube channel** and sign in. While the Google app is in "Testing", Google ends this connection after 7 days.
 - **Uploading and changing videos from youtubeIQ, private, unlisted and scheduled videos, and own captions** need a wider Google permission. The app is ready for it since 2026-12-23. Step 1 only tells Google about the permission; without it, step 2 works too but Google may show an extra warning.
   1. Open https://console.cloud.google.com/auth/scopes and pick the youtubeIQ project at the top. Click **Add or remove scopes**. In the box **Manually add scopes** paste `https://www.googleapis.com/auth/youtube.force-ssl`, click **Add to table**, then **Update**, then **Save**.
   2. Open the live site > account menu (bottom left) > **Channel Settings** > **Re-authenticate**. Pick the Google account, then the channel you want to see in youtubeIQ.

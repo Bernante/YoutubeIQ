@@ -106,7 +106,7 @@ export function createFeed(deps: {
 
   /** What an open card about video `id` says is still missing; nothing any more: the card is done. */
   const recheck = (id: string, fixes: Fix[]) => (fixes.length
-    ? store.run("UPDATE feed_cards SET data = (data::jsonb || $1::jsonb)::text WHERE channel_id = $2 AND event = $3 AND data <> '{}'", [JSON.stringify({ fixes }), myId(), 'details:' + id])
+    ? store.run("UPDATE feed_cards SET data = (data::jsonb || $1::text::jsonb)::text WHERE channel_id = $2 AND event = $3 AND data <> '{}'", [JSON.stringify({ fixes }), myId(), 'details:' + id])
     : store.run('UPDATE feed_cards SET dismissed_at = $1 WHERE channel_id = $2 AND event = $3 AND dismissed_at IS NULL', [deps.now().toISOString(), myId(), 'details:' + id]));
 
   /** One of my videos a day with few tags or a short description, the newest first. */

@@ -68,7 +68,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Reviews | Same | ai-tools 14 |
 | Thumbnails page | Own data | page: thumbnails-video 03; no free source of AI-made pictures (DECISIONS #31) |
 | YT preview | Same | thumbnails-video 02 |
-| Channel settings (connect the channel once) | Own data | built (own-data 02): the channel and its one Google connection: connect, re-authenticate, remove; also a card in Account Settings. One channel at a time, the one picked at Google (DECISIONS #45), so no Add Channel. your-channel 01: what the connection may do, when it runs out, and the permission for private videos, captions and publishing |
+| Channel settings (connect the channel once) | Own data | built (own-data 02): the channel and its one Google connection: connect, re-authenticate, remove; also a card in Account Settings. Each signed-in account has its own channel, the one picked at Google (your-channel 15, DECISIONS #48), so no Add Channel. your-channel 01: what the connection may do, when it runs out, and the permission for private videos, captions and publishing |
 | Shared sidebar (every page in this section) | Own data | built; since own-data 02 without Upgrade, Learn and Subscribers, and the foot shows who is signed in |
 | AI Coach chat | Own data | ai-tools 08 |
 | AI Coach modes (Regular, Deep thinking, MAX) | Own data | ai-tools 08 |
@@ -104,7 +104,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Email Preferences | Dropped | own-data 02: tab removed. Alerts go to Telegram |
 | MCP settings | Same | ai-tools 15 |
 | Slack integration | Own data | built (Telegram), rest ai-tools 15 |
-| Team settings and Teams setup | Own data | built (owner + members); the owner sees the list in Account Settings (own-data 02) |
+| Team settings and Teams setup | Own data | built (owner + members); the owner sees the list in Account Settings (own-data 02). Everybody manages their own channel (your-channel 15) |
 | Admin settings and MCN dashboard | Dropped | own-data 02: old links open Account Settings |
 | Coaching plans and checkout | Dropped | own-data 02: page removed |
 | 1-on-1 human coaching | Dropped | own-data 02: page removed |
