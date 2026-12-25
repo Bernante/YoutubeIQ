@@ -31,8 +31,8 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Trending Keyword card | Own data | data: keyword-extras 03 (`/api/keywords/trending`): the followed keyword whose views per hour grew most in 7 days, with score, growth and line; card on the Feed (your-channel 10) |
 | Other feed card types | Own data | built (your-channel 10): competitor breakout, missing tags or short description, top search terms, views from related videos, weekly recap |
 | Race to 4K | Own data (progress bar yes; the contest is theirs) | built as page Milestones (your-channel 09): both steps of YouTube's Partner Program with YouTube's own limits, those from 1 February 2027 too, and a date at the pace of the last 28 days; no contest, leaderboard or prizes |
-| 2026 Wrapped | Own data (from your own Analytics) | your-channel 12 |
-| YouTube Journey | Same | your-channel 12 |
+| 2026 Wrapped | Own data (from your own Analytics) | built as page Year in Review (your-channel 12, `/api/year`): slides for views, watch time, subscribers, best video, best month and uploads, each to save as a picture; no share page and no "made with vidIQ" slides |
+| YouTube Journey | Same | built (your-channel 12) on Year in Review: first video, first 100, 1,000 and 10,000 views, best days; vidIQ itself has only the address, no page |
 | Daily Video Ideas | Own data | ai-tools 06 |
 | Scheduled | Own data | ai-tools 11 |
 | Content Calendar | Same | built (your-channel 05): month, week, day and board (Idea, Draft, Scheduled, Published), status filter, Today, month picker; drag to plan, a scheduled video moves on YouTube after a confirm; a list per day on a phone. No posting goals or AI hook |

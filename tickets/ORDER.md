@@ -34,7 +34,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 18 | Your channel | [Milestones and Partner Program progress](your-channel/issues/09-milestones-and-partner-program-progress.md) | done |
 | 19 | Your channel | [Suggested competitors and quick track](your-channel/issues/11-suggested-competitors-and-quick-track.md) | done |
 | 20 | Your channel | [Feed as the home page](your-channel/issues/10-feed-as-the-home-page.md) | done |
-| 21 | Your channel | [Year in review and channel journey](your-channel/issues/12-year-in-review-and-channel-journey.md) | to do |
+| 21 | Your channel | [Year in review and channel journey](your-channel/issues/12-year-in-review-and-channel-journey.md) | done |
 | 22 | Your channel | [Comments inbox](your-channel/issues/13-comments-inbox.md) | to do |
 | 23 | AI tools | [AI titles for my videos](ai-tools/issues/02-ai-titles-for-my-videos.md) | to do |
 | 24 | AI tools | [AI descriptions, tags, chapters and risk words](ai-tools/issues/03-ai-descriptions-tags-chapters-and-risk-words.md) | to do |
