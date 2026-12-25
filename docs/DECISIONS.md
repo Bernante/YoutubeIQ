@@ -119,6 +119,14 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Private data goes with its connection** (as in your-channel 01), also at a switch: private texts, captions, uploads under way.
    - **Every box at Google is needed now:** without "manage your videos" Google doesn't say which channel was picked, and numbers of one channel could show under the name of another.
 
+46. **Year in Review and channel journey (2026-12-25, your-channel 12, adds to #31):**
+   - **The year's numbers** are YouTube Analytics' own, day by day over the channel's whole life, never our 30-day store. So a year is YouTube's, in Pacific time, up to the last day it has counted, and each slide says from when to when. Uploads are the videos that are public now, by their day in Manila (#42).
+   - **What isn't known has no slide**, and the page says why in words. An empty year shows real zeros, and no best video or best month.
+   - **Best video:** the most views within that year, among my public videos. When a private, unlisted or deleted one had more, the page says so without naming it.
+   - **Journey:** the first public video, the first 100, 1,000 and 10,000 views of the whole channel with the days Milestones shows (later firsts once they are reached), and the best days: one for every 7 days with views, at most 3, because of a few days nearly all would be "best".
+   - **A slide is drawn once,** as the picture that gets saved (4:5). Nothing is posted, and there is no share page or link like vidIQ's.
+   - In January the page opens on the year before.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

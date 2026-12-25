@@ -196,10 +196,7 @@ export function createChannelAudit(deps: {
       const info = await youtube.getChannel(ref);
       if (!info) throw new ChannelNotFoundError(`Channel not found: ${input || 'your own'}`);
       const { uploadsPlaylist, ...channel } = info;
-      const { uploads, next } = await youtube.getUploadsPage(uploadsPlaylist).catch((err) => {
-        if (err instanceof YouTubeError && err.status === 404) return { uploads: [], next: undefined }; // a channel that never uploaded has no list
-        throw err;
-      });
+      const { uploads, next } = await youtube.getUploadsPage(uploadsPlaylist);
       const videos = (await youtube.getVideos(uploads.map((u) => u.videoId))).filter((v) => v.visibility === 'public').map(facts)
         .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
       return { made: { channel, videos, more: Boolean(next), updatedAt: deps.now().toISOString() }, keep: [key, KEPT + channel.id, byHandle(channel.handle)] };

@@ -20,7 +20,9 @@ import { createGroq } from './groq.ts';
 import { createJobs } from './jobs.ts';
 import { createKeywords } from './keywords.ts';
 import { createLiveStats } from './live-stats.ts';
+import { createLife } from './life.ts';
 import { createMilestones } from './milestones.ts';
+import { createYearInReview } from './year.ts';
 import { createMyChannel } from './my-channel.ts';
 import { createMostViewed, parseMostViewedQuery } from './most-viewed.ts';
 import { createOptimize } from './optimize.ts';
@@ -203,7 +205,9 @@ export function createApp(deps: AppDeps) {
   const audit = createChannelAudit({ store, youtube, channels, searches, analytics, myChannel, now: deps.now });
   const postingTimes = createPostingTimes({ store, channels, tracker, searches, analytics, myChannel, now: deps.now });
   const liveStats = createLiveStats({ store, youtube, channels, searches, analytics, myChannel, quota, stopAt: quotaWarnLevel(deps.env), now: deps.now });
-  const milestones = createMilestones({ youtube, channels, searches, analytics, optimize, liveStats, now: deps.now });
+  const life = createLife({ youtube, channels, searches, analytics, optimize, now: deps.now });
+  const milestones = createMilestones({ life, channels, liveStats, now: deps.now });
+  const yearInReview = createYearInReview({ life, milestones, now: deps.now });
   const videoEditor = createVideoEditor({ store, analytics, myChannel, myYoutube, optimize, audit, fetch: deps.fetch, now: deps.now });
   const drafts = createDrafts({ store, env: deps.env, analytics, channels, myYoutube, optimize, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
@@ -336,6 +340,7 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'POST' && path === '/api/settings/live-stats') return sendJson(res, 200, await liveStats.setDisplay(await readJson(req)));
     if (req.method === 'GET' && path === '/api/best-time') return sendJson(res, 200, await postingTimes.read()); // the extension reads it too
     if (req.method === 'GET' && path === '/api/milestones') return sendJson(res, 200, await milestones.read()); // the Feed and the extension read it too
+    if (req.method === 'GET' && path === '/api/year') return sendJson(res, 200, await yearInReview.read(url.searchParams));
     if (req.method === 'GET' && path === '/api/feed') return sendJson(res, 200, await feed.read()); // the extension reads it too
     const card = (req.method === 'POST' || req.method === 'DELETE') && path.match(/^\/api\/feed\/cards\/(\d{1,15})\/dismissed$/);
     if (card) {

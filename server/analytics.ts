@@ -201,7 +201,6 @@ export function createAnalytics(deps: {
           reminded_at = NULL, client = excluded.client, scopes = excluded.scopes`,
       [saved, deps.now().toISOString(), activeClient, scopes.join(' ')]);
       await clearCache(tx);
-      await tx.run("DELETE FROM keyword_cache WHERE cache_key LIKE 'milestones:channel%'");
     });
     remember(saved, body);
     redirect(res, BACK, [clearState]);

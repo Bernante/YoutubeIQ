@@ -902,6 +902,25 @@ button.best-cell { cursor: pointer; }
 @media (max-width: 1100px) { .miles-kinds { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 767px) { .miles-tiers, .miles-kinds { grid-template-columns: 1fr; } }
 
+/* Year in Review: slides to swipe through, and the channel's firsts as a line of stops. */
+.year .card { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.year .card-head { flex-wrap: wrap; margin: 0; }
+.year-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.year-tools .segmented button { cursor: pointer; }
+.year-tools .btn { width: 36px; justify-content: center; padding: 0; }
+.year-said:empty { display: none; }
+.year-slides { display: flex; gap: 16px; margin: 0; padding: 4px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; list-style: none; }
+.year-slides li { flex: 0 0 min(320px, 100%); display: flex; flex-direction: column; align-items: center; gap: 12px; padding-bottom: 8px; scroll-snap-align: start; }
+.year-slides canvas { display: block; width: 100%; height: auto; border-radius: 16px; }
+.year-stops { margin: 0; padding: 0; list-style: none; }
+.year-stops li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 0 20px 28px; overflow-wrap: anywhere; }
+.year-stops li::before { content: ''; position: absolute; left: 0; top: 2px; width: 12px; height: 12px; border: 2px solid var(--muted); border-radius: 50%; }
+.year-stops li.done::before { border-color: var(--accent); background: var(--accent); }
+.year-stops li:not(:last-child)::after { content: ''; position: absolute; left: 7px; top: 20px; bottom: 0; width: 2px; background: var(--line); }
+.year-stops li:not(.done) strong { color: var(--muted); }
+@media (max-width: 720px) { .year-slides li { flex-basis: 100%; } }
+@media (prefers-reduced-motion: reduce) { .year-slides { scroll-behavior: auto; } }
+
 /* Competitors: a link that adds a channel, me against one, suggestions with their reason. */
 .competitors .dialog--small { width: 460px; }
 .add-channel { display: flex; align-items: center; gap: 16px; margin: 0 0 12px; }

@@ -208,7 +208,10 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
 
   /** One page of 50 uploads, newest first; `next` asks for the page after it. */
   async function getUploadsPage(playlistId: string, pageToken?: string): Promise<{ uploads: Upload[]; next?: string }> {
-    const body = await call('playlistItems', { part: 'contentDetails', maxResults: '50', playlistId, ...(pageToken ? { pageToken } : {}) }, 1);
+    const body = await call('playlistItems', { part: 'contentDetails', maxResults: '50', playlistId, ...(pageToken ? { pageToken } : {}) }, 1).catch((err) => {
+      if (err instanceof YouTubeError && err.status === 404 && !pageToken) return null; // a channel that never uploaded has no list
+      throw err;
+    });
     return {
       uploads: (body?.items ?? []).map((i: any) => ({ videoId: i.contentDetails.videoId, publishedAt: i.contentDetails.videoPublishedAt ?? null })),
       next: body?.nextPageToken,

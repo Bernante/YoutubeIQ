@@ -1,18 +1,13 @@
-import { PRIVATE_CACHE, type Analytics, type ReportQuery } from './analytics.ts';
-import { unread } from './channel-audit.ts';
-import { ChannelNotFoundError, type Channels } from './channels.ts';
+import type { Channels } from './channels.ts';
+import type { Life, LifeDay } from './life.ts';
 import type { createLiveStats } from './live-stats.ts';
-import { LATE_DAYS, table } from './my-channel.ts';
-import type { MyVideos, Optimize } from './optimize.ts';
+import { LATE_DAYS } from './my-channel.ts';
 import { pacificDay } from './pacific.ts';
-import type { Searches } from './searches.ts';
-import { NoAccessError, type YouTube } from './youtube.ts';
 
-const DAY = 86_400_000, KEEP = 6 * 3_600_000;
+const DAY = 86_400_000;
 const PACE_DAYS = 28, HOURS_DAYS = 365, SHORTS_DAYS = 90, UPLOAD_DAYS = 90;
 const MIN_GAINED = 10; // fewer new subscribers are chance
 const MIN_DAYS = 7; // of the 28 with something watched: one good day is no pace
-const LIST_AGE = 26 * 3_600_000; // the daily job reads my videos anew, but only while my channel is followed
 const FAR_DAYS = 730; // a date further away says nothing
 const PER_REPORT = 100; // videos: YouTube refuses more than 50,000 videos x days
 
@@ -48,9 +43,8 @@ const KINDS = {
 } as const;
 type Kind = keyof typeof KINDS;
 type Counted = Exclude<Kind, 'uploads'>;
-const ADDS: Record<Counted, (row: Record<string, string | number | null>) => number> = {
-  subscribers: (r) => Number(r.subscribersGained ?? 0) - Number(r.subscribersLost ?? 0), views: (r) => Number(r.views ?? 0),
-  likes: (r) => Number(r.likes ?? 0), hours: (r) => Number(r.estimatedMinutesWatched ?? 0) / 60, comments: (r) => Number(r.comments ?? 0),
+const ADDS: Record<Counted, (day: LifeDay) => number> = {
+  subscribers: (d) => d.gained - d.lost, views: (d) => d.views, likes: (d) => d.likes, hours: (d) => d.minutes / 60, comments: (d) => d.comments,
 };
 /** The highest total there ever was, the total now, and the day each step was passed. */
 type History = { top: number; total: number; on: Record<number, string> };
@@ -63,7 +57,7 @@ const text = (day: string) => new Date(day + 'T00:00Z').toLocaleDateString('en-U
 export const manilaDay = (iso: string) => new Date(Date.parse(iso) + 8 * 3_600_000).toISOString().slice(0, 10);
 const sum = (all: number[]) => all.reduce((a, b) => a + b, 0);
 /** Rounded down, so 3,999.9 hours never look like 4,000. */
-const down = (x: number) => (x < 100 ? Math.floor(x * 10 + 1e-6) / 10 : Math.floor(x + 1e-6));
+export const down = (x: number) => (x < 100 ? Math.floor(x * 10 + 1e-6) / 10 : Math.floor(x + 1e-6));
 const limitOn = (limits: Limit, day: string) => limits.findLast(([from]) => from <= day)![1];
 
 function judge(key: NeedKey, limits: Limit, today: string, now: number | null, pace: Pace): Need {
@@ -113,35 +107,8 @@ function passed(days: { day: string; total: number }[], counts: boolean): Record
 }
 
 /** How far my channel is from YouTube's Partner Program, and the milestones it has passed (DECISIONS #42). */
-export function createMilestones(deps: {
-  youtube: YouTube; channels: Channels; searches: Searches; analytics: Analytics; optimize: Optimize; liveStats: ReturnType<typeof createLiveStats>; now: () => Date;
-}) {
-  const { channels, searches, analytics } = deps;
-  /** Kept for 6 hours: YouTube Analytics counts once a day. */
-  const kept = <T extends { updatedAt: string }>(name: string, make: () => Promise<T>) => searches.once(`${name}:${Math.floor(deps.now().getTime() / KEEP)}`, make);
-
-  /** What only my connection gives, or why it isn't there. */
-  async function asMe<T extends object>(name: string, make: () => Promise<T>): Promise<T | { why: string; off?: true }> {
-    const off = (reconnect?: true) => ({ off: true as const, why: `${reconnect ? 'The Google connection of your channel no longer works' : 'Your channel is not connected to Google'}: these numbers and days come from YouTube Analytics. The owner can connect it in Channel Settings.` });
-    const state = await analytics.connection();
-    if (!state.connected) return off(state.reconnect);
-    try {
-      return await kept(`${PRIVATE_CACHE}milestones:${name}`, async () => {
-        const made = await make();
-        if (!(await analytics.connection()).connected) throw new NoAccessError(); // removed meanwhile: keep nothing
-        return { ...made, updatedAt: deps.now().toISOString() };
-      });
-    } catch (err) {
-      if (err instanceof NoAccessError) return off(true);
-      return { why: `No numbers just now: ${unread(err).error}` };
-    }
-  }
-
-  async function report(query: ReportQuery) {
-    const answer = await analytics.report(query);
-    if (!answer.connected) throw new NoAccessError();
-    return table(answer.report);
-  }
+export function createMilestones(deps: { life: Life; channels: Channels; liveStats: ReturnType<typeof createLiveStats>; now: () => Date }) {
+  const { life, channels } = deps;
 
   /** Per day the watch hours and Shorts views that count for the Partner Program, as near as the reports come. */
   async function counting(videos: string[], first: string | null) {
@@ -149,7 +116,7 @@ export function createMilestones(deps: {
     const hours: Record<string, number> = {}, shorts: Record<string, number> = {};
     let last = plus(today, -LATE_DAYS);
     for (let i = 0; i < videos.length; i += PER_REPORT) {
-      const rows = await report({
+      const rows = await life.report({
         startDate: first && first > oldest ? first : oldest, endDate: today, metrics: ['engagedViews', 'estimatedMinutesWatched'],
         dimensions: ['insightTrafficSourceType', 'creatorContentType', 'day'], filters: 'video==' + videos.slice(i, i + PER_REPORT).join(','),
       });
@@ -163,16 +130,14 @@ export function createMilestones(deps: {
     return { hours, shorts, end: last };
   }
 
-  /** My channel's whole life day by day, as far as YouTube Analytics has counted. */
-  async function life(since: string): Promise<{ kinds: Record<Counted, History> }> {
-    const rows = (await report({ startDate: pacificDay(new Date(since)), endDate: pacificDay(deps.now()), dimensions: ['day'], sort: 'day', metrics: ['views', 'likes', 'comments', 'estimatedMinutesWatched', 'subscribersGained', 'subscribersLost'] }))
-      .sort((a, b) => String(a.day).localeCompare(String(b.day)));
+  /** What each number was day by day, and the days it passed the steps. */
+  function histories(days: LifeDay[]) {
     const history = (add: (typeof ADDS)[Counted]): History => {
       let total = 0;
-      const days = rows.map((r) => ({ day: String(r.day), total: total += add(r) }));
-      return { top: Math.max(0, ...days.map((d) => d.total)), total, on: passed(days, false) };
+      const totals = days.map((d) => ({ day: d.day, total: total += add(d) }));
+      return { top: Math.max(0, ...totals.map((d) => d.total)), total, on: passed(totals, false) };
     };
-    return { kinds: Object.fromEntries(Object.entries(ADDS).map(([kind, add]) => [kind, history(add)])) as Record<Counted, History> };
+    return Object.fromEntries(Object.entries(ADDS).map(([kind, add]) => [kind, history(add)])) as Record<Counted, History>;
   }
 
   /** From our own daily counts (kept 30 days), which need no connection. */
@@ -194,20 +159,12 @@ export function createMilestones(deps: {
   /** Everything on the page; normally asks YouTube nothing (1 unit every 6 hours, for the channel). */
   async function read() {
     const now = deps.now(), today = pacificDay(now);
-    const [{ info }, list, live] = await Promise.all([
-      kept('milestones:channel', async () => {
-        const own = await channels.own(), info = await deps.youtube.getChannel(own);
-        if (!info) throw new ChannelNotFoundError(`Channel not found: ${own.handle}`);
-        return { info, updatedAt: deps.now().toISOString() };
-      }),
-      deps.optimize.list().then((list) => (Date.parse(list.updatedAt) < now.getTime() - LIST_AGE ? deps.optimize.refresh() : list)), deps.liveStats.read(),
-    ]);
-    const videos: MyVideos['videos'] = list.videos.filter((v) => v.visibility === 'public' && !v.upcoming);
+    const [info, videos, live] = await Promise.all([life.channel(), life.publicVideos(), deps.liveStats.read()]);
     const published = videos.map((v) => new Date(v.publishedAt).toISOString()).sort();
     const first = published.length ? pacificDay(new Date(published[0])) : null;
     const subscribers = live.numbers.subscribers.count ?? info.subscribers; // the count in the top bar
     const totals = (await channels.dailyTotals()).get(info.id) ?? [];
-    const [counted, lived] = await Promise.all([asMe('counting', () => counting(videos.map((v) => v.id), first)), asMe('life', () => life(info.createdAt))]);
+    const [counted, lived] = await Promise.all([life.asMe('counting', () => counting(videos.map((v) => v.id), first)), life.days()]);
 
     const sums = 'why' in counted ? null : {
       hours: rolling(new Map(Object.entries(counted.hours)), counted.end, HOURS_DAYS, first, 'hours'),
@@ -222,7 +179,7 @@ export function createMilestones(deps: {
     const tiers = TIERS.map(({ limits, ...tier }) => ({ ...tier, needs: (Object.entries(limits) as [NeedKey, Limit][]).map(([key, limit]) => judge(key, limit, today, numbers[key].now, numbers[key].pace)) }));
 
     const reactions = (what: 'likes' | 'comments') => sum(videos.map((v) => v[what] ?? 0));
-    const history = 'why' in lived ? null : lived.kinds;
+    const history = 'why' in lived ? null : histories(lived.days);
     const counts: Record<Kind, number | null> = { subscribers, views: info.views, uploads: published.length, likes: reactions('likes'), hours: history && Math.floor(history.hours.total + 1e-6), comments: reactions('comments') };
     const own = (what: 'subscribers' | 'views') => passed(totals.flatMap((d) => (d[what] === null ? [] : [{ day: d.day, total: d[what] }])), true);
     // Subscribers also go down: without the history, passing a step may not be the first time.

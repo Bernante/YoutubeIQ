@@ -36,7 +36,7 @@ function fakeAnalytics(state: Fake = {}) {
     }
     if (url.origin + url.pathname === 'https://oauth2.googleapis.com/revoke') return {};
     if (url.searchParams.get('mine') === 'true' || url.searchParams.get('forHandle') === '@agentdesk') return youtube(new URL(url.href.replace('mine=true', 'id=' + mine.id)), init); // which channel I picked
-    return undefined;
+    return youtube(url, init);
   };
 }
 

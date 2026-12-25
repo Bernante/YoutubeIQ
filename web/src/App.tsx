@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Flame, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
+  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Flame, GalleryHorizontal, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, SEARCH_COST, type ChannelList, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
@@ -21,6 +21,7 @@ import { leaving, parseRoute, type Route, type Tab } from './route.ts';
 import { useApi } from './use-api.ts';
 import { useDismiss } from './use-dismiss.ts';
 import { ComingSoon } from './video.tsx';
+import { Year } from './Year.tsx';
 
 type NavItem = { page: Route['page']; label: string; icon: LucideIcon; soon?: string };
 
@@ -35,6 +36,7 @@ const MORE: NavItem[] = [
   { page: 'calendar', label: 'Calendar', icon: CalendarDays },
   { page: 'best-time', label: 'Best Time to Post', icon: Clock },
   { page: 'audit', label: 'Channel Audit', icon: ClipboardCheck },
+  { page: 'year', label: 'Year in Review', icon: GalleryHorizontal },
   { page: 'competitors', label: 'Competitors', icon: Users },
   { page: 'most-viewed', label: 'Most Viewed', icon: Flame },
 ];
@@ -210,6 +212,7 @@ export function App() {
             : route.page === 'calendar' ? <Calendar role={me?.role ?? null} view={route.view} day={route.day} video={route.video} draft={route.draft} />
             : route.page === 'best-time' ? <BestTime />
             : route.page === 'milestones' ? <Milestones role={me?.role ?? null} />
+            : route.page === 'year' ? <Year role={me?.role ?? null} />
             : route.page === 'audit' ? <ChannelAudit key={route.channel} role={me?.role ?? null} channel={route.channel} video={route.video} />
             : route.page === 'optimize' && route.drafts ? <Drafts role={me?.role ?? null} open={route.draft} />
             : route.page === 'optimize' ? <Optimize role={me?.role ?? null} video={route.video} />

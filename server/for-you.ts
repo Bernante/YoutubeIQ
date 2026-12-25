@@ -29,6 +29,7 @@ const SCHEMA: Schema = {
   properties: { topics: { type: 'array', minItems: MAX_TOPICS, maxItems: MAX_TOPICS, items: { type: 'string', minLength: 1, maxLength: MAX_TOPIC_LENGTH } } },
 };
 
+class NoVideosError extends Error {}
 type IdeaRow = { keyword: string; topic: string; score: string | null; updated_at: string };
 const isOpen = (job: JobView) => job.state === 'waiting' || job.state === 'working';
 type Asked = { id: number; at: string; used: boolean };
@@ -62,7 +63,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
   async function myTitles(): Promise<string[]> {
     const ids = (await youtube.getUploads((await deps.channels.mine()).uploadsPlaylist)).filter((u) => u.publishedAt).slice(0, TITLES).map((u) => u.videoId);
     const titles = ids.length ? (await youtube.getVideos(ids)).map((v) => v.title) : [];
-    if (!titles.length) throw new Error('My channel has no public videos to read topics from.');
+    if (!titles.length) throw new NoVideosError('My channel has no public videos to read topics from.');
     return titles;
   }
 
@@ -182,7 +183,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
         else if (job ? isOpen(job) : ask) out.notes.push("Your laptop's AI is off: new topics are found when it is on.");
         if (canAsk && job && isOpen(job)) return out; // no searches for topics that are about to be replaced; `retry` goes on
       } catch (err) {
-        out.errors.push(reason(err)); // the last detected topics stay in use
+        (err instanceof NoVideosError ? out.notes : out.errors).push(reason(err)); // the last detected topics stay in use
       }
     }
     const list = (await topics()).topics;

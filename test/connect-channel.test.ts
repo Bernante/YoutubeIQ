@@ -24,7 +24,7 @@ const mine = (): FakeVideo[] => [
 ];
 
 /** Google's side: what the owner ticks (`scopes`), which channel they pick, and whether the access was ended. */
-function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boolean; tracks?: Track[]; report?: unknown; dataDown?: boolean; onDownload?: () => Promise<unknown>; /** While my connection reads YouTube, but not while it is made. */ onRead?: () => Promise<unknown> } = {}) {
+function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boolean; tracks?: Track[]; neverUploaded?: boolean; report?: unknown; dataDown?: boolean; onDownload?: () => Promise<unknown>; /** While my connection reads YouTube, but not while it is made. */ onRead?: () => Promise<unknown> } = {}) {
   const youtube = fakeYouTube([channel, other], mine());
   let codes = 0;
   const fixtures = async (url: URL, init?: RequestInit) => {
@@ -38,6 +38,7 @@ function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boole
     if (google.dataDown && url.origin === 'https://www.googleapis.com') return new Response('down', { status: 503 });
     if (google.onRead && (url.pathname === '/youtube/v3/playlistItems' || url.searchParams.get('mine') === 'true')) await google.onRead();
     if (url.searchParams.get('mine') === 'true') return youtube(new URL(url.href.replace('mine=true', 'id=' + (google.picked ?? channel).id)), init);
+    if (google.neverUploaded && url.pathname === '/youtube/v3/playlistItems') return Response.json({ error: { message: 'playlistNotFound' } }, { status: 404 });
     if (url.pathname === '/youtube/v3/search') return { items: [] };
     if (url.pathname === '/youtube/v3/captions') return { items: (google.tracks ?? []).map(({ id, ...snippet }) => ({ id, snippet: { status: 'serving', isDraft: false, ...snippet } })) };
     if (url.pathname.startsWith('/youtube/v3/captions/')) { await google.onDownload?.(); return new Response(SRT); }
@@ -160,6 +161,17 @@ test('what was still being read for the old channel during a switch is not kept 
   const file = { name: 'a.mp4', size: 10, type: 'video/mp4', modified: 1 };
   assert.notEqual((await h.send('POST', `/api/drafts/${id.id}/upload`, { seen: id.version, file, goPublic: 'never' })).status, 200);
   assert.deepEqual((await h.app.store.all('SELECT session, file FROM drafts')), [{ session: null, file: null }]);
+});
+
+test('a channel that never uploaded can be mine too: empty lists instead of errors', async (t) => {
+  const { h } = await app(t, { picked: other, neverUploaded: true });
+  await connect(h);
+  const { status, body } = await h.get('/api/optimize/videos');
+  assert.deepEqual([status, body.videos], [200, []]);
+  assert.equal((await h.get('/api/feed')).status, 200);
+  assert.equal((await h.get('/api/audit')).status, 200);
+  const { status: done, detail } = await h.app.jobs.run('daily');
+  assert.deepEqual([done, /not found|no public videos/i.test(detail ?? '')], ['ok', false], detail ?? '');
 });
 
 test('connecting my channel again leaves everything where it is', async (t) => {
