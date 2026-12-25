@@ -61,7 +61,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
 
   /** My last 30 titles (2 to 3 units); read from YouTube, so it works when my channel isn't a tracked one. */
   async function myTitles(): Promise<string[]> {
-    const ids = (await youtube.getUploads((await deps.channels.mine()).uploadsPlaylist)).filter((u) => u.publishedAt).slice(0, TITLES).map((u) => u.videoId);
+    const ids = (await youtube.getUploadsPage((await deps.channels.mine()).uploadsPlaylist)).uploads.filter((u) => u.publishedAt).slice(0, TITLES).map((u) => u.videoId);
     const titles = ids.length ? (await youtube.getVideos(ids)).map((v) => v.title) : [];
     if (!titles.length) throw new NoVideosError('My channel has no public videos to read topics from.');
     return titles;

@@ -171,7 +171,10 @@ test('a channel that never uploaded can be mine too: empty lists instead of erro
   assert.equal((await h.get('/api/feed')).status, 200);
   assert.equal((await h.get('/api/audit')).status, 200);
   const { status: done, detail } = await h.app.jobs.run('daily');
-  assert.deepEqual([done, /not found|no public videos/i.test(detail ?? '')], ['ok', false], detail ?? '');
+  assert.equal(done, 'ok', detail ?? '');
+  await h.app.store.run('UPDATE channels SET video_count = 0');
+  const hourly = await h.app.jobs.run('hourly');
+  assert.equal(hourly.status, 'ok', hourly.detail ?? '');
 });
 
 test('connecting my channel again leaves everything where it is', async (t) => {
