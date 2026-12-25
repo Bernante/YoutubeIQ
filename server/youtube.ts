@@ -81,6 +81,8 @@ export type Comment = {
 };
 /** `replies` holds the first few (YouTube sends 5 at most); `replyCount` counts them all. */
 export type CommentThread = Comment & { replyCount: number; replies: Comment[] };
+/** `on`: the channel whose video it is under. `canReply`: whether the one who asks may reply. */
+export type CommentPlace = { on: string; canReply: boolean };
 
 /** search.list options that narrow a video search. */
 export type VideoSearch = { regionCode?: string; relevanceLanguage?: string; publishedAfter?: string; videoDuration?: string };
@@ -158,6 +160,8 @@ function toComment(c: any): Comment {
     authorImage: s.authorProfileImageUrl ?? null, likes: Number(s.likeCount ?? 0), publishedAt: s.publishedAt, edited: s.updatedAt !== s.publishedAt,
   };
 }
+
+const toThread = (t: any): CommentThread => ({ ...toComment(t.snippet.topLevelComment), replyCount: Number(t.snippet.totalReplyCount ?? 0), replies: (t.replies?.comments ?? []).map(toComment) });
 
 /**
  * The only code that calls the YouTube Data API. Every call is charged to the quota ledger first. Without `apiKey`,
@@ -317,12 +321,31 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
       part: 'snippet,replies', ...('videoId' in about ? { videoId: about.videoId } : { allThreadsRelatedToChannelId: about.channelId }),
       order, maxResults: '100', textFormat: 'plainText', ...(pageToken ? { pageToken } : {}),
     }, 1);
-    return {
-      comments: (body?.items ?? []).map((t: any) => ({
-        ...toComment(t.snippet.topLevelComment), replyCount: Number(t.snippet.totalReplyCount ?? 0), replies: (t.replies?.comments ?? []).map(toComment),
-      })),
-      next: body?.nextPageToken,
-    };
+    return { comments: (body?.items ?? []).map(toThread), next: body?.nextPageToken };
+  }
+
+  /** commentThreads.list by ID (1 unit), 50 at most. Fails when YouTube can't show one of them. */
+  async function getThreads(ids: string[]): Promise<(CommentThread & CommentPlace)[]> {
+    const body = await call('commentThreads', { part: 'snippet,replies', id: ids.join(','), textFormat: 'plainText' }, 1);
+    return (body?.items ?? []).map((t: any) => ({ ...toThread(t), on: t.snippet.channelId ?? '', canReply: t.snippet.canReply === true }));
+  }
+
+  /** comments.list (1 unit per 100): every reply to a comment. */
+  async function getReplies(commentId: string): Promise<Comment[]> {
+    const out: Comment[] = [];
+    let pageToken: string | undefined;
+    do {
+      const body = await call('comments', { part: 'snippet', parentId: commentId, maxResults: '100', textFormat: 'plainText', ...(pageToken ? { pageToken } : {}) }, 1);
+      out.push(...(body?.items ?? []).map(toComment));
+      pageToken = body?.nextPageToken;
+    } while (pageToken);
+    return out;
+  }
+
+  /** comments.insert (50 units, the owner's sign-in): posts a public reply. Null when YouTube's answer can't be read. */
+  async function addReply(commentId: string, text: string): Promise<Comment | null> {
+    const body = await call('comments', { part: 'snippet' }, 50, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ snippet: { parentId: commentId, textOriginal: text } }) });
+    return body?.id && body.snippet ? toComment(body) : null;
   }
 
   /** captions.list (50 units, the owner's sign-in): the caption tracks of a video that are ready and not drafts. */
@@ -348,7 +371,7 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
     return { ids: (body?.items ?? []).map((i: any) => i.id?.channelId).filter(Boolean) };
   }
 
-  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getForEdit, updateVideo, setThumbnail, startUpload, getUpload, getUploaded, updateStatus, getChart, getChannelKeywords, getComments, getCaptionTracks, getCaptions, searchVideos, searchChannels, unitsSpent: () => spent };
+  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getForEdit, updateVideo, setThumbnail, startUpload, getUpload, getUploaded, updateStatus, getChart, getChannelKeywords, getComments, getThreads, getReplies, addReply, getCaptionTracks, getCaptions, searchVideos, searchChannels, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;
