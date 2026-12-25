@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Flame, GalleryHorizontal, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
+  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Flame, GalleryHorizontal, Gauge, LogOut, MessageSquarePlus, MessagesSquare, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, SEARCH_COST, type ChannelList, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
@@ -8,6 +8,7 @@ import { BestTime } from './BestTime.tsx';
 import { Calendar } from './Calendar.tsx';
 import { ChannelAudit } from './ChannelAudit.tsx';
 import { ChannelSettings } from './ChannelSettings.tsx';
+import { Comments } from './Comments.tsx';
 import { Competitors } from './Competitors.tsx';
 import { Drafts } from './Drafts.tsx';
 import { Feed } from './Feed.tsx';
@@ -33,6 +34,7 @@ const NAV: NavItem[] = [
   { page: 'milestones', label: 'Milestones', icon: Trophy },
 ];
 const MORE: NavItem[] = [
+  { page: 'comments', label: 'Comments', icon: MessagesSquare },
   { page: 'calendar', label: 'Calendar', icon: CalendarDays },
   { page: 'best-time', label: 'Best Time to Post', icon: Clock },
   { page: 'audit', label: 'Channel Audit', icon: ClipboardCheck },
@@ -210,6 +212,7 @@ export function App() {
             : route.page === 'competitors' ? <Competitors role={me?.role ?? null} add={route.add} versus={route.versus} />
             : route.page === 'most-viewed' ? <MostViewed role={me?.role ?? null} />
             : route.page === 'calendar' ? <Calendar role={me?.role ?? null} view={route.view} day={route.day} video={route.video} draft={route.draft} />
+            : route.page === 'comments' ? <Comments role={me?.role ?? null} video={route.video} view={route.kept} />
             : route.page === 'best-time' ? <BestTime />
             : route.page === 'milestones' ? <Milestones role={me?.role ?? null} />
             : route.page === 'year' ? <Year role={me?.role ?? null} />

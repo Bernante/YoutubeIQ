@@ -245,18 +245,19 @@ export function createMyChannel(deps: {
     return { ...got, missing: publicOnly(missing) };
   }
 
-  /** Public comment threads with their first replies, 100 a page (1 unit): of all my videos, or of one video. */
+  /** Published comment threads with their first replies, 100 a page (1 unit): of all my videos, or of one video. `missing`: why only the public videos' ones. */
   async function comments(q: URLSearchParams) {
     const order = q.get('order') ?? 'time';
     if (order !== 'time' && order !== 'relevance') throw new InputError('order must be time or relevance');
     const video = q.get('video') ? parseVideoInput(q.get('video')!) : null;
     if (order === 'relevance' && !video) throw new InputError('YouTube sorts by relevance for one video only (?video=...)');
     try {
-      const { comments, next } = await deps.youtube.getComments(video ? { videoId: video } : { channelId: (await deps.channels.mine()).id }, order, q.get('pageToken') || undefined);
-      return { comments, nextPageToken: next ?? null };
+      const about = video ? { videoId: video } : { channelId: (await deps.channels.mine()).id };
+      const { got: { comments, next }, missing } = await asMe((youtube) => youtube.getComments(about, order, q.get('pageToken') || undefined));
+      return { comments, nextPageToken: next ?? null, missing, notice: null };
     } catch (err) {
       const reason = err instanceof YouTubeError ? err.reason : undefined;
-      if (reason === 'commentsDisabled') return { comments: [], nextPageToken: null, notice: 'Comments are turned off here.' };
+      if (reason === 'commentsDisabled') return { comments: [], nextPageToken: null, missing: null, notice: 'Comments are turned off here.' };
       if (reason === 'videoNotFound') throw new VideoNotFoundError();
       throw err;
     }
@@ -302,7 +303,7 @@ export function createMyChannel(deps: {
     return { ...got, missing };
   }
 
-  return { analytics, traffic, 'video-numbers': videoNumbers, curve, videos, publicVideos, allVideos, comments, audience, transcript, forEdit };
+  return { analytics, traffic, 'video-numbers': videoNumbers, curve, videos, publicVideos, allVideos, comments, audience, transcript, forEdit, asMe };
 }
 
 export type MyChannel = ReturnType<typeof createMyChannel>;
