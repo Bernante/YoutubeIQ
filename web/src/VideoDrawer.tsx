@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Check as CheckIcon, ExternalLink, RotateCcw, Undo2, Upload, X } from 'lucide-react';
+import type { Kept } from '../../server/comments.ts';
 import { clock } from '../../server/transcript.ts';
 import { scoreTitle } from '../../server/title-score.ts';
 import type { OpenVideo, Published, PublishedThumbnail, VideoVersion } from '../../server/video-editor.ts';
 import { changedFields, chaptersIn, checks, LIMITS, LONG_TITLE, problems, tidyTags, toPublish, used, type Check, type Details, type Field } from '../../server/video-text.ts';
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import { api, quotaChanged } from './api.ts';
-import { leaving } from './route.ts';
+import { commentsLink, leaving } from './route.ts';
 import { useApi } from './use-api.ts';
 import { changes, edit, rebase, restart, startEditing, undo, type Draft, type Editing, type NewPicture } from './video-edit.ts';
 import { ago, length } from './video.tsx';
@@ -374,6 +375,8 @@ const VISIBILITY = { public: 'Public', unlisted: 'Unlisted', private: 'Private',
 function Overview({ video: v }: { video: OpenVideo }) {
   // Not found: a video our hourly checks don't follow, such as a private one. Then there is no chart.
   const { data } = useApi<{ snapshots: { takenAt: string; views: number }[] }>('/api/videos/' + v.id);
+  const kept = useApi<Kept>('/api/comments/kept').data;
+  const ofThis = (list: { videoId: string | null }[]) => list.filter((x) => x.videoId === v.id).length;
   const facts: [string, string][] = [
     ['Views', n(v.views)], ['Likes', v.likes === null ? 'Hidden' : n(v.likes)], ['Comments', v.comments === null ? 'Turned off' : n(v.comments)],
     ['Length', length(v.durationSec)], ['Who can see it', VISIBILITY[v.visibility] + (v.publishAt ? `, public ${when(v.publishAt)}` : '')],
@@ -382,6 +385,7 @@ function Overview({ video: v }: { video: OpenVideo }) {
   return (
     <>
       <dl className="facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+      <p className="hint"><a href={commentsLink({ video: v.id })}>Read and answer its comments</a>{kept && <> · <a href={commentsLink({ kept: 'saved', video: v.id })}>{ofThis(kept.saved)} saved</a> · <a href={commentsLink({ kept: 'templates', video: v.id })}>{ofThis(kept.templates)} templates for it</a></>}</p>
       {data && <><h3 className="section-title">Views, from youtubeIQ's own checks</h3><ViewsChart snapshots={data.snapshots} /></>}
     </>
   );

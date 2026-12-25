@@ -5,10 +5,10 @@ import { VIEWS, type View } from './calendar.ts';
 export const TABS = ['for-you', 'keywords', 'videos', 'shorts', 'channels', 'thumbnails'] as const;
 export type Tab = (typeof TABS)[number];
 
-export const PAGES = ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'settings', 'channel-settings'] as const;
+export const PAGES = ['chat', 'feed', 'optimize', 'comments', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'settings', 'channel-settings'] as const;
 export type OtherPage = (typeof PAGES)[number];
 
-export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string };
+export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string; kept?: 'saved' | 'templates' };
 
 const OLD: Record<string, Tab> = { outliers: 'videos', keywords: 'keywords' };
 /** Tabs of the old Account Settings whose pages are gone. */
@@ -43,6 +43,12 @@ export const auditLink = ({ channel, video }: { channel?: string; video?: string
 /** Competitors: `add` (link, @handle or ID) asks whether to track that channel, `versus` compares mine with a tracked one. */
 export const competitorsLink = ({ add, versus }: { add?: string; versus?: string }) => '#/competitors' + (add ? '?add=' + encodeURIComponent(add) : versus ? '?versus=' + versus : '');
 
+/** The comments under all my videos or one, the ones I saved, or my templates. */
+export function commentsLink({ kept, video }: { kept?: 'saved' | 'templates'; video?: string }): string {
+  const query = [kept && 'view=' + kept, video && 'video=' + video].filter(Boolean).join('&');
+  return '#/comments' + (query && '?' + query);
+}
+
 /** Asked before another address opens; false stays where we are. Set while something there would be lost. */
 export const leaving: { allowed: (() => boolean) | null } = { allowed: null };
 
@@ -62,6 +68,10 @@ export function parseRoute(hash: string): { route: Route; redirect?: string } {
       page, ...(view && view !== 'month' ? { view } : {}), ...(/^\d{4}-\d\d-\d\d$/.test(day) && new Date(day + 'T00:00Z').toJSON()?.startsWith(day) ? { day } : {}),
       ...(/^[\w-]{11}$/.test(video) ? { video } : /^(\d{1,15}|new)$/.test(draft) ? { draft: draft === 'new' ? draft : Number(draft) } : {}),
     } };
+  }
+  if (page === 'comments' && tab === undefined) {
+    const kept = (['saved', 'templates'] as const).find((k) => k === params.get('view'));
+    return { route: { page, ...(kept ? { kept } : {}), ...(/^[\w-]{11}$/.test(video) ? { video } : {}) } };
   }
   if (page === 'audit' && tab === undefined) {
     const channel = params.get('channel')?.trim();

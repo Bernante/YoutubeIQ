@@ -36,7 +36,7 @@ function transactionQueries(queries: Queries, isOpen: () => boolean): Queries {
 }
 
 /** The waiting-style store on one PGlite database. Only the store holds it, so nothing runs outside its lock. */
-function createStore(pg: PGliteInterface): Store {
+export function createStore(pg: PGliteInterface): Store {
   const queries: Queries = {
     run: async (sql, params = []) => (await pg.query(sql, params)).affectedRows ?? 0,
     get: async <T>(sql: string, params: Params = []) => (await pg.query<T>(sql, params)).rows[0],
@@ -285,6 +285,7 @@ export function pruneYouTubeData(store: Store, now: Date) {
     await tx.run('DELETE FROM channel_snapshots WHERE taken_at < $1', [cutoff]);
     await tx.run('DELETE FROM video_snapshots WHERE taken_at < $1', [cutoff]);
     await tx.run('DELETE FROM live_checks WHERE taken_at < $1', [cutoff]);
+    await tx.run('DELETE FROM sent_replies WHERE sent_at < $1', [cutoff]); // only the first minutes matter
     // Of a card about a video's details only the event stays, so it isn't made again. Any other event is news again after so long.
     await tx.run("DELETE FROM feed_cards WHERE made_at < $1 AND kind <> 'details'", [cutoff]);
     await tx.run("UPDATE feed_cards SET data = '{}' WHERE made_at < $1 AND data <> '{}'", [cutoff]);

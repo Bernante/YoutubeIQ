@@ -127,6 +127,14 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **A slide is drawn once,** as the picture that gets saved (4:5). Nothing is posted, and there is no share page or link like vidIQ's.
    - In January the page opens on the year before.
 
+47. **Comments (2026-12-25, your-channel 13, adds to #36):**
+   - **A reply is public, so it is always the owner's own click.** One reply goes out with the button that names its price; several only after a list of every reply as it will read. They go one by one and stop at the first fault.
+   - **Never the same reply twice.** YouTube doesn't protect against it, so we write each reply down before it goes out and look at YouTube first (1 unit more, worth it). After a lost answer nothing more goes to that comment for 10 minutes, unless the reply is found there.
+   - **What others wrote is not kept:** a saved comment is only its ID, read anew when the list opens, so the 30-day rule (#7) isn't touched and a deleted comment is gone here too. Templates are my own texts and stay until I remove them.
+   - **"Unanswered"** means without a reply from my channel. YouTube sends 5 replies of a thread at most; when mine isn't among them the page says that it can't tell, and "Show all replies" settles it.
+   - **Saved comments and templates belong to a channel** by its ID, so a switch (#45) needs no moving.
+   - A member can read everything; replying, saving and templates are the owner's.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

@@ -11,6 +11,7 @@ import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
 import { createAuth, type User } from './auth.ts';
 import { createBreakout } from './breakout.ts';
 import { createChannelAudit } from './channel-audit.ts';
+import { createComments } from './comments.ts';
 import { createCompetitors } from './competitors.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { toCsv } from './csv.ts';
@@ -197,6 +198,7 @@ export function createApp(deps: AppDeps) {
   const milestones = createMilestones({ life, channels, liveStats, now: deps.now });
   const yearInReview = createYearInReview({ life, milestones, now: deps.now });
   const videoEditor = createVideoEditor({ store, analytics, myChannel, myYoutube, optimize, audit, fetch: deps.fetch, now: deps.now });
+  const comments = createComments({ store, channels, analytics, myChannel, searches, youtube, myYoutube, now: deps.now });
   const drafts = createDrafts({ store, env: deps.env, analytics, channels, myYoutube, optimize, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
   const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker });
@@ -322,7 +324,7 @@ export function createApp(deps: AppDeps) {
     const changed = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/changes$/);
     if (changed) return sendJson(res, 200, await videoHistory.changes(changed[1]));
     const aboutMe = req.method === 'GET' && path.match(/^\/api\/my-channel\/(analytics|traffic|video-numbers|curve|videos|comments|audience)$/);
-    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as Exclude<keyof typeof myChannel, 'transcript' | 'publicVideos' | 'allVideos' | 'forEdit'>](url.searchParams));
+    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as Exclude<keyof typeof myChannel, 'transcript' | 'publicVideos' | 'allVideos' | 'forEdit' | 'asMe'>](url.searchParams));
     if (req.method === 'GET' && path === '/api/optimize/videos') return sendJson(res, 200, await optimize.list());
     if (req.method === 'POST' && path === '/api/optimize/videos/refresh') return sendJson(res, 200, await optimize.refresh());
     const movedVideo = req.method === 'POST' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/type$/);
@@ -353,6 +355,19 @@ export function createApp(deps: AppDeps) {
     }
     if (req.method === 'GET' && path === '/api/audit') return sendJson(res, 200, await audit.read(url.searchParams.get('channel') ?? ''));
     if (req.method === 'POST' && path === '/api/audit/refresh') return sendJson(res, 200, await audit.read(String((await readJson(req)).channel ?? ''), true));
+    if (req.method === 'GET' && path === '/api/comments') return sendJson(res, 200, await comments.page(url.searchParams));
+    if (req.method === 'GET' && path === '/api/comments/kept') return sendJson(res, 200, await comments.kept()); // the extension reads it too
+    if (path === '/api/comments/saved') {
+      if (req.method === 'GET') return sendJson(res, 200, await comments.saved());
+      if (req.method === 'POST') return sendJson(res, 200, await comments.save(await readJson(req)));
+      if (req.method === 'DELETE') return sendJson(res, 200, await comments.unsave(url.searchParams.get('id') ?? ''));
+    }
+    const template = path.match(/^\/api\/comments\/templates(?:\/(\d{1,15}))?$/);
+    if (template && req.method === 'POST') return sendJson(res, 200, await comments.setTemplate(template[1] ? Number(template[1]) : null, await readJson(req)));
+    if (template?.[1] && req.method === 'DELETE') return sendJson(res, 200, await comments.removeTemplate(Number(template[1])));
+    const oneComment = path.match(/^\/api\/comments\/([\w.-]{1,100})\/(replies|reply)$/);
+    if (oneComment?.[2] === 'replies' && req.method === 'GET') return sendJson(res, 200, await comments.replies(oneComment[1]));
+    if (oneComment?.[2] === 'reply' && req.method === 'POST') return sendJson(res, 200, await comments.reply(oneComment[1], await readJson(req)));
     if (req.method === 'GET' && path === '/api/drafts') return sendJson(res, 200, await drafts.list());
     if (req.method === 'POST' && path === '/api/drafts') return sendJson(res, 201, await drafts.save(null, await readJson(req)));
     const draft = path.match(/^\/api\/drafts\/(\d{1,15})(\/picture|\/upload|\/upload\/check|\/upload\/finish|\/upload\/stop)?$/);

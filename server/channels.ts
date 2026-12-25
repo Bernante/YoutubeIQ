@@ -67,9 +67,9 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
   }
 
   /** My own channel: the followed one, else asked from YouTube (1 unit). */
-  async function mine(): Promise<{ id: string; uploadsPlaylist: string }> {
+  async function mine(): Promise<{ id: string; title: string; uploadsPlaylist: string }> {
     const own = myChannel();
-    const found = await store.get<{ id: string; uploadsPlaylist: string }>('SELECT id, uploads_playlist AS "uploadsPlaylist" FROM channels WHERE id = $1', [own.id])
+    const found = await store.get<{ id: string; title: string; uploadsPlaylist: string }>('SELECT id, title, uploads_playlist AS "uploadsPlaylist" FROM channels WHERE id = $1', [own.id])
       ?? await deps.youtube.getChannel(own);
     if (!found) throw new ChannelNotFoundError(`YouTube has no channel ${own.handle}. You can connect another one in Channel Settings.`);
     return found;

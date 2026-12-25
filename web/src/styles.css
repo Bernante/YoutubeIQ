@@ -605,6 +605,43 @@ th[aria-sort="ascending"] .th-sort::after { content: ' ↑'; }
 .optimize .card { margin-top: 32px; max-width: 760px; }
 .optimize .card .score-rules { margin: 8px 0; font-size: 14px; line-height: 21px; }
 
+/* Comments (your-channel 13) */
+.comments { max-width: 1088px; }
+.comments-video { max-width: 100%; }
+.comments-video select { min-width: 0; max-width: 320px; }
+.comments-template select { max-width: 200px; }
+.comments-new { margin-bottom: 16px; }
+.comments-more { display: flex; margin: 24px auto 0; }
+.comment-filters { display: grid; gap: 12px; margin-bottom: 16px; }
+.comment-filters .chip-row { flex-wrap: wrap; margin: 0; padding: 0; }
+.comment-filters .chip-row button { cursor: pointer; }
+.comment-fields { display: grid; align-items: end; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.comment-fields input { width: 100%; }
+.comment-bulk { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; padding: 0 16px; }
+.comment-bulk label { display: flex; align-items: center; gap: 12px; }
+.comment-bulk input, .comment > input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--accent); }
+.comment-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.comment { display: flex; gap: 12px; padding: 16px; border-radius: 16px; background: var(--surface); }
+.comment-body { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.comment-body > p, .comment-replies p, .bulk-list p { margin: 0; }
+.comment-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.comment-author { color: var(--ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+a.comment-author:hover { text-decoration: underline; }
+.comment-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.comment-text--short { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.comment-replies { list-style: none; margin: 0; padding: 0 0 0 16px; display: grid; gap: 12px; border-left: 2px solid var(--line); }
+.comment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.comment-actions .link-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0; }
+.comment-actions a { display: inline-flex; align-items: center; gap: 4px; }
+.comment-reply { display: grid; gap: 8px; }
+.comment-reply .drawer-row, .comments-form-foot { justify-content: flex-start; }
+.comments .comment-body .notice { margin: 0; }
+.comment-skeleton { height: 120px; }
+.bulk-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 16px; }
+.bulk-list li { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.bulk-list small { color: var(--muted); }
+@media (max-width: 540px) { .comment { padding: 12px; } .comment-fields { grid-template-columns: 1fr 1fr; } }
+
 /* Video details (your-channel 03): a drawer on the right, over the Optimize list */
 .drawer { width: 680px; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; padding: 0; border-radius: 16px 0 0 16px; overflow: hidden; }
 .drawer-body { display: flex; flex-direction: column; gap: 12px; height: 100%; padding: 24px; }

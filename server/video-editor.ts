@@ -56,7 +56,7 @@ export function fromDataUrl(url: string | null | undefined): Picture | null {
 const markOf = (picture: string) => createHash('sha256').update(picture).digest('hex');
 
 /** YouTube certainly changed nothing: it answered no, or was never asked. A lost answer or a fault at YouTube leaves that open. */
-const refused = (err: unknown) => !(err instanceof YouTubeError) || (err.status !== undefined && err.status < 500);
+export const refused = (err: unknown) => !(err instanceof YouTubeError) || (err.status !== undefined && err.status < 500);
 
 /**
  * The details of one of my videos, and changing them on YouTube: only on the owner's click, never over a change made

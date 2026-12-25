@@ -67,6 +67,6 @@ Each ticket's acceptance list adds the details.
 | 10 | Feed as the home page | 03 (Optimize: video details and publishing), 09 (Milestones), 11 (Suggested competitors), keyword-extras 03 (Keyword trend) | done |
 | 11 | Suggested competitors and quick track | None (can start immediately) | done |
 | 12 | Year in review and channel journey | 09 (Milestones) | done |
-| 13 | Comments inbox | 01 (Connect my channel) | ready-for-agent |
+| 13 | Comments inbox | 01 (Connect my channel) | done |
 
 When a ticket is done, its rows in `docs/PARITY.md` are updated.

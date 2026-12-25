@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Flame, GalleryHorizontal, Gauge, LogOut, MessageSquarePlus, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
+  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Flame, GalleryHorizontal, Gauge, LogOut, MessageSquarePlus, MessagesSquare, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, SEARCH_COST, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
@@ -8,6 +8,7 @@ import { BestTime } from './BestTime.tsx';
 import { Calendar } from './Calendar.tsx';
 import { ChannelAudit } from './ChannelAudit.tsx';
 import { ChannelSettings, ConnectFirst } from './ChannelSettings.tsx';
+import { Comments } from './Comments.tsx';
 import { Competitors } from './Competitors.tsx';
 import { Drafts } from './Drafts.tsx';
 import { Feed } from './Feed.tsx';
@@ -32,6 +33,7 @@ const NAV: NavItem[] = [
   { page: 'milestones', label: 'Milestones', icon: Trophy },
 ];
 const MORE: NavItem[] = [
+  { page: 'comments', label: 'Comments', icon: MessagesSquare },
   { page: 'calendar', label: 'Calendar', icon: CalendarDays },
   { page: 'best-time', label: 'Best Time to Post', icon: Clock },
   { page: 'audit', label: 'Channel Audit', icon: ClipboardCheck },
@@ -44,7 +46,7 @@ const SETTINGS: NavItem = { page: 'settings', label: 'Account Settings', icon: S
 const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Settings', icon: Settings2 };
 
 /** Pages about my own channel: without one they show how to connect it. */
-const MY_PAGES: Route['page'][] = ['feed', 'optimize', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors'];
+const MY_PAGES: Route['page'][] = ['feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'year', 'competitors'];
 
 /** Who is signed in, their role and channel; null until the server answers. */
 function useMe(): Me | null {
@@ -213,6 +215,7 @@ export function App() {
             : route.page === 'competitors' ? <Competitors add={route.add} versus={route.versus} />
             : route.page === 'most-viewed' ? <MostViewed />
             : route.page === 'calendar' ? <Calendar view={route.view} day={route.day} video={route.video} draft={route.draft} />
+            : route.page === 'comments' ? <Comments video={route.video} view={route.kept} />
             : route.page === 'best-time' ? <BestTime />
             : route.page === 'milestones' ? <Milestones />
             : route.page === 'year' ? <Year />

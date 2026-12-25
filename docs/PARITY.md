@@ -58,7 +58,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Compare views | Same | built (your-channel 11) as "You against one competitor" on Competitors: growth in percent from the same day, and the numbers side by side (vidIQ's own address only leads to its Feed) |
 | Optimize video list | Own data | built (your-channel 02): every video straight from YouTube, Videos / Shorts, All / Public / Not public, sort, search, title score with its points; private, unlisted and scheduled ones once the owner allows it at Google (your-channel 01); no CTR on the cards; thumbnail score: thumbnails-video 01 |
 | Unlock video (credits) | Dropped | no credits (DECISIONS #31) |
-| Video detail drawer | Same | built (your-channel 03): Title, Thumbnail, Description, Tags, Chapters, History, Overview, Undo, Reset, Publish changes with old and new side by side; AI Video Review: ai-tools 13, Preview: thumbnails-video 02, A/B test: extension-studio 06, comments: your-channel 13; no Redo |
+| Video detail drawer | Same | built (your-channel 03): Title, Thumbnail, Description, Tags, Chapters, History, Overview, Undo, Reset, Publish changes with old and new side by side; AI Video Review: ai-tools 13, Preview: thumbnails-video 02, A/B test: extension-studio 06; Overview links to the video's comments (your-channel 13); no Redo |
 | Title score and title suggestions | Own data | data: own-data 05: score from fixed rules at once, the AI's reasons after it (`/api/ai/title-score`); 5 to 10 ideas with scores from my best titles and the topic's outliers, 1 search (`/api/ai/titles`); page: ai-tools 02 |
 | Thumbnail score, feedback and AI thumbnails | Own data | score and feedback: own-data 05 (`/api/ai/thumbnail-score`): Claude sees the picture and rates five things; YouTube's own pictures only; page: thumbnails-video 01. No AI-made pictures (DECISIONS #31) |
 | Description, tags, chapters, ad-risk note (SEO) | Own data | your-channel 03 |
@@ -238,11 +238,11 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-66 Advanced Embed generator | Same | extension-youtube 09 |
 | YT-67 Analyze dropdown (watch owner row) | Same | extension-youtube 12 |
 | YT-68 Comment insights (watch page) | Own data | one video's: ai-tools 12; no niche-wide insights |
-| YT-69 Comments filter tool (watch page) | Own data | data: own-data 03 (`/api/my-channel/comments`): public comments, 100 a page, with the first 5 replies; page: your-channel 13 |
-| YT-70 Commenter subscriber count badge (watch) | Same | your-channel 13 |
+| YT-69 Comments filter tool (watch page) | Own data | built on the Comments page (your-channel 13): unanswered, questions, replies, words, left-out words, author, least subscribers, all together; no profanity filter; on YouTube's own page: extension-youtube 11 |
+| YT-70 Commenter subscriber count badge (watch) | Same | built on the Comments page (your-channel 13), with "hidden" when YouTube hides it; on YouTube's own page: extension-youtube 11 |
 | YT-71 Comment reply tools (templates + AI Generate Reply) | Own data | extension-youtube 11 |
 | YT-72 Comment action toolbar (save comment) | Same | extension-youtube 11 |
-| YT-73 Saved comments & templates panel (watch) | Same | your-channel 13 |
+| YT-73 Saved comments & templates panel (watch) | Same | built on the Comments page (your-channel 13), with replying to one or several; on YouTube's own page: extension-youtube 11 |
 | YT-74 GIF comments (Tenor) | Same | extension-youtube 11 |
 | YT-76 Watch-page connect-channel banner (after web login) | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |
 | YT-25 Thumbnail hover More Tools menu | Same | extension-youtube 09 |
@@ -337,7 +337,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-65 Title and thumbnail health | Own data | extension-studio 07 |
 | ST-66 Engaged views in Studio (columns, metrics, realtime toggle) | Own data | extension-studio 07 |
 | ST-67 Video actions menu in Content list (Advanced Embed) | Same | extension-youtube 12 |
-| ST-68 Saved comments/drafts counters | Same | your-channel 13 |
+| ST-68 Saved comments/drafts counters | Same | built (your-channel 13): on the Comments page per video and in a video's Overview on Optimize; in Studio: extension-studio 08 |
 | ST-69 Comment insights panel (Studio) | Own data | ai-tools 12 |
 | ST-70 Studio comment filter (studioCommentFilter page-world helper) | Same | extension-studio 08 |
 | ST-71 Per-comment insight tags + Keep | Own data | extension-studio 08 |
