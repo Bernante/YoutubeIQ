@@ -2,6 +2,8 @@ import { nextPacificMidnight, pacificDay } from './pacific.ts';
 import type { Store } from './store.ts';
 
 export const DAILY_LIMIT = 10_000;
+/** YouTube's own daily limit for search.list, apart from the 10,000 units of the other endpoints (DECISIONS #31). */
+export const SEARCH_LIMIT = 100;
 
 export class QuotaExceededError extends Error {}
 

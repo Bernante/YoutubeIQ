@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Download, Gem, Search, X } from 'lucide-react';
 import type { JobView } from '../../server/ai-jobs.ts';
 import { toCsv } from '../../server/csv.ts';
-import { SEARCH_LIMIT } from '../../server/searches.ts';
+import { SEARCH_LIMIT } from '../../server/quota.ts';
 import { AiJobStatus, isOpen } from './AiJob.tsx';
 import { api, quotaChanged, type Me } from './api.ts';
 import { DEMAND_LABEL, demandOf, NO_FILTERS, type KeywordFilters } from './keyword-filters.ts';

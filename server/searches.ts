@@ -1,5 +1,6 @@
 import { nextPacificMidnight, pacificDay } from './pacific.ts';
 import { myChannel, myId, unlessSwitched } from './accounts.ts';
+import { SEARCH_LIMIT } from './quota.ts';
 import type { Store } from './store.ts';
 
 const CACHE_MS = 86_400_000;
@@ -8,8 +9,6 @@ const PRIVATE_CACHE = 'mine:';
 export const privateOf = (channelId: string) => `${PRIVATE_CACHE}${channelId}:`;
 /** Such a key for my channel. */
 export const privateKey = (name: string) => privateOf(myChannel().id) + name;
-/** YouTube's own daily limit for search.list, apart from the 10,000 units of the other endpoints (DECISIONS #31). */
-export const SEARCH_LIMIT = 100;
 
 export class SearchLimitError extends Error {}
 

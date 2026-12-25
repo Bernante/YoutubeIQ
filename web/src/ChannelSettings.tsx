@@ -93,7 +93,7 @@ export function ChannelConnection() {
           </p>
         </>
       )}
-      {connection && <p className="hint">youtubeIQ shows you the channel you pick at Google; nobody else sees it. To change it, click {button} and pick another one. What belongs to the channel before, such as competitors, drafts and topics, is kept and comes back when you pick it again.</p>}
+      {connection && <p className="hint">youtubeIQ shows you the channel you pick at Google. To change it, click {button} and pick another one. What belongs to the channel before, such as competitors, drafts and topics, is kept and comes back when you pick it again.</p>}
       {connection && (!connection.connected || connection.missing) && <Steps button={button} />}
       <p className="hint">youtubeIQ never deletes anything on YouTube, and changes a video only when you press a button that says so.</p>
     </section>

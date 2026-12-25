@@ -219,7 +219,7 @@ banner "youtubeIQ Phase 0 setup"
 
 # ── 1 ─────────────────────────────────────────────────────────────────────
 stage "Google Cloud: create the project"
-say "Use the Google account that owns the Agent Desk channel. Free, no card needed."
+say "Use the Google account that owns your channel. Free, no card needed."
 open_url "https://console.cloud.google.com/projectcreate"
 step "Project name: agent-desk-research"
 step "Organization / Location: leave as is (No organization)."
@@ -310,16 +310,14 @@ write_env TELEGRAM_CHAT_ID "$TELEGRAM_CHAT_ID"
 # ── 8 ─────────────────────────────────────────────────────────────────────
 stage "Checkpoint: test both connections"
 note "A newly enabled API can take a few minutes to work. If this fails, wait and re-run."
-ask AGENT_DESK_HANDLE "Agent Desk channel @handle (e.g. @agentdesk):"
-write_env AGENT_DESK_HANDLE "$AGENT_DESK_HANDLE"
 yt() { curl -s -G "https://www.googleapis.com/youtube/v3/$1" --data-urlencode "key=${YOUTUBE_API_KEY}" "${@:2}"; }
-channel=$(yt channels --data-urlencode "part=contentDetails" --data-urlencode "forHandle=${AGENT_DESK_HANDLE}")
+channel=$(yt channels --data-urlencode "part=contentDetails" --data-urlencode "forHandle=@YouTube")
 uploads=$(printf '%s' "$channel" | json_get 'j.items[0].contentDetails.relatedPlaylists.uploads' || true)
 if [[ -z "$uploads" ]]; then
   warn "YouTube test failed: $(printf '%s' "$channel" | json_get 'j.error.message' || echo "no channel with that handle")"
   YT_OK=no
 else
-  say "Last 5 Agent Desk videos:"
+  say "Last 5 videos of YouTube's own channel:"
   yt playlistItems --data-urlencode "part=snippet" --data-urlencode "maxResults=5" --data-urlencode "playlistId=${uploads}" \
     | json_get 'j.items.map((i) => "    - " + i.snippet.title).join("\n")' || warn "no videos returned"
   YT_OK=yes

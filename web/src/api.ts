@@ -1,4 +1,4 @@
-import { SEARCH_LIMIT } from '../../server/searches.ts';
+import { SEARCH_LIMIT } from '../../server/quota.ts';
 
 /** JSON call to our server; throws the server's error text. */
 export async function api<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
