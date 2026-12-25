@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp, TEST_ENV } from './harness.ts';
-import { AUTH_ENV, connectChannel, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
+import { connectChannel } from './fake-google.ts';
 import { fakeComments, type FakeThread } from './fake-comments.ts';
 import { fakeChannel, fakeVideo, fakeYouTube } from './fake-youtube.ts';
 
@@ -203,18 +203,4 @@ test('saved comments and templates belong to the channel they were made for', as
   google.mine = channel;
   await connectChannel(h);
   assert.deepEqual((await h.get('/api/comments/kept')).body, body);
-});
-
-test('only the owner can reply, save comments or change templates; a member reads them', async (t) => {
-  const who = { email: '' }, google = fakeGoogle(who), youtube = fakeYouTube([channel, sam]), comments = fakeComments([thread('t1', 'Hi')], channel);
-  const h = await startTestApp({ env: AUTH_ENV, now: NOW, fixtures: (url, init) => google(url) ?? comments(url, init) ?? youtube(url, init) });
-  t.after(h.close);
-  who.email = 'member@gmail.com';
-  const cookie = sessionCookie(await signIn(h))!;
-  const as = (method: string, path: string, body?: object) => h.raw(path, { method, headers: { cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
-  for (const [method, path, body] of [
-    ['POST', '/api/comments/t1/reply', { text: 'Hi', seen: [] }], ['POST', '/api/comments/saved', { id: 't1', videoId: VIDEO }], ['DELETE', '/api/comments/saved?id=t1'],
-    ['POST', '/api/comments/templates', { text: 'Hi', videoId: null }], ['POST', '/api/comments/templates/1', { text: 'Hi', videoId: null }], ['DELETE', '/api/comments/templates/1'],
-  ] as [string, string, object?][]) assert.equal((await as(method, path, body)).status, 403, `${method} ${path}`);
-  for (const path of ['/api/comments', '/api/comments/kept', '/api/comments/saved', '/api/comments/t1/replies']) assert.equal((await as('GET', path)).status, 200, path);
 });

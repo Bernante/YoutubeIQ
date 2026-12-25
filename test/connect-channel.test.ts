@@ -69,7 +69,7 @@ test('connecting asks for my Analytics and for managing my videos; the settings 
 test('an older connection without the permission to manage videos still reads, and the answers name what is missing', async (t) => {
   const { h } = await app(t, { report: { columnHeaders: [{ name: 'video' }, { name: 'views' }], rows: [['publiccccc1', 9], ['privateeee1', 4]] } });
   await connect(h);
-  await h.app.store.run('UPDATE analytics_connection SET scopes = $1', [READ]);
+  await h.app.store.run('UPDATE accounts SET scopes = $1', [READ]);
   const { body } = await h.get('/api/analytics/connection');
   assert.equal(body.connected, true);
   assert.match(body.missing, /permission to manage your YouTube videos.*Re-authenticate/);
@@ -126,11 +126,11 @@ test('what belongs to a channel waits while another one is mine', async (t) => {
   const drafts = async () => (await h.get('/api/drafts')).body.drafts.map((d: any) => d.title);
   const topics = async () => (await h.get('/api/keywords/for-you')).body.topics;
   const cards = async () => (await h.get('/api/feed')).body.cards.map((c: any) => `${c.kind} ${c.channel}`);
-  const milestone = (title: string) => db.run("INSERT INTO feed_cards (event, kind, made_at, data) VALUES ('milestone:views:100', 'milestone', $1, $2)", [NOW, JSON.stringify({ channel: title, metric: 'views', at: 100, on: '2026-12-19' })]);
+  const milestone = (title: string) => db.run("INSERT INTO feed_cards (event, kind, made_at, data, channel_id) VALUES ('milestone:views:100', 'milestone', $1, $2, $3)", [NOW, JSON.stringify({ channel: title, metric: 'views', at: 100, on: '2026-12-19' }), google.picked?.id ?? channel.id]);
   const id = (await draft('For Agent Desk')).body.id;
   await h.send('POST', '/api/settings/topics', { topics: ['ai agents'] });
   await milestone('Agent Desk');
-  await db.run("INSERT INTO video_versions (video_id, kind, replaced_at, changed, title, description, tags, private) VALUES ('privateeee1', 'details', $1, '[]', 'secret', '', '[]', 1)", [NOW]);
+  await db.run("INSERT INTO video_versions (video_id, kind, replaced_at, changed, title, description, tags, private, channel_id) VALUES ('privateeee1', 'details', $1, '[]', 'secret', '', '[]', 1, $2)", [NOW, channel.id]);
 
   google.picked = other;
   await connect(h);
@@ -228,14 +228,14 @@ test('when Google ended the access, the list falls back to the public videos and
 test('after connecting again in another server process, the old access token is not used any more', async (t) => {
   const { h } = await app(t);
   await connect(h);
-  const old = await h.app.store.get<{ refresh_token: string }>('SELECT refresh_token FROM analytics_connection');
+  const old = await h.app.store.get<{ refresh_token: string }>('SELECT refresh_token FROM accounts');
   await connect(h);
   await h.get('/api/my-channel/videos');
   // Another process saved a connection of its own: this one still holds the access token of the one before.
-  await h.app.store.run('UPDATE analytics_connection SET refresh_token = $1', [old!.refresh_token]);
+  await h.app.store.run('UPDATE accounts SET refresh_token = $1', [old!.refresh_token]);
   await h.get('/api/my-channel/videos');
   const last = h.calls.findLast((c) => c.url.includes('/youtube/v3/playlistItems'))!;
-  assert.equal(new Headers(last.init?.headers).get('authorization'), 'Bearer fresh-refresh-1');
+  assert.equal(new Headers(last.init?.headers).get('authorization'), 'Bearer access-1', 'the access of the connection saved now, never the one after it');
 });
 
 const TRACKS: Track[] = [
@@ -305,11 +305,11 @@ test('removing the connection deletes the saved sign-in, the captions and what t
   assert.equal(new URLSearchParams(String(revoked.init?.body)).get('token'), 'refresh-1');
   assert.deepEqual((await h.app.store.all<{ id: number }>('SELECT id FROM ai_jobs')).map((r) => r.id), [pasted]);
   assert.equal((await h.get('/api/videos/privateeee1/transcript')).body.lines, null);
-  for (const table of ['analytics_connection', 'keyword_cache', 'ai_jobs']) {
+  for (const table of ['accounts', 'keyword_cache', 'ai_jobs']) {
     const rows = JSON.stringify(await h.app.store.all(`SELECT * FROM ${table}`));
     assert.ok(!/Hello there|privateeee1/.test(rows), table);
   }
-  assert.deepEqual(await h.app.store.all('SELECT * FROM analytics_connection'), []);
+  assert.deepEqual(await h.app.store.all('SELECT email, channel_id, refresh_token, scopes FROM accounts'), [{ email: '', channel_id: channel.id, refresh_token: null, scopes: null }], 'the channel stays mine');
 });
 
 test('captions that arrive after the connection was removed are not kept', async (t) => {
@@ -330,22 +330,4 @@ test("a private video's captions go to the laptop's AI only, never to Groq", asy
   await h.send('POST', '/api/ai/chapters', { transcript: '0:00 a\n0:20 b\n0:45 c' });
   assert.equal(await h.app.ai.work(answer, 'groq'), true, 'a pasted transcript may');
   assert.equal(await h.app.ai.work(answer), true);
-});
-
-test('a member sees the connection and the videos, but cannot connect or remove', async (t) => {
-  const who = { email: 'owner@gmail.com' }, google = fakeGoogle(who), fake = fakes();
-  // The app's own sign-in and the channel connection use the same Google address; only the second one asks for my channel.
-  const h = await startTestApp({ env: { ...AUTH_ENV, TOKEN_KEY: 'online-token-key-from-vercel-settings-0123456789' }, now: NOW, fixtures: async (url, init) => {
-    const signingIn = String(init?.body).includes(encodeURIComponent('/auth/callback'));
-    return (signingIn ? google(url) : await fake.fixtures(url, init)) ?? google(url);
-  } });
-  t.after(h.close);
-  const owner = sessionCookie(await signIn(h))!;
-  assert.equal((await connect(h, owner)).back.status, 302);
-  who.email = 'member@gmail.com';
-  const cookie = sessionCookie(await signIn(h))!;
-  const as = (method: string, path: string) => h.raw(path, { method, headers: { cookie } });
-  assert.equal(JSON.parse(await (await as('GET', '/api/analytics/connection')).text()).connected, true);
-  assert.equal(JSON.parse(await (await as('GET', '/api/my-channel/videos')).text()).videos.length, 4);
-  for (const [method, path] of [['GET', '/api/analytics/connect'], ['DELETE', '/api/analytics/connection']]) assert.equal((await as(method, path)).status, 403, path);
 });

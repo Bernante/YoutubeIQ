@@ -1,3 +1,4 @@
+import { me, myChannel, myId, unlessSwitched } from './accounts.ts';
 import { reason } from './alerts.ts';
 import type { AiJobs, JobView, Schema } from './ai-jobs.ts';
 import { InputError, type Channels } from './channels.ts';
@@ -5,8 +6,8 @@ import { currentScore, normalize, wordCount, type Keywords, type KeywordScore } 
 import { pacificDay } from './pacific.ts';
 import { QuotaExceededError } from './quota.ts';
 import { SearchLimitError } from './searches.ts';
-import { channelNow, parkSettings, readSetting, unlessSwitched, writeSetting } from './settings.ts';
-import type { Queries, Store } from './store.ts';
+import { mineKey, readMine, writeMine } from './settings.ts';
+import type { Store } from './store.ts';
 import type { YouTube } from './youtube.ts';
 
 const MAX_TOPICS = 5; // as many as vidIQ detects
@@ -15,7 +16,7 @@ const IDEAS_PER_TOPIC = 2;
 const TITLES = 30;
 const ASK_EVERY_MS = 7 * 86_400_000; // a channel's topics change slowly, and new topics cost up to 10 searches
 
-// Names in the settings table.
+// Names in the settings table; each channel has its own.
 const MINE = 'topics_mine'; // my own picks; empty: the detected ones are used, as on vidIQ
 const DETECTED = 'topics_detected';
 const LAST_RUN = 'for_you_run';
@@ -45,6 +46,28 @@ function cleanTopics(list: string[]): string[] {
   return [...byName.values()];
 }
 
+/** Words that make no topic by themselves. */
+const SMALL_WORDS = new Set('a an and are as at be but by can did do does for from get how i if in is it its just me my new no not of on or our so than that the their them then these they this to too up us was we what when where which who why will with you your vs ft feat official video videos shorts short part episode ep full hd'.split(' '));
+
+/** Topics without the AI: the tags, then the word pairs of titles, that most of `videos` share; at least 2 of them. `name`: my channel's, no topic. */
+function ownTopics(videos: { title: string; tags: string[] }[], name: string): string[] {
+  const own = normalize(name).replace(/\s/g, '');
+  const count = (phrases: string[][]) => {
+    const seen = new Map<string, number>();
+    for (const list of phrases) for (const p of new Set(list)) seen.set(p, (seen.get(p) ?? 0) + 1);
+    return [...seen].filter(([p, n]) => n > 1 && p.length <= MAX_TOPIC_LENGTH && p.replace(/\s/g, '') !== own).sort((a, b) => b[1] - a[1]).map(([p]) => p);
+  };
+  const pairs = videos.map(({ title }) => {
+    const words = normalize(title).replace(/#[^\s#]+/g, ' ').split(/[^\p{L}\p{M}\p{N}']+/u).filter(Boolean);
+    return words.slice(1).flatMap((word, i) => ([words[i], word].some((w) => w.length < 2 || SMALL_WORDS.has(w) || /^\d+$/.test(w)) ? [] : [`${words[i]} ${word}`]));
+  });
+  const found: string[] = [];
+  for (const topic of [...count(videos.map((v) => v.tags.map((t) => normalize(t.replace(/^#/, ''))).filter((t) => t.length > 2 && !SMALL_WORDS.has(t)))), ...count(pairs)]) {
+    if (found.length < MAX_TOPICS && !found.some((f) => f.includes(topic) || topic.includes(f))) found.push(topic);
+  }
+  return found;
+}
+
 /**
  * Keywords > For you, vidIQ's flow (docs/keywords-rea.md): topics of my channel, or my own picks, give keyword ideas
  * with scores. The AI (server/ai-jobs.ts) finds the topics, YouTube's autocomplete the ideas, and the Keywords page's scoring rates them.
@@ -52,24 +75,31 @@ function cleanTopics(list: string[]): string[] {
 export function createForYou(deps: { store: Store; youtube: YouTube; keywords: Keywords; ai: AiJobs; now: () => Date; channels: Channels }) {
   const { store, youtube, keywords } = deps;
   const iso = () => deps.now().toISOString();
-  const read = async (key: string) => (await readSetting<string[]>(store, key)) ?? [];
+  const read = async (key: string) => (await readMine<string[]>(store, key)) ?? [];
 
   async function topics() {
     const mine = await read(MINE);
     return { topics: mine.length ? mine : await read(DETECTED), custom: mine.length > 0 };
   }
 
-  /** My last 30 titles (2 to 3 units); read from YouTube, so it works when my channel isn't a tracked one. */
-  async function myTitles(): Promise<string[]> {
+  /** My last 30 videos (2 to 3 units); read from YouTube, so it works before they are counted. */
+  async function myVideos() {
     const ids = (await youtube.getUploadsPage((await deps.channels.mine()).uploadsPlaylist)).uploads.filter((u) => u.publishedAt).slice(0, TITLES).map((u) => u.videoId);
-    const titles = ids.length ? (await youtube.getVideos(ids)).map((v) => v.title) : [];
-    if (!titles.length) throw new NoVideosError('My channel has no public videos to read topics from.');
-    return titles;
+    const videos = ids.length ? await youtube.getVideos(ids) : [];
+    if (!videos.length) throw new NoVideosError('My channel has no public videos to read topics from.');
+    return videos;
+  }
+
+  /** The first topics of a channel that has none, without the AI, which may be off or answer hours later. True: it found some. */
+  async function firstTopics(): Promise<boolean> {
+    const found = ownTopics(await unlessSwitched(store, myVideos), (await deps.channels.shown())?.title ?? '');
+    if (found.length) await writeMine(store, DETECTED, found);
+    return found.length > 0;
   }
 
   /** The AI job that finds my topics, while its answer is still to come or not used yet. */
   async function openJob(): Promise<JobView | null> {
-    const asked = await readSetting<Asked>(store, ASKED);
+    const asked = await readMine<Asked>(store, ASKED);
     return asked && !asked.used ? deps.ai.look(asked.id) : null;
   }
 
@@ -77,8 +107,8 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
   async function askTopics(askedBy: string | null = null): Promise<JobView> {
     const open = await openJob();
     if (open && open.state !== 'failed') return open;
-    const job = await deps.ai.add('topics', { instructions: INSTRUCTIONS, data: { titles: await unlessSwitched(store, myTitles) }, schema: SCHEMA }, askedBy);
-    await writeSetting(store, ASKED, { id: job.id, at: iso(), used: false } satisfies Asked);
+    const job = await deps.ai.add('topics', { instructions: INSTRUCTIONS, data: { titles: (await unlessSwitched(store, myVideos)).map((v) => v.title) }, schema: SCHEMA }, askedBy);
+    await writeMine(store, ASKED, { id: job.id, at: iso(), used: false } satisfies Asked);
     return job;
   }
 
@@ -86,11 +116,11 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
   async function useAnswer(): Promise<JobView | null> {
     const job = await openJob();
     if (job?.state === 'done') {
-      await writeSetting(store, DETECTED, cleanTopics((job.answer as { topics: string[] }).topics));
-      await writeSetting(store, ASKED, { id: job.id, at: job.createdAt, used: true } satisfies Asked);
+      await writeMine(store, DETECTED, cleanTopics((job.answer as { topics: string[] }).topics));
+      await writeMine(store, ASKED, { id: job.id, at: job.createdAt, used: true } satisfies Asked);
     }
     if (job?.state === 'failed') {
-      await store.run('DELETE FROM settings WHERE key = $1', [ASKED]); // the next run asks again
+      await store.run('DELETE FROM settings WHERE key = $1', [mineKey(ASKED)]); // the next run asks again
       throw new Error(`Finding topics failed: ${job.error}`);
     }
     return job;
@@ -98,11 +128,11 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
 
   /** No topics yet, or the AI last looked a week ago. */
   async function topicsDue(): Promise<boolean> {
-    const asked = await readSetting<Asked>(store, ASKED);
+    const asked = await readMine<Asked>(store, ASKED);
     return !(await read(DETECTED)).length || !asked || Date.parse(asked.at) <= deps.now().getTime() - ASK_EVERY_MS;
   }
 
-  const ideaRows = () => store.all<IdeaRow>('SELECT keyword, topic, score, updated_at FROM for_you_ideas');
+  const ideaRows = () => store.all<IdeaRow>('SELECT keyword, topic, score, updated_at FROM for_you_ideas WHERE channel_id = $1', [myId()]);
 
   /** Each topic's first autocomplete ideas (free) as keyword -> topic. A topic autocomplete can't answer keeps its old ideas. */
   async function pickIdeas(list: string[], old: IdeaRow[], notes: string[]): Promise<Map<string, string>> {
@@ -120,11 +150,11 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
   /** Counts one of today's searches as For you's, for the line on the page. */
   async function countSearch() {
     const day = pacificDay(deps.now());
-    await writeSetting(store, SEARCHES, { day, count: (await searchesUsed()) + 1 });
+    await writeMine(store, SEARCHES, { day, count: (await searchesUsed()) + 1 });
   }
 
   async function searchesUsed(): Promise<number> {
-    const saved = await readSetting<{ day: string; count: number }>(store, SEARCHES);
+    const saved = await readMine<{ day: string; count: number }>(store, SEARCHES);
     return saved?.day === pacificDay(deps.now()) ? saved.count : 0;
   }
 
@@ -140,7 +170,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
 
   /** New ideas for `list`, scored one by one until the day's searches run out; the rest keep their last score. */
   async function refreshIdeas(list: string[], { errors, notes }: Outcome) {
-    const old = await ideaRows(), channel = await channelNow(store);
+    const old = await ideaRows(), { id: channel } = myChannel();
     const picked = await pickIdeas(list, old, notes);
     if (!picked.size) return; // autocomplete is down: yesterday's ideas stay
     const rows: IdeaRow[] = [];
@@ -160,12 +190,11 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
         : { keyword, topic, score: last?.score ?? null, updated_at: last?.updated_at ?? iso() });
     }
     await store.transaction(async (tx) => {
-      if (await channelNow(tx) !== channel) return; // another channel is mine by now: its ideas come with its own run
-      await tx.run('DELETE FROM for_you_ideas');
+      await tx.run('DELETE FROM for_you_ideas WHERE channel_id = $1', [channel]);
       for (const r of rows) {
-        await tx.run('INSERT INTO for_you_ideas (keyword, topic, score, updated_at) VALUES ($1, $2, $3, $4)', [r.keyword, r.topic, r.score, r.updated_at]);
+        await tx.run('INSERT INTO for_you_ideas (channel_id, keyword, topic, score, updated_at) VALUES ($1, $2, $3, $4, $5)', [channel, r.keyword, r.topic, r.score, r.updated_at]);
       }
-      await writeSetting(tx, LAST_RUN, { at: iso(), topics: list });
+      await writeMine(tx, LAST_RUN, { at: iso(), topics: list });
     });
   }
 
@@ -174,21 +203,22 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
     const out: Outcome = { errors: [], notes: [] };
     if (!(await topics()).custom) {
       try {
-        const ask = !await openJob() && await topicsDue();
+        const ask = me().owner && !await openJob() && await topicsDue(); // the AI is the owner's own plan
         // At night only when someone can answer: reading my titles costs units.
         const canAsk = ask && (byHand || await deps.ai.isSetUp());
+        const isFirst = !(await topics()).topics.length && await firstTopics().catch((err) => (out.notes.push(reason(err)), false));
         if (canAsk) await askTopics(askedBy);
         const job = await useAnswer();
         if (job?.worker.on && isOpen(job)) out.notes.push('The AI is finding your topics.');
         else if (job ? isOpen(job) : ask) out.notes.push("Your laptop's AI is off: new topics are found when it is on.");
-        if (canAsk && job && isOpen(job)) return out; // no searches for topics that are about to be replaced; `retry` goes on
+        if (canAsk && !isFirst && job && isOpen(job)) return out; // no searches for topics that are about to be replaced; `retry` goes on
       } catch (err) {
         (err instanceof NoVideosError ? out.notes : out.errors).push(reason(err)); // the last detected topics stay in use
       }
     }
     const list = (await topics()).topics;
     if (list.length) await refreshIdeas(list, out);
-    return { errors: [...new Set(out.errors)], notes: out.notes };
+    return { errors: [...new Set(out.errors)], notes: [...new Set(out.notes)] };
   }
 
   /** Hourly: goes on with the run that waited for the AI's topics, once they are there. */
@@ -204,14 +234,14 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
     const list = cleanTopics(input);
     if (list.length > MAX_TOPICS) throw new InputError(`Use at most ${MAX_TOPICS} topics.`);
     if (list.some((x) => x.length > MAX_TOPIC_LENGTH)) throw new InputError(`Keep each topic under ${MAX_TOPIC_LENGTH} characters.`);
-    await writeSetting(store, MINE, list);
+    await writeMine(store, MINE, list);
     return page();
   }
 
   /** What the For you list shows: ideas by demand, high to low; rarely searched ones after those, unscored ones last. */
   async function page() {
     const { topics: list, custom } = await topics();
-    const last = await readSetting<{ at: string; topics: string[] }>(store, LAST_RUN);
+    const last = await readMine<{ at: string; topics: string[] }>(store, LAST_RUN);
     const rows = await ideaRows();
     const scores = await keywords.cachedScores(rows.map((r) => r.keyword));
     const ideas = rows.map((r) => ({
@@ -228,14 +258,7 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
     };
   }
 
-  /** Another channel is mine now: its own topics come back, and the ideas are made anew from them. */
-  async function switchChannel(tx: Queries, from: string, to: string) {
-    await parkSettings(tx, [MINE, DETECTED, ASKED], from, to);
-    await tx.run('DELETE FROM settings WHERE key = $1', [LAST_RUN]);
-    await tx.run('DELETE FROM for_you_ideas');
-  }
-
-  return { run, retry, setTopics, page, topics, askTopics, switchChannel };
+  return { run, retry, setTopics, page, topics, askTopics };
 }
 
 export type ForYou = ReturnType<typeof createForYou>;

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Channels } from '../../server/channels.ts';
-import { api, quotaChanged, type Me } from './api.ts';
+import { api, quotaChanged } from './api.ts';
 import { shortNumber } from './score.ts';
 
 type LookedUp = Awaited<ReturnType<Channels['lookUp']>>;
 
-/** Opened by a link with `?add=`: shows the channel and tracks it only on the owner's click. */
-export function AddCompetitor({ input, role, onTracked, onClose }: { input: string; role: Me['role'] | null; onTracked: (id: string, isMine: boolean) => void; onClose: () => void }) {
+/** Opened by a link with `?add=`: shows the channel and tracks it only on a click. */
+export function AddCompetitor({ input, onTracked, onClose }: { input: string; onTracked: (id: string, isMine: boolean) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [found, setFound] = useState<LookedUp | null>(null);
   const [added, setAdded] = useState(false);
@@ -37,11 +37,10 @@ export function AddCompetitor({ input, role, onTracked, onClose }: { input: stri
   }
 
   const c = found?.channel;
-  const canTrack = found && !found.tracked && !added && role === 'owner';
+  const canTrack = found && !found.tracked && !added;
   const text = !found || !c ? null
     : added ? (c.isMine ? 'Your own channel is counted every day from now on.' : `Successfully added ${c.title}. Its daily counts begin today.`)
     : found.tracked ? (c.isMine ? 'This is your own channel, and it is counted already.' : `${c.title} is already one of your competitors.`)
-    : role === 'member' ? 'Only the owner can add competitors.'
     : c.isMine ? 'This is your own channel. Track it to compare it with your competitors?'
     : 'Track this channel as a competitor? youtubeIQ then counts its views, subscribers and videos every day.';
   return (

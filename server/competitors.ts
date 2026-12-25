@@ -1,8 +1,9 @@
+import { myChannel, myId } from './accounts.ts';
 import { CHANNEL_ID, ChannelNotFoundError, InputError, type Channels } from './channels.ts';
 import { compare, comparePair } from './compare.ts';
 import type { ForYou } from './for-you.ts';
 import { normalize } from './keyword-list.ts';
-import { readSetting, writeSetting } from './settings.ts';
+import { mineKey, readMine, writeMine } from './settings.ts';
 import type { Store } from './store.ts';
 
 const MAX_COMPARED = 50;
@@ -38,7 +39,7 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
   async function pair(id: string) {
     const all = (await channels.list()).channels;
     const you = all.find((c) => c.isMine), other = all.find((c) => c.id === id && !c.isMine);
-    if (!you) throw new ChannelNotFoundError(`Your own channel has no daily counts yet. Track ${(await channels.own()).handle} first.`);
+    if (!you) throw new ChannelNotFoundError(`Your own channel has no daily counts yet. Track ${myChannel().handle} first.`);
     if (!other) throw new ChannelNotFoundError('This channel is not one of your competitors. Track it first: its daily counts begin then.');
     const totals = await channels.dailyTotals();
     const named = (c: typeof you) => ({ id: c.id, title: c.title });
@@ -46,26 +47,27 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
   }
 
   /** The channels I don't want suggested. */
-  const dismissedIds = async () => new Set((await readSetting<string[]>(store, DISMISSED)) ?? []);
+  const dismissedIds = async () => new Set((await readMine<string[]>(store, DISMISSED)) ?? []);
 
   /** What a new user still has to set up, unless they skipped it. */
   async function setup() {
     return {
       competitors: (await channels.list()).channels.filter((c) => !c.isMine).length, topics: (await deps.topics()).topics.length,
-      skipped: (await readSetting<boolean>(store, SKIPPED)) ?? false,
+      skipped: (await readMine<boolean>(store, SKIPPED)) ?? false,
     };
   }
 
   async function skipSetup(skipped: unknown) {
     if (typeof skipped !== 'boolean') throw new InputError('Send { "skipped": true or false }');
-    await writeSetting(store, SKIPPED, skipped);
+    await writeMine(store, SKIPPED, skipped);
     return setup();
   }
 
   /** The phrases I searched in the last 30 days (Keywords, Videos and Shorts), each with the videos found and their channels. */
   async function pastSearches() {
     const rows = await store.all<{ cache_key: string; payload: string }>(
-      "SELECT cache_key, payload FROM keyword_cache WHERE cache_key LIKE 'search:%' OR cache_key LIKE 'outliers:video:%' OR cache_key LIKE 'outliers:short:%' ORDER BY cache_key");
+      `SELECT k.cache_key, k.payload FROM keyword_cache k JOIN channel_searches s ON s.channel_id = $1 AND s.cache_key = k.cache_key
+        WHERE k.cache_key LIKE 'search:%' OR k.cache_key LIKE 'outliers:video:%' OR k.cache_key LIKE 'outliers:short:%' ORDER BY k.cache_key`, [myId()]);
     // "Similar" searches the words of one video, which is nothing I typed.
     const similar = new Set((await store.all<{ payload: string }>("SELECT payload FROM keyword_cache WHERE cache_key LIKE 'similar:%'")).map((r) => JSON.parse(r.payload).phrase));
     return rows.filter((r) => !r.cache_key.startsWith('outliers:') || !similar.has(r.cache_key.replace(OUTLIERS, ''))).map(({ cache_key, payload }) => {
@@ -81,7 +83,7 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
    */
   async function suggested(except: Iterable<string> = []) {
     const topics = (await deps.topics()).topics;
-    const ideas = await store.all<{ keyword: string; topic: string }>('SELECT keyword, topic FROM for_you_ideas');
+    const ideas = await store.all<{ keyword: string; topic: string }>('SELECT keyword, topic FROM for_you_ideas WHERE channel_id = $1', [myId()]);
     /** My topics that a phrase is about: it holds the topic's words, or For you made it from that topic. */
     const topicsOf = (phrase: string) => topics.filter((topic) => normalize(topic).split(' ').every((w) => phrase.split(' ').includes(w)) || ideas.some((i) => i.keyword === phrase && i.topic === topic));
     const dismissed = await dismissedIds();
@@ -109,12 +111,12 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
     if (typeof id !== 'string' || !CHANNEL_ID.test(id)) throw new InputError('Send { "id": "<channel ID>" }');
     await restore(id);
     await store.run(`INSERT INTO settings (key, value) VALUES ($1, $2)
-      ON CONFLICT (key) DO UPDATE SET value = (settings.value::jsonb || excluded.value::jsonb)::text`, [DISMISSED, JSON.stringify([id])]);
+      ON CONFLICT (key) DO UPDATE SET value = (settings.value::jsonb || excluded.value::jsonb)::text`, [mineKey(DISMISSED), JSON.stringify([id])]);
   }
 
   /** Lets a dismissed channel be suggested again; without `id` all of them. */
-  const restore = (id: string | null) => (id === null ? store.run('DELETE FROM settings WHERE key = $1', [DISMISSED])
-    : store.run('UPDATE settings SET value = (value::jsonb - $2::text)::text WHERE key = $1', [DISMISSED, id]));
+  const restore = async (id: string | null) => (id === null ? store.run('DELETE FROM settings WHERE key = $1', [mineKey(DISMISSED)])
+    : store.run('UPDATE settings SET value = (value::jsonb - $2::text)::text WHERE key = $1', [mineKey(DISMISSED), id]));
 
   return { compared, pair, suggested, dismissedIds, dismiss, restore, setup, skipSetup };
 }

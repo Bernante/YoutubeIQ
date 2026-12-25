@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { startTestApp } from './harness.ts';
+import { OWN, startTestApp } from './harness.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeChannel, type FakeVideo } from './fake-youtube.ts';
 
 const HOUR = 3_600_000;
@@ -9,7 +9,7 @@ const NOW = '2026-12-18T12:00:00Z';
 const hoursBefore = (h: number) => new Date(Date.parse(NOW) - h * HOUR).toISOString();
 
 async function setup(channels: FakeChannel[], videos: FakeVideo[]) {
-  const h = await startTestApp({ now: NOW, fixtures: fakeYouTube(channels, videos) });
+  const h = await startTestApp({ now: NOW, mine: OWN, fixtures: fakeYouTube([...channels, OWN], videos) });
   for (const c of channels) await h.send('POST', '/api/channels', { input: c.id });
   return h;
 }
@@ -108,11 +108,11 @@ test('each run is logged with the units it spent', async (t) => {
   const before = (await h.get('/api/quota')).body.used;
   const hourly = await h.app.jobs.run('hourly');
   const daily = await h.app.jobs.run('daily');
-  // Hourly: 2 uploads lists + 2 videos.list + 3 popular charts. Daily: 1 batched channels.list for both channels.
-  assert.deepEqual([hourly.status, hourly.units, daily.status, daily.units], ['ok', 7, 'ok', 1]);
-  assert.equal((await h.get('/api/quota')).body.used - before, 8);
+  // Hourly: 2 uploads lists + 2 videos.list + 3 popular charts. Daily: 1 batched channels.list for both channels, and 2 to look for topics in my own channel's titles.
+  assert.deepEqual([hourly.status, hourly.units, daily.status, daily.units], ['ok', 7, 'ok', 3]);
+  assert.equal((await h.get('/api/quota')).body.used - before, 10);
   const { body } = await h.get('/api/jobs');
-  assert.deepEqual(body.runs.map((r: any) => [r.name, r.status, r.units]), [['daily', 'ok', 1], ['hourly', 'ok', 7]]);
+  assert.deepEqual(body.runs.map((r: any) => [r.name, r.status, r.units]), [['daily', 'ok', 3], ['hourly', 'ok', 7]]);
   assert.ok(body.runs.every((r: any) => r.startedAt && r.finishedAt));
 });
 

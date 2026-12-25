@@ -1,14 +1,15 @@
-import { PRIVATE_CACHE, type Analytics } from './analytics.ts';
+import { unlessSwitched } from './accounts.ts';
+import type { Analytics } from './analytics.ts';
 import { InputError, type Channels } from './channels.ts';
 import type { MyChannel, MyVideo } from './my-channel.ts';
-import type { Searches } from './searches.ts';
-import { unlessSwitched, writeSetting } from './settings.ts';
+import { privateKey, type Searches } from './searches.ts';
+import { writeSetting } from './settings.ts';
 import type { Store } from './store.ts';
 import { VideoNotFoundError } from './tags.ts';
 import { scoreTitle } from './title-score.ts';
 
 /** In the cache that is emptied with the connection: the list holds private videos. */
-const LIST = PRIVATE_CACHE + 'videos';
+const LIST = () => privateKey('videos');
 /** Settings: the tab I moved a video to, one key per video. */
 const MOVED = 'video_type:';
 
@@ -19,7 +20,7 @@ export function createOptimize(deps: { store: Store; searches: Searches; channel
 
   /** The kept list whatever its age, unlike `Searches`: an old list with its date is better than none. */
   async function saved(): Promise<Saved | null> {
-    const row = await store.get<{ payload: string }>('SELECT payload FROM keyword_cache WHERE cache_key = $1', [LIST]);
+    const row = await store.get<{ payload: string }>('SELECT payload FROM keyword_cache WHERE cache_key = $1', [LIST()]);
     return row ? JSON.parse(row.payload) : null;
   }
 
@@ -27,13 +28,16 @@ export function createOptimize(deps: { store: Store; searches: Searches; channel
   async function read(): Promise<Saved> {
     const { videos, ...rest } = await unlessSwitched(store, deps.myChannel.allVideos);
     const list = { videos: videos.map(({ description, tags, ...v }) => v), ...rest, updatedAt: deps.now().toISOString() };
-    await deps.searches.keepAll(new Map([[LIST, list]]));
+    await deps.searches.keepAll(new Map([[LIST(), list]]));
     return list;
   }
 
-  /** Whether `list` shows what it shouldn't any more: private videos without the connection, or a scheduled video whose day has come. */
+  /**
+   * Whether `list` isn't what this account may see now: private videos without the connection, only the public ones with it
+   * (another account of this channel may have no connection), or a scheduled video whose day has come.
+   */
   async function outdated(list: Saved): Promise<boolean> {
-    if (!list.missing && await deps.analytics.missing()) return true;
+    if (Boolean(list.missing) !== Boolean(await deps.analytics.missing())) return true;
     const from = Date.parse(list.updatedAt), to = deps.now().getTime();
     return list.videos.some((v) => v.publishAt && Date.parse(v.publishAt) > from && Date.parse(v.publishAt) <= to);
   }
@@ -69,15 +73,15 @@ export function createOptimize(deps: { store: Store; searches: Searches; channel
 
   /** After a change on YouTube: the kept list gets it too. When it was read anew meanwhile it stays as it is. */
   async function changed(id: string, to: Partial<Pick<MyVideo, 'title' | 'publishAt'>>) {
-    const row = await store.get<{ payload: string }>('SELECT payload FROM keyword_cache WHERE cache_key = $1', [LIST]);
+    const row = await store.get<{ payload: string }>('SELECT payload FROM keyword_cache WHERE cache_key = $1', [LIST()]);
     if (!row) return;
     const list: Saved = JSON.parse(row.payload);
     const payload = JSON.stringify({ ...list, videos: list.videos.map((v) => (v.id === id ? { ...v, ...to } : v)) });
-    await store.run('UPDATE keyword_cache SET payload = $1 WHERE cache_key = $2 AND payload = $3', [payload, LIST, row.payload]);
+    await store.run('UPDATE keyword_cache SET payload = $1 WHERE cache_key = $2 AND payload = $3', [payload, LIST(), row.payload]);
   }
 
   /** After an upload: the next look at the list reads it anew. */
-  const forget = () => store.run('DELETE FROM keyword_cache WHERE cache_key = $1', [LIST]);
+  const forget = () => store.run('DELETE FROM keyword_cache WHERE cache_key = $1', [LIST()]);
 
   return { list, refresh: async () => shown(await read()), refreshDaily, move, changed, forget };
 }

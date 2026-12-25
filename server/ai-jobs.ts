@@ -1,3 +1,4 @@
+import { connectedSql, me, myId, NO_CHANNEL } from './accounts.ts';
 import { reason, type Telegram } from './alerts.ts';
 import type { Groq } from './groq.ts';
 import { isYouTubePicture, NOT_YOUTUBES } from './pictures.ts';
@@ -57,7 +58,7 @@ export type JobView = {
   /** Claude's limit is reached: the next try is after this. */
   limitUntil: string | null;
 };
-type Row = { id: number; kind: string; input: string; picture: string | null; state: JobState; answer: string | null; error: string | null; answered_by: AiName | null; takes: number; created_at: string; started_at: string | null; finished_at: string | null };
+type Row = { id: number; channel_id: string; asked_by: string | null; kind: string; input: string; picture: string | null; state: JobState; answer: string | null; error: string | null; answered_by: AiName | null; takes: number; created_at: string; started_at: string | null; finished_at: string | null };
 
 /** Whether `value` has the form of `schema`. */
 export function fits(schema: Schema, value: unknown): boolean {
@@ -184,9 +185,11 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
     while (await groqTurn());
   }
 
-  const row = (id: number) => store.get<Row>('SELECT * FROM ai_jobs WHERE id = $1', [id]);
+  /** A question about my channel; of one asked without a channel only who asked it sees the answer. */
+  const row = (id: number) => store.get<Row>(`SELECT * FROM ai_jobs WHERE id = $1 AND channel_id = $2 AND (channel_id <> $4 OR coalesce(asked_by, '') = $3)
+    AND (private = 0 OR ${connectedSql('$3', '$2')})`, [id, myId(), me().key, NO_CHANNEL]);
 
-  /** A job as the page shows it; null when there is none with this id. */
+  /** A job as the page shows it; null when my channel has none with this id. */
   async function look(id: number): Promise<JobView | null> {
     await giveUp();
     const job = await row(id);
@@ -211,13 +214,13 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
   /** Puts a question in the queue. `askedBy`: the owner's email; null for a scheduled job. */
   async function add(kind: string, { picture, private: isPrivate, ...question }: Question, askedBy: string | null = null): Promise<JobView> {
     if (picture && !isYouTubePicture(picture)) throw new Error(NOT_YOUTUBES);
-    const { id } = (await store.get<{ id: number }>(`INSERT INTO ai_jobs (kind, input, picture, private, state, asked_by, created_at) VALUES ($1, $2, $3, $4, 'waiting', $5, $6) RETURNING id`,
-      [kind, JSON.stringify(question), picture ?? null, isPrivate ? 1 : 0, askedBy, iso()]))!;
+    const { id } = (await store.get<{ id: number }>(`INSERT INTO ai_jobs (channel_id, kind, input, picture, private, state, asked_by, created_at) VALUES ($1, $2, $3, $4, $5, 'waiting', $6, $7) RETURNING id`,
+      [myId(), kind, JSON.stringify(question), picture ?? null, isPrivate ? 1 : 0, askedBy, iso()]))!;
     return (await read(id))!;
   }
 
-  /** Deletes the questions, with their answers, that hold data of my Google connection. */
-  const forgetPrivate = (tx: Queries) => tx.run('DELETE FROM ai_jobs WHERE private = 1');
+  /** Deletes the questions, with their answers, that hold data of the channel's Google connection. */
+  const forgetPrivate = (tx: Queries, channelId: string) => tx.run('DELETE FROM ai_jobs WHERE private = 1 AND channel_id = $1', [channelId]);
 
   return { add, forgetPrivate, look, read, work, seen, worker, isSetUp, helpOut };
 }

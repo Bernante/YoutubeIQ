@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { startTestApp, tempDir } from './harness.ts';
+import { startTestApp, tempDir, SHOWN } from './harness.ts';
 import { AUTH_ENV, sessionCookie } from './fake-google.ts';
 
 /** Sign-in settings plus a Claude OAuth app (Claude Console > OAuth apps), so Continue with Claude is on. */
@@ -78,7 +78,7 @@ test('Continue with Claude: PKCE sign-in at auth.claude.com; an allowed, verifie
   assert.equal(form.get('redirect_uri'), 'https://yiq.example/auth/claude/callback');
   assert.equal(createHash('sha256').update(form.get('code_verifier')!).digest('base64url'), to.searchParams.get('code_challenge'));
   const session = sessionCookie(back)!;
-  assert.deepEqual(JSON.parse(await (await h.raw('/api/me', { headers: { cookie: session } })).text()), { email: 'member@gmail.com', role: 'member' });
+  assert.deepEqual(JSON.parse(await (await h.raw('/api/me', { headers: { cookie: session } })).text()), { email: 'member@gmail.com', role: 'member', channel: SHOWN });
 });
 
 test('Claude sign-in gives no session for strangers, unverified emails, wrong nonce, issuer, audience, signature or state', async (t) => {

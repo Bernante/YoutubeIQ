@@ -8,16 +8,17 @@ const TABLES = [
   'quota_ledger', 'quota_warnings', 'channels', 'videos', 'video_snapshots', 'video_looks', 'channel_snapshots', 'job_runs', 'alerts',
   'alert_history', 'keyword_cache', 'keyword_searches', 'saved_keywords', 'settings', 'chart_videos', 'chart_entries',
   'chart_channels', 'for_you_ideas', 'rising_keywords', 'rising_views', 'ai_jobs', 'video_versions', 'drafts', 'live_checks', 'feed_cards',
+  'competitors', 'channel_searches', 'channel_keywords',
   'saved_comments', 'reply_templates', 'sent_replies',
 ];
 /**
- * Not copied: the Google sign-in for Top Search Terms (encrypted with a laptop key: connect again online), sign-in
+ * Not copied: which account has which channel with its Google connection (encrypted with a laptop key: connect again online), sign-in
  * sessions and email sign-in accounts (the laptop has no sign-in), job locks (a copied lock would hold up the next run),
  * the migration list, and the unused tables of the old vidIQ connection (DECISIONS #31).
  */
-const SKIPPED = ['analytics_connection', 'sessions', 'password_accounts', 'email_links', 'job_locks', 'schema_migrations', 'vidiq_connection', 'vidiq_cache', 'vidiq_spend'];
+const SKIPPED = ['accounts', 'analytics_connection', 'sessions', 'password_accounts', 'email_links', 'job_locks', 'schema_migrations', 'vidiq_connection', 'vidiq_cache', 'vidiq_spend'];
 /** Auto-numbered columns: after copying ids in, the next new row must be numbered past them. */
-const IDENTITY: Record<string, string> = { job_runs: 'id', saved_keywords: 'added', ai_jobs: 'id', video_versions: 'id', drafts: 'id', feed_cards: 'id', reply_templates: 'id' };
+const IDENTITY: Record<string, string> = { job_runs: 'id', saved_keywords: 'added', channel_keywords: 'added', ai_jobs: 'id', video_versions: 'id', drafts: 'id', feed_cards: 'id', reply_templates: 'id' };
 const MAX_VALUES = 10_000; // Postgres takes at most 65,535 values per statement
 
 export type CopyCount = { table: string; source: number; copied: number; target: number };
@@ -71,7 +72,7 @@ if (import.meta.main) {
   const from = openStore(home + 'data/pglite'), to = openStore(undefined, url);
   try {
     console.table(await copyStore(from, to));
-    console.log('Copy done. Not copied: the Top Search Terms connection (connect again online) and sign-in sessions.');
+    console.log('Copy done. Not copied: the Google connections (connect again online) and sign-in sessions.');
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
     process.exitCode = 1;

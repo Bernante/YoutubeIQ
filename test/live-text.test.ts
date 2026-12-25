@@ -32,7 +32,7 @@ test('a missing number says why, and when it comes', () => {
   assert.match(say('views48h', { paused: '2026-12-26T08:00:00.000Z' }), /Dec 27, 12:15 AM at the earliest\. The checks wait/);
   assert.match(say('views7d', { checkedAt: null }), /no check yet/);
   assert.match(say('views48h', {}, { views48h: { views: 5, from: missing.since, to: missing.ready, leftOut: 7, bars: [], top: [] } }), /Not in it: 7 views of videos that came out earlier/);
-  assert.match(say('views7d', { followed: false }), /Competitors/);
+  assert.match(say('views7d', { followed: false }), /Connect your channel/);
   assert.match(say('views7d', { videos: 0 }), /no public video/);
   assert.match(say('views60m', { paused: '2026-12-26T08:00:00.000Z' }, { views60m: { views: null, why: 'late' } }), /last check was on Dec 25, 2:15 PM.*wait until Dec 26, 4:00 PM/);
   assert.match(say('watch7d', {}, { watch7d: { minutes: null, connected: false } }), /not connected to Google/);

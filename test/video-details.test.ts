@@ -236,15 +236,3 @@ test('removing the connection forgets the versions of private videos, also one j
   await connectChannel(h);
   assert.deepEqual([await history(h, at), (await history(h)).length, writes().length, hidden.title], [[], 1, count, 'Cut two']);
 });
-
-test('a member reads the details and the history, but only the owner publishes', async (t) => {
-  const google = fakeGoogle({ email: 'member@gmail.com' }), youtube = fakeYouTube([channel], [fakeVideo(channel, '2026-12-10T10:00:00Z', { id: ID })]);
-  const h = await startTestApp({ env: AUTH_ENV, now: NOW, fixtures: (url, init) => google(url) ?? youtube(url, init) });
-  t.after(h.close);
-  const headers = { cookie: sessionCookie(await signIn(h))!, 'content-type': 'application/json' };
-  assert.deepEqual([(await h.raw(AT, { headers })).status, (await h.raw(AT + '/history', { headers })).status], [200, 200]);
-  for (const route of ['/publish', '/thumbnail']) {
-    const res = await h.raw(AT + route, { method: 'POST', headers, body: '{}' });
-    assert.deepEqual([res.status, JSON.parse(await res.text()).error], [403, 'Only the owner can do this.']);
-  }
-});

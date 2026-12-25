@@ -1,13 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { extname, resolve, sep } from 'node:path';
+import { actAs, createAccounts, myChannel as mustHaveChannel, NoChannelError, type Account } from './accounts.ts';
 import { createAiJobs } from './ai-jobs.ts';
 import { createAiTools, SHAPES } from './ai-tools.ts';
 import { ChannelNotFoundError, createChannels, InputError } from './channels.ts';
 import { createAlerts, createTelegram } from './alerts.ts';
 import { createAnalytics } from './analytics.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
-import { createAuth } from './auth.ts';
+import { createAuth, type User } from './auth.ts';
 import { createBreakout } from './breakout.ts';
 import { createChannelAudit } from './channel-audit.ts';
 import { createComments } from './comments.ts';
@@ -96,28 +97,9 @@ class ForbiddenError extends Error {}
 class UnauthorizedError extends Error {}
 class UnsupportedMediaError extends Error {}
 
-/**
- * Routes that change what the whole team tracks. Only OWNER_EMAIL may call them; members view and search
- * (one admin plus members). Later settings routes belong in this list too.
- */
+/** Routes only OWNER_EMAIL may call. Everything else is about the caller's own channel (server/accounts.ts) or shared by all. */
 const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
-  ['POST', /^\/api\/channels$/],
-  ['POST', /^\/api\/channels\/bulk$/],
-  ['DELETE', /^\/api\/channels\/[^/]+$/],
-  ['POST', /^\/api\/channels\/suggested\/dismissed$/],
-  ['DELETE', /^\/api\/channels\/suggested\/dismissed$/],
-  ['POST', /^\/api\/feed\/cards\//], // a card goes for everybody
-  ['DELETE', /^\/api\/feed\/cards\//],
-  ['GET', /^\/api\/analytics\/(connect|callback)$/],
-  ['DELETE', /^\/api\/analytics\/connection$/],
-  ['POST', /^\/api\/settings\//],
   ['GET', /^\/api\/team$/], // people's email addresses
-  ['POST', /^\/api\/keywords\/for-you\/run$/],
-  ['POST', /^\/api\/optimize\/videos\/[^/]+\/(type|publish|thumbnail|schedule)$/], // the last three change my videos on YouTube
-  ['POST', /^\/api\/drafts(\/|$)/], // an upload puts a video on my channel
-  ['DELETE', /^\/api\/drafts\//],
-  ['POST', /^\/api\/comments\//], // a reply is public, in the channel's name
-  ['DELETE', /^\/api\/comments\//],
   // The Claude plan is personal.
   ['POST', /^\/api\/ai\//],
   ['GET', /^\/api\/ai\//],
@@ -159,6 +141,7 @@ function sendError(res: http.ServerResponse, err: unknown) {
   if (err instanceof ForbiddenError) return sendJson(res, 403, { error: message });
   if (err instanceof UnsupportedMediaError) return sendJson(res, 415, { error: message });
   if (err instanceof ChannelNotFoundError || err instanceof VideoNotFoundError) return sendJson(res, 404, { error: message });
+  if (err instanceof NoChannelError) return sendJson(res, 409, { error: message });
   if (err instanceof QuotaExceededError || err instanceof SearchLimitError) return sendJson(res, 429, { error: message });
   if (err instanceof YouTubeError) return sendJson(res, 502, { error: message });
   console.error(err);
@@ -191,24 +174,25 @@ export function createApp(deps: AppDeps) {
   const quota = createQuotaLedger(store, deps.now);
   const youtube = createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota });
   const searches = createSearches({ store, now: deps.now });
-  const channels = createChannels({ store, youtube, searches, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
+  const channels = createChannels({ store, youtube, searches, now: deps.now });
+  const accounts = createAccounts({ store, now: deps.now, oldHandle: deps.env.AGENT_DESK_HANDLE?.trim(), mayUse: auth.enabled ? auth.mayUse : undefined }); // GitHub's daily job knows no list
   const looks = createVideoLooks({ store, fetch: deps.fetch, now: deps.now });
   const tracker = createTracker({ store, youtube, looks, now: deps.now });
   const outlierSearch = createOutlierSearch({ youtube, searches, tracker, now: deps.now });
   const breakout = createBreakout({ outlierSearch, channels });
-  const mostViewed = createMostViewed({ store, youtube, tracker, searches, outlierSearch, now: deps.now });
+  const mostViewed = createMostViewed({ store, youtube, tracker, searches, outlierSearch, topics: () => forYou.topics(), now: deps.now });
   const telegram = createTelegram({ fetch: deps.fetch, token: config.TELEGRAM_BOT_TOKEN, chatId: config.TELEGRAM_CHAT_ID });
-  const alerts = createAlerts({ store, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
+  const alerts = createAlerts({ store, channels, tracker, quota, telegram, now: deps.now, warnAt: quotaWarnLevel(deps.env) });
 
   const keywords = createKeywords({ store, youtube, searches, fetch: deps.fetch, now: deps.now });
-  const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram, channels, quota });
+  const analytics = createAnalytics({ store, env: deps.env, now: deps.now, fetch: deps.fetch, telegram, channels, accounts, quota });
   const myYoutube = createYouTube({ fetch: analytics.fetchAsMe, quota });
   const myChannel = createMyChannel({ analytics, channels, tracker, searches, youtube, myYoutube, now: deps.now });
   const optimize = createOptimize({ store, searches, channels, analytics, myChannel, now: deps.now });
   const audit = createChannelAudit({ store, youtube, channels, searches, analytics, myChannel, now: deps.now });
   const postingTimes = createPostingTimes({ store, channels, tracker, searches, analytics, myChannel, now: deps.now });
-  const liveStats = createLiveStats({ store, youtube, channels, searches, analytics, myChannel, quota, stopAt: quotaWarnLevel(deps.env), now: deps.now });
-  const life = createLife({ youtube, channels, searches, analytics, optimize, now: deps.now });
+  const liveStats = createLiveStats({ store, youtube, channels, searches, analytics, myChannel, quota, stopAt: quotaWarnLevel(deps.env), everyChannel: accounts.everyChannel, now: deps.now });
+  const life = createLife({ youtube, searches, analytics, optimize, now: deps.now });
   const milestones = createMilestones({ life, channels, liveStats, now: deps.now });
   const yearInReview = createYearInReview({ life, milestones, now: deps.now });
   const videoEditor = createVideoEditor({ store, analytics, myChannel, myYoutube, optimize, audit, fetch: deps.fetch, now: deps.now });
@@ -223,19 +207,28 @@ export function createApp(deps: AppDeps) {
   const rising = createRising({ store, youtube, now: deps.now });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
-    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, tracker, mostViewed, forYou, rising, optimize, ai, alerts, analytics, feed, telegram, now: deps.now,
+    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, alerts, analytics, feed, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
-  /** What only the connection gave goes with it. */
-  async function forgetPrivate(tx: Queries) {
-    for (const part of [ai, videoEditor, drafts, feed]) await part.forgetPrivate(tx);
+  const running = new Set<Promise<unknown>>();
+  /** Goes on after the answer is sent; `close` and the Vercel function (server/vercel.ts) wait for it. */
+  function later(work: Promise<unknown>) {
+    const going: Promise<unknown> = work.catch((err) => console.error(err)).finally(() => running.delete(going));
+    running.add(going);
   }
-  /** I connected another channel: what belongs to the one before is put away, and comes back with it. */
-  async function switchChannel(tx: Queries, from: string, to: string) {
-    await forgetPrivate(tx);
-    for (const part of [drafts, feed, forYou]) await part.switchChannel(tx, from, to);
+  const settled = async () => { while (running.size) await Promise.all(running); };
+
+  /** What only a channel's connection gave goes with it. */
+  async function forgetPrivate(tx: Queries, channelId: string) {
+    for (const part of [ai, videoEditor, drafts, feed]) await part.forgetPrivate(tx, channelId);
   }
+  /** A channel somebody just connected has something to show at once: its videos and their counts, then its topics and ideas. */
+  const connected = (who: Account) => actAs(who, async () => {
+    const errors = await tracker.pollUploads(who.channel!.id).catch((err) => [String(err)]);
+    if (errors.length) console.error(errors.join('\n')); // the hourly job reads them
+    later(jobs.run('for-you'));
+  });
 
   /** Outliers of the tracked channels; costs nothing. */
   const trackedOutliers = async (q: URLSearchParams) => listOutliers(await tracker.videos(), parseFilters(q));
@@ -252,11 +245,17 @@ export function createApp(deps: AppDeps) {
     // On the laptop (no public address) there is no sign-in: the one person at the keyboard is the owner.
     const user = auth.enabled ? await auth.user(req, res) : { email: null, role: 'owner' as const };
     if (!user) throw new UnauthorizedError('Sign in first.');
+    const account = user.email === null ? await accounts.here() : await accounts.of(user.email, user.role === 'owner');
+    return actAs(account, () => route(req, res, url, user));
+  }
+
+  /** One request to the API, for the account in `me()`: all it reads and changes is of that account's channel, or shared. */
+  async function route(req: http.IncomingMessage, res: http.ServerResponse, url: URL, user: User | { email: null; role: 'owner' }) {
     const path = url.pathname;
     if (user.role !== 'owner' && OWNER_ONLY.some(([method, route]) => method === req.method && route.test(path))) {
       throw new ForbiddenError('Only the owner can do this.');
     }
-    if (req.method === 'GET' && path === '/api/me') return sendJson(res, 200, user);
+    if (req.method === 'GET' && path === '/api/me') return sendJson(res, 200, { ...user, channel: await channels.shown() });
     if (req.method === 'GET' && path === '/api/team') return sendJson(res, 200, auth.team);
     if (req.method === 'POST' && path === '/api/ai/topics') return sendJson(res, 202, await forYou.askTopics(user.email));
     const aiTool = req.method === 'POST' && path.match(/^\/api\/ai\/([a-z-]+)$/)?.[1];
@@ -406,6 +405,7 @@ export function createApp(deps: AppDeps) {
     }
     if (req.method === 'GET' && path === '/api/keywords/for-you') return sendJson(res, 200, await forYou.page());
     if (req.method === 'POST' && path === '/api/keywords/for-you/run') {
+      mustHaveChannel();
       const { status, detail } = await jobs.run('for-you', user.email);
       return sendJson(res, 200, { status, detail, ...(await forYou.page()) });
     }
@@ -444,7 +444,7 @@ export function createApp(deps: AppDeps) {
       return sendCsv(res, `${found.videoId}-tags.csv`, [['tag', 'overall score'], ...found.tags.map((t) => [t.tag, String(t.score ?? '')])]);
     }
     if (req.method === 'GET' && path === '/api/analytics/connect') return analytics.connect(res);
-    if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url, { prepare: drafts.settle, move: switchChannel });
+    if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url, { prepare: drafts.settle, forget: forgetPrivate, connected });
     if (req.method === 'GET' && path === '/api/analytics/connection') return sendJson(res, 200, await analytics.connection());
     if (req.method === 'DELETE' && path === '/api/analytics/connection') {
       await drafts.settle();
@@ -501,9 +501,14 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && webRoot) {
       return void (async () => {
         // The sign-in page's fonts are public, like every static file on Vercel.
-        if (auth.enabled && !/^\/fonts\/[\w-]+\.ttf$/.test(path) && !(await auth.user(req, res))) {
-          if (path === '/' || path === '/index.html') return auth.signInPage(res);
-          return sendJson(res, 401, { error: 'Sign in first.' });
+        if (auth.enabled && !/^\/fonts\/[\w-]+\.ttf$/.test(path)) {
+          const user = await auth.user(req, res), isPage = path === '/' || path === '/index.html';
+          if (!user) return isPage ? auth.signInPage(res) : sendJson(res, 401, { error: 'Sign in first.' });
+          // The first visit of an account without a channel goes straight on to Google's permission page.
+          const isOwner = user.role === 'owner';
+          if (isPage && !analytics.blocked() && await accounts.firstTime(user.email, isOwner)) {
+            return actAs({ key: user.email, owner: isOwner, channel: null }, () => analytics.connect(res, { straightOn: true }));
+          }
         }
         await sendStatic(res, webRoot, path);
       })().catch((err) => sendError(res, err));
@@ -520,6 +525,7 @@ export function createApp(deps: AppDeps) {
     jobs,
     liveStats,
     store,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve(store.close()))),
+    settled,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve(settled().then(() => store.close())))),
   };
 }

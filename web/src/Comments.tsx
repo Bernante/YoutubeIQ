@@ -4,7 +4,7 @@ import { fillTemplate, hasPlaceholder, MAX_COMMENT, replyUnits } from '../../ser
 import type { Inbox, InboxComment, Kept, Replied, ReplyTemplate, SavedList } from '../../server/comments.ts';
 import type { MyVideos } from '../../server/optimize.ts';
 import { DAILY_LIMIT } from '../../server/quota.ts';
-import { api, quotaChanged, type Me } from './api.ts';
+import { api, quotaChanged } from './api.ts';
 import { answerOf, NO_FILTER, pickComments, templatesFor, type Filter } from './comment-list.ts';
 import { commentsLink, leaving } from './route.ts';
 import { shortNumber } from './score.ts';
@@ -17,13 +17,13 @@ const AT_ONCE = 50; // replies in one go: about a quarter of a day's units
 type Channel = Inbox['channel'];
 type View = 'saved' | 'templates';
 type Video = MyVideos['videos'][number];
-/** What every part of the page needs. `canReply`: the owner, with a connection that allows it. */
-type Shared = { isOwner: boolean; kept: Kept; onKept: (kept: Kept) => void; videos: Video[]; video?: string };
+/** What every part of the page needs. `canReply`: the connection allows it. */
+type Shared = { kept: Kept; onKept: (kept: Kept) => void; videos: Video[]; video?: string };
 
 const titleOf = (videos: Video[], id: string | null) => videos.find((v) => v.id === id)?.title ?? 'a video not in your list';
 
 /** What viewers wrote under my videos, and my answers. `video`: only that one's. `view`: the saved comments or my templates instead. */
-export function Comments({ role, video, view }: { role: Me['role'] | null; video?: string; view?: View }) {
+export function Comments({ video, view }: { video?: string; view?: View }) {
   const first = useApi<Kept>(AT + '/kept'), list = useApi<MyVideos>('/api/optimize/videos');
   const [changed, setChanged] = useState<Kept | null>(null);
   const kept = changed ?? first.data, videos = list.data?.videos ?? [];
@@ -31,7 +31,7 @@ export function Comments({ role, video, view }: { role: Me['role'] | null; video
 
   const count = (saved: Kept['saved'] | ReplyTemplate[] | undefined) => (saved ? ` ${saved.filter((s) => !video || s.videoId === video || s.videoId === null).length}` : '');
   const tabs: [View | undefined, string][] = [[undefined, 'Inbox'], ['saved', 'Saved' + count(kept?.saved)], ['templates', 'Templates' + count(kept?.templates)]];
-  const shared = kept && { isOwner: role === 'owner', kept, onKept: setChanged, videos, video };
+  const shared = kept && { kept, onKept: setChanged, videos, video };
   return (
     <div className="optimize comments">
       <div className="optimize-bar">
@@ -57,8 +57,8 @@ export function Comments({ role, video, view }: { role: Me['role'] | null; video
 
 const Loading = () => <ul className="comment-list" aria-busy><Skeletons count={4} className="comment-skeleton" li /></ul>;
 
-function Missing({ text, isOwner }: { text: string; isOwner: boolean }) {
-  return <p className="notice"><strong>You can't reply yet.</strong> {text} Until then only public comments show here. {isOwner && <a href="#/channel-settings">Connect your channel</a>}</p>;
+function Missing({ text }: { text: string }) {
+  return <p className="notice"><strong>You can't reply yet.</strong> {text} Until then only public comments show here. <a href="#/channel-settings">Connect your channel</a></p>;
 }
 
 function InboxView(props: Shared) {
@@ -86,10 +86,10 @@ function InboxView(props: Shared) {
   return (
     <>
       {failed && <p className="notice notice--error" role="alert">Couldn't load the comments: {failed}</p>}
-      {inbox?.missing && <Missing text={inbox.missing} isOwner={props.isOwner} />}
+      {inbox?.missing && <Missing text={inbox.missing} />}
       {inbox?.notice && <p className="notice">{inbox.notice}</p>}
       {!inbox ? !failed && <Loading /> : (
-        <CommentList {...props} channel={inbox.channel} canReply={props.isOwner && !inbox.missing} comments={inbox.comments} busy={busy}
+        <CommentList {...props} channel={inbox.channel} canReply={!inbox.missing} comments={inbox.comments} busy={busy}
           onReplies={(id, replies) => setInbox((i) => i && { ...i, comments: withReplies(i.comments, id, replies) })}
           empty={inbox.notice ?? (props.video ? 'No comments under this video yet.' : 'No comments on your channel yet.')}
           about={`of the ${n(loaded)} ${inbox.nextPageToken ? 'newest' : ''} comments match`}
@@ -115,15 +115,15 @@ function Saved(props: Shared) {
   const gone = here.filter((s) => !s.comment);
   return (
     <>
-      {data.missing && <Missing text={data.missing} isOwner={props.isOwner} />}
+      {data.missing && <Missing text={data.missing} />}
       {data.notice && <p className="notice">{data.notice}</p>}
       {gone.map((s) => (
         <p key={s.id} className="notice drawer-row">
           <span>A comment you saved {ago(s.savedAt)} under "{titleOf(props.videos, s.videoId)}" can't be shown. It was deleted, or its video has no public comments any more.</span>
-          {props.isOwner && <KeepButton {...props} id={s.id} videoId={s.videoId} />}
+          <KeepButton {...props} id={s.id} videoId={s.videoId} />
         </p>
       ))}
-      <CommentList {...props} channel={data.channel} canReply={props.isOwner && !data.missing} comments={comments} busy={false} about={`of ${n(comments.length)} saved comments match`}
+      <CommentList {...props} channel={data.channel} canReply={!data.missing} comments={comments} busy={false} about={`of ${n(comments.length)} saved comments match`}
         cost="Opening this list costs 1 YouTube unit for every 50 saved comments and 1 for up to 50 new commenters, more when some are gone."
         onReplies={(id, replies) => setReplied((r) => [...r, [id, replies]])} empty={gone.length ? 'No other saved comments.' : 'No saved comments. Press Save under a comment in the inbox to find it here later.'} />
     </>
@@ -152,7 +152,7 @@ function CommentList({ channel, canReply, comments, busy, onReplies, empty, abou
   const set = (to: Partial<Filter>) => { setFilter({ ...filter, ...to }); setDone([]); };
   const pick = (id: string, on: boolean) => setChosen((ids) => (on ? [...ids, id] : ids.filter((x) => x !== id)));
 
-  /** The owner's click on Reply: one public reply. */
+  /** The click on Reply: one public reply. */
   async function send(comment: InboxComment, text: string): Promise<Replied> {
     try {
       const answer = await api<Replied>('POST', `${AT}/${encodeURIComponent(comment.id)}/reply`, { text, seen: comment.replies.map((r) => r.id) });
@@ -280,7 +280,7 @@ function CommentItem({ comment: c, channel, canReply, send, onReplies, text, onT
         <div className="comment-actions">
           {canReply && !isOpen && <button className="link-btn" onClick={() => { setNote(null); onOpen(true); }}>Reply</button>}
           {c.replyCount > c.replies.length && <button className="link-btn" disabled={busy} onClick={showAll}>Show all {n(c.replyCount)} replies ({Math.ceil(c.replyCount / 100)} unit{c.replyCount > 100 ? 's' : ''})</button>}
-          {shared.isOwner && c.videoId && <KeepButton {...shared} id={c.id} videoId={c.videoId} />}
+          {c.videoId && <KeepButton {...shared} id={c.id} videoId={c.videoId} />}
           {c.videoId && <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(c.videoId)}&lc=${encodeURIComponent(c.id)}`} target="_blank" rel="noreferrer">Open on YouTube <ExternalLink size={12} aria-hidden /></a>}
         </div>
         {canReply && isOpen && (
@@ -422,7 +422,7 @@ function BulkReply({ comments, channel, templates, send, onState, onPosted, onCl
   );
 }
 
-function Templates({ isOwner, kept, onKept, videos, video }: Shared) {
+function Templates({ kept, onKept, videos, video }: Shared) {
   const [editing, setEditing] = useState<number | 'new' | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const templates = video ? templatesFor(kept.templates, [video]) : kept.templates;
@@ -438,8 +438,8 @@ function Templates({ isOwner, kept, onKept, videos, video }: Shared) {
     <>
       <p className="hint optimize-cost">Texts you use again and again. {'{user-name}'} becomes the commenter's name and {'{channel name}'} your channel's. Templates cost nothing and post nothing by themselves.</p>
       {failed && <p className="notice notice--error" role="alert">{failed}</p>}
-      {editing === 'new' ? <div className="comment">{form(null)}</div> : isOwner && <button className="btn btn--primary comments-new" onClick={() => setEditing('new')}><Plus size={16} aria-hidden /> New template</button>}
-      {!templates.length && editing !== 'new' && <div className="empty"><MessagesSquare size={32} aria-hidden /><p>No templates{video ? ' for this video' : ''} yet.{!isOwner && ' Only the owner can make one.'}</p></div>}
+      {editing === 'new' ? <div className="comment">{form(null)}</div> : <button className="btn btn--primary comments-new" onClick={() => setEditing('new')}><Plus size={16} aria-hidden /> New template</button>}
+      {!templates.length && editing !== 'new' && <div className="empty"><MessagesSquare size={32} aria-hidden /><p>No templates{video ? ' for this video' : ''} yet.</p></div>}
       <ul className="comment-list">
         {templates.map((t) => (
           <li key={t.id} className="comment">
@@ -447,12 +447,10 @@ function Templates({ isOwner, kept, onKept, videos, video }: Shared) {
               <div className="comment-body">
                 <p className="comment-text">{t.text}</p>
                 <p className="hint">{t.videoId ? `For "${titleOf(videos, t.videoId)}"` : 'For all videos'}</p>
-                {isOwner && (
-                  <div className="comment-actions">
-                    <button className="link-btn" onClick={() => setEditing(t.id)}><Pencil size={14} aria-hidden /> Edit</button>
-                    <button className="link-btn" onClick={() => { if (confirm('Remove this template?')) void change(() => api<Kept>('DELETE', `${AT}/templates/${t.id}`)); }}><Trash2 size={14} aria-hidden /> Remove</button>
-                  </div>
-                )}
+                <div className="comment-actions">
+                  <button className="link-btn" onClick={() => setEditing(t.id)}><Pencil size={14} aria-hidden /> Edit</button>
+                  <button className="link-btn" onClick={() => { if (confirm('Remove this template?')) void change(() => api<Kept>('DELETE', `${AT}/templates/${t.id}`)); }}><Trash2 size={14} aria-hidden /> Remove</button>
+                </div>
               </div>
             )}
           </li>

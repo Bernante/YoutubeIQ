@@ -24,9 +24,9 @@ export function Research({ tab, q, terms, similar, breakout, role }: { tab: Tab;
           <a key={t} href={'#/research/' + t} className={'tab' + (t === tab ? ' on' : '')} aria-current={t === tab ? 'page' : undefined}>{LABELS[t]}</a>
         ))}
       </nav>
-      {tab === 'for-you' ? <ForYou canTrack={role === 'owner'} />
+      {tab === 'for-you' ? <ForYou />
         : tab === 'keywords' ? <Keywords q={q} terms={terms} role={role} />
-        : tab === 'channels' ? <ChannelsTab q={q} breakout={breakout} canTrack={role === 'owner'} />
+        : tab === 'channels' ? <ChannelsTab q={q} breakout={breakout} />
         : <Outliers key={tab + q} variant={tab} q={q} />}
     </div>
   );
@@ -66,7 +66,7 @@ const ideaCells = (d: ForYouList): Cells => d.ideas.map((i) => ({ key: i.keyword
 const termCells = (d: { terms?: { term: string; views: number; minutes: number }[] }): Cells =>
   (d.terms ?? []).map((x) => ({ key: x.term, cells: [n(x.views), `${n(Math.round(x.minutes))} min`] }));
 
-function ForYou({ canTrack }: { canTrack: boolean }) {
+function ForYou() {
   return (
     <div className="stack">
       <TopThree title="Keywords for you" href="#/research/keywords" columns={['Keyword', DEMAND_LABEL, 'Overall']}
@@ -75,7 +75,7 @@ function ForYou({ canTrack }: { canTrack: boolean }) {
       <OutlierRow kind="short" title="Outlier Shorts for you" href="#/research/shorts" />
       <TopThree title="Top search terms" href="#/research/keywords?sub=top" columns={['Keyword', 'Views', 'Watch time']}
         path={'/api/keywords/top-search-terms?days=' + DEFAULT_PERIOD} rows={termCells} empty="No search terms yet. Open Top Search Terms to check the channel connection." />
-      <BreakoutRow canTrack={canTrack} />
+      <BreakoutRow />
     </div>
   );
 }

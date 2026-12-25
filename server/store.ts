@@ -36,7 +36,7 @@ function transactionQueries(queries: Queries, isOpen: () => boolean): Queries {
 }
 
 /** The waiting-style store on one PGlite database. Only the store holds it, so nothing runs outside its lock. */
-function createStore(pg: PGliteInterface): Store {
+export function createStore(pg: PGliteInterface): Store {
   const queries: Queries = {
     run: async (sql, params = []) => (await pg.query(sql, params)).affectedRows ?? 0,
     get: async <T>(sql: string, params: Params = []) => (await pg.query<T>(sql, params)).rows[0],
@@ -274,10 +274,11 @@ export async function databaseBytes(store: Store): Promise<number> {
 export function pruneYouTubeData(store: Store, now: Date) {
   const cutoff = new Date(now.getTime() - 30 * 86_400_000).toISOString();
   return store.transaction(async (tx) => {
-    await tx.run('INSERT INTO alert_history SELECT video_id FROM alerts WHERE at < $1 ON CONFLICT DO NOTHING', [cutoff]);
+    await tx.run('INSERT INTO alert_history (channel_id, video_id) SELECT channel_id, video_id FROM alerts WHERE at < $1 ON CONFLICT DO NOTHING', [cutoff]);
     await tx.run('DELETE FROM alerts WHERE at < $1', [cutoff]);
     await tx.run('DELETE FROM keyword_cache WHERE fetched_at < $1', [cutoff]);
     await tx.run('DELETE FROM ai_jobs WHERE created_at < $1', [cutoff]); // titles and comments are YouTube data
+    await tx.run('DELETE FROM channel_searches WHERE searched_at < $1', [cutoff]);
     await tx.run('DELETE FROM for_you_ideas WHERE updated_at < $1', [cutoff]);
     await tx.run('DELETE FROM rising_views WHERE day < $1', [pacificDay(new Date(cutoff))]);
     await tx.run('DELETE FROM rising_keywords WHERE ids_at < $1', [cutoff]); // a top 10 is YouTube data too

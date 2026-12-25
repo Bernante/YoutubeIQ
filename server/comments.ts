@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
+import { unlessSwitched } from './accounts.ts';
 import type { Analytics } from './analytics.ts';
 import { CHANNEL_ID, InputError, type Channels } from './channels.ts';
 import { hasPlaceholder, MAX_COMMENT } from './comment-text.ts';
 import type { MyChannel } from './my-channel.ts';
 import { QuotaExceededError } from './quota.ts';
 import type { Searches } from './searches.ts';
-import { unlessSwitched } from './settings.ts';
 import type { Store } from './store.ts';
 import { VideoNotFoundError } from './tags.ts';
 import { refused, type Body } from './video-editor.ts';
@@ -122,7 +122,7 @@ export function createComments(deps: {
     return kept();
   }
 
-  const gone = () => new VideoNotFoundError('This template is gone, or it belongs to another channel of yours.');
+  const gone = () => new VideoNotFoundError('This template is gone, or it belongs to another channel.');
 
   /** Makes a template (`id` null) or changes one. */
   async function setTemplate(id: number | null, body: Body): Promise<Kept> {
@@ -150,7 +150,7 @@ export function createComments(deps: {
   }
 
   /**
-   * Posts one public reply (51 units), on the owner's click. `seen`: the IDs of the replies the page shows. YouTube has no
+   * Posts one public reply (51 units), on a person's click. `seen`: the IDs of the replies the page shows. YouTube has no
    * protection against the same reply twice, so it is written down here first, and looked for on YouTube before it goes out.
    */
   async function reply(commentId: string, body: Body): Promise<Replied> {

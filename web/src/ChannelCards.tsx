@@ -27,7 +27,7 @@ const SORTS: Record<string, [string, ((c: FoundChannel) => number | null) | null
 };
 
 /** Research > Channels: channels for a phrase (`q`), else for my own topics; or the breakout channels. */
-export function ChannelsTab({ q, breakout = false, canTrack }: { q?: string; breakout?: boolean; canTrack: boolean }) {
+export function ChannelsTab({ q, breakout = false }: { q?: string; breakout?: boolean }) {
   const path = breakout ? BREAKOUT_PATH : '/api/channels/discover?q=' + encodeURIComponent(q ?? '');
   return (
     <>
@@ -36,7 +36,7 @@ export function ChannelsTab({ q, breakout = false, canTrack }: { q?: string; bre
         <a className={'subtab' + (breakout ? ' on' : '')} href={channelsLink(q, true)} aria-current={breakout ? 'page' : undefined} title="Free: it reads the searches you already made">Breakout</a>
       </nav>
       {breakout && <p className="hint channels-rule">{RULE}</p>}
-      <ChannelResults key={path} path={path} canTrack={canTrack} filterable order={breakout ? 'Strongest video' : undefined}
+      <ChannelResults key={path} path={path} filterable order={breakout ? 'Strongest video' : undefined}
         hint={(d) => (breakout ? `${d.channels.length} breakout channels` : q ? `${d.channels.length} channels for "${q}"` : d.topics?.length ? `Channels for your topics: ${d.topics.join(', ')}` : '')}
         empty={(d) => (breakout ? <NoBreakout searches={d.searches ?? 0} q={q} />
           : q ? 'YouTube found no channels for this.' : 'Search for a channel name or topic above, or set your topics under Keywords > For you > Manage to see channels here.')} />
@@ -88,8 +88,8 @@ function useChannels(path: string, onTracked?: () => void) {
 }
 
 /** Channels from one of our lists as cards with a Track button; `filterable`: with the filter chips; `order`: what the list's own order is. */
-export function ChannelResults({ path, canTrack, onTracked, filterable, order = 'Best match', hint, empty }: {
-  path: string; canTrack: boolean; onTracked?: () => void; filterable?: boolean; order?: string; hint: (found: Found) => string; empty: (found: Found) => ReactNode;
+export function ChannelResults({ path, onTracked, filterable, order = 'Best match', hint, empty }: {
+  path: string; onTracked?: () => void; filterable?: boolean; order?: string; hint: (found: Found) => string; empty: (found: Found) => ReactNode;
 }) {
   const { found, track, error, trackError } = useChannels(path, onTracked);
   const [sort, setSort] = useState('match');
@@ -121,7 +121,7 @@ export function ChannelResults({ path, canTrack, onTracked, filterable, order = 
       {channels?.length === 0 ? <p className="hint">No channels match these filters.</p> : (
         <ul className="grid grid--channels" aria-busy={!channels}>
           {!channels ? <Skeletons count={6} className="card-channel" li /> : channels.map((c) => (
-            <ChannelCard key={c.id} channel={c} track={canTrack ? () => track(c) : undefined} />
+            <ChannelCard key={c.id} channel={c} track={() => track(c)} />
           ))}
         </ul>
       )}
@@ -164,7 +164,7 @@ function PickChip({ label, options, value, onPick }: { label: string; options: [
 
 const ROW = 12;
 /** For You: the strongest breakout channels in one sideways-scrolling row. */
-export function BreakoutRow({ canTrack }: { canTrack: boolean }) {
+export function BreakoutRow() {
   const { found, track, error, trackError } = useChannels(BREAKOUT_PATH);
   return (
     <section>
@@ -173,7 +173,7 @@ export function BreakoutRow({ canTrack }: { canTrack: boolean }) {
       {error || (found?.channels.length === 0 ? <p className="hint"><NoBreakout searches={found.searches ?? 0} /></p> : (
         <ul className="row-scroll" aria-busy={!found}>
           {!found ? <Skeletons count={3} className="card-channel" li /> : found.channels.slice(0, ROW).map((c) => (
-            <ChannelCard key={c.id} channel={c} track={canTrack ? () => track(c) : undefined} />
+            <ChannelCard key={c.id} channel={c} track={() => track(c)} />
           ))}
         </ul>
       ))}
@@ -195,8 +195,8 @@ export function whyText({ videos, searches, topics }: NonNullable<FoundChannel['
 }
 
 const DISMISSED_PATH = '/api/channels/suggested/dismissed';
-/** Channels worth tracking next, each with the reason; the owner can track or dismiss them. */
-export function Suggestions({ canTrack, onTracked }: { canTrack: boolean; onTracked: () => void }) {
+/** Channels worth tracking next, each with the reason; to track or dismiss. */
+export function Suggestions({ onTracked }: { onTracked: () => void }) {
   const { found, track, load, error, trackError } = useChannels('/api/channels/suggested', onTracked);
   const [last, setLast] = useState<FoundChannel | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -222,17 +222,17 @@ export function Suggestions({ canTrack, onTracked }: { canTrack: boolean; onTrac
             : 'Nothing to suggest yet. A channel is suggested once it came up twice in your searches of the last 30 days, so search a keyword or run For you first.'}</p>
           <ul className="grid grid--channels" aria-busy={!found}>
             {!found ? <Skeletons count={6} className="card-channel" li /> : found.channels.map((c) => (
-              <ChannelCard key={c.id} channel={c} track={canTrack ? () => track(c) : undefined} dismiss={canTrack ? () => change('POST', c) : undefined} />
+              <ChannelCard key={c.id} channel={c} track={() => track(c)} dismiss={() => change('POST', c)} />
             ))}
           </ul>
-          {canTrack && !!found?.dismissed && <p className="hint">{found.dismissed} dismissed. <button className="link-btn" onClick={() => change('DELETE', null)}>Bring {found.dismissed === 1 ? 'it' : 'all'} back</button></p>}
+          {!!found?.dismissed && <p className="hint">{found.dismissed} dismissed. <button className="link-btn" onClick={() => change('DELETE', null)}>Bring {found.dismissed === 1 ? 'it' : 'all'} back</button></p>}
         </>
       )}
     </>
   );
 }
 
-function ChannelCard({ channel: c, track, dismiss }: { channel: FoundChannel; track?: () => Promise<void>; dismiss?: () => void }) {
+function ChannelCard({ channel: c, track, dismiss }: { channel: FoundChannel; track: () => Promise<void>; dismiss?: () => void }) {
   const grown = [growth('Views', c.viewsGrowth7d, c.viewsGrowth30d), growth('Subscribers', c.subsGrowth7d, c.subsGrowth30d)].filter((x) => x !== null);
   return (
     <li className="ccard">
@@ -246,7 +246,7 @@ function ChannelCard({ channel: c, track, dismiss }: { channel: FoundChannel; tr
         {c.why && <span className="block ccard-why">{whyText(c.why)}</span>}
         {c.best && <span className="ccard-best"><ScoreBadge score={c.best.outlierScore} /><a href={`https://www.youtube.com/watch?v=${c.best.id}`} target="_blank" rel="noreferrer" title={c.best.title}>{c.best.title}</a></span>}
       </span>
-      {c.tracked ? <span className="track-pill track-pill--on"><Check size={12} aria-hidden /> Tracked</span> : track && <TrackButton title={c.title} track={track} />}
+      {c.tracked ? <span className="track-pill track-pill--on"><Check size={12} aria-hidden /> Tracked</span> : <TrackButton title={c.title} track={track} />}
       {!c.tracked && dismiss && <button className="ccard-dismiss" onClick={dismiss} aria-label={`Don't suggest ${c.title}`} title="Don't suggest this channel"><X size={16} aria-hidden /></button>}
     </li>
   );

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { CalendarRange, Check, Download, Flame, ListPlus, Search, TrendingUp, Trophy, Users, Waypoints, X, type LucideIcon } from 'lucide-react';
 import type { Card, Feed as Data } from '../../server/feed.ts';
 import type { Milestones } from '../../server/milestones.ts';
-import { api, quotaChanged, SEARCH_COST, type Me } from './api.ts';
+import { api, quotaChanged, SEARCH_COST } from './api.ts';
 import { TrackButton, whyText } from './ChannelCards.tsx';
 import { place, titleOf, VERDICTS, whyLatest } from './feed-text.ts';
 import { FirstSteps } from './FirstSteps.tsx';
@@ -25,7 +25,7 @@ const Out = ({ id, children }: { id: string; children: string }) => <a className
 const focus = (button: HTMLButtonElement | null) => button?.focus({ preventScroll: true });
 
 /** The home page: how my channel stands, how my latest video does, and cards about what happened, newest first. */
-export function Feed({ role }: { role: Me['role'] | null }) {
+export function Feed() {
   const [feed, setFeed] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [last, setLast] = useState<Card | null>(null); // dismissed just now
@@ -35,7 +35,7 @@ export function Feed({ role }: { role: Me['role'] | null }) {
   const load = () => api<Data>('GET', '/api/feed').then((d) => { setFeed(d); setError(null); }, (e: Error) => setError(e.message));
   useEffect(() => { load(); }, []);
 
-  /** Takes `card` away for the whole team, or brings it back. */
+  /** Takes `card` away, or brings it back. */
   async function dismiss(card: Card, away: boolean) {
     setFailed(null);
     try {
@@ -46,10 +46,10 @@ export function Feed({ role }: { role: Me['role'] | null }) {
       setFailed((err as Error).message);
     }
   }
-  const owner = role === 'owner', cards = feed?.cards ?? [];
+  const cards = feed?.cards ?? [];
   return (
     <div className="feed">
-      {owner && <FirstSteps />}
+      <FirstSteps />
       {noMiles ? <p className="notice notice--error">Couldn't load your channel's numbers: {noMiles}</p> : <Counts kinds={miles?.kinds ?? null} />}
       {error && <p className="notice notice--error" role="alert">Couldn't load the Feed: {error}</p>}
       {!feed ? !error && <span className="skeleton feed-skeleton" aria-label="Loading" /> : (
@@ -60,13 +60,13 @@ export function Feed({ role }: { role: Me['role'] | null }) {
             {last && <p className="notice feed-undo" role="status">"{titleOf(last)}" is gone. <button key={last.id} ref={focus} className="link-btn" onClick={() => dismiss(last, false)}>Undo</button></p>}
             {failed && <p className="notice notice--error" role="alert">{failed}</p>}
             <ul className="feed-cards">
-              {(all ? cards : cards.slice(0, FIRST)).map((card) => <FeedCard key={card.id} card={card} owner={owner} dismiss={() => dismiss(card, true)} />)}
+              {(all ? cards : cards.slice(0, FIRST)).map((card) => <FeedCard key={card.id} card={card} dismiss={() => dismiss(card, true)} />)}
             </ul>
             {!all && cards.length > FIRST ? <button className="btn btn--ghost" onClick={() => setAll(true)}>Show {cards.length - FIRST} more</button> : (
               <div className="feed-end">
                 <strong>{cards.length ? "You're all caught up" : 'No cards just now'}</strong>
                 <p className="hint">New ones come by themselves: every hour when a competitor's video takes off, and once a day for the rest. {KEPT}</p>
-                {owner && miles && !miles.partner.connected && <p className="hint">Search terms, related videos and most milestones need your Google connection. <a href="#/channel-settings">Open Channel Settings</a></p>}
+                {miles && !miles.partner.connected && <p className="hint">Search terms, related videos and most milestones need your Google connection. <a href="#/channel-settings">Open Channel Settings</a></p>}
               </div>
             )}
           </section>
@@ -128,7 +128,7 @@ function Video({ thumbnail, meta, children }: { thumbnail: string | null; meta: 
 
 const ICONS: Record<Card['kind'], LucideIcon> = { breakout: Flame, competitors: Users, keyword: TrendingUp, details: ListPlus, terms: Search, related: Waypoints, milestone: Trophy, recap: CalendarRange };
 
-function FeedCard({ card, owner, dismiss }: { card: Card; owner: boolean; dismiss: () => void }) {
+function FeedCard({ card, dismiss }: { card: Card; dismiss: () => void }) {
   const Icon = ICONS[card.kind], title = titleOf(card);
   return (
     <li className="card feed-card">
@@ -136,17 +136,17 @@ function FeedCard({ card, owner, dismiss }: { card: Card; owner: boolean; dismis
         <Icon size={18} aria-hidden />
         <h3>{title}</h3>
         <span className="hint" title={moment(card.madeAt)}>{ago(card.madeAt)}</span>
-        {owner && <button className="ccard-dismiss" onClick={dismiss} aria-label={`Dismiss: ${title}`} title="Dismiss"><X size={16} aria-hidden /></button>}
+        <button className="ccard-dismiss" onClick={dismiss} aria-label={`Dismiss: ${title}`} title="Dismiss"><X size={16} aria-hidden /></button>
       </header>
-      <Body card={card} owner={owner} />
+      <Body card={card} />
     </li>
   );
 }
 
-function Body({ card, owner }: { card: Card; owner: boolean }) {
+function Body({ card }: { card: Card }) {
   switch (card.kind) {
     case 'breakout': return <Breakout video={card.video} />;
-    case 'competitors': return <Suggested channels={card.channels} owner={owner} />;
+    case 'competitors': return <Suggested channels={card.channels} />;
     case 'keyword': return <Keyword card={card} />;
     case 'details': return (
       <>
@@ -196,7 +196,7 @@ function Breakout({ video }: { video: Extract<Card, { kind: 'breakout' }>['video
   );
 }
 
-function Suggested({ channels, owner }: { channels: Extract<Card, { kind: 'competitors' }>['channels']; owner: boolean }) {
+function Suggested({ channels }: { channels: Extract<Card, { kind: 'competitors' }>['channels'] }) {
   const [tracked, setTracked] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   async function track({ id, title }: { id: string; title: string }) {
@@ -221,7 +221,7 @@ function Suggested({ channels, owner }: { channels: Extract<Card, { kind: 'compe
               <a className="feed-name" href={`https://www.youtube.com/channel/${c.id}`} target="_blank" rel="noreferrer">{c.title}</a>
               <span className="hint">{c.subscribers === null ? 'Hidden' : shortNumber(c.subscribers)} subscribers · {whyText(c.why)}</span>
             </span>
-            {c.tracked || tracked.includes(c.id) ? <span className="track-pill track-pill--on"><Check size={12} aria-hidden /> Tracked</span> : owner && <TrackButton title={c.title} track={() => track(c)} />}
+            {c.tracked || tracked.includes(c.id) ? <span className="track-pill track-pill--on"><Check size={12} aria-hidden /> Tracked</span> : <TrackButton title={c.title} track={() => track(c)} />}
           </li>
         ))}
       </ul>

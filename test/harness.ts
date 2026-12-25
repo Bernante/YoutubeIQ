@@ -5,8 +5,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { actAs } from '../server/accounts.ts';
 import { createApp, type AppDeps } from '../server/app.ts';
 import { migratedDatabase } from '../server/store.ts';
+import { fakeChannel } from './fake-youtube.ts';
 import { PGlite, type PGliteInterface } from '@electric-sql/pglite';
 
 const tempDirs: string[] = [];
@@ -28,7 +30,6 @@ export const TEST_ENV = {
   YOUTUBE_API_KEY: 'test-youtube-key',
   TELEGRAM_BOT_TOKEN: 'test-bot-token',
   TELEGRAM_CHAT_ID: 'test-chat-id',
-  AGENT_DESK_HANDLE: '@agentdesk',
 };
 
 /** Answers a request with a JSON body, a Response, or undefined (= 404); may return a Promise of those. */
@@ -70,6 +71,11 @@ export function fakeClock(start: string | Date) {
   };
 }
 
+/** What /api/me says of the default channel while nothing was read of it yet. */
+export const SHOWN = { id: fakeChannel(1, '').id, title: '@agentdesk', handle: '@agentdesk', thumbnail: null };
+/** Somebody's own channel in tests where all other channels are competitors. */
+export const OWN = fakeChannel(99, '@own', 'My Own Channel');
+
 export async function startTestApp(opts: {
   env?: Record<string, string | undefined>;
   now?: string;
@@ -77,6 +83,8 @@ export async function startTestApp(opts: {
   webRoot?: string;
   /** A PGlite database folder, to reopen across app restarts; default: a fresh in-memory database. */
   dataDir?: string;
+  /** The channel that is everybody's own from the start, without a Google connection; null: nobody connected one yet. */
+  mine?: { id: string; handle: string } | null;
   /** A fake database size for the daily job's size check. */
   databaseBytes?: () => Promise<number>;
 } = {}) {
@@ -101,6 +109,12 @@ export async function startTestApp(opts: {
     await pg?.close(); // a settings error: nothing else will close it
     throw err;
   }
+  const { mine = fakeChannel(1, '@agentdesk') } = opts;
+  if (mine) {
+    for (const email of env.OWNER_EMAIL ? `${env.OWNER_EMAIL},${env.ALLOWED_EMAILS ?? ''}`.split(',').map((e) => e.trim().toLowerCase()).filter(Boolean) : ['']) {
+      await app.store.run('INSERT INTO accounts (email, channel_id, handle, linked_at) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [email, mine.id, mine.handle, clock.now().toISOString()]);
+    }
+  }
   app.server.keepAliveTimeout = 60_000; // a test that works for 5 seconds between two requests lost its connection (ECONNRESET)
   await new Promise<void>((resolve) => app.server.listen(0, '127.0.0.1', resolve));
   const { port } = app.server.address() as AddressInfo;
@@ -110,6 +124,8 @@ export async function startTestApp(opts: {
     url,
     clock,
     calls: net.calls,
+    /** Runs `work` for the person at this app without sign-in, for calls that don't come in over HTTP. */
+    asMe: <T>(work: () => T): T => actAs({ key: '', owner: true, channel: mine && { id: mine.id, handle: mine.handle } }, work),
     telegram: net.telegram,
     /** Raw HTTP request (node:http, so tests can set any header, including Host). */
     raw: (path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>

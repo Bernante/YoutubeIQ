@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestApp } from './harness.ts';
+import { OWN, startTestApp } from './harness.ts';
 import { fakeChannel, fakeVideo, fakeYouTube } from './fake-youtube.ts';
 
 const ID = 'oTsIa7hxnzc';
@@ -154,7 +154,7 @@ test('a thumbnail that cannot be read is tried again at the next check and does 
 test('when ten thumbnails in a row cannot be read, the job says so, stops asking, and keeps the counts', async (t) => {
   const channel = fakeChannel(1, '@rival'), videos = Array.from({ length: 25 }, () => fakeVideo(channel, '2026-12-20T04:20:00Z', { views: 700 }));
   const youtube = fakeYouTube([channel], videos);
-  const h = await startTestApp({ now: NOW, fixtures: (url, init) => (url.hostname === 'i.ytimg.com' ? new Response('busy', { status: 503 }) : youtube(url, init)) });
+  const h = await startTestApp({ now: NOW, mine: OWN, fixtures: (url, init) => (url.hostname === 'i.ytimg.com' ? new Response('busy', { status: 503 }) : youtube(url, init)) });
   t.after(h.close);
   await h.send('POST', '/api/channels', { input: '@rival' });
   const run = await h.app.jobs.run('hourly');

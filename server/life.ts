@@ -1,10 +1,11 @@
-import { PRIVATE_CACHE, type Analytics, type ReportQuery } from './analytics.ts';
+import { myChannel } from './accounts.ts';
+import type { Analytics, ReportQuery } from './analytics.ts';
 import { unread } from './channel-audit.ts';
-import { ChannelNotFoundError, type Channels } from './channels.ts';
+import { ChannelNotFoundError } from './channels.ts';
 import { table } from './my-channel.ts';
 import type { MyVideos, Optimize } from './optimize.ts';
 import { pacificDay } from './pacific.ts';
-import type { Searches } from './searches.ts';
+import { privateKey, type Searches } from './searches.ts';
 import { NoAccessError, type YouTube } from './youtube.ts';
 
 const KEEP = 6 * 3_600_000;
@@ -14,17 +15,17 @@ const LIST_AGE = 26 * 3_600_000; // the daily job reads my videos anew, but only
 export type LifeDay = { day: string; views: number; likes: number; comments: number; minutes: number; gained: number; lost: number };
 
 /** My channel's whole life, for the pages that look back: Milestones and Year in Review. Kept for 6 hours: YouTube Analytics counts once a day. */
-export function createLife(deps: { youtube: YouTube; channels: Channels; searches: Searches; analytics: Analytics; optimize: Optimize; now: () => Date }) {
-  const { channels, analytics } = deps;
+export function createLife(deps: { youtube: YouTube; searches: Searches; analytics: Analytics; optimize: Optimize; now: () => Date }) {
+  const { analytics } = deps;
   const kept = <T extends { updatedAt: string }>(name: string, make: () => Promise<T>) => deps.searches.once(`${name}:${Math.floor(deps.now().getTime() / KEEP)}`, make);
 
   /** What only my connection gives, or why it isn't there. */
   async function asMe<T extends object>(name: string, make: () => Promise<T>): Promise<T | { why: string; off?: true }> {
-    const off = (reconnect?: true) => ({ off: true as const, why: `${reconnect ? 'The Google connection of your channel no longer works' : 'Your channel is not connected to Google'}: these numbers and days come from YouTube Analytics. The owner can connect it in Channel Settings.` });
+    const off = (reconnect?: true) => ({ off: true as const, why: `${reconnect ? 'The Google connection of your channel no longer works' : 'Your channel is not connected to Google'}: these numbers and days come from YouTube Analytics. You can connect it in Channel Settings.` });
     const state = await analytics.connection();
     if (!state.connected) return off(state.reconnect);
     try {
-      return await kept(`${PRIVATE_CACHE}milestones:${name}`, async () => {
+      return await kept(privateKey('milestones:' + name), async () => {
         const made = await make();
         if (!(await analytics.connection()).connected) throw new NoAccessError(); // removed meanwhile: keep nothing
         return { ...made, updatedAt: deps.now().toISOString() };
@@ -43,8 +44,8 @@ export function createLife(deps: { youtube: YouTube; channels: Channels; searche
 
   /** My channel as everybody sees it (1 unit every 6 hours). */
   async function channel() {
-    const own = await channels.own();
-    return (await kept('milestones:channel:' + ('id' in own ? own.id : own.handle), async () => {
+    const own = myChannel();
+    return (await kept('milestones:channel:' + own.id, async () => {
       const info = await deps.youtube.getChannel(own);
       if (!info) throw new ChannelNotFoundError(`Channel not found: ${own.handle}`);
       return { info, updatedAt: deps.now().toISOString() };

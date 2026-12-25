@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowUpDown, Eye, Flame, LayoutGrid, Rows3, Search, Zap } from 'lucide-react';
-import { api, quotaChanged, type Me } from './api.ts';
+import { api, quotaChanged } from './api.ts';
 import { Chip, SUBS } from './Outliers.tsx';
 import { VideoDialog } from './VideoDialog.tsx';
 import { AdChip, ago, length, n, ScoreBadge, Skeletons, type Video } from './video.tsx';
@@ -19,7 +19,7 @@ const TRENDING = { video: 'Trending videos', short: 'Trending Shorts' };
 const PAGE = 30;
 
 /** Most Viewed: search and view switch, filters, result count, cards 3 across. */
-export function MostViewed({ role }: { role: Me['role'] | null }) {
+export function MostViewed() {
   const [filters, setFilters] = useState<Filters>({ category: 'all', period: '7d', kind: 'all', subs: 'any', sort: 'vph', q: '' });
   const [trending, setTrending] = useState<keyof typeof TRENDING | null>(null);
   const [text, setText] = useState('');
@@ -72,7 +72,7 @@ export function MostViewed({ role }: { role: Me['role'] | null }) {
           <button key={k} className={'chip' + (trending === k ? ' on' : '')} aria-pressed={trending === k} title="The fastest videos of YouTube's charts, scored against their own channel" onClick={() => show(k as keyof typeof TRENDING)}>{label}</button>
         ))}
         <span className="push" />
-        {role === 'owner' && <NicheKeywords onSaved={() => setVersion((v) => v + 1)} />}
+        <NicheKeywords onSaved={() => setVersion((v) => v + 1)} />
       </div>
       <div className="chip-row" role="group" aria-label="Filters">
         <Chip label="Period" value={PERIODS[filters.period]} onClear={() => set({ period: '7d' })}>
@@ -154,7 +154,7 @@ function MostViewedCard({ video: v, compact, onOpen }: { video: Video; compact: 
   );
 }
 
-/** The owner's niche keywords: they pick the videos when YouTube has no chart for a category. */
+/** My niche keywords: they pick the videos when YouTube has no chart for a category. */
 function NicheKeywords({ onSaved }: { onSaved: () => void }) {
   const [text, setText] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

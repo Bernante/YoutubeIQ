@@ -29,16 +29,16 @@ export function about(name: NumberName, stats: LiveStats): string[] {
   const { numbers, step, videos, checkedAt, paused, followed } = stats;
   if (name === 'subscribers') {
     const { count, at } = numbers.subscribers;
-    if (count === null) return [followed ? 'YouTube shows no subscriber count for your channel.' : 'Add your channel on Competitors first.'];
+    if (count === null) return [followed ? 'YouTube shows no subscriber count for your channel.' : 'Connect your channel in Channel Settings first.'];
     return [`As YouTube showed it on ${moment(at!)}. While the checks run it is read every 8 hours. From 1,000 subscribers on, YouTube rounds the public count.`];
   }
   if (name === 'watch7d') {
     const watch = numbers.watch7d;
     if ('error' in watch) return [`No watch time just now: ${watch.error}`];
-    if ('connected' in watch) return [`${watch.reconnect ? 'The Google connection of your channel no longer works' : 'Your channel is not connected to Google'}: watch time comes from there. The owner can connect it in Channel Settings.`];
+    if ('connected' in watch) return [`${watch.reconnect ? 'The Google connection of your channel no longer works' : 'Your channel is not connected to Google'}: watch time comes from there. Connect it in Channel Settings.`];
     return [`${day(watch.start)} to ${day(watch.end)}: the last 7 days YouTube Analytics has counted, in its Pacific time. It runs 2 to 3 days late.`];
   }
-  if (!followed) return ['Add your channel on Competitors first: its videos are counted from then on.'];
+  if (!followed) return ['Connect your channel in Channel Settings first: its videos are counted from then on.'];
   if (!videos) return ['Your channel has no public video yet.'];
   const period = numbers[name];
   const stopped = paused ? [`The checks wait until ${moment(paused)}, because today's YouTube units are nearly used.`] : [];

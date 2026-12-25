@@ -4,7 +4,7 @@ import type { OutlierSearch } from './outlier-search.ts';
 /** What makes a breakout channel; the page writes the same numbers. */
 export const BREAKOUT = { underSubscribers: 100_000, score: 5 };
 
-/** Small channels with a strong outlier among the outlier searches of the last 24 hours, strongest first. Asks YouTube for nothing. */
+/** Small channels with a strong outlier among my outlier searches of the last 24 hours, strongest first. Asks YouTube for nothing. */
 export function createBreakout(deps: { outlierSearch: OutlierSearch; channels: Channels }) {
   return async function breakout() {
     const searches = await deps.outlierSearch.recent(); // oldest first, so the newest numbers win

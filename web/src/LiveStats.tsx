@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } fr
 import { Settings2, X } from 'lucide-react';
 import { MIN_SHOWN, NUMBERS, type NumberName } from '../../server/live-numbers.ts';
 import type { LiveStats as Stats } from '../../server/live-stats.ts';
-import { api, type Me } from './api.ts';
+import { api } from './api.ts';
 import { dayText } from './calendar.ts';
 import { about, LABELS, moment, SHORT, shown, valueOf } from './live-text.ts';
 import { videoLink } from './route.ts';
@@ -69,7 +69,7 @@ function Bars({ name, bars }: { name: NumberName; bars: Bar[] }) {
 }
 
 /** The numbers of my channel right now, on every page; hover, tap or focus one for its chart and what it covers. */
-export function LiveStats({ role }: { role: Me['role'] | null }) {
+export function LiveStats() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<NumberName | null>(null);
@@ -114,7 +114,7 @@ export function LiveStats({ role }: { role: Me['role'] | null }) {
             </Fragment>
           );
         })}
-        {role === 'owner' && <button className="icon-btn" aria-label="Choose the numbers" title="Choose the numbers" onPointerEnter={close} onFocus={close} onClick={() => setChoosing(true)}><Settings2 size={16} aria-hidden /></button>}
+        <button className="icon-btn" aria-label="Choose the numbers" title="Choose the numbers" onPointerEnter={close} onFocus={close} onClick={() => setChoosing(true)}><Settings2 size={16} aria-hidden /></button>
       </div>
       {choosing && <Choose stats={stats} onClose={() => setChoosing(false)} onSaved={(display) => setStats({ ...stats, ...display })} />}
     </section>

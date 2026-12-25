@@ -235,9 +235,12 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
     redirect(res, '/', [clear, await newSession(email)]);
   }
 
+  /** Whether this email is on the list of who may sign in. */
+  const mayUse = (email: string) => allowed.has(email);
+
   /** Who may sign in, for the owner's Account Settings. */
   const team = { owners, members: [...allowed].filter((email) => !owners.includes(email)) };
 
-  return { enabled, user, handle, logout, signInPage, team };
+  return { enabled, user, handle, logout, signInPage, team, mayUse };
 }
 export type Auth = ReturnType<typeof createAuth>;

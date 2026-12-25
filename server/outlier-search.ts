@@ -104,7 +104,7 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
     if (!phrase) throw new InputError('Type a phrase to search for.');
     if (!filters.kind) throw new InputError('kind must be video or short');
     const { videos, updatedAt } = await results(phrase, filters.kind);
-    const stored = await deps.tracker.storedIds();
+    const stored = await deps.tracker.followedIds();
     return {
       videos: videos.filter((v) => v.id !== without && matches(v, filters) && (!exact || normalize(v.title).includes(phrase)))
         .map((v) => ({ ...v, tracked: stored.has(v.id) })),
@@ -123,8 +123,8 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
     return { title, ...await search(phrase, { kind }, false, videoId) };
   }
 
-  /** All scored results of the last 24 hours, oldest first. Asks YouTube for nothing. */
-  const recent = () => searches.recent<Scored>(SCORED);
+  /** All scored results of my searches of the last 24 hours, oldest first. Asks YouTube for nothing. */
+  const recent = () => searches.recent<Scored>(SCORED, 'outliers:');
 
   /** The usual views of each video's channel (what its score divides by); null without a score. Missing: videos YouTube no longer gives, and those of a channel it did not answer for. */
   async function usualViews(ids: string[], kind: Kind): Promise<Map<string, number | null>> {
