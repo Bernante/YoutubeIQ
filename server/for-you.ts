@@ -1,12 +1,12 @@
 import { reason } from './alerts.ts';
 import type { AiJobs, JobView, Schema } from './ai-jobs.ts';
-import { InputError } from './channels.ts';
+import { InputError, type Channels } from './channels.ts';
 import { currentScore, normalize, wordCount, type Keywords, type KeywordScore } from './keywords.ts';
 import { pacificDay } from './pacific.ts';
 import { QuotaExceededError } from './quota.ts';
 import { SearchLimitError } from './searches.ts';
-import { readSetting, writeSetting } from './settings.ts';
-import type { Store } from './store.ts';
+import { parkSettings, readSetting, writeSetting } from './settings.ts';
+import type { Queries, Store } from './store.ts';
 import type { YouTube } from './youtube.ts';
 
 const MAX_TOPICS = 5; // as many as vidIQ detects
@@ -48,7 +48,7 @@ function cleanTopics(list: string[]): string[] {
  * Keywords > For you, vidIQ's flow (docs/keywords-rea.md): topics of my channel, or my own picks, give keyword ideas
  * with scores. The AI (server/ai-jobs.ts) finds the topics, YouTube's autocomplete the ideas, and the Keywords page's scoring rates them.
  */
-export function createForYou(deps: { store: Store; youtube: YouTube; keywords: Keywords; ai: AiJobs; now: () => Date; myHandle: string }) {
+export function createForYou(deps: { store: Store; youtube: YouTube; keywords: Keywords; ai: AiJobs; now: () => Date; channels: Channels }) {
   const { store, youtube, keywords } = deps;
   const iso = () => deps.now().toISOString();
   const read = async (key: string) => (await readSetting<string[]>(store, key)) ?? [];
@@ -58,11 +58,9 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
     return { topics: mine.length ? mine : await read(DETECTED), custom: mine.length > 0 };
   }
 
-  /** My last 30 titles (3 units); read from YouTube, so it works when my channel isn't a tracked one. */
+  /** My last 30 titles (2 to 3 units); read from YouTube, so it works when my channel isn't a tracked one. */
   async function myTitles(): Promise<string[]> {
-    const channel = await youtube.getChannel({ handle: deps.myHandle });
-    if (!channel) throw new Error(`YouTube has no channel ${deps.myHandle} (AGENT_DESK_HANDLE).`);
-    const ids = (await youtube.getUploads(channel.uploadsPlaylist)).filter((u) => u.publishedAt).slice(0, TITLES).map((u) => u.videoId);
+    const ids = (await youtube.getUploads((await deps.channels.mine()).uploadsPlaylist)).filter((u) => u.publishedAt).slice(0, TITLES).map((u) => u.videoId);
     const titles = ids.length ? (await youtube.getVideos(ids)).map((v) => v.title) : [];
     if (!titles.length) throw new Error('My channel has no public videos to read topics from.');
     return titles;
@@ -228,7 +226,14 @@ export function createForYou(deps: { store: Store; youtube: YouTube; keywords: K
     };
   }
 
-  return { run, retry, setTopics, page, topics, askTopics };
+  /** Another channel is mine now: its own topics come back, and the ideas are made anew from them. */
+  async function switchChannel(tx: Queries, from: string, to: string) {
+    await parkSettings(tx, [MINE, DETECTED, ASKED], from, to);
+    await tx.run('DELETE FROM settings WHERE key = $1', [LAST_RUN]);
+    await tx.run('DELETE FROM for_you_ideas');
+  }
+
+  return { run, retry, setTopics, page, topics, askTopics, switchChannel };
 }
 
 export type ForYou = ReturnType<typeof createForYou>;

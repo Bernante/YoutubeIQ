@@ -7,7 +7,7 @@ import type { Searches } from './searches.ts';
 import type { Store } from './store.ts';
 import { isShort } from './tracker.ts';
 import { checks, used, type Details } from './video-text.ts';
-import { NoAccessError, YouTubeError, type ChannelInfo, type VideoInfo, type YouTube } from './youtube.ts';
+import { NoAccessError, YouTubeError, type ChannelInfo, type ChannelRef, type VideoInfo, type YouTube } from './youtube.ts';
 
 const DAY = 86_400_000;
 const KEPT = 'audit:';
@@ -185,13 +185,15 @@ export function createChannelAudit(deps: {
     return made;
   }
 
+  const keyOf = (ref: ChannelRef) => ('id' in ref ? KEPT + ref.id : byHandle(ref.handle));
+
   /** The channel and its 50 newest public videos. */
   async function publicPart(input: string, fresh: boolean): Promise<Kept> {
-    const ref = parseChannelInput(input || channels.myHandle);
-    const key = 'id' in ref ? KEPT + ref.id : byHandle(ref.handle);
+    const ref = input ? parseChannelInput(input) : await channels.own();
+    const key = keyOf(ref);
     return daily(key, fresh, async () => {
       const info = await youtube.getChannel(ref);
-      if (!info) throw new ChannelNotFoundError(`Channel not found: ${input || channels.myHandle}`);
+      if (!info) throw new ChannelNotFoundError(`Channel not found: ${input || 'your own'}`);
       const { uploadsPlaylist, ...channel } = info;
       const { uploads, next } = await youtube.getUploadsPage(uploadsPlaylist).catch((err) => {
         if (err instanceof YouTubeError && err.status === 404) return { uploads: [], next: undefined }; // a channel that never uploaded has no list
@@ -288,7 +290,7 @@ export function createChannelAudit(deps: {
   /** The audit of `input` (a handle, link or ID; empty: my channel). */
   async function read(input: string, fresh = false) {
     const kept = await publicPart(input.trim(), fresh), now = deps.now().getTime();
-    const isMine = channels.isMine(kept.channel.handle);
+    const isMine = await channels.isMine(kept.channel);
     const categories = judge(kept, now), known = categories.filter((c) => c.points !== null);
     const score = known.length >= MIN_CATEGORIES ? Math.round((100 * sum(known.map((c) => c.points!))) / sum(known.map((c) => c.of))) : null;
 
@@ -314,8 +316,8 @@ export function createChannelAudit(deps: {
 
   /** After a change to one of my videos: the next look reads the public part anew. */
   async function forget() {
-    const key = byHandle(channels.myHandle), kept = await searches.cached<Kept>(key);
-    await deps.store.run('DELETE FROM keyword_cache WHERE cache_key IN ($1, $2)', [key, KEPT + kept?.channel.id]);
+    const mine = await channels.own(), kept = await searches.cached<Kept>(keyOf(mine));
+    await deps.store.run('DELETE FROM keyword_cache WHERE cache_key IN ($1, $2)', [byHandle(mine.handle), KEPT + ('id' in mine ? mine.id : kept?.channel.id)]);
   }
 
   return { read, forget };

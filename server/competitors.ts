@@ -38,7 +38,7 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
   async function pair(id: string) {
     const all = (await channels.list()).channels;
     const you = all.find((c) => c.isMine), other = all.find((c) => c.id === id && !c.isMine);
-    if (!you) throw new ChannelNotFoundError(`Your own channel has no daily counts yet. Track ${channels.myHandle} first.`);
+    if (!you) throw new ChannelNotFoundError(`Your own channel has no daily counts yet. Track ${(await channels.own()).handle} first.`);
     if (!other) throw new ChannelNotFoundError('This channel is not one of your competitors. Track it first: its daily counts begin then.');
     const totals = await channels.dailyTotals();
     const named = (c: typeof you) => ({ id: c.id, title: c.title });

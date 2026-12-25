@@ -196,8 +196,8 @@ export function createMilestones(deps: {
     const now = deps.now(), today = pacificDay(now);
     const [{ info }, list, live] = await Promise.all([
       kept('milestones:channel', async () => {
-        const info = await deps.youtube.getChannel({ handle: channels.myHandle });
-        if (!info) throw new ChannelNotFoundError(`Channel not found: ${channels.myHandle}`);
+        const own = await channels.own(), info = await deps.youtube.getChannel(own);
+        if (!info) throw new ChannelNotFoundError(`Channel not found: ${own.handle}`);
         return { info, updatedAt: deps.now().toISOString() };
       }),
       deps.optimize.list().then((list) => (Date.parse(list.updatedAt) < now.getTime() - LIST_AGE ? deps.optimize.refresh() : list)), deps.liveStats.read(),

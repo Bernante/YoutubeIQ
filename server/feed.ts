@@ -48,6 +48,8 @@ type Data = {
   recap: { from: string; to: string; views: Compared; subscribers: Compared; uploads: Compared };
 };
 type Kind = keyof Data;
+/** The cards about my own channel. */
+const ABOUT_ME: Kind[] = ['details', 'terms', 'related', 'milestone', 'recap'];
 export type Card = { [K in Kind]: { id: number; kind: K; madeAt: string } & Data[K] }[Kind];
 
 /** The Feed: cards made by the hourly and daily jobs, one per event, and how my latest video does (DECISIONS #44). */
@@ -84,7 +86,7 @@ export function createFeed(deps: {
     const today = manilaDay(deps.now().toISOString());
     return plus(today, -((new Date(today).getUTCDay() + 6) % 7));
   }
-  const events = async (kind: Kind) => (await store.all<{ event: string }>('SELECT event FROM feed_cards WHERE kind = $1', [kind])).map((r) => r.event.slice(kind.length + 1));
+  const events = async (kind: Kind) => (await store.all<{ event: string }>('SELECT event FROM feed_cards WHERE kind = $1 AND kept_for IS NULL', [kind])).map((r) => r.event.slice(kind.length + 1));
 
   /** Channels worth tracking that were on no card yet, once the card before is done with. */
   async function suggestions() {
@@ -206,7 +208,7 @@ export function createFeed(deps: {
 
   async function cards(): Promise<Card[]> {
     const rows = await store.all<{ id: number; kind: Kind; madeAt: string; data: string }>(
-      'SELECT id, kind, made_at AS "madeAt", data FROM feed_cards WHERE dismissed_at IS NULL AND made_at > $1 ORDER BY made_at DESC, id DESC', [ago(SHOWN_DAYS)]);
+      'SELECT id, kind, made_at AS "madeAt", data FROM feed_cards WHERE dismissed_at IS NULL AND kept_for IS NULL AND made_at > $1 ORDER BY made_at DESC, id DESC', [ago(SHOWN_DAYS)]);
     const followed = new Set((await channels.list()).channels.map((c) => c.id)), unwanted = await deps.competitors.dismissedIds();
     return rows.map(({ data, ...row }) => ({ ...row, ...JSON.parse(data) }) as Card).flatMap((card): Card[] => {
       if (card.kind === 'breakout') return followed.has(card.video.channelId) ? [card] : [];
@@ -250,10 +252,17 @@ export function createFeed(deps: {
 
   const forgetPrivate = (tx: Queries) => tx.run('DELETE FROM feed_cards WHERE private = 1');
 
+  /** Another channel is mine now: the cards about the old one wait until it is mine again. Their events get its ID, so the new one can have the same milestones. */
+  async function switchChannel(tx: Queries, from: string, to: string) {
+    await tx.run("UPDATE feed_cards SET kept_for = $1, event = event || '@' || $1 WHERE kept_for IS NULL AND kind IN (SELECT jsonb_array_elements_text($2::text::jsonb))", [from, JSON.stringify(ABOUT_ME)]);
+    await tx.run("UPDATE feed_cards SET kept_for = NULL, event = left(event, -length('@' || $1)) WHERE kept_for = $1", [to]);
+    await tx.run('DELETE FROM settings WHERE key = $1', [TRIED]);
+  }
+
   /** After I changed one of my videos on YouTube. */
   const changed = (id: string, now: Details) => recheck(id, lacks(now));
 
-  return { hourly, daily, read, dismiss, changed, forgetPrivate };
+  return { hourly, daily, read, dismiss, changed, forgetPrivate, switchChannel };
 }
 
 export type FeedMaker = ReturnType<typeof createFeed>;

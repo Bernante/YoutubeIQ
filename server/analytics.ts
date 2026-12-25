@@ -1,14 +1,14 @@
 import type http from 'node:http';
 import type { Telegram } from './alerts.ts';
 import { cookie, randomToken, readCookies, sameText } from './auth.ts';
-import { InputError, type Channels } from './channels.ts';
+import { ChannelNotFoundError, InputError, type Channels } from './channels.ts';
 import { isVercelPreview, LOCAL_HOSTS, serverSettings } from './config.ts';
 import { pacificDay } from './pacific.ts';
 import { decryptText, encryptText, MIN_TOKEN_KEY, tokenKey } from './token-crypt.ts';
 import { sendPage } from './sign-in-page.ts';
-import type { createQuotaLedger } from './quota.ts';
+import { QuotaExceededError, type createQuotaLedger } from './quota.ts';
 import type { Queries, Store } from './store.ts';
-import { createYouTube, NoAccessError, YouTubeError } from './youtube.ts';
+import { createYouTube, NoAccessError, YouTubeError, type ChannelInfo } from './youtube.ts';
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
@@ -135,25 +135,21 @@ export function createAnalytics(deps: {
     const to = new URL(GOOGLE_AUTH);
     to.search = new URLSearchParams({
       client_id: client.id, redirect_uri: redirectUri, response_type: 'code', scope: ASKED_FOR.join(' '), state,
-      access_type: 'offline', prompt: 'consent', // consent: Google only hands out a refresh token when asked
+      access_type: 'offline', prompt: 'select_account consent', // so I can pick another channel; consent: Google only hands out a refresh token when asked
     }).toString();
     redirect(res, to.href, [cookie(STATE_COOKIE, state, 10 * 60)]);
   }
 
-  /** The title of the channel I picked at Google when it isn't mine; null when it is, or when YouTube can't say now. */
-  async function wrongChannel(token: string): Promise<string | null> {
-    const asPicked = createYouTube({ fetch: (url) => deps.fetch(url, { headers: { authorization: `Bearer ${token}` } }), quota: deps.quota });
-    try {
-      const picked = await asPicked.getChannel({ mine: true });
-      return picked?.id === (await deps.channels.mine()).id ? null : picked?.title ?? 'an account without a channel';
-    } catch (err) {
-      console.error(`The connected channel was not checked: ${err instanceof Error ? err.message : err}`);
-      return null;
-    }
-  }
+  /** The channel I picked at Google; null for an account without one. */
+  const pickedChannel = (token: string): Promise<ChannelInfo | null> =>
+    createYouTube({ fetch: (url) => deps.fetch(url, { headers: { authorization: `Bearer ${token}` } }), quota: deps.quota }).getChannel({ mine: true });
 
-  /** Google sends me back here with a one-time code (or an error); swap the code for a refresh token and keep that. */
-  async function callback(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
+  /**
+   * Google sends me back here with a one-time code (or an error); swap the code for a refresh token and keep that. The
+   * channel I picked there is mine from then on. `others`: what the rest of the app does when that is another one than
+   * before: `prepare` while the old connection still works, `move` together with the change.
+   */
+  async function callback(req: http.IncomingMessage, res: http.ServerResponse, url: URL, others: { prepare: () => Promise<unknown>; move: (tx: Queries, from: string, to: string) => Promise<unknown> }) {
     const clearState = cookie(STATE_COOKIE, '', 0);
     const back = { href: BACK, label: 'Back to Channel Settings' };
     const expected = readCookies(req).get(STATE_COOKIE);
@@ -174,19 +170,37 @@ export function createAnalytics(deps: {
       return sendPage(res, 502, 'Connect failed', `Google gave no lasting access (token ${tokenRes.status}). Try again.`, [clearState], back);
     }
     const scopes = body.scope?.split(' ') ?? ASKED_FOR; // left out: all that was asked for (RFC 6749, 5.1)
-    if (!scopes.includes(READ_ANALYTICS)) {
-      return sendPage(res, 400, 'Nothing was changed', 'youtubeIQ needs at least your YouTube Analytics. Start again and tick every box at Google.', [clearState], back);
+    if (!body.access_token || ASKED_FOR.some((scope) => !scopes.includes(scope))) { // without the videos Google doesn't say which channel it is
+      return sendPage(res, 400, 'Nothing was changed', 'youtubeIQ needs your YouTube Analytics and your videos, also to see which channel you picked. Start again and tick every box at Google.', [clearState], back);
     }
-    const wrong = scopes.includes(MANAGE_VIDEOS) && body.access_token ? await wrongChannel(body.access_token) : null;
-    if (wrong) {
-      return sendPage(res, 400, 'Another channel', `You picked ${wrong} at Google, but youtubeIQ is for ${deps.channels.myHandle}. Nothing was changed. Start again and pick that channel.`, [clearState], back);
+    let picked: ChannelInfo | null, before: string;
+    try {
+      picked = await pickedChannel(body.access_token);
+      before = await deps.channels.mine().then((mine) => mine.id, async (err) => {
+        if (err instanceof ChannelNotFoundError) return (await deps.channels.own()).handle; // deleted on YouTube: another one can still take its place
+        throw err;
+      });
+    } catch (err) {
+      if (!(err instanceof YouTubeError || err instanceof QuotaExceededError)) throw err;
+      return sendPage(res, 502, 'Nothing was changed', `YouTube could not say which channel you picked: ${err.message}`, [clearState], back);
     }
+    if (!picked) {
+      return sendPage(res, 400, 'No channel there', 'The Google account you picked has no YouTube channel. Nothing was changed. Start again and pick the account of your channel.', [clearState], back);
+    }
+    const channel = picked, switched = channel.id !== before;
+    if (switched) await others.prepare();
+    await deps.channels.track(channel);
     const saved = encrypt(body.refresh_token);
-    await store.run(`INSERT INTO analytics_connection (id, refresh_token, status, connected_at, reminded_at, client, scopes) VALUES (1, $1, 'ok', $2, NULL, $3, $4)
-      ON CONFLICT (id) DO UPDATE SET refresh_token = excluded.refresh_token, status = 'ok', connected_at = excluded.connected_at,
-        reminded_at = NULL, client = excluded.client, scopes = excluded.scopes`,
-    [saved, deps.now().toISOString(), activeClient, scopes.join(' ')]);
-    await clearCache();
+    await store.transaction(async (tx) => {
+      if (switched) await others.move(tx, before, channel.id);
+      await deps.channels.setMine(tx, channel);
+      await tx.run(`INSERT INTO analytics_connection (id, refresh_token, status, connected_at, reminded_at, client, scopes) VALUES (1, $1, 'ok', $2, NULL, $3, $4)
+        ON CONFLICT (id) DO UPDATE SET refresh_token = excluded.refresh_token, status = 'ok', connected_at = excluded.connected_at,
+          reminded_at = NULL, client = excluded.client, scopes = excluded.scopes`,
+      [saved, deps.now().toISOString(), activeClient, scopes.join(' ')]);
+      await clearCache(tx);
+      await tx.run("DELETE FROM keyword_cache WHERE cache_key LIKE 'milestones:channel%'");
+    });
     remember(saved, body);
     redirect(res, BACK, [clearState]);
   }

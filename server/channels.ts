@@ -2,6 +2,7 @@ import type { Queries, Store } from './store.ts';
 import { gainPct, type DayTotals } from './compare.ts';
 import { normalize } from './keywords.ts';
 import type { Searches } from './searches.ts';
+import { readSetting, writeSetting } from './settings.ts';
 import type { ChannelInfo, ChannelRef, YouTube } from './youtube.ts';
 
 export class InputError extends Error {}
@@ -28,6 +29,10 @@ export function parseChannelInput(raw: string): ChannelRef {
   throw new InputError(`Not a channel URL, @handle or channel ID: ${input}`);
 }
 
+/** Name in the settings table: the channel I connected last. Never connected one: AGENT_DESK_HANDLE. */
+const MY_CHANNEL = 'my_channel';
+type Own = { id: string; handle: string } | { handle: string };
+
 type Row = {
   id: string; title: string; handle: string; thumbnail: string | null; subscribers: number | null;
   views: number; video_count: number; added_at: string; stats_at: string;
@@ -36,11 +41,15 @@ type Row = {
 export function createChannels(deps: { store: Store; youtube: YouTube; searches: Searches; now: () => Date; myHandle: string }) {
   const { store } = deps;
   const norm = (h: string) => h.replace(/^@/, '').toLowerCase();
-  const isMine = (handle: string) => norm(handle) === norm(deps.myHandle);
-  const toChannel = (r: Row) => ({
+  /** Which channel is mine, to look it up with. */
+  const own = async (q: Queries = store): Promise<Own> => (await readSetting<Own>(q, MY_CHANNEL)) ?? { handle: deps.myHandle };
+  const sameAs = (mine: Own, c: { id: string; handle: string }) => ('id' in mine ? c.id === mine.id : norm(c.handle) === norm(mine.handle));
+  const isMine = async (c: { id: string; handle: string }) => sameAs(await own(), c);
+  const setMine = (tx: Queries, { id, handle }: { id: string; handle: string }) => writeSetting(tx, MY_CHANNEL, { id, handle });
+  const toChannel = (r: Row, mine: Own) => ({
     id: r.id, title: r.title, handle: r.handle, thumbnail: r.thumbnail,
     subscribers: r.subscribers, views: r.stats_at ? r.views : null, videoCount: r.stats_at ? r.video_count : null,
-    isMine: isMine(r.handle), addedAt: r.added_at, statsAt: r.stats_at || null,
+    isMine: sameAs(mine, r), addedAt: r.added_at, statsAt: r.stats_at || null,
   });
   const byId = (q: Queries, id: string) => q.get<Row>('SELECT * FROM channels WHERE id = $1', [id]);
   const upsertSnapshot = (q: Queries, info: ChannelInfo, day: string, takenAt: string) => q.run(`
@@ -55,21 +64,23 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
   /** `q`: the store, or the open transaction's `tx`. */
   async function find(q: Queries, ref: ChannelRef) {
     const row = 'id' in ref ? await byId(q, ref.id) : await q.get<Row>('SELECT * FROM channels WHERE lower(handle) = $1', ['@' + norm(ref.handle)]);
-    return row && toChannel(row);
+    return row && toChannel(row, await own(q));
   }
 
   async function list() {
-    const channels = (await store.all<Row>('SELECT * FROM channels ORDER BY lower(title)')).map(toChannel);
+    const me = await own();
+    const channels = (await store.all<Row>('SELECT * FROM channels ORDER BY lower(title)')).map((r) => toChannel(r, me));
     const updatedAt = channels.reduce<string | null>((max, c) => c.statsAt && (!max || c.statsAt > max) ? c.statsAt : max, null);
     return { channels, updatedAt };
   }
 
-  /** My own channel: the followed one, else asked from YouTube by its handle (1 unit). */
+  /** My own channel: the followed one, else asked from YouTube (1 unit). */
   async function mine(): Promise<{ id: string; uploadsPlaylist: string }> {
-    const own = await store.get<{ id: string; uploadsPlaylist: string }>('SELECT id, uploads_playlist AS "uploadsPlaylist" FROM channels WHERE lower(handle) = $1', ['@' + norm(deps.myHandle)])
-      ?? await deps.youtube.getChannel({ handle: deps.myHandle });
-    if (!own) throw new ChannelNotFoundError(`YouTube has no channel ${deps.myHandle} (AGENT_DESK_HANDLE).`);
-    return own;
+    const me = await own(), [where, value] = 'id' in me ? ['id', me.id] : ['lower(handle)', '@' + norm(me.handle)];
+    const found = await store.get<{ id: string; uploadsPlaylist: string }>(`SELECT id, uploads_playlist AS "uploadsPlaylist" FROM channels WHERE ${where} = $1`, [value])
+      ?? await deps.youtube.getChannel(me);
+    if (!found) throw new ChannelNotFoundError(`YouTube has no channel ${me.handle}. The owner can connect another one in Channel Settings.`);
+    return found;
   }
 
   /** The channel somebody may want to track, and whether it is already; tracks nothing (1 unit, free for a tracked one). */
@@ -79,7 +90,7 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     const info = known ?? await deps.youtube.getChannel(ref);
     if (!info) throw new ChannelNotFoundError(`Channel not found: ${input.trim()}`);
     const { id, title, handle, thumbnail, subscribers } = info;
-    return { channel: { id, title, handle, thumbnail, subscribers, isMine: isMine(handle) }, tracked: Boolean(known ?? await find(store, { id })) };
+    return { channel: { id, title, handle, thumbnail, subscribers, isMine: await isMine(info) }, tracked: Boolean(known ?? await find(store, { id })) };
   }
 
   /** Adds one channel. Already tracked: returns it without calling YouTube when we can tell from the input. */
@@ -89,6 +100,11 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     if (known) return { status: 'already' as const, channel: known };
     const info = await deps.youtube.getChannel(ref);
     if (!info) throw new ChannelNotFoundError(`Channel not found: ${input.trim()}`);
+    return track(info);
+  }
+
+  /** Follows a channel from now on, unless it is followed already. */
+  async function track(info: ChannelInfo) {
     const now = deps.now().toISOString();
     return store.transaction(async (tx) => {
       const sameId = await find(tx, { id: info.id });
@@ -116,14 +132,14 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
   /** `found` as our lists show channels. Growth only for tracked ones: YouTube gives no history, so it needs our own daily counts. */
   async function withGrowth(found: ChannelInfo[]) {
     const tracked = new Set((await store.all<{ id: string }>('SELECT id FROM channels')).map((r) => r.id));
-    const totals = await dailyTotals();
+    const totals = await dailyTotals(), me = await own();
     return found.map(({ uploadsPlaylist, ...c }) => {
       const days = totals.get(c.id) ?? [];
       return {
         ...c, avgViews: c.videoCount ? Math.round(c.views / c.videoCount) : null,
         viewsGrowth7d: gainPct(days, 'views', 7), viewsGrowth30d: gainPct(days, 'views', 30),
         subsGrowth7d: gainPct(days, 'subscribers', 7), subsGrowth30d: gainPct(days, 'subscribers', 30),
-        tracked: tracked.has(c.id), isMine: isMine(c.handle),
+        tracked: tracked.has(c.id), isMine: sameAs(me, c),
       };
     });
   }
@@ -189,7 +205,7 @@ export function createChannels(deps: { store: Store; youtube: YouTube; searches:
     return byChannel;
   }
 
-  return { myHandle: deps.myHandle, isMine, list, mine, lookUp, add, addMany, numbers, withGrowth, searchByName, remove, snapshotDaily, dailyTotals };
+  return { own, isMine, setMine, list, mine, lookUp, add, track, addMany, numbers, withGrowth, searchByName, remove, snapshotDaily, dailyTotals };
 }
 
 export type Channels = ReturnType<typeof createChannels>;

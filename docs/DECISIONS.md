@@ -6,7 +6,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 2. **Start:** Friday 2026-12-18.
 3. **Folder (changed 2026-12-07):** tickets as markdown in `tickets/`. Code lives on GitHub (`Bernante/YoutubeIQ`); every push to `main` goes live on Vercel after a GitHub Actions check (#21; was the cloud server, #17).
 4. **Version 1 scope:** A1 Competitors, A2 Outliers + A15 Trend Alerts, A3 Most Viewed, A4 Keywords + rank checker + tag extractor. Week 2 decided after using v1.
-5. **Own channel:** Agent Desk only.
+5. **Own channel:** Agent Desk only. Since 2026-12-25 the one connected at Google (#45).
 6. **Competitors:** Claude finds 10 niche channels (AI agents / Claude tools for non-coders) + Kevin Stratvert + Dan Martell; user approves the list before tracking. Approved 2026-12-07: `docs/competitors.md`.
 7. **YouTube data:** Data API v3 + Analytics API (free, 10,000 units/day, resets midnight Pacific).
    - Keyword searches capped at 100 a day (changed 2026-12-22: Google counts searches apart from the 10,000 units, 1 each), each cached 24 h.
@@ -112,6 +112,12 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Latest video:** compared with the usual (median) views of my up to 9 earlier videos of the same kind (long or Shorts) when they were as old, from our own checks. From 24 hours on; it takes 5 such videos and 10 usual views, else it says what is missing. A video whose check is overdue while others are counted is gone from YouTube and is skipped. Under 0.75 times is Underperforming, over 1.25 times Overperforming.
    - **A dismissed card is gone for the whole team**, so only the owner can do it, with Undo.
    - **No switch for automatic thumbnails:** it turned AI-made pictures in vidIQ's cards on and off, and there are none here (#31). A switch without an effect would be a dead button.
+
+45. **My channel is the one connected at Google (2026-12-25, your-channel 14, replaces #5 and changes #16):** the owner has several channels and wants the picked one to show, instead of "Another channel".
+   - **One channel at a time, for the whole team.** The sign-in to youtubeIQ gives only name and email, so the channel comes from "Connect" in Channel Settings. `AGENT_DESK_HANDLE` only counts until a channel was connected; removing the connection doesn't change the channel.
+   - **Switching loses nothing of ours:** drafts, topics and the Feed's cards about a channel wait with its ID and come back with it. For You's ideas are made anew. The channel before stays followed on Competitors, so its counts go on. Competitors, saved keywords and other settings are the team's and stay.
+   - **Private data goes with its connection** (as in your-channel 01), also at a switch: private texts, captions, uploads under way.
+   - **Every box at Google is needed now:** without "manage your videos" Google doesn't say which channel was picked, and numbers of one channel could show under the name of another.
 
 ## Order of work from 2026-12-18
 

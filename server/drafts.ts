@@ -66,7 +66,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
   const key = tokenKey(deps.env, 'youtubeiq upload session');
 
   async function find(id: number): Promise<Row> {
-    const row = await store.get<Row>(`SELECT ${COLUMNS} FROM drafts WHERE id = $1`, [id]);
+    const row = await store.get<Row>(`SELECT ${COLUMNS} FROM drafts WHERE id = $1 AND kept_for IS NULL`, [id]);
     if (!row) throw new VideoNotFoundError('This draft is gone. It was removed, or its video is finished.');
     return row;
   }
@@ -75,7 +75,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
   async function change(id: number, seen: unknown, set: string, values: Params): Promise<Row> {
     if (!Number.isSafeInteger(seen)) throw new InputError('Send "seen": the version of the draft the page has.');
     const at = values.length;
-    const row = await store.get<Row>(`UPDATE drafts SET ${set}, version = version + 1, updated_at = $${at + 1} WHERE id = $${at + 2} AND version = $${at + 3} AND file IS NULL RETURNING ${COLUMNS}`,
+    const row = await store.get<Row>(`UPDATE drafts SET ${set}, version = version + 1, updated_at = $${at + 1} WHERE id = $${at + 2} AND version = $${at + 3} AND file IS NULL AND kept_for IS NULL RETURNING ${COLUMNS}`,
       [...values, deps.now().toISOString(), id, seen as number]);
     if (row) return row;
     const now = await find(id);
@@ -85,7 +85,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
   }
 
   async function list(): Promise<DraftList> {
-    const rows = await store.all<Row>(`SELECT ${COLUMNS} FROM drafts WHERE NOT (${FINISHED}) ORDER BY updated_at DESC, id DESC`);
+    const rows = await store.all<Row>(`SELECT ${COLUMNS} FROM drafts WHERE NOT (${FINISHED}) AND kept_for IS NULL ORDER BY updated_at DESC, id DESC`);
     return { drafts: rows.map(toDraft), missing: await analytics.missing(), price: PRICE };
   }
 
@@ -108,7 +108,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
 
   /** Not while a file is on its way: another window may be sending it, and nobody would know the video then. */
   async function remove(id: number) {
-    const gone = await store.run('DELETE FROM drafts WHERE id = $1 AND (file IS NULL OR video_id IS NOT NULL)', [id]);
+    const gone = await store.run('DELETE FROM drafts WHERE id = $1 AND kept_for IS NULL AND (file IS NULL OR video_id IS NOT NULL)', [id]);
     if (!gone) { await find(id); throw new InputError('Its upload has begun. Stop the upload first.'); }
   }
 
@@ -227,5 +227,11 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     await tx.run(`UPDATE drafts SET ${NO_UPLOAD} WHERE video_id IS NULL`);
   }
 
-  return { list, save, setPicture, picture, remove, start, check, finish, stop, settle, forgetPrivate };
+  /** Another channel is mine now: the drafts for the old one wait until it is mine again, so none is uploaded to the wrong channel. */
+  async function switchChannel(tx: Queries, from: string, to: string) {
+    await tx.run('UPDATE drafts SET kept_for = $1 WHERE kept_for IS NULL', [from]);
+    await tx.run('UPDATE drafts SET kept_for = NULL WHERE kept_for = $1', [to]);
+  }
+
+  return { list, save, setPicture, picture, remove, start, check, finish, stop, settle, forgetPrivate, switchChannel };
 }
