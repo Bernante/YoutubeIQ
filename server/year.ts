@@ -14,7 +14,7 @@ const earlier = (a: string, b: string) => (a < b ? a : b);
 const hours = (minutes: number) => down(minutes / 60);
 const sum = (all: number[]) => all.reduce((a, b) => a + b, 0);
 
-/** Year in Review: one year of my channel from YouTube Analytics, and the channel's firsts (DECISIONS #45). */
+/** Year in Review: one year of my channel from YouTube Analytics, and the channel's firsts (DECISIONS #46). */
 export function createYearInReview(deps: { life: Life; milestones: ReturnType<typeof createMilestones>; now: () => Date }) {
   const { life } = deps;
 

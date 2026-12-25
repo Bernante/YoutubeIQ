@@ -113,7 +113,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **A dismissed card is gone for the whole team**, so only the owner can do it, with Undo.
    - **No switch for automatic thumbnails:** it turned AI-made pictures in vidIQ's cards on and off, and there are none here (#31). A switch without an effect would be a dead button.
 
-45. **Year in Review and channel journey (2026-12-25, your-channel 12, adds to #31):**
+46. **Year in Review and channel journey (2026-12-25, your-channel 12, adds to #31):**
    - **The year's numbers** are YouTube Analytics' own, day by day over the channel's whole life, never our 30-day store. So a year is YouTube's, in Pacific time, up to the last day it has counted, and each slide says from when to when. Uploads are the videos that are public now, by their day in Manila (#42).
    - **What isn't known has no slide**, and the page says why in words. An empty year shows real zeros, and no best video or best month.
    - **Best video:** the most views within that year, among my public videos. When a private, unlisted or deleted one had more, the page says so without naming it.
