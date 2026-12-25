@@ -6,8 +6,9 @@ import { scoreTitle } from '../../server/title-score.ts';
 import type { OpenVideo, Published, PublishedThumbnail, VideoVersion } from '../../server/video-editor.ts';
 import { changedFields, chaptersIn, checks, LIMITS, LONG_TITLE, problems, tidyTags, toPublish, used, type Check, type Details, type Field } from '../../server/video-text.ts';
 import { DAILY_LIMIT } from '../../server/quota.ts';
-import { api, quotaChanged } from './api.ts';
+import { api, quotaChanged, type Me } from './api.ts';
 import { commentsLink, leaving } from './route.ts';
+import { TitleIdeas } from './TitleIdeas.tsx';
 import { useApi } from './use-api.ts';
 import { changes, edit, rebase, restart, startEditing, undo, type Draft, type Editing, type NewPicture } from './video-edit.ts';
 import { ago, length } from './video.tsx';
@@ -64,6 +65,8 @@ function Editor({ video, onTitle, onState }: { video: OpenVideo; onTitle: (title
   const [picture, setPicture] = useState({ url: video.picture, mark: video.pictureMark }); // the thumbnail YouTube has
   const [small, setSmall] = useState(false); // YouTube only gives a small copy of it
   const [tab, setTab] = useState<Tab>('Title');
+  const [phrase, setPhrase] = useState(''); // the search phrase the titles aim for
+  const mayAsk = useApi<Me>('/api/me').data?.role === 'owner'; // the AI works on the owner's Claude plan
   const [confirming, setConfirming] = useState(false);
   const [theirs, setTheirs] = useState<Details | null>(null); // what YouTube has by now, when somebody changed it
   const [busy, setBusy] = useState(false);
@@ -174,9 +177,10 @@ function Editor({ video, onTitle, onState }: { video: OpenVideo; onTitle: (title
             {used(draft, 'title') > LONG_TITLE && used(draft, 'title') <= LIMITS.title && <p className="notice">Titles over {LONG_TITLE} characters are cut off in most places.</p>}
             {wrongIn('title')}
             <Checklist list={lists.title} />
-            <TitlePoints title={draft.title} />
+            <TitlePoints title={draft.title} phrase={phrase} />
           </>
         )}
+        {mayAsk && <TitleIdeas id={video.id} hidden={tab !== 'Title'} draft={draft} phrase={phrase} onPhrase={setPhrase} canEdit={canEdit} onPick={(title) => change({ title })} />}
         {tab === 'Thumbnail' && <Thumbnail now={picture.url} chosen={draft.picture} canEdit={canEdit} onChoose={(p) => change({ picture: p })} />}
         {tab === 'Description' && (
           <>
@@ -250,8 +254,8 @@ export function Checklist({ list }: { list: Check[] }) {
   );
 }
 
-export function TitlePoints({ title }: { title: string }) {
-  const { score, rules } = scoreTitle(title.trim());
+export function TitlePoints({ title, phrase = '' }: { title: string; phrase?: string }) {
+  const { score, rules } = scoreTitle(title.trim(), phrase.trim());
   return (
     <>
       <span className="score-chip">Title {score}</span>

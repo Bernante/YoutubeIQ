@@ -262,6 +262,7 @@ export function createApp(deps: AppDeps) {
     if (aiTool && Object.hasOwn(aiTools, aiTool)) {
       return sendJson(res, 202, await aiTools[aiTool as keyof typeof aiTools](await readJson(req, MAX_AI_BODY), user.email));
     }
+    if (req.method === 'GET' && path === '/api/ai/titles') return sendJson(res, 200, { jobs: await ai.about('titles', parseVideoInput(url.searchParams.get('video') ?? '')) });
     if (req.method === 'GET' && path === '/api/ai/worker') return sendJson(res, 200, await ai.worker());
     const aiJob = req.method === 'GET' && path.match(/^\/api\/ai\/jobs\/(\d{1,15})$/);
     if (aiJob) {
