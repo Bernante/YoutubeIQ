@@ -61,7 +61,7 @@ export async function drawSlide(canvas: HTMLCanvasElement, slide: Slide, channel
       ctx.fillRect(LEFT, y + 46, RIGHT - LEFT, 2);
       ctx.textAlign = 'center';
     });
-    under(1110);
+    under(1095);
   } else if (slide.video) {
     const width = RIGHT - LEFT, height = (width * 9) / 16;
     ctx.save();
