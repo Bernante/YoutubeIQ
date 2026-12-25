@@ -1,0 +1,38 @@
+# 15: Each signed-in account sees its own channel
+
+**What to build:** The owner on 2026-12-25, after ticket 14: "update also some features that are based on the channel" and "no, follow what account is signed in". So the Google account that is signed in to youtubeIQ decides which channel shows, and every feature about a channel uses that channel's own data. Sign in with the account of Deks Clips: Deks Clips, its competitors, keywords, drafts and numbers. Sign in with the account of Agent Desk: Agent Desk with all of its own.
+
+**Blocked by:** None.
+
+**Status:** to do
+
+- [ ] The channel belongs to the signed-in account (email), not to the whole app. Two accounts signed in at the same time, in two browsers, each see their own channel, also on two server processes.
+- [ ] An owner who signs in and has no channel yet goes straight on to Google's permission page for that same account, once. After that, signing in shows their channel without any other step. They can cancel and still use the app, with a clear "Connect your channel" instead of another account's channel.
+- [ ] Several connections at the same time: signing in with, connecting or removing one never touches another's connection or data.
+- [ ] These are kept per channel: competitors, dismissed suggestions, first steps skipped, For You topics and ideas, saved keywords, niche keywords (Most Viewed), Rising "my niche", drafts and Calendar, Feed cards, Optimize list, Milestones, Year in Review, Audit, Best time to post, live numbers, top search terms, the examples of the AI tools.
+- [ ] Outliers of followed channels, breakout cards and Telegram alerts use only the competitors of the channel they are for; an alert says which channel it is for.
+- [ ] A channel that is new here has something to show at once: its videos, first counts and topics are read right after connecting, not at the next hourly or nightly run. Its competitors start empty, with suggestions from its own topics.
+- [ ] The hourly, 15-minute and daily jobs work for every connected channel, one after the other; one that fails doesn't stop the others. The day's units and searches stay one shared limit.
+- [ ] What exists now goes to the right channel: competitors, saved keyword, parked topics and parked cards to Agent Desk; the connection and what was made since to Deks Clips. Nothing is lost.
+- [ ] Tests at the seam cover the points above, among them two accounts side by side.
+
+## Decided
+
+The owner doesn't want to be asked (DECISIONS #32). Record these under the next free number in `docs/DECISIONS.md`; they replace "one channel at a time, for the whole team" in #45 and the shared space in #16.
+
+- **Which account:** the email of the session, however it signed in (Google, password, Claude). The permission page gets `login_hint=<that email>`, so Google offers the same account. A channel picked there under another Google account still counts for the signed-in email: it is the owner's own click.
+- **Later sign-ins** need nothing more: the saved connection of that email is used until Google ends it; then the page asks to re-authenticate.
+- **Two emails with the same channel** share that channel's data; each has its own link to it.
+- **Members** (`ALLOWED_EMAILS`, no owner) see the channel the owner connected last, read-only as today.
+- **No sign-in** (laptop app, branch preview): the channel connected last, else `AGENT_DESK_HANDLE`.
+- **Shared by all, because it is public or a limit:** quota and search counts, the cache of public searches, Most Viewed charts, Rising "all keywords", stored videos and counts of followed channels (each counted once, however many channels follow it), jobs, Account Settings.
+- **Removing a competitor** takes it from this channel only. Its videos are deleted when no channel follows it any more.
+
+## Where it is now (read on 2026-12-25)
+
+- Ticket 14 put the one channel of the whole app into setting `my_channel` and switches it. The entry points: `own()`, `mine()`, `isMine()`, `setMine()`, `track()` in `server/channels.ts`; `callback` in `server/analytics.ts`; `switchChannel` in `server/app.ts`, `drafts.ts`, `feed.ts`, `for-you.ts`; `parkSettings`, `channelNow`, `unlessSwitched` in `server/settings.ts`; `kept_for` (migration 021: NULL is the channel of now).
+- One row only: `analytics_connection` has `CHECK (id = 1)`. Its private cache is `mine:...` in `keyword_cache`.
+- The table `channels` is both "known channels" and "competitors". `tracker.videos()` without an ID gives the videos of all of them: used by outliers, alerts, breakouts, best time, Most Viewed, AI tools and video history.
+- Global keys in `settings`: `suggestions_dismissed`, `setup_skipped`, `niche_keywords`, `topics_*`, `for_you_*`, `feed_tried`. Global tables: `saved_keywords`, `for_you_ideas`. `feed_cards.event` is unique over everything. `DEFAULT_NICHE` in `server/most-viewed.ts` is Agent Desk's niche: a new channel starts from its own topics.
+- On Vercel every request makes its own app (`server/vercel.ts`), on the laptop and in tests one app answers many at once. So the channel must belong to the request, for example with `AsyncLocalStorage` around `api()` and around each channel's turn in a job, read by `own()`; never a variable of the app.
+- Live: my channel is Deks Clips (`@deksclipstv`), connected on 2026-12-25 at 14:05 UTC. Agent Desk (`@agentdesklab`) and 12 AI channels are followed; those 12 are Agent Desk's competitors. One saved keyword. No drafts.
