@@ -685,6 +685,21 @@ a.comment-author:hover { text-decoration: underline; }
 .versions li { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .versions small { display: block; color: var(--muted); }
 .versions img { max-width: 240px; width: 100%; border-radius: 8px; }
+/* AI title ideas (ai-tools 02) */
+.title-ideas { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.title-ideas > .btn { justify-self: start; }
+.title-review { display: grid; gap: 6px; }
+.title-review h4 { margin: 0; overflow-wrap: anywhere; }
+.idea-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.idea-list li { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.idea-list li.is-picked { border-color: var(--accent); }
+.idea-pick { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: 600 16px/24px Inter, sans-serif; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.idea-pick:hover:not(:disabled) > :first-child { text-decoration: underline; }
+.idea-pick:disabled { cursor: default; }
+.idea-pick .score-chip { flex-shrink: 0; }
+.idea-list small { color: var(--muted); }
+.idea-list .drawer-row { justify-content: flex-start; }
+.idea-list .link-btn { min-height: 32px; padding: 0 8px 0 0; }
 .compare-text { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
 .compare-text h4 { grid-column: 1 / -1; margin: 0; }
 .compare-text > div { min-width: 0; }

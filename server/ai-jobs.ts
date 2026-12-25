@@ -201,6 +201,18 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
     };
   }
 
+  /** The newest questions of a tool about one video (`data.video.id`), so a page that was closed meanwhile finds its answers again. */
+  async function about(kind: string, videoId: string): Promise<JobView[]> {
+    // A quote inside a text is stored as \", so only the data's own video can match.
+    const rows = await store.all<{ id: number }>('SELECT id FROM ai_jobs WHERE kind = $1 AND position($2 in input) > 0 ORDER BY id DESC LIMIT 5', [kind, `"video":{"id":"${videoId}"`]);
+    const jobs: JobView[] = [];
+    for (const { id } of rows) {
+      const job = await look(id);
+      if (job) jobs.push(job);
+    }
+    return jobs;
+  }
+
   /** The same for a page that waits for the job: with the laptop off, Groq may answer first. */
   async function read(id: number): Promise<JobView | null> {
     const job = await look(id);
@@ -219,7 +231,7 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
   /** Deletes the questions, with their answers, that hold data of my Google connection. */
   const forgetPrivate = (tx: Queries) => tx.run('DELETE FROM ai_jobs WHERE private = 1');
 
-  return { add, forgetPrivate, look, read, work, seen, worker, isSetUp, helpOut };
+  return { about, add, forgetPrivate, look, read, work, seen, worker, isSetUp, helpOut };
 }
 
 export type AiJobs = ReturnType<typeof createAiJobs>;

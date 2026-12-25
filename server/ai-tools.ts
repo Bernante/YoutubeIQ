@@ -5,11 +5,11 @@ import type { OutlierSearch } from './outlier-search.ts';
 import { isYouTubePicture, NOT_YOUTUBES } from './pictures.ts';
 import { SearchLimitError } from './searches.ts';
 import { parseVideoInput, VideoNotFoundError } from './tags.ts';
-import { scoreTitle, words } from './title-score.ts';
+import { scoreTitle, words, type TitleScore } from './title-score.ts';
 import { isShort, type Tracker } from './tracker.ts';
 import { clock, parseTranscript, type Line } from './transcript.ts';
 import { CHAPTER_SECONDS, MIN_CHAPTERS } from './video-text.ts';
-import type { VideoInfo, YouTube } from './youtube.ts';
+import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
 
 const MAX_TITLE = 100; // YouTube's own limit
 const IDEA_LENGTH = 69;
@@ -17,6 +17,7 @@ const MIN_IDEAS = 5, MAX_IDEAS = 10, SPARE_IDEAS = 3; // spare ones stand in for
 const BEST_TITLES = 10, OUTLIER_TITLES = 15, MIN_OUTLIERS = 5;
 const OUTLIER_FROM = 2; // times the channel's usual views
 const NEAR_SECONDS = 30; // a time further from every spoken line than this is made up
+const MAX_SPOKEN = 15_000; // characters of the captions that title ideas get, about 15 minutes of talking
 const MAX_TRANSCRIPT = 400_000; // characters, about 6 hours of talking
 const REPLIES = 3;
 
@@ -74,10 +75,21 @@ const LABELS = {
   'comment-replies': "youtubeIQ's own drafts, written by the AI. youtubeIQ never posts them.",
 };
 
-type TitleData = { phrase?: string; count: number; myBestTitles: { title: string }[]; outlierTitles: { title: string }[]; avoid: string[]; video?: { title: string } };
+type TitleData = {
+  title?: string; phrase?: string; count: number; myBestTitles: { title: string }[]; outlierTitles: { title: string }[];
+  avoid: string[]; like?: string; disliked?: string[]; captions?: string; video?: { title: string; description: string; tags: string[] };
+};
+export type Advice = { works: string[]; improve: { what: string; how: string }[] };
+/** The answer of `titles`. `title` is the one `works` and `improve` are about, when one was given. */
+export type TitleIdeas = Partial<Advice> & {
+  label: string; notice: string | null; title?: string; titles: ({ title: string; why: string } & TitleScore)[]; disliked: string[];
+  /** What of the video the AI was given. */
+  basedOn: string[];
+};
 /** The AI's ideas without repeats and copies of a title it was shown, best score first. */
 function titleIdeas(ideas: { title: string; why: string }[], data: TitleData) {
-  const seen = new Set([...data.myBestTitles, ...data.outlierTitles, ...(data.video ? [data.video] : [])].map((x) => x.title).concat(data.avoid).map(words));
+  const texts = [data.title, data.video?.title, data.like, ...data.avoid, ...(data.disliked ?? [])].filter((x) => x !== undefined);
+  const seen = new Set([...data.myBestTitles, ...data.outlierTitles].map((x) => x.title).concat(texts).map(words));
   return ideas.filter(({ title }) => !seen.has(words(title)) && seen.add(words(title)))
     .slice(0, data.count).map((idea) => ({ ...idea, ...scoreTitle(idea.title, data.phrase) })).sort((a, b) => b.score - a.score);
 }
@@ -102,9 +114,11 @@ export const SHAPES: Record<keyof typeof LABELS, Shape> = {
     const rules = Object.keys(THUMBNAIL_RULES).map((rule) => ({ rule, of: THUMBNAIL_POINTS, ...rated[rule] }));
     return { label: LABELS['thumbnail-score'], score: rules.reduce((sum, r) => sum + r.points, 0), rules, works, improve };
   },
-  titles: (answer, data) => {
-    const titles = titleIdeas(answer.titles, data);
-    return { label: LABELS.titles, titles, notice: titles.length < data.count ? 'There are fewer ideas than asked: copies of titles that exist already were left out.' : null };
+  titles: ({ titles: ideas, ...advice }, data: TitleData): TitleIdeas => {
+    const titles = titleIdeas(ideas, data), { video } = data;
+    const given = { captions: data.captions, title: video?.title, description: video?.description, tags: video?.tags.join() };
+    const basedOn = Object.entries(given).filter(([, text]) => text).map(([name]) => name);
+    return { label: LABELS.titles, title: data.title, ...advice, titles, disliked: data.disliked ?? [], basedOn, notice: titles.length < data.count ? 'There are fewer ideas than asked: copies of titles that exist already were left out.' : null };
   },
   chapters: (answer, data) => {
     const chapters = chapterList(answer.chapters, data);
@@ -195,27 +209,61 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
     return { notice, titles: picked.slice(0, OUTLIER_TITLES).map((v) => ({ title: v.title, timesUsualViews: v.outlierScore })) };
   }
 
-  /** 5 to 10 new titles for an idea, a description or a video. */
+  /** The video title ideas are for (1 unit): one of mine also when it isn't public. */
+  async function videoForTitles(body: Body) {
+    const input = text(body, 'video', 500);
+    if (!input) return undefined;
+    const id = parseVideoInput(input);
+    const { got: [video] } = await deps.myChannel.asMe((mine) => mine.getVideos([id]));
+    if (!video) throw new VideoNotFoundError();
+    return video;
+  }
+
+  /** What is said in one of my videos (251 units; asking again within a day is free). `notice`: why it can't be read. */
+  async function spoken(id: string): Promise<{ captions?: string; notice: string | null }> {
+    try {
+      const { lines, missing, ...rest } = await deps.myChannel.transcript(id);
+      if (lines) return { captions: lines.map((l) => l.text).join(' ').slice(0, MAX_SPOKEN), notice: null };
+      return { notice: missing ?? rest.notice ?? null };
+    } catch (err) {
+      if (!(err instanceof YouTubeError)) throw err;
+      return { notice: "This video's captions could not be read just now." };
+    }
+  }
+
+  /**
+   * 5 to 10 new titles for an idea, a description or a video. `title`: the one I have now, to say what works in it and what
+   * to improve. `like`: an idea to vary. `disliked`: ideas to stay away from.
+   */
   async function titles(body: Body, askedBy: string | null) {
     const idea = text(body, 'idea', 5000), description = text(body, 'description', 5000), phrase = text(body, 'phrase', 100);
+    const title = text(body, 'title', MAX_TITLE), like = text(body, 'like', 200), disliked = texts(body, 'disliked', 50, 200);
     const count = body.count ?? MAX_IDEAS, avoid = texts(body, 'previousTitles', 50, 200);
     if (!Number.isInteger(count) || (count as number) < MIN_IDEAS || (count as number) > MAX_IDEAS) throw new InputError(`count must be a whole number from ${MIN_IDEAS} to ${MAX_IDEAS}`);
-    const video = await videoOf(body), type = typeOf(body, video);
+    const video = await videoForTitles(body), type = typeOf(body, video);
     if (!idea && !description && !video) throw new InputError('Type an idea, or give a video.');
     const topic = phrase ?? (idea && idea.length <= MAX_TITLE ? idea : undefined);
-    const { titles: outlierTitles, notice } = await outliers(topic, video, type);
+    // Searches are kept for the whole team, so the title of a video that isn't public must not become one.
+    const hidden = video !== undefined && video.visibility !== 'public';
+    const { titles: outlierTitles, notice } = await outliers(topic, hidden ? undefined : video, type);
+    const said = video && video.channelId === (await deps.channels.mine()).id ? await spoken(video.id) : { notice: null };
+    const notices = [said.notice, hidden && !topic ? 'This video is not public, so its title is not used for a search.' : null, notice].filter(Boolean);
     const job = await ai.add('titles', {
       instructions: `You write titles for a YouTube channel. The new video is described by "idea", "description" or "video"; "type" says if it is a long video or a Short.
-Give ${count as number + SPARE_IDEAS} different titles, each ${IDEA_LENGTH} characters at most, better 30 to 60, with one short reason why it works. Write them in the language the new video is described in: English when it is described in English.
+Give ${count as number + SPARE_IDEAS} different titles, each ${IDEA_LENGTH} characters at most, better 30 to 60, with one short reason why it works. Write them in the language of the new video: the one its title and description are written in, also when "captions" or the examples are in another one. English when it is described in English.
 "myBestTitles" are this channel's titles with the most views and "outlierTitles" did far better than usual on other channels: learn from how they are built, never copy one, and never take a claim from them. "avoid" are ideas already seen: give other ones.
-Every title must be true to the new video: promise only what its description says. Use "phrase", the words people search for, in most titles when it is given. Put the strongest words first. No emoji, no hashtags, no words in capitals just to be loud. ${HONEST}`,
+"captions" is what is said in the new video, partly heard wrong by a machine: the best source for what it is really about.${like ? '\nThe owner likes "like": give variations of it, with the same angle and build but other words.' : ''}${disliked.length ? '\nThe owner does not want "disliked": stay away from their angle and wording.' : ''}${title ? '\nAlso review "title", the title the owner has now: "works" is what is good about it (1 to 3 short points), "improve" is what to improve (1 to 3 points: what the problem is, and how to fix it). Judge only the title, not the description or tags, and suggest no fact the video is not known to have.' : ''}
+Every title must be true to the new video and about this video, not about its topic in general: promise only what its title, description or captions say. Never add what none of them says: no reason, feeling, reaction, danger or outcome that you only suppose. When they say little, only say that little in other words, or ask it as a question. Before you answer, check every title word by word against the new video and replace one that gets a fact wrong, such as who did it or how it ended. Use "phrase", the words people search for, in most titles when it is given. Put the strongest words first. No emoji, no hashtags, no words in capitals just to be loud. ${HONEST}`,
       data: {
-        idea, description, video: video && { title: video.title, language: video.language ?? undefined, description: video.description.slice(0, 2000), tags: video.tags },
-        type, phrase, count, myBestTitles: await myBest(type), outlierTitles, avoid,
+        // `id` comes first: `about` in server/ai-jobs.ts finds a video's questions by it.
+        video: video && { id: video.id, title: video.title, language: video.language ?? undefined, description: (description ?? video.description).slice(0, 2000), tags: video.tags },
+        idea, description: video ? undefined : description, captions: said.captions, title,
+        type, phrase, count, myBestTitles: await myBest(type), outlierTitles, avoid, like, disliked: disliked.length ? disliked : undefined,
       },
-      schema: object({ titles: list(object({ title: line(IDEA_LENGTH), why: line(200) }), count as number, count as number + SPARE_IDEAS) }),
+      schema: object({ ...(title ? ADVICE : {}), titles: list(object({ title: line(IDEA_LENGTH), why: line(200) }), count as number, count as number + SPARE_IDEAS) }),
+      ...(said.captions || hidden ? { private: true as const } : {}),
     }, askedBy);
-    return { ...job, notice };
+    return { ...job, notice: notices.join(' ') || null };
   }
 
   /** The captions of my own video the request is about (251 units; asking again within a day is free). */
