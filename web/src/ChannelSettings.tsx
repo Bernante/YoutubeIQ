@@ -30,8 +30,8 @@ const Steps = ({ button }: { button: string }) => (
   <details className="steps">
     <summary>How to allow everything, click by click</summary>
     <ol>
-      <li>Click <strong>{button}</strong> above and pick the Google account, then the channel, that youtubeIQ is for.</li>
-      <li>If Google says it hasn't verified this app, click <strong>Continue</strong>. This is your own app, in testing.</li>
+      <li>Click <strong>{button}</strong> above and pick the Google account, then the channel, you want to see in youtubeIQ.</li>
+      <li>If Google says it hasn't verified this app, click <strong>Continue</strong> or <strong>Go to {location.host} (unsafe)</strong>. This is your own app, which Google hasn't reviewed.</li>
       <li>Tick every box (or <strong>Select all</strong>): your YouTube Analytics, and your videos, ratings, comments and captions. Then click <strong>Continue</strong>.</li>
       <li>You come back to this page, and every line above says <strong>Allowed</strong>.</li>
     </ol>
@@ -85,6 +85,7 @@ export function ChannelConnection({ role }: { role: Me['role'] | null }) {
           </p>
         </>
       )}
+      {owner && connection && <p className="hint">youtubeIQ shows the channel you pick at Google. To change it, click {button} and pick another one. Drafts, topics and Feed cards of the channel before are kept and come back when you pick it again.</p>}
       {owner && connection && (!connection.connected || connection.missing) && <Steps button={button} />}
       <p className="hint">youtubeIQ never deletes anything on YouTube, and changes a video only when you press a button that says so.</p>
     </section>

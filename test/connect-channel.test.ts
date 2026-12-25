@@ -24,7 +24,7 @@ const mine = (): FakeVideo[] => [
 ];
 
 /** Google's side: what the owner ticks (`scopes`), which channel they pick, and whether the access was ended. */
-function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boolean; tracks?: Track[]; report?: unknown; dataDown?: boolean; onDownload?: () => Promise<unknown> } = {}) {
+function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boolean; tracks?: Track[]; neverUploaded?: boolean; report?: unknown; dataDown?: boolean; onDownload?: () => Promise<unknown>; /** While my connection reads YouTube, but not while it is made. */ onRead?: () => Promise<unknown> } = {}) {
   const youtube = fakeYouTube([channel, other], mine());
   let codes = 0;
   const fixtures = async (url: URL, init?: RequestInit) => {
@@ -36,7 +36,9 @@ function fakes(google: { scopes?: string; picked?: typeof channel; ended?: boole
     if (url.href === 'https://oauth2.googleapis.com/revoke') return {};
     if (url.origin === 'https://youtubeanalytics.googleapis.com') return google.report;
     if (google.dataDown && url.origin === 'https://www.googleapis.com') return new Response('down', { status: 503 });
+    if (google.onRead && (url.pathname === '/youtube/v3/playlistItems' || url.searchParams.get('mine') === 'true')) await google.onRead();
     if (url.searchParams.get('mine') === 'true') return youtube(new URL(url.href.replace('mine=true', 'id=' + (google.picked ?? channel).id)), init);
+    if (google.neverUploaded && url.pathname === '/youtube/v3/playlistItems') return Response.json({ error: { message: 'playlistNotFound' } }, { status: 404 });
     if (url.pathname === '/youtube/v3/search') return { items: [] };
     if (url.pathname === '/youtube/v3/captions') return { items: (google.tracks ?? []).map(({ id, ...snippet }) => ({ id, snippet: { status: 'serving', isDraft: false, ...snippet } })) };
     if (url.pathname.startsWith('/youtube/v3/captions/')) { await google.onDownload?.(); return new Response(SRT); }
@@ -64,9 +66,10 @@ test('connecting asks for my Analytics and for managing my videos; the settings 
   });
 });
 
-test('without the box for managing videos, reading still works and the answers name the missing permission', async (t) => {
-  const { h } = await app(t, { scopes: READ, report: { columnHeaders: [{ name: 'video' }, { name: 'views' }], rows: [['publiccccc1', 9], ['privateeee1', 4]] } });
+test('an older connection without the permission to manage videos still reads, and the answers name what is missing', async (t) => {
+  const { h } = await app(t, { report: { columnHeaders: [{ name: 'video' }, { name: 'views' }], rows: [['publiccccc1', 9], ['privateeee1', 4]] } });
   await connect(h);
+  await h.app.store.run('UPDATE analytics_connection SET scopes = $1', [READ]);
   const { body } = await h.get('/api/analytics/connection');
   assert.equal(body.connected, true);
   assert.match(body.missing, /permission to manage your YouTube videos.*Re-authenticate/);
@@ -81,26 +84,121 @@ test('without the box for managing videos, reading still works and the answers n
   assert.match(said.missing, /Re-authenticate/);
 });
 
-test('without the Analytics box nothing changes: the connection that worked stays', async (t) => {
-  const { h, google } = await app(t, { scopes: READ });
+test('without every box nothing changes: the connection that worked stays', async (t) => {
+  const { h, google } = await app(t);
   await connect(h);
   h.clock.advance(3_600_000);
-  google.scopes = MANAGE;
-  const { back } = await connect(h);
-  assert.equal(back.status, 400);
-  assert.match(await back.text(), /every box/);
+  for (const scopes of [MANAGE, READ]) {
+    google.scopes = scopes;
+    const { back } = await connect(h);
+    assert.equal(back.status, 400);
+    assert.match(await back.text(), /every box/);
+  }
   assert.equal((await h.get('/api/analytics/connection')).body.connectedAt, '2026-12-20T20:00:00.000Z');
 });
 
-test('another channel picked at Google is not connected; when YouTube cannot say which one it is, the connection is kept', async (t) => {
+const shownAsMine = async (h: App) => (await h.get('/api/channels')).body.channels.filter((c: any) => c.isMine).map((c: any) => c.title);
+
+test('the channel I pick at Google is the one youtubeIQ shows, and I can switch back', async (t) => {
   const { h, google } = await app(t, { picked: other });
+  await h.send('POST', '/api/channels', { input: '@agentdesk' });
+  assert.deepEqual(await shownAsMine(h), ['Agent Desk']);
+  const { to, back } = await connect(h);
+  assert.match(to.searchParams.get('prompt')!, /select_account/);
+  assert.deepEqual([back.status, back.headers.get('location')], [302, '/#/channel-settings']);
+  assert.deepEqual(await shownAsMine(h), ['My Other Channel']);
+  assert.deepEqual(ids((await h.get('/api/optimize/videos')).body), ['othervideo1']);
+  assert.equal((await h.get('/api/audit')).body.channel.title, 'My Other Channel');
+  assert.equal((await h.get('/api/milestones')).body.channel.title, 'My Other Channel');
+  assert.equal((await h.get('/api/videos/publiccccc1/transcript')).status, 400, 'not my channel any more');
+
+  google.picked = channel;
+  await connect(h);
+  assert.deepEqual(await shownAsMine(h), ['Agent Desk']);
+  assert.ok(!ids((await h.get('/api/optimize/videos')).body).includes('othervideo1'));
+  assert.equal((await h.get('/api/milestones')).body.channel.title, 'Agent Desk');
+});
+
+test('what belongs to a channel waits while another one is mine', async (t) => {
+  const { h, google } = await app(t);
+  await connect(h);
+  const db = h.app.store, draft = (title: string) => h.send('POST', '/api/drafts', { draft: { title, description: '', tags: [] }, plannedAt: null });
+  const drafts = async () => (await h.get('/api/drafts')).body.drafts.map((d: any) => d.title);
+  const topics = async () => (await h.get('/api/keywords/for-you')).body.topics;
+  const cards = async () => (await h.get('/api/feed')).body.cards.map((c: any) => `${c.kind} ${c.channel}`);
+  const milestone = (title: string) => db.run("INSERT INTO feed_cards (event, kind, made_at, data) VALUES ('milestone:views:100', 'milestone', $1, $2)", [NOW, JSON.stringify({ channel: title, metric: 'views', at: 100, on: '2026-12-19' })]);
+  const id = (await draft('For Agent Desk')).body.id;
+  await h.send('POST', '/api/settings/topics', { topics: ['ai agents'] });
+  await milestone('Agent Desk');
+  await db.run("INSERT INTO video_versions (video_id, kind, replaced_at, changed, title, description, tags, private) VALUES ('privateeee1', 'details', $1, '[]', 'secret', '', '[]', 1)", [NOW]);
+
+  google.picked = other;
+  await connect(h);
+  assert.deepEqual([await drafts(), await topics(), await cards()], [[], [], []]);
+  assert.equal((await h.send('DELETE', `/api/drafts/${id}`)).status, 404, 'an old window cannot touch it either');
+  assert.deepEqual(await db.all('SELECT id FROM video_versions'), [], 'private texts go with their connection');
+  await draft('For the other');
+  await h.send('POST', '/api/settings/topics', { topics: ['funny clips'] });
+  await milestone('My Other Channel');
+
+  google.picked = channel;
+  await connect(h);
+  assert.deepEqual([await drafts(), await topics(), await cards()], [['For Agent Desk'], ['ai agents'], ['milestone Agent Desk']]);
+  google.picked = other;
+  await connect(h);
+  assert.deepEqual([await drafts(), await topics(), await cards()], [['For the other'], ['funny clips'], ['milestone My Other Channel']]);
+});
+
+test('what was still being read for the old channel during a switch is not kept for the new one', async (t) => {
+  const { h, google } = await app(t, { report: { columnHeaders: [{ name: 'insightTrafficSourceDetail' }, { name: 'views' }], rows: [['ai agents', 9]] } });
+  await connect(h);
+  const swap = async () => { google.onRead = undefined; google.picked = other; await connect(h); };
+  google.onRead = swap;
+  assert.equal((await h.send('POST', '/api/optimize/videos/refresh', {})).status, 403);
+  assert.deepEqual(ids((await h.get('/api/optimize/videos')).body), ['othervideo1']);
+  const id = (await h.send('POST', '/api/drafts', { draft: { title: 'For the other', description: '', tags: [] }, plannedAt: null })).body;
+  google.onRead = async () => { google.onRead = undefined; google.picked = channel; await connect(h); };
+  const file = { name: 'a.mp4', size: 10, type: 'video/mp4', modified: 1 };
+  assert.notEqual((await h.send('POST', `/api/drafts/${id.id}/upload`, { seen: id.version, file, goPublic: 'never' })).status, 200);
+  assert.deepEqual((await h.app.store.all('SELECT session, file FROM drafts')), [{ session: null, file: null }]);
+});
+
+test('a channel that never uploaded can be mine too: empty lists instead of errors', async (t) => {
+  const { h } = await app(t, { picked: other, neverUploaded: true });
+  await connect(h);
+  const { status, body } = await h.get('/api/optimize/videos');
+  assert.deepEqual([status, body.videos], [200, []]);
+  assert.equal((await h.get('/api/feed')).status, 200);
+  assert.equal((await h.get('/api/audit')).status, 200);
+  const { status: done, detail } = await h.app.jobs.run('daily');
+  assert.equal(done, 'ok', detail ?? '');
+  await h.app.store.run('UPDATE channels SET video_count = 0');
+  const hourly = await h.app.jobs.run('hourly');
+  assert.equal(hourly.status, 'ok', hourly.detail ?? '');
+});
+
+test('connecting my channel again leaves everything where it is', async (t) => {
+  const { h } = await app(t);
+  await connect(h);
+  await h.send('POST', '/api/drafts', { draft: { title: 'Stays', description: '', tags: [] }, plannedAt: null });
+  assert.equal((await connect(h)).back.status, 302);
+  assert.equal((await h.get('/api/drafts')).body.drafts.length, 1);
+});
+
+test('when YouTube cannot say which channel I picked, or the account has none, the channel and connection stay', async (t) => {
+  const { h, google } = await app(t);
+  await connect(h);
+  h.clock.advance(3_600_000);
+  google.dataDown = true;
+  google.picked = other;
+  assert.equal((await connect(h)).back.status, 502);
+  google.dataDown = false;
+  google.picked = fakeChannel(3, '@nobody');
   const { back } = await connect(h);
   assert.equal(back.status, 400);
-  assert.match(await back.text(), /My Other Channel.*@agentdesk/);
-  assert.deepEqual((await h.get('/api/analytics/connection')).body, { connected: false });
-  google.dataDown = true;
-  assert.equal((await connect(h)).back.status, 302);
-  assert.equal((await h.get('/api/analytics/connection')).body.connected, true);
+  assert.match(await back.text(), /no YouTube channel/);
+  assert.equal((await h.get('/api/analytics/connection')).body.connectedAt, '2026-12-20T20:00:00.000Z');
+  assert.deepEqual(await shownAsMine(h), ['Agent Desk']);
 });
 
 test('with the permission my private, unlisted and scheduled videos are listed too, each with its visibility', async (t) => {
@@ -128,10 +226,9 @@ test('when Google ended the access, the list falls back to the public videos and
 });
 
 test('after connecting again in another server process, the old access token is not used any more', async (t) => {
-  const { h, google } = await app(t, { scopes: READ });
+  const { h } = await app(t);
   await connect(h);
   const old = await h.app.store.get<{ refresh_token: string }>('SELECT refresh_token FROM analytics_connection');
-  google.scopes = undefined;
   await connect(h);
   await h.get('/api/my-channel/videos');
   // Another process saved a connection of its own: this one still holds the access token of the one before.

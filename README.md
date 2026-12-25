@@ -1,6 +1,6 @@
 # youtubeIQ
 
-Our own YouTube research tool for the Agent Desk channel: keywords, outlier videos, trending videos, competitors and the channel's own numbers. Everything comes from YouTube's Data API, its Analytics API and our own formulas (`docs/calibration.md`); there are no credits or paid plans. The one limit is Google's: 100 searches and 10,000 other units a day (**Account Settings** > **Daily limits**).
+Our own YouTube research tool for our YouTube channels, one at a time (the one connected in **Channel Settings**): keywords, outlier videos, trending videos, competitors and the channel's own numbers. Everything comes from YouTube's Data API, its Analytics API and our own formulas (`docs/calibration.md`); there are no credits or paid plans. The one limit is Google's: 100 searches and 10,000 other units a day (**Account Settings** > **Daily limits**).
 
 Decisions: `docs/DECISIONS.md`. What is built and what comes next: `docs/PARITY.md`, `tickets/ORDER.md`.
 

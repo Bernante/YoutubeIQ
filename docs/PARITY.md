@@ -68,7 +68,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Reviews | Same | ai-tools 14 |
 | Thumbnails page | Own data | page: thumbnails-video 03; no free source of AI-made pictures (DECISIONS #31) |
 | YT preview | Same | thumbnails-video 02 |
-| Channel settings (connect the channel once) | Own data | built (own-data 02): the channel and its one Google connection: connect, re-authenticate, remove; also a card in Account Settings. One channel (DECISIONS #5), so no Add Channel. your-channel 01: what the connection may do, when it runs out, and the permission for private videos, captions and publishing |
+| Channel settings (connect the channel once) | Own data | built (own-data 02): the channel and its one Google connection: connect, re-authenticate, remove; also a card in Account Settings. One channel at a time, the one picked at Google (DECISIONS #45), so no Add Channel. your-channel 01: what the connection may do, when it runs out, and the permission for private videos, captions and publishing |
 | Shared sidebar (every page in this section) | Own data | built; since own-data 02 without Upgrade, Learn and Subscribers, and the foot shows who is signed in |
 | AI Coach chat | Own data | ai-tools 08 |
 | AI Coach modes (Regular, Deep thinking, MAX) | Own data | ai-tools 08 |

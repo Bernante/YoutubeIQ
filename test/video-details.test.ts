@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp, TEST_ENV } from './harness.ts';
-import { AUTH_ENV, connectChannel, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
+import { AUTH_ENV, connectChannel, connectReadOnly, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeVideo } from './fake-youtube.ts';
 
 const NOW = '2026-12-20T20:00:00Z', DAY = 86_400_000;
@@ -61,7 +61,7 @@ test('opening a video asks YouTube for it fresh, for 1 unit; the costs of changi
 });
 
 test('without the wider permission a public video opens and says what is missing, and nothing can be published', async (t) => {
-  const { h, writes } = await app(t, { scope: ANALYTICS });
+  const { h, writes } = await app(t);
   for (const said of [/not connected to Google.*Channel Settings/, /permission to manage your YouTube videos.*Re-authenticate/]) {
     const { status, body } = await h.get(AT);
     assert.deepEqual([status, body.title], [200, 'Old title']);
@@ -75,7 +75,7 @@ test('without the wider permission a public video opens and says what is missing
       assert.equal(refused.status, 403);
       assert.match(refused.body.error, said);
     }
-    await connectChannel(h);
+    await connectReadOnly(h);
   }
   assert.deepEqual([writes().length, await history(h)], [0, []]);
 });

@@ -6,7 +6,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 2. **Start:** Friday 2026-12-18.
 3. **Folder (changed 2026-12-07):** tickets as markdown in `tickets/`. Code lives on GitHub (`Bernante/YoutubeIQ`); every push to `main` goes live on Vercel after a GitHub Actions check (#21; was the cloud server, #17).
 4. **Version 1 scope:** A1 Competitors, A2 Outliers + A15 Trend Alerts, A3 Most Viewed, A4 Keywords + rank checker + tag extractor. Week 2 decided after using v1.
-5. **Own channel:** Agent Desk only.
+5. **Own channel:** Agent Desk only. Since 2026-12-25 the one connected at Google (#45).
 6. **Competitors:** Claude finds 10 niche channels (AI agents / Claude tools for non-coders) + Kevin Stratvert + Dan Martell; user approves the list before tracking. Approved 2026-12-07: `docs/competitors.md`.
 7. **YouTube data:** Data API v3 + Analytics API (free, 10,000 units/day, resets midnight Pacific).
    - Keyword searches capped at 100 a day (changed 2026-12-22: Google counts searches apart from the 10,000 units, 1 each), each cached 24 h.
@@ -24,7 +24,7 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
 14. **Build:** React + Vite, plain CSS, Node 24 + `node:sqlite` server. Kept on the cloud server (2026-12-07): the SQLite file sits on the server's own disk.
 15. **Reverse engineering (changed 2026-12-07):** REA, decompiling and network capture on vidIQ are allowed. Known risk: vidIQ terms, Section 5 (u)(v)(y), forbid it (account ban, legal risk).
 
-16. **Users and sign-in (2026-12-07):** several users, one shared team space (same Agent Desk channel, competitors, outliers, alerts).
+16. **Users and sign-in (2026-12-07):** several users, one shared team space (same channel, since #45 the connected one, competitors, outliers, alerts).
    - Sign in with Google. Two gates: the test users on the Google Cloud sign-in page (Audience, app in Testing) and the app's own `ALLOWED_EMAILS`, checked on every sign-in.
    - `OWNER_EMAIL` (a comma list since 2026-12-18: the user signs in with several of their own Gmail accounts, all owners) adds or removes competitors and changes settings; members view everything and run keyword searches. More roles later if REA on vidIQ's Enterprise team roles shows something worth copying (follow-up, run from the laptop).
    - The 100 keyword searches a day (#7) are one team-wide limit; the page shows how many are left today.
@@ -112,6 +112,12 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Latest video:** compared with the usual (median) views of my up to 9 earlier videos of the same kind (long or Shorts) when they were as old, from our own checks. From 24 hours on; it takes 5 such videos and 10 usual views, else it says what is missing. A video whose check is overdue while others are counted is gone from YouTube and is skipped. Under 0.75 times is Underperforming, over 1.25 times Overperforming.
    - **A dismissed card is gone for the whole team**, so only the owner can do it, with Undo.
    - **No switch for automatic thumbnails:** it turned AI-made pictures in vidIQ's cards on and off, and there are none here (#31). A switch without an effect would be a dead button.
+
+45. **My channel is the one connected at Google (2026-12-25, your-channel 14, replaces #5 and changes #16):** the owner has several channels and wants the picked one to show, instead of "Another channel".
+   - **One channel at a time, for the whole team.** The sign-in to youtubeIQ gives only name and email, so the channel comes from "Connect" in Channel Settings. `AGENT_DESK_HANDLE` only counts until a channel was connected; removing the connection doesn't change the channel.
+   - **Switching loses nothing of ours:** drafts, topics and the Feed's cards about a channel wait with its ID and come back with it. For You's ideas are made anew. The channel before stays followed on Competitors, so its counts go on. Competitors, saved keywords and other settings are the team's and stay.
+   - **Private data goes with its connection** (as in your-channel 01), also at a switch: private texts, captions, uploads under way.
+   - **Every box at Google is needed now:** without "manage your videos" Google doesn't say which channel was picked, and numbers of one channel could show under the name of another.
 
 46. **Year in Review and channel journey (2026-12-25, your-channel 12, adds to #31):**
    - **The year's numbers** are YouTube Analytics' own, day by day over the channel's whole life, never our 30-day store. So a year is YouTube's, in Pacific time, up to the last day it has counted, and each slide says from when to when. Uploads are the videos that are public now, by their day in Manila (#42).

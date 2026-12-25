@@ -42,11 +42,14 @@ export function createLife(deps: { youtube: YouTube; channels: Channels; searche
   }
 
   /** My channel as everybody sees it (1 unit every 6 hours). */
-  const channel = async () => (await kept('milestones:channel', async () => {
-    const info = await deps.youtube.getChannel({ handle: channels.myHandle });
-    if (!info) throw new ChannelNotFoundError(`Channel not found: ${channels.myHandle}`);
-    return { info, updatedAt: deps.now().toISOString() };
-  })).info;
+  async function channel() {
+    const own = await channels.own();
+    return (await kept('milestones:channel:' + ('id' in own ? own.id : own.handle), async () => {
+      const info = await deps.youtube.getChannel(own);
+      if (!info) throw new ChannelNotFoundError(`Channel not found: ${own.handle}`);
+      return { info, updatedAt: deps.now().toISOString() };
+    })).info;
+  }
 
   /** My videos that are public now. */
   async function publicVideos(): Promise<MyVideos['videos']> {

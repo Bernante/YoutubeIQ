@@ -1,6 +1,7 @@
 import type { Analytics } from './analytics.ts';
 import { InputError, type Channels } from './channels.ts';
 import type { Optimize } from './optimize.ts';
+import { unlessSwitched } from './settings.ts';
 import type { Params, Queries, Store } from './store.ts';
 import { VideoNotFoundError } from './tags.ts';
 import { decryptText, encryptText, tokenKey } from './token-crypt.ts';
@@ -66,8 +67,8 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
   const key = tokenKey(deps.env, 'youtubeiq upload session');
 
   async function find(id: number): Promise<Row> {
-    const row = await store.get<Row>(`SELECT ${COLUMNS} FROM drafts WHERE id = $1`, [id]);
-    if (!row) throw new VideoNotFoundError('This draft is gone. It was removed, or its video is finished.');
+    const row = await store.get<Row>(`SELECT ${COLUMNS} FROM drafts WHERE id = $1 AND kept_for IS NULL`, [id]);
+    if (!row) throw new VideoNotFoundError('This draft is gone. It was removed, its video is finished, or it belongs to another channel of yours.');
     return row;
   }
 
@@ -75,7 +76,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
   async function change(id: number, seen: unknown, set: string, values: Params): Promise<Row> {
     if (!Number.isSafeInteger(seen)) throw new InputError('Send "seen": the version of the draft the page has.');
     const at = values.length;
-    const row = await store.get<Row>(`UPDATE drafts SET ${set}, version = version + 1, updated_at = $${at + 1} WHERE id = $${at + 2} AND version = $${at + 3} AND file IS NULL RETURNING ${COLUMNS}`,
+    const row = await store.get<Row>(`UPDATE drafts SET ${set}, version = version + 1, updated_at = $${at + 1} WHERE id = $${at + 2} AND version = $${at + 3} AND file IS NULL AND kept_for IS NULL RETURNING ${COLUMNS}`,
       [...values, deps.now().toISOString(), id, seen as number]);
     if (row) return row;
     const now = await find(id);
@@ -85,7 +86,7 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
   }
 
   async function list(): Promise<DraftList> {
-    const rows = await store.all<Row>(`SELECT ${COLUMNS} FROM drafts WHERE NOT (${FINISHED}) ORDER BY updated_at DESC, id DESC`);
+    const rows = await store.all<Row>(`SELECT ${COLUMNS} FROM drafts WHERE NOT (${FINISHED}) AND kept_for IS NULL ORDER BY updated_at DESC, id DESC`);
     return { drafts: rows.map(toDraft), missing: await analytics.missing(), price: PRICE };
   }
 
@@ -101,14 +102,14 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
   const setPicture = async (id: number, body: Body) => toDraft(await change(id, body.seen, 'picture = $1', [body.remove === true ? null : toDataUrl(newPicture(body))]));
 
   async function picture(id: number): Promise<Picture> {
-    const found = fromDataUrl((await store.get<{ picture: string | null }>('SELECT picture FROM drafts WHERE id = $1', [id]))?.picture);
+    const found = fromDataUrl((await store.get<{ picture: string | null }>('SELECT picture FROM drafts WHERE id = $1 AND kept_for IS NULL', [id]))?.picture);
     if (!found) throw new VideoNotFoundError('This draft has no thumbnail.');
     return found;
   }
 
   /** Not while a file is on its way: another window may be sending it, and nobody would know the video then. */
   async function remove(id: number) {
-    const gone = await store.run('DELETE FROM drafts WHERE id = $1 AND (file IS NULL OR video_id IS NOT NULL)', [id]);
+    const gone = await store.run('DELETE FROM drafts WHERE id = $1 AND kept_for IS NULL AND (file IS NULL OR video_id IS NOT NULL)', [id]);
     if (!gone) { await find(id); throw new InputError('Its upload has begun. Stop the upload first.'); }
   }
 
@@ -128,10 +129,12 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     const publishAt = body.goPublic === 'planned' ? row.planned_at : null;
     if (body.goPublic === 'planned' && !(publishAt && isAhead(publishAt, deps.now()))) throw new InputError('The planned time must be at least 5 minutes from now.');
 
-    const picked = await myYoutube.getChannel({ mine: true });
-    if (picked?.id !== (await deps.channels.mine()).id) throw new InputError(`Google is connected to ${picked?.title ?? 'an account without a channel'}, not to your channel. Nothing was uploaded. Re-authenticate in Channel Settings.`);
-    const session = await myYoutube.startUpload(texts, file, origin);
-    const kept = await store.run('UPDATE drafts SET session = $1, file = $2, started_at = $3, publish_at = $4, idea = 0 WHERE id = $5 AND version = $6 AND file IS NULL',
+    const session = await unlessSwitched(store, async () => {
+      const picked = await myYoutube.getChannel({ mine: true });
+      if (picked?.id !== (await deps.channels.mine()).id) throw new InputError(`Google is connected to ${picked?.title ?? 'an account without a channel'}, not to your channel. Nothing was uploaded. Re-authenticate in Channel Settings.`);
+      return myYoutube.startUpload(texts, file, origin);
+    });
+    const kept = await store.run('UPDATE drafts SET session = $1, file = $2, started_at = $3, publish_at = $4, idea = 0 WHERE id = $5 AND version = $6 AND file IS NULL AND kept_for IS NULL',
       [encryptText(key, session), JSON.stringify(file), deps.now().toISOString(), publishAt, id, row.version]);
     if (!kept) throw new InputError('This draft was changed in another window just now. Nothing was uploaded.');
     return { session, received: 0 };
@@ -227,5 +230,11 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     await tx.run(`UPDATE drafts SET ${NO_UPLOAD} WHERE video_id IS NULL`);
   }
 
-  return { list, save, setPicture, picture, remove, start, check, finish, stop, settle, forgetPrivate };
+  /** Another channel is mine now: the drafts for the old one wait until it is mine again, so none is uploaded to the wrong channel. */
+  async function switchChannel(tx: Queries, from: string, to: string) {
+    await tx.run('UPDATE drafts SET kept_for = $1 WHERE kept_for IS NULL', [from]);
+    await tx.run('UPDATE drafts SET kept_for = NULL WHERE kept_for = $1', [to]);
+  }
+
+  return { list, save, setPicture, picture, remove, start, check, finish, stop, settle, forgetPrivate, switchChannel };
 }

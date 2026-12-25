@@ -12,7 +12,7 @@ import { table } from './my-channel.ts';
 import { median, MEDIAN_OF } from './outliers.ts';
 import { pacificDay } from './pacific.ts';
 import type { Rising } from './rising.ts';
-import { readSetting, writeSetting } from './settings.ts';
+import { channelNow, MY_CHANNEL, readSetting, writeSetting } from './settings.ts';
 import type { Queries, Store } from './store.ts';
 import { snapshotInterval, type Tracker } from './tracker.ts';
 import type { Details } from './video-text.ts';
@@ -48,6 +48,8 @@ type Data = {
   recap: { from: string; to: string; views: Compared; subscribers: Compared; uploads: Compared };
 };
 type Kind = keyof Data;
+/** The cards about my own channel. */
+const ABOUT_ME: Kind[] = ['details', 'terms', 'related', 'milestone', 'recap'];
 export type Card = { [K in Kind]: { id: number; kind: K; madeAt: string } & Data[K] }[Kind];
 
 /** The Feed: cards made by the hourly and daily jobs, one per event, and how my latest video does (DECISIONS #44). */
@@ -61,11 +63,15 @@ export function createFeed(deps: {
   /** My channel's row on Competitors; the cards about it need it there, as the rest of the daily job does. */
   const followedMine = async () => (await channels.list()).channels.find((c) => c.isMine);
 
-  /** Makes the card of `event`, unless there was one already. How many were made: 1 or 0. A private one is not kept once the connection was removed. */
-  const keep = <K extends Kind>(kind: K, event: string, data: Data[K], isPrivate = false) => store.run(
+  /**
+   * Makes the card of `event`, unless there was one already. How many were made: 1 or 0. A private one is not kept once
+   * the connection was removed. `channel`: the one it is about, which must still be mine.
+   */
+  const keep = <K extends Kind>(kind: K, event: string, data: Data[K], channel: string | null = null, isPrivate = false) => store.run(
     `INSERT INTO feed_cards (event, kind, made_at, data, private) SELECT $1, $2, $3, $4, $5::int
-      WHERE $5::int = 0 OR EXISTS (SELECT 1 FROM analytics_connection WHERE status = 'ok') ON CONFLICT DO NOTHING`,
-    [`${kind}:${event}`, kind, deps.now().toISOString(), JSON.stringify(data), isPrivate ? 1 : 0]);
+      WHERE ($5::int = 0 OR EXISTS (SELECT 1 FROM analytics_connection WHERE status = 'ok'))
+        AND ($6::text IS NULL OR $6::text = COALESCE((SELECT value::jsonb ->> 'id' FROM settings WHERE key = '${MY_CHANNEL}'), '-')) ON CONFLICT DO NOTHING`,
+    [`${kind}:${event}`, kind, deps.now().toISOString(), JSON.stringify(data), isPrivate ? 1 : 0, channel]);
 
   /** New videos of the channels I follow that do as well as an alert asks, a few a day. */
   async function breakouts() {
@@ -84,7 +90,7 @@ export function createFeed(deps: {
     const today = manilaDay(deps.now().toISOString());
     return plus(today, -((new Date(today).getUTCDay() + 6) % 7));
   }
-  const events = async (kind: Kind) => (await store.all<{ event: string }>('SELECT event FROM feed_cards WHERE kind = $1', [kind])).map((r) => r.event.slice(kind.length + 1));
+  const events = async (kind: Kind) => (await store.all<{ event: string }>('SELECT event FROM feed_cards WHERE kind = $1 AND kept_for IS NULL', [kind])).map((r) => r.event.slice(kind.length + 1));
 
   /** Channels worth tracking that were on no card yet, once the card before is done with. */
   async function suggestions() {
@@ -107,20 +113,20 @@ export function createFeed(deps: {
     : store.run('UPDATE feed_cards SET dismissed_at = $1 WHERE event = $2 AND dismissed_at IS NULL', [deps.now().toISOString(), 'details:' + id]));
 
   /** One of my videos a day with few tags or a short description, the newest first. */
-  async function details() {
+  async function details(me: string) {
     if (!await followedMine()) return 0;
     const { videos } = await deps.audit.read('', true); // yesterday's answer may show what I have fixed since
     const lacking = new Map(videos.map((v) => [v.id, v.fixes.filter((f) => f.kind === 'tags' || f.kind === 'description')]));
     for (const id of await events('details')) await recheck(id, lacking.get(id) ?? []);
     for (const { id, title, thumbnail } of videos.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))) {
       const fixes = lacking.get(id)!;
-      if (fixes.length && await keep('details', id, { video: { id, title, thumbnail }, fixes })) return 1;
+      if (fixes.length && await keep('details', id, { video: { id, title, thumbnail }, fixes }, me)) return 1;
     }
     return 0;
   }
 
   /** My week, from Monday on: what my channel gained between two of our daily counts 7 days apart, against the 7 days before. */
-  async function recap() {
+  async function recap(me: string) {
     const mine = await followedMine(), week = monday();
     const days = (mine && (await channels.dailyTotals()).get(mine.id)) ?? [];
     const on = (day: string) => days.find((d) => d.day === day), ago = (d: { day: string }, back: number) => on(plus(d.day, -back));
@@ -130,29 +136,29 @@ export function createFeed(deps: {
     const gained = (metric: 'views' | 'subscribers' | 'videos', from: typeof end | undefined, to: typeof end) => (!from || from[metric] === null || to[metric] === null ? null : to[metric]! - from[metric]!);
     const both = (metric: 'views' | 'subscribers' | 'videos') => compare(gained(metric, start, end), gained(metric, before, start));
     const data = { from: start.day, to: end.day, views: both('views'), subscribers: both('subscribers'), uploads: both('videos') };
-    return [data.views, data.subscribers, data.uploads].some((x) => x.now) ? keep('recap', week, data) : 0;
+    return [data.views, data.subscribers, data.uploads].some((x) => x.now) ? keep('recap', week, data, me) : 0;
   }
 
   /** The highest step of each number, when I passed it in the last days and the day is known. */
-  async function milestones() {
+  async function milestones(me: string) {
     if (!await followedMine()) return 0;
     const { connected } = await deps.analytics.connection();
     const { channel, kinds } = await deps.milestones.read(), since = manilaDay(ago(SHOWN_DAYS));
     let made = 0;
     for (const { key, reached: [top] } of kinds) {
-      if (top?.on && top.on > since) made += await keep('milestone', `${key}:${top.at}`, { channel: channel.title, metric: key, at: top.at, on: top.on }, connected && key !== 'uploads'); // YouTube Analytics knows the day
+      if (top?.on && top.on > since) made += await keep('milestone', `${key}:${top.at}`, { channel: channel.title, metric: key, at: top.at, on: top.on }, me, connected && key !== 'uploads'); // YouTube Analytics knows the day
     }
     return made;
   }
 
   /** The searches that led to my videos, once a week. */
-  async function terms() {
+  async function terms(me: string) {
     const found = await deps.analytics.topSearchTerms(DEFAULT_PERIOD);
-    return found.connected && found.terms.length ? keep('terms', monday(), { days: DEFAULT_PERIOD, terms: found.terms.slice(0, TOP) }, true) : 0;
+    return found.connected && found.terms.length ? keep('terms', monday(), { days: DEFAULT_PERIOD, terms: found.terms.slice(0, TOP) }, me, true) : 0;
   }
 
   /** The videos of others that YouTube showed mine next to, once a week. */
-  async function related() {
+  async function related(me: string) {
     const event = monday(), now = deps.now();
     if ((await events('related')).includes(event)) return 0;
     const answer = await deps.analytics.report({
@@ -164,17 +170,17 @@ export function createFeed(deps: {
     const mine = (await channels.mine()).id;
     const videos = (await deps.youtube.getVideos([...views.keys()])).filter((v) => v.channelId !== mine)
       .map(({ id, title, channelTitle, thumbnail }) => ({ id, title, channelTitle, thumbnail, views: views.get(id)! })).sort((a, b) => b.views - a.views).slice(0, TOP);
-    return videos.length ? keep('related', event, { days: DEFAULT_PERIOD, videos }, true) : 0;
+    return videos.length ? keep('related', event, { days: DEFAULT_PERIOD, videos }, me, true) : 0;
   }
 
-  /** Runs each maker by itself. What went wrong and how many cards were made, for the job's log: a card never fails the job. */
-  async function run(makers: Record<string, () => Promise<number>>): Promise<string[]> {
+  /** Runs each maker by itself, with `channelNow`. What went wrong and how many cards were made, for the job's log: a card never fails the job. */
+  async function run(makers: Record<string, (me: string) => Promise<number>>): Promise<string[]> {
     const notes: string[] = [];
     let made = 0;
     for (const [name, make] of Object.entries(makers)) {
       let timer: NodeJS.Timeout | undefined;
       try {
-        made += await Promise.race([make(), new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Error('took too long')), MAKER_MS); })]);
+        made += await Promise.race([channelNow(store).then(make), new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Error('took too long')), MAKER_MS); })]);
       } catch (err) {
         notes.push(`Feed, ${name}: ${reason(err)}`);
       } finally {
@@ -206,7 +212,7 @@ export function createFeed(deps: {
 
   async function cards(): Promise<Card[]> {
     const rows = await store.all<{ id: number; kind: Kind; madeAt: string; data: string }>(
-      'SELECT id, kind, made_at AS "madeAt", data FROM feed_cards WHERE dismissed_at IS NULL AND made_at > $1 ORDER BY made_at DESC, id DESC', [ago(SHOWN_DAYS)]);
+      'SELECT id, kind, made_at AS "madeAt", data FROM feed_cards WHERE dismissed_at IS NULL AND kept_for IS NULL AND made_at > $1 ORDER BY made_at DESC, id DESC', [ago(SHOWN_DAYS)]);
     const followed = new Set((await channels.list()).channels.map((c) => c.id)), unwanted = await deps.competitors.dismissedIds();
     return rows.map(({ data, ...row }) => ({ ...row, ...JSON.parse(data) }) as Card).flatMap((card): Card[] => {
       if (card.kind === 'breakout') return followed.has(card.video.channelId) ? [card] : [];
@@ -250,10 +256,17 @@ export function createFeed(deps: {
 
   const forgetPrivate = (tx: Queries) => tx.run('DELETE FROM feed_cards WHERE private = 1');
 
+  /** Another channel is mine now: the cards about the old one wait until it is mine again. Their events get its ID, so the new one can have the same milestones. */
+  async function switchChannel(tx: Queries, from: string, to: string) {
+    await tx.run("UPDATE feed_cards SET kept_for = $1, event = event || '@' || $1 WHERE kept_for IS NULL AND kind IN (SELECT jsonb_array_elements_text($2::text::jsonb))", [from, JSON.stringify(ABOUT_ME)]);
+    await tx.run("UPDATE feed_cards SET kept_for = NULL, event = left(event, -length('@' || $1)) WHERE kept_for = $1", [to]);
+    await tx.run('DELETE FROM settings WHERE key = $1', [TRIED]);
+  }
+
   /** After I changed one of my videos on YouTube. */
   const changed = (id: string, now: Details) => recheck(id, lacks(now));
 
-  return { hourly, daily, read, dismiss, changed, forgetPrivate };
+  return { hourly, daily, read, dismiss, changed, forgetPrivate, switchChannel };
 }
 
 export type FeedMaker = ReturnType<typeof createFeed>;

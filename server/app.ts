@@ -32,7 +32,7 @@ import { createPostingTimes } from './posting-times.ts';
 import { createRising, parseRisingQuery } from './rising.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
 import { createSearches, SearchLimitError } from './searches.ts';
-import { databaseBytes, openStore } from './store.ts';
+import { databaseBytes, openStore, type Queries } from './store.ts';
 import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { createTracker } from './tracker.ts';
 import { createVideoEditor } from './video-editor.ts';
@@ -203,7 +203,7 @@ export function createApp(deps: AppDeps) {
   const myChannel = createMyChannel({ analytics, channels, tracker, searches, youtube, myYoutube, now: deps.now });
   const optimize = createOptimize({ store, searches, channels, analytics, myChannel, now: deps.now });
   const audit = createChannelAudit({ store, youtube, channels, searches, analytics, myChannel, now: deps.now });
-  const postingTimes = createPostingTimes({ channels, tracker, searches, analytics, myChannel, now: deps.now });
+  const postingTimes = createPostingTimes({ store, channels, tracker, searches, analytics, myChannel, now: deps.now });
   const liveStats = createLiveStats({ store, youtube, channels, searches, analytics, myChannel, quota, stopAt: quotaWarnLevel(deps.env), now: deps.now });
   const life = createLife({ youtube, channels, searches, analytics, optimize, now: deps.now });
   const milestones = createMilestones({ life, channels, liveStats, now: deps.now });
@@ -212,7 +212,7 @@ export function createApp(deps: AppDeps) {
   const drafts = createDrafts({ store, env: deps.env, analytics, channels, myYoutube, optimize, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
   const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker });
-  const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, myHandle: config.AGENT_DESK_HANDLE });
+  const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, channels });
   const competitors = createCompetitors({ store, channels, topics: forYou.topics });
   const videoHistory = createVideoHistory({ tracker, looks });
   const tags = createTags({ youtube, keywords });
@@ -222,6 +222,16 @@ export function createApp(deps: AppDeps) {
     store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, tracker, mostViewed, forYou, rising, optimize, ai, alerts, analytics, feed, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
+
+  /** What only the connection gave goes with it. */
+  async function forgetPrivate(tx: Queries) {
+    for (const part of [ai, videoEditor, drafts, feed]) await part.forgetPrivate(tx);
+  }
+  /** I connected another channel: what belongs to the one before is put away, and comes back with it. */
+  async function switchChannel(tx: Queries, from: string, to: string) {
+    await forgetPrivate(tx);
+    for (const part of [drafts, feed, forYou]) await part.switchChannel(tx, from, to);
+  }
 
   /** Outliers of the tracked channels; costs nothing. */
   const trackedOutliers = async (q: URLSearchParams) => listOutliers(await tracker.videos(), parseFilters(q));
@@ -417,11 +427,11 @@ export function createApp(deps: AppDeps) {
       return sendCsv(res, `${found.videoId}-tags.csv`, [['tag', 'overall score'], ...found.tags.map((t) => [t.tag, String(t.score ?? '')])]);
     }
     if (req.method === 'GET' && path === '/api/analytics/connect') return analytics.connect(res);
-    if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url);
+    if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url, { prepare: drafts.settle, move: switchChannel });
     if (req.method === 'GET' && path === '/api/analytics/connection') return sendJson(res, 200, await analytics.connection());
     if (req.method === 'DELETE' && path === '/api/analytics/connection') {
       await drafts.settle();
-      await analytics.disconnect(async (tx) => { await ai.forgetPrivate(tx); await videoEditor.forgetPrivate(tx); await drafts.forgetPrivate(tx); await feed.forgetPrivate(tx); });
+      await analytics.disconnect(forgetPrivate);
       res.writeHead(204).end();
       return;
     }

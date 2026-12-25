@@ -2,7 +2,7 @@ import { adTagged, likelyAd, outlierScores } from './outliers.ts';
 import { QuotaExceededError } from './quota.ts';
 import type { Store } from './store.ts';
 import type { VideoLooks } from './video-looks.ts';
-import type { VideoInfo, YouTube } from './youtube.ts';
+import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -80,7 +80,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
   /** New uploads of every tracked channel (1 unit per channel + 1 per 50 new videos). Errors are per channel. */
   async function pollUploads(): Promise<string[]> {
     const errors: string[] = [];
-    const channels = await store.all<{ id: string; title: string; uploads_playlist: string }>('SELECT id, title, uploads_playlist FROM channels');
+    const channels = await store.all<{ id: string; title: string; uploads_playlist: string; video_count: number }>('SELECT id, title, uploads_playlist, video_count FROM channels');
     for (const c of channels) {
       try {
         const uploads = await youtube.getUploads(c.uploads_playlist);
@@ -91,6 +91,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
         if (fresh.length) await save(await youtube.getVideos(fresh), deps.now().toISOString());
       } catch (err) {
         if (err instanceof QuotaExceededError) throw err;
+        if (err instanceof YouTubeError && err.status === 404 && !c.video_count) continue; // no uploads yet, so no list
         errors.push(`${c.title}: ${(err as Error).message}`);
       }
     }

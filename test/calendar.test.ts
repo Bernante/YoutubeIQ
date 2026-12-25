@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp, TEST_ENV } from './harness.ts';
-import { AUTH_ENV, connectChannel, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
+import { AUTH_ENV, connectChannel, connectReadOnly, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeVideo } from './fake-youtube.ts';
 
 const NOW = '2026-12-20T20:00:00Z', OLD = '2026-12-22T09:00:00Z', NEW = '2026-12-24T10:00:00.000Z', MINUTE = 60_000;
@@ -108,12 +108,12 @@ test('only my own scheduled videos move: no public or private one, no premiere, 
 });
 
 test('without the wider permission nothing moves, and the answer says what is missing', async (t) => {
-  const { h, move, writes, used } = await app(t, { scope: ANALYTICS });
+  const { h, move, writes, used } = await app(t);
   for (const said of [/not connected to Google.*Channel Settings/, /permission to manage your YouTube videos.*Re-authenticate/]) {
     const before = await used(), { status, body } = await move({ opened: OLD, publishAt: NEW });
     assert.deepEqual([status, await used()], [403, before]);
     assert.match(body.error, said);
-    await connectChannel(h);
+    await connectReadOnly(h);
   }
   assert.equal(writes().length, 0);
 });
