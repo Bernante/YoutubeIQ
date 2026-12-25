@@ -4,10 +4,13 @@ import { openStore } from '../server/store.ts';
 import { join } from 'node:path';
 import { startTestApp, tempDir, TEST_ENV } from './harness.ts';
 import { AUTH_ENV, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
+import { fakeChannel, fakeYouTube } from './fake-youtube.ts';
 
 const ENV = { ...TEST_ENV, YOUTUBE_OAUTH_CLIENT_ID: 'desk-client.apps.googleusercontent.com', YOUTUBE_OAUTH_CLIENT_SECRET: 'desk-secret' };
 const TOKEN = 'https://oauth2.googleapis.com/token';
 const REPORTS = 'https://youtubeanalytics.googleapis.com/v2/reports';
+
+const mine = fakeChannel(1, '@agentdesk', 'Agent Desk'), youtube = fakeYouTube([mine], []);
 
 type Fake = { revoked?: boolean; badClient?: boolean; reports401Once?: boolean; reports403?: boolean; rows?: [string, number, number][] };
 
@@ -32,6 +35,7 @@ function fakeAnalytics(state: Fake = {}) {
       };
     }
     if (url.origin + url.pathname === 'https://oauth2.googleapis.com/revoke') return {};
+    if (url.searchParams.get('mine') === 'true' || url.searchParams.get('forHandle') === '@agentdesk') return youtube(new URL(url.href.replace('mine=true', 'id=' + mine.id)), init); // which channel I picked
     return undefined;
   };
 }
