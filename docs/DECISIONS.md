@@ -146,6 +146,13 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Removing a connection** ends it at Google only when no other email uses the same channel, and the private data goes with the last one.
    - **The laptop app and previews** have no sign-in: there the channel connected last counts.
 
+49. **Title ideas for my videos (2026-12-25, ai-tools 02, adds to #33, #35 and #36):**
+   - **Only on a click,** never when a video opens: every answer uses the owner's Claude plan. The rules score needs no AI and is always there.
+   - **The AI gets what is known of the video and nothing else to claim:** captions, title, description, tags. Titles of others are examples of how to build one, never a source of facts. It may not add a reason, reaction or outcome that nothing says. It still does so now and then, so the page asks the owner to read an idea before using it.
+   - **An idea only fills the draft.** Publishing stays the confirm step of #36.
+   - **The title of a video that isn't public never becomes a YouTube search,** because searches are kept for everybody. The owner can type a search phrase instead.
+   - **What was asked about a video is found again** through its question, so nothing is lost while the laptop is off. Questions that hold captions or a hidden video's text go only to the laptop, and are deleted with the connection.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

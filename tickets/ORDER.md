@@ -38,7 +38,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 20c | Your channel | [Each signed-in account sees its own channel](your-channel/issues/15-each-account-sees-its-own-channel.md) | done |
 | 21 | Your channel | [Year in review and channel journey](your-channel/issues/12-year-in-review-and-channel-journey.md) | done |
 | 22 | Your channel | [Comments inbox](your-channel/issues/13-comments-inbox.md) | done |
-| 23 | AI tools | [AI titles for my videos](ai-tools/issues/02-ai-titles-for-my-videos.md) | to do |
+| 23 | AI tools | [AI titles for my videos](ai-tools/issues/02-ai-titles-for-my-videos.md) | done |
 | 24 | AI tools | [AI descriptions, tags, chapters and risk words](ai-tools/issues/03-ai-descriptions-tags-chapters-and-risk-words.md) | to do |
 | 25 | AI tools | [Title Generator page](ai-tools/issues/04-title-generator-page.md) | to do |
 | 26 | AI tools | [Script Writer](ai-tools/issues/05-script-writer.md) | to do |
