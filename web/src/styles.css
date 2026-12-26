@@ -685,11 +685,19 @@ a.comment-author:hover { text-decoration: underline; }
 .versions li { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .versions small { display: block; color: var(--muted); }
 .versions img { max-width: 240px; width: 100%; border-radius: 8px; }
-/* AI title ideas (ai-tools 02) */
-.title-ideas { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-.title-ideas[hidden] { display: none; }
-.title-ideas:focus { outline: none; }
-.title-ideas > .btn { justify-self: start; }
+/* The AI in the video drawer: title ideas (ai-tools 02), description, tags and chapters (03) */
+.ai-help { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ai-help[hidden] { display: none; }
+.ai-help:focus { outline: none; }
+.ai-help > .btn { justify-self: start; }
+.ai-help summary { min-height: 32px; cursor: pointer; }
+.tag-add { border: 0; font-family: inherit; cursor: pointer; max-width: 100%; height: auto; min-height: 32px; text-align: left; overflow-wrap: anywhere; }
+.tag-add svg { flex-shrink: 0; }
+.tag-add:disabled { opacity: 0.5; cursor: default; }
+.risk-note { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--accent-2); border-radius: 12px; }
+.risk-note h4 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.risk-note ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.risk-note small { display: block; color: var(--muted); }
 .title-review { display: grid; gap: 6px; }
 .title-review h4 { margin: 0; overflow-wrap: anywhere; }
 .idea-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

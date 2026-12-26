@@ -76,6 +76,7 @@ export function scoreKeyword(keyword: string, results: number, found: VideoInfo[
 
 /** Question words asked before a keyword (the Questions list). */
 const QUESTION_WORDS = ['how', 'what', 'why', 'when', 'can', 'is'];
+const MAX_RANKED = 100;
 const LETTERS = [...'abcdefghijklmnopqrstuvwxyz'];
 /** Each list of ideas: what autocomplete is asked for a keyword, and which of its answers belong in the list. */
 const LISTS: Record<string, { ask: (keyword: string) => string[]; keep: (idea: string, keyword: string) => boolean }> = {
@@ -245,11 +246,19 @@ export function createKeywords(deps: { store: Store; youtube: YouTube; searches:
     return tags.map((tag) => ({ tag, score: scores.get(normalize(tag))?.overall ?? null }));
   }
 
+  /** Tags with their overall score where one is known (searched in the last 24 hours, or saved), the best first; the rest in their order. Free. */
+  async function rankTags(raw: unknown): Promise<{ tag: string; score: number | null }[]> {
+    if (!Array.isArray(raw) || raw.length > MAX_RANKED || !raw.every((t) => typeof t === 'string' && t.length <= 100)) throw new InputError(`Send at most ${MAX_RANKED} tags of at most 100 characters.`);
+    const kept = new Map((await saved()).map((k) => [k.keyword, k.score?.overall ?? null]));
+    return (await scoreTags(raw)).map(({ tag, score }) => ({ tag, score: score ?? kept.get(normalize(tag)) ?? null }))
+      .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+  }
+
   /** Whether a keyword was searched in the last 24 hours, so scoring it is free. */
   const isSearched = async (keyword: string) => (await searches.cached('search:' + keyword)) !== null;
 
   return {
-    search, list, bulk, scoreBulk, save, saved, unsave, rank, scoreTags, suggestions, cachedScores, isSearched, score,
+    search, list, bulk, scoreBulk, save, saved, unsave, rank, scoreTags, rankTags, suggestions, cachedScores, isSearched, score,
   };
 }
 

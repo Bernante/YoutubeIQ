@@ -9,6 +9,7 @@ import { DAILY_LIMIT } from '../../server/quota.ts';
 import { api, quotaChanged, type Me } from './api.ts';
 import { commentsLink, leaving } from './route.ts';
 import { TitleIdeas } from './TitleIdeas.tsx';
+import { ChapterHelp, DescriptionHelp, RiskNote, TagHelp } from './VideoHelp.tsx';
 import { useApi } from './use-api.ts';
 import { changes, edit, rebase, restart, startEditing, undo, type Draft, type Editing, type NewPicture } from './video-edit.ts';
 import { ago, length } from './video.tsx';
@@ -65,7 +66,7 @@ function Editor({ video, onTitle, onState }: { video: OpenVideo; onTitle: (title
   const [picture, setPicture] = useState({ url: video.picture, mark: video.pictureMark }); // the thumbnail YouTube has
   const [small, setSmall] = useState(false); // YouTube only gives a small copy of it
   const [tab, setTab] = useState<Tab>('Title');
-  const [phrase, setPhrase] = useState(''); // the search phrase the titles aim for
+  const [phrase, setPhrase] = useState(''); // the search phrase the title, description and tags aim for
   const mayAsk = useApi<Me>('/api/me').data?.role === 'owner'; // the AI works on the owner's Claude plan
   const [confirming, setConfirming] = useState(false);
   const [theirs, setTheirs] = useState<Details | null>(null); // what YouTube has by now, when somebody changed it
@@ -177,6 +178,7 @@ function Editor({ video, onTitle, onState }: { video: OpenVideo; onTitle: (title
             {used(draft, 'title') > LONG_TITLE && used(draft, 'title') <= LIMITS.title && <p className="notice">Titles over {LONG_TITLE} characters are cut off in most places.</p>}
             {wrongIn('title')}
             <Checklist list={lists.title} />
+            <RiskNote details={draft} />
             <TitlePoints title={draft.title} phrase={phrase} />
           </>
         )}
@@ -190,6 +192,7 @@ function Editor({ video, onTitle, onState }: { video: OpenVideo; onTitle: (title
             <Counter details={draft} field="description" />
             {wrongIn('description')}
             <Checklist list={lists.description} />
+            <RiskNote details={draft} />
           </>
         )}
         {tab === 'Tags' && (
@@ -198,9 +201,17 @@ function Editor({ video, onTitle, onState }: { video: OpenVideo; onTitle: (title
             <Counter details={draft} field="tags" />
             {wrongIn('tags')}
             <Checklist list={lists.tags} />
+            <RiskNote details={draft} />
           </>
         )}
         {tab === 'Chapters' && <Chapters description={draft.description} list={lists.chapters} onEdit={() => setTab('Description')} />}
+        {mayAsk && (
+          <>
+            <DescriptionHelp id={video.id} hidden={tab !== 'Description'} draft={draft} canEdit={canEdit} phrase={phrase} onPhrase={setPhrase} onPick={(description) => change({ description })} />
+            <TagHelp id={video.id} hidden={tab !== 'Tags'} draft={draft} canEdit={canEdit} phrase={phrase} onPhrase={setPhrase} onPick={(tags) => change({ tags })} />
+            <ChapterHelp id={video.id} hidden={tab !== 'Chapters'} draft={draft} canEdit={canEdit} durationSec={video.durationSec} onPick={(description) => change({ description })} />
+          </>
+        )}
         {tab === 'History' && <History id={video.id} canEdit={canEdit} onPutBack={(back) => { change(back); setTab('picture' in back ? 'Thumbnail' : 'Title'); }} />}
         {tab === 'Overview' && <Overview video={video} />}
       </div>

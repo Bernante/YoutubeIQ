@@ -64,6 +64,38 @@ export function chaptersIn(description: string): Chapter[] {
   });
 }
 
+const isChapter = (line: string) => chaptersIn(line).length > 0;
+const LAST_HASHTAGS = /(?:^|\n)\s*(?:#[\p{L}\p{N}_]+\s*)+$/u;
+
+/** `description` with these chapters (one "0:00 Intro" a line) in place of its own; without its own, before the hashtags at the end. */
+export function putChapters(description: string, chapters: string): string {
+  const lines = description.split('\n'), first = lines.findIndex(isChapter);
+  if (first >= 0) return lines.flatMap((line, i) => (i === first ? [chapters] : isChapter(line) ? [] : [line])).join('\n');
+  const hashtags = LAST_HASHTAGS.exec(description);
+  return [description.slice(0, hashtags?.index).trimEnd(), chapters, hashtags?.[0].trim()].filter(Boolean).join('\n\n');
+}
+
+/** The parts of a description, in the owner's order. `hashtags` are 3, without #. */
+export type DescriptionParts = { hook: string; about: string; heading: string; moments: string[]; closing: string; ask: string; hashtags: string[] };
+
+/** The parts as one text, with the chapters and the lines with a link that `current` has: nobody but the owner knows those. */
+export function writeDescription(parts: DescriptionParts, current: string): string {
+  const lines = current.split('\n').map((l) => l.trim());
+  const links = lines.filter((l) => /https?:\/\/|www\./i.test(l) && !isChapter(l)).map((l) => l.replace(/(^|\s)#[\p{L}\p{N}_]+/gu, '').trim());
+  return [
+    parts.hook, parts.about, parts.moments.length ? [parts.heading, ...parts.moments.map((m) => '• ' + m)].join('\n') : '',
+    lines.filter(isChapter).join('\n'), parts.closing, links.join('\n'), parts.ask, parts.hashtags.map((h) => '#' + h).join(' '),
+  ].filter(Boolean).join('\n\n');
+}
+
+/** `tags` and after them those of `more` that still fit in YouTube's limit, in their order. */
+export function addTags(tags: string[], more: string[]): string[] {
+  return more.reduce((all, tag) => {
+    const next = tidyTags([...all, tag]);
+    return used({ title: '', description: '', tags: next }, 'tags') <= LIMITS.tags ? next : all;
+  }, tags);
+}
+
 /** The checklist of each tab: what helps a video to be found, as far as it can be counted. */
 export function checks(details: Details, durationSec: number): Record<Field | 'chapters', Check[]> {
   const { description, tags } = details;

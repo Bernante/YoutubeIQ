@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changedFields, chaptersIn, checks, problems, tidyTags, toPublish, used, type Details } from '../server/video-text.ts';
+import { addTags, changedFields, chaptersIn, checks, problems, putChapters, tidyTags, toPublish, used, writeDescription, type Details } from '../server/video-text.ts';
 
 const video = (over: Partial<Details> = {}): Details => ({ title: 'Claude Skills Explained Simply', description: '', tags: [], ...over });
 const oks = (list: { ok: boolean }[]) => list.map((c) => c.ok);
@@ -60,4 +60,57 @@ test('chapters that are too short, out of order or past the end are pointed out'
   assert.deepEqual(third('0:00 A\n0:05 B\n1:00 C'), { ok: false, text: 'In order, each at least 10 seconds long (look at 0:00 A)' });
   assert.match(third('0:00 A\n2:00 B\n1:00 C').text, /2:00 B/);
   assert.match(third('0:00 A\n2:00 B\n9:55 C').text, /9:55 C/);
+});
+
+const parts = {
+  hook: 'Can a $5 server run Hermes?', about: 'We set it up from zero.', heading: 'In this video:', moments: ['The cheap server', 'The first login'],
+  closing: '', ask: 'If this helped, like the video and subscribe.', hashtags: ['hermes', 'aiagents', 'server'],
+};
+
+test('a new description has the parts in order and the hashtags on the last line, and keeps my links and chapters', () => {
+  assert.equal(writeDescription(parts, ''), `Can a $5 server run Hermes?
+
+We set it up from zero.
+
+In this video:
+• The cheap server
+• The first login
+
+If this helped, like the video and subscribe.
+
+#hermes #aiagents #server`);
+  const mine = 'Old words.\n\n0:00 Intro\n1:10 Login https://a.example/x\n2:00 End\n\nGuide: https://agentdesk.example/s/1 #old #tags\nOld words again #more';
+  const text = writeDescription({ ...parts, moments: [], closing: 'See you there.' }, mine);
+  assert.equal(text, `Can a $5 server run Hermes?
+
+We set it up from zero.
+
+0:00 Intro
+1:10 Login https://a.example/x
+2:00 End
+
+See you there.
+
+Guide: https://agentdesk.example/s/1
+
+If this helped, like the video and subscribe.
+
+#hermes #aiagents #server`);
+  assert.equal(writeDescription({ ...parts, moments: [], closing: 'See you there.' }, text), text, 'the same again changes nothing');
+});
+
+test('chapters take the place of the old ones, else they go before the hashtags', () => {
+  const chapters = '0:00 Start\n0:40 Middle\n1:30 End';
+  assert.equal(putChapters('Hello.\n\n0:00 A\n0:20 B\n0:50 C\n\nBye.\n\n#a #b #c', chapters), `Hello.\n\n${chapters}\n\nBye.\n\n#a #b #c`);
+  assert.equal(putChapters('Hello.\n\n#a #b #c\n', chapters), `Hello.\n\n${chapters}\n\n#a #b #c`);
+  assert.equal(putChapters('Hello.\n0:00 A\nBye.', chapters), `Hello.\n${chapters}\nBye.`);
+  assert.equal(putChapters('Hello.', chapters), `Hello.\n\n${chapters}`);
+  assert.equal(putChapters('', chapters), chapters);
+});
+
+test('recommended tags join mine as long as all fit in 500 characters, a shorter one after one that is too long', () => {
+  assert.deepEqual(addTags(['AI'], ['ai', 'claude code', 'mcp']), ['AI', 'claude code', 'mcp']);
+  const full = Array.from({ length: 4 }, (_, i) => String(i).repeat(99)); // 4 x 99 + 3 = 399
+  assert.deepEqual(addTags(full, ['x'.repeat(100), 'y'.repeat(99)]), full.concat('x'.repeat(100)), '399 + 1 + 100 = 500');
+  assert.deepEqual(addTags([...full, 'z'.repeat(90)], ['x'.repeat(20), 'ok']), [...full, 'z'.repeat(90), 'ok']);
 });

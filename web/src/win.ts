@@ -52,13 +52,18 @@ export async function blank(canvas: HTMLCanvasElement, height: number) {
   return { ctx, colour, line };
 }
 
+/** Saves a file on this device. Nothing is sent anywhere. */
+export function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  Object.assign(document.createElement('a'), { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000); // after the browser has begun to save it
+}
+
 /** Saves `canvas` as a picture on this device. Nothing is sent anywhere. */
 export async function saveCanvas(canvas: HTMLCanvasElement, name: string) {
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
   if (!blob) throw new Error('This browser could not make the picture.');
-  const url = URL.createObjectURL(blob);
-  Object.assign(document.createElement('a'), { href: url, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000); // after the browser has begun to save it
+  saveBlob(blob, name);
 }
 
 /** Draws `win` as a square picture and saves it. */

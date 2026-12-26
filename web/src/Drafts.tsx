@@ -9,6 +9,7 @@ import { draftLink, DRAFTS_LINK, leaving, videoLink } from './route.ts';
 import { fromField, putToYouTube, sameFile, sendFile, toField, uploadUnits } from './upload.ts';
 import type { NewPicture } from './video-edit.ts';
 import { ago, Skeletons } from './video.tsx';
+import { RiskNote } from './VideoHelp.tsx';
 import { Chapters, Checklist, Counter, n, Review, shown, Tags, Thumbnail, TitlePoints, when } from './VideoDrawer.tsx';
 
 const LIST = '/api/drafts';
@@ -209,6 +210,7 @@ function DraftEditor({ draft, list, signal, onState, onGone }: Inside & { draft:
             {used(text, 'title') > LONG_TITLE && used(text, 'title') <= LIMITS.title && <p className="notice">Titles over {LONG_TITLE} characters are cut off in most places.</p>}
             {wrongIn('title')}
             <Checklist list={lists.title} />
+            <RiskNote details={text} />
             {text.title.trim() && <TitlePoints title={text.title} />}
           </>
         )}
@@ -226,6 +228,7 @@ function DraftEditor({ draft, list, signal, onState, onGone }: Inside & { draft:
             <Counter details={text} field="description" />
             {wrongIn('description')}
             <Checklist list={lists.description} />
+            <RiskNote details={text} />
           </>
         )}
         {tab === 'Tags' && (
@@ -234,6 +237,7 @@ function DraftEditor({ draft, list, signal, onState, onGone }: Inside & { draft:
             <Counter details={text} field="tags" />
             {wrongIn('tags')}
             <Checklist list={lists.tags} />
+            <RiskNote details={text} />
           </>
         )}
         {tab === 'Chapters' && <Chapters description={text.description} list={lists.chapters} onEdit={() => setTab('Description')} />}

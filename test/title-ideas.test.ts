@@ -171,8 +171,8 @@ const scored = (...titles: string[]) => titles.map((title) => ({ title, why: 'w'
 
 test('the drawer shows the ideas of all answers, the newest first, scored for the search phrase typed now, without the avoided ones', () => {
   const jobs = [job(3, 'waiting'), job(2, 'done', { titles: scored('Hermes for free', 'Old idea here', 'Hermes on a $5 Server for a year') }), job(1, 'done', { title: 'Mine', works: ['a'], improve: [], titles: scored('old idea HERE', 'Bad one', 'Cheap servers for your own agents') })];
-  const { ideas: shown, review, open } = inDrawer(jobs, ['Bad one'], 'cheap servers');
-  assert.deepEqual([shown.map((x) => x.title), review?.title, open?.id], [['Hermes on a $5 Server for a year', 'Hermes for free', 'Old idea here', 'Cheap servers for your own agents'], 'Mine', 3]);
+  const { ideas: shown, review } = inDrawer(jobs, ['Bad one'], 'cheap servers');
+  assert.deepEqual([shown.map((x) => x.title), review?.title], [['Hermes on a $5 Server for a year', 'Hermes for free', 'Old idea here', 'Cheap servers for your own agents'], 'Mine']);
   assert.ok(shown[3].score > inDrawer(jobs, [], '').ideas.find((x) => x.title === shown[3].title)!.score, 'the phrase counts');
-  assert.deepEqual(inDrawer([], [], ''), { ideas: [], review: undefined, open: undefined });
+  assert.deepEqual(inDrawer([], [], ''), { ideas: [], review: undefined });
 });

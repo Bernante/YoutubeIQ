@@ -1,5 +1,6 @@
 import type { AiJobs, Schema, Shape } from './ai-jobs.ts';
 import { InputError, type Channels } from './channels.ts';
+import type { Keywords } from './keywords.ts';
 import type { MyChannel } from './my-channel.ts';
 import type { OutlierSearch } from './outlier-search.ts';
 import { isYouTubePicture, NOT_YOUTUBES } from './pictures.ts';
@@ -9,7 +10,7 @@ import { parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { scoreTitle, words, type TitleScore } from './title-score.ts';
 import { isShort, type Tracker } from './tracker.ts';
 import { clock, parseTranscript, type Line } from './transcript.ts';
-import { CHAPTER_SECONDS, MIN_CHAPTERS } from './video-text.ts';
+import { addTags, CHAPTER_SECONDS, MIN_CHAPTERS, writeDescription, type DescriptionParts } from './video-text.ts';
 import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
 
 const MAX_TITLE = 100; // YouTube's own limit
@@ -22,6 +23,8 @@ const NEAR_SECONDS = 30; // a time further from every spoken line than this is m
 const MAX_SPOKEN = 15_000; // characters of the captions that title ideas get, about 15 minutes of talking
 const MAX_TRANSCRIPT = 400_000; // characters, about 6 hours of talking
 const REPLIES = 3;
+const HASHTAGS = 3;
+const MIN_TAGS = 10, MAX_TAGS = 30;
 
 type VideoType = 'long' | 'short';
 
@@ -73,13 +76,16 @@ const LABELS = {
   'title-score': "youtubeIQ's own score: a checklist of fixed rules, and the AI's opinion. Not a number from YouTube and not a forecast of views.",
   'thumbnail-score': "youtubeIQ's own score: the AI's opinion on five things, 20 points each. Not a number from YouTube and not a forecast of views.",
   titles: "youtubeIQ's own ideas, written by the AI. The scores are our checklist of fixed rules: not numbers from YouTube and not a forecast of views.",
+  description: "youtubeIQ's own text, written by the AI.",
+  tags: "youtubeIQ's own tags, picked by the AI.",
   chapters: "youtubeIQ's own chapters, written by the AI from the transcript.",
   'comment-replies': "youtubeIQ's own drafts, written by the AI. youtubeIQ never posts them.",
 };
 
-type TitleData = {
+type VideoData = { captions?: string; video?: { title: string; description: string; tags: string[] } };
+type TitleData = VideoData & {
   title?: string; phrase?: string; count: number; myBestTitles: { title: string }[]; outlierTitles: { title: string }[];
-  avoid: string[]; like?: string; disliked?: string[]; captions?: string; video?: { title: string; description: string; tags: string[] };
+  avoid: string[]; like?: string; disliked?: string[];
 };
 export type Advice = { works: string[]; improve: { what: string; how: string }[] };
 /** The answer of `titles`. `title` is the one `works` and `improve` are about, when one was given. */
@@ -88,6 +94,28 @@ export type TitlesAnswer = Partial<Advice> & {
   /** What of the video the AI was given. */
   basedOn: string[];
 };
+export type DescriptionAnswer = DescriptionParts & { label: string; /** The parts as one text, with what my description had of my own. */ text: string; basedOn: string[] };
+export type TagsAnswer = { label: string; tags: string[]; basedOn: string[] };
+export type ChaptersAnswer = { label: string; chapters: { at: number; title: string }[]; text: string; notice: string | null };
+
+/** What of the video the AI was given. */
+function basedOn({ captions, video }: VideoData): string[] {
+  const given = { captions, title: video?.title, description: video?.description, tags: video?.tags.join() };
+  return Object.entries(given).filter(([, text]) => text).map(([name]) => name);
+}
+
+/** One line of the AI's description without what only the owner may add: links, hashtags, and times, which YouTube would read as chapters. */
+const plain = (text: string) => text.replace(/https?:\/\/\S+|www\.\S+/gi, '').replace(/[<>]/g, '').replace(/#(?=[\p{L}\p{N}_])/gu, '')
+  .replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]*(?:\d{1,2}:)?\d{1,3}:\d{2}(?!\d)[^\p{L}\p{N}]*/u, '');
+
+const EMPTY_HASHTAGS = new Set(['fyp', 'foryou', 'foryoupage', 'viral', 'viralvideo', 'viralshorts', 'trending']); // they say nothing about the video
+/** Exactly 3 hashtags in lower case: the AI's, then the video's tags and title words, then words that fit any video. */
+function threeHashtags(found: string[], { video }: VideoData): string[] {
+  const all = [...found, ...(video?.tags ?? []), ...(video?.title ?? '').split(/\s+/).filter((w) => w.length > 3), 'youtube', 'video', 'channel'];
+  const clean = all.map((h) => h.toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')).filter((h) => /\p{L}/u.test(h) && !EMPTY_HASHTAGS.has(h));
+  return [...new Set(clean)].slice(0, HASHTAGS);
+}
+
 /** The AI's ideas without repeats and copies of a title it was shown, best score first. */
 function titleIdeas(ideas: { title: string; why: string }[], data: TitleData) {
   const texts = [data.title, data.video?.title, data.like, ...data.avoid, ...(data.disliked ?? [])].filter((x) => x !== undefined);
@@ -117,12 +145,21 @@ export const SHAPES: Record<keyof typeof LABELS, Shape> = {
     return { label: LABELS['thumbnail-score'], score: rules.reduce((sum, r) => sum + r.points, 0), rules, works, improve };
   },
   titles: ({ titles: ideas, ...advice }, data: TitleData): TitlesAnswer => {
-    const titles = titleIdeas(ideas, data), { video } = data;
-    const given = { captions: data.captions, title: video?.title, description: video?.description, tags: video?.tags.join() };
-    const basedOn = Object.entries(given).filter(([, text]) => text).map(([name]) => name);
-    return { label: LABELS.titles, title: data.title, ...advice, titles, basedOn, notice: titles.length < data.count ? 'There are fewer ideas than asked: copies of titles that exist already were left out.' : null };
+    const titles = titleIdeas(ideas, data);
+    return { label: LABELS.titles, title: data.title, ...advice, titles, basedOn: basedOn(data), notice: titles.length < data.count ? 'There are fewer ideas than asked: copies of titles that exist already were left out.' : null };
   },
-  chapters: (answer, data) => {
+  description: (answer: DescriptionParts, data: VideoData): DescriptionAnswer => {
+    const line = (key: 'hook' | 'about' | 'heading' | 'closing' | 'ask') => plain(answer[key]);
+    const parts = {
+      hook: line('hook'), about: line('about'), heading: line('heading'), moments: answer.moments.map(plain).filter(Boolean),
+      closing: line('closing'), ask: line('ask'), hashtags: threeHashtags(answer.hashtags, data),
+    };
+    return { label: LABELS.description, ...parts, text: writeDescription(parts, data.video!.description), basedOn: basedOn(data) };
+  },
+  tags: (answer: { tags: string[] }, data: VideoData): TagsAnswer => ({
+    label: LABELS.tags, tags: addTags([], answer.tags.map((t) => t.replace(/^\s*#/, '').replace(/[<>,"]/g, ' '))), basedOn: basedOn(data),
+  }),
+  chapters: (answer, data): ChaptersAnswer => {
     const chapters = chapterList(answer.chapters, data);
     return {
       label: LABELS.chapters, chapters, text: chapters.map((c) => `${clock(c.at)} ${c.title}`).join('\n'),
@@ -133,7 +170,7 @@ export const SHAPES: Record<keyof typeof LABELS, Shape> = {
 };
 
 /** The AI tools: each takes the request and puts a question in the queue. Nothing here writes to YouTube. */
-export function createAiTools(deps: { ai: AiJobs; youtube: YouTube; channels: Channels; myChannel: MyChannel; outlierSearch: OutlierSearch; tracker: Tracker }) {
+export function createAiTools(deps: { ai: AiJobs; youtube: YouTube; channels: Channels; myChannel: MyChannel; outlierSearch: OutlierSearch; tracker: Tracker; keywords: Keywords }) {
   const { ai, youtube, tracker } = deps;
 
   /** The video the request is about (1 unit); undefined when it names none. */
@@ -144,6 +181,9 @@ export function createAiTools(deps: { ai: AiJobs; youtube: YouTube; channels: Ch
     if (!video) throw new VideoNotFoundError();
     return video;
   }
+
+  /** The same for a video that may be mine and not public, read through my connection. */
+  const myVideoOf = (body: Body) => videoOf(body, async (ids) => (await deps.myChannel.asMe((me) => me.getVideos(ids))).got);
 
   /** How good a title is: our fixed rules at once, the AI's reasons when it answers. */
   async function titleScore(body: Body, askedBy: string | null) {
@@ -223,6 +263,22 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
     }
   }
 
+  /** What is said in the video when it is one of mine; nothing for others. */
+  const captionsOf = async (video: VideoInfo | undefined): ReturnType<typeof spoken> =>
+    (video !== undefined && video.channelId === (await deps.channels.mine()).id ? spoken(video.id) : { notice: null });
+
+  /**
+   * What may be stored of a video, looked at last, right before the question is: nothing only the connection gave when it
+   * was removed meanwhile. `private`: the question holds such data.
+   */
+  async function storable(video: VideoInfo | undefined, captions?: string): Promise<{ captions?: string; private?: true }> {
+    if ((await deps.myChannel.asMe(async () => null)).missing) {
+      if (video?.visibility === 'private' || video?.visibility === 'scheduled') throw new VideoNotFoundError();
+      return {};
+    }
+    return { captions, ...(captions || (video && video.visibility !== 'public') ? { private: true as const } : {}) };
+  }
+
   /**
    * 5 to 10 new titles for an idea, a description or a video. `title`: the one I have now, to say what works in it and what
    * to improve. `like`: an idea to vary. `disliked`: ideas to stay away from.
@@ -232,22 +288,16 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
     const title = text(body, 'title', MAX_DRAFT), like = text(body, 'like', 200), disliked = texts(body, 'disliked', 50, 200);
     const count = body.count ?? MAX_IDEAS, avoid = texts(body, 'previousTitles', 50, 200);
     if (!Number.isInteger(count) || (count as number) < MIN_IDEAS || (count as number) > MAX_IDEAS) throw new InputError(`count must be a whole number from ${MIN_IDEAS} to ${MAX_IDEAS}`);
-    const { myChannel } = deps;
-    const video = await videoOf(body, async (ids) => (await myChannel.asMe((me) => me.getVideos(ids))).got), type = typeOf(body, video);
+    const video = await myVideoOf(body), type = typeOf(body, video);
     if (!idea && !description && !video) throw new InputError('Type an idea, or give a video.');
     const topic = phrase ?? (idea && idea.length <= MAX_TITLE ? idea : undefined);
     // Searches are kept for the whole team, so the title of a video that isn't public must not become one.
     const hidden = video !== undefined && video.visibility !== 'public';
     const { titles: outlierTitles, notice } = await outliers(topic, hidden ? undefined : video, type);
-    const isMine = video !== undefined && video.channelId === (await deps.channels.mine()).id;
-    const said = isMine ? await spoken(video.id) : { notice: null };
+    const said = await captionsOf(video);
     const myBestTitles = await myBest(type);
     const notices = [said.notice, hidden && !topic ? 'This video is not public, so its title is not used for a search.' : null, notice].filter(Boolean);
-    const connected = !(await myChannel.asMe(async () => null)).missing;
-    if (!connected) { // removed meanwhile: keep nothing only the connection gave
-      if (video?.visibility === 'private' || video?.visibility === 'scheduled') throw new VideoNotFoundError();
-      delete said.captions;
-    }
+    const { captions, ...marked } = await storable(video, said.captions);
     const job = await ai.add('titles', {
       instructions: `You write titles for a YouTube channel. The new video is described by "idea", "description" or "video"; "type" says if it is a long video or a Short.
 Give ${count as number + SPARE_IDEAS} different titles, each ${IDEA_LENGTH} characters at most, better 30 to 60, with one short reason why it works. Write them in the language of the new video: the one its title and description are written in, also when "captions" or the examples are in another one. English when it is described in English.
@@ -257,13 +307,68 @@ Every title must be true to the new video and about this video, not about its to
       data: {
         // `id` comes first: `about` in server/ai-jobs.ts finds a video's questions by it.
         video: video && { id: video.id, title: video.title, language: video.language ?? undefined, description: (description ?? video.description).slice(0, 2000), tags: video.tags },
-        idea, description: video ? undefined : description, captions: said.captions, title,
+        idea, description: video ? undefined : description, captions, title,
         type, phrase, count, myBestTitles, outlierTitles, avoid, like, disliked: disliked.length ? disliked : undefined,
       },
       schema: object({ ...(title ? ADVICE : {}), titles: list(object({ title: line(IDEA_LENGTH), why: line(200) }), count as number, count as number + SPARE_IDEAS) }),
-      ...(connected && (said.captions || hidden) ? { private: true as const } : {}),
+      ...marked,
     }, askedBy);
     return { ...job, notice: notices.join(' ') || null };
+  }
+
+  /** What the AI gets to fill in a video's details: the texts in the drawer (else those on YouTube) and what is said in it. */
+  async function detailsOf(body: Body) {
+    const title = text(body, 'title', MAX_DRAFT), description = text(body, 'description', 5000), phrase = text(body, 'phrase', 100), tags = texts(body, 'tags', 250, 500);
+    const video = await myVideoOf(body);
+    if (!video) throw new InputError('Give a video.');
+    const said = await captionsOf(video);
+    const about = {
+      // `id` comes first: `about` in server/ai-jobs.ts finds a video's questions by it.
+      video: { id: video.id, title: title ?? video.title, language: video.language ?? undefined, description: description ?? video.description, tags: tags.length ? tags : video.tags },
+      type: typeOf(body, video), phrase,
+    };
+    return { video, said, about };
+  }
+
+  /** A description in the owner's format; the page puts it in the draft on a click. */
+  async function description(body: Body, askedBy: string | null) {
+    const { video, said, about } = await detailsOf(body);
+    const { captions, ...marked } = await storable(video, said.captions);
+    const job = await ai.add('description', {
+      instructions: `You write the description of a YouTube video, in parts. "video" is what the owner has now, "captions" is what is said in it, partly heard wrong by a machine: the best source for what it is really about. "type" says if it is a long video or a Short.
+Write in the language of the video: the one its title and description are written in, also when "captions" are in another one.
+- hook: one or two short sentences, 100 to 150 characters together. They show in search, so the words people search for come first ("phrase" when it is given). Ask the question the title raises${about.type === 'short' ? '' : ', and give a short answer'}.
+- about: a short paragraph of 2 or 3 sentences on what the viewer sees, with facts from the video.
+- heading: "In this video:" in the language of the video.
+- moments: 4 to 8 lines, one real moment of the video each, in their order, without times. Fewer or none when you don't know that many.
+- closing: the last thing that is said, as one short line to end on. Empty when you don't know it or it gives away the end.
+- ask: one sentence that asks to like the video and subscribe, and names what the channel is about if you know it.
+- hashtags: 5 different ones on the subject of this video, lower case, the most fitting first. No general ones such as fyp or viral.
+Make people curious: ${about.type === 'short' ? 'give the setup, but never the outcome, the twist or the end' : "don't give away a twist or the end"}. Say only what the title, description, tags or captions say: never add a fact, reason, reaction or outcome that you only suppose, and no words bigger than the video. When you know little, write little. No links, no hashtags in the other parts, no emoji. ${HONEST}`,
+      data: { ...about, captions },
+      schema: object({
+        hook: line(300), about: line(800), heading: line(60), moments: list(line(150), 0, 8), closing: { type: 'string', maxLength: 200 }, ask: line(200),
+        hashtags: list(line(40), HASHTAGS, 8),
+      }),
+      ...marked,
+    }, askedBy);
+    return { ...job, notice: said.notice };
+  }
+
+  /** Tags for a video, the most fitting first. What people really type comes from YouTube's autocomplete, which is free. */
+  async function tags(body: Body, askedBy: string | null) {
+    const { video, said, about } = await detailsOf(body);
+    // Nothing of a video that isn't public goes into a request about it.
+    const seed = about.phrase ?? (video.visibility === 'public' ? about.video.tags[0] : undefined);
+    const searchedFor = seed ? await deps.keywords.suggestions(seed) ?? [] : [];
+    const { captions, ...marked } = await storable(video, said.captions);
+    const job = await ai.add('tags', {
+      instructions: `You pick the tags of a YouTube video. "video" is what the owner has now, "captions" is what is said in it, partly heard wrong by a machine. "phrase" is what the owner wants to be found for. "searchedFor" is what people type on YouTube: use those that fit this video, leave out the others.
+Give 15 to 25 tags, the most fitting first: the main search phrase, then the names of the people, places, things and events in the video, then its subject in the words people type, then its kind of video. Common misspellings of a name in it are welcome. Mostly 2 to 4 words each, 60 characters at most, without # and commas.
+Write them in the language of the video, and names as people type them. Only what this video is really about: no names of other channels, no general tags such as "viral" or "trending", and nothing you only suppose.`,
+      data: { ...about, captions, searchedFor }, schema: object({ tags: list(line(100), MIN_TAGS, MAX_TAGS) }), ...marked,
+    }, askedBy);
+    return { ...job, notice: said.notice };
   }
 
   /** The captions of my own video the request is about (251 units; asking again within a day is free). */
@@ -281,14 +386,15 @@ Every title must be true to the new video and about this video, not about its to
     const own = transcript ? null : await ownCaptions(body);
     const lines = own?.lines ?? parseTranscript(transcript!);
     if (!lines.length) throw new InputError('The transcript needs times, such as 0:15 before each line.');
-    const said = text(body, 'title', MAX_TITLE), video = own ?? await videoOf(body);
+    const said = text(body, 'title', MAX_TITLE), given = own ? undefined : await myVideoOf(body), video = own ?? given;
     if ((video?.durationSec ?? lines.at(-1)!.at) < MIN_CHAPTERS * CHAPTER_SECONDS) throw new InputError(`Chapters need a video of at least ${MIN_CHAPTERS * CHAPTER_SECONDS} seconds.`);
+    const input = text(body, 'video', 500);
     return ai.add('chapters', {
       instructions: `You divide a YouTube video into chapters from its transcript. "lines" is what is said, "at" is the second when each line starts.
 Give 3 to 12 chapters, in order, where the subject really changes. "at" is the "at" of the line that starts the chapter, exactly as given; the first is 0; at least ${CHAPTER_SECONDS} seconds between two. Titles are 2 to 6 words, say what the part is about, without numbering, times or emoji. Write them in the language the lines are written in: English lines get English titles.`,
-      data: { title: said ?? video?.title, language: video?.language ?? undefined, seconds: video?.durationSec, lines },
+      data: { video: input && { id: parseVideoInput(input) }, title: said ?? video?.title, language: video?.language ?? undefined, seconds: video?.durationSec, lines },
       schema: object({ chapters: list(object({ at: { type: 'integer', minimum: 0 }, title: line(60) }), MIN_CHAPTERS, 12) }),
-      ...(own ? { private: true as const } : {}),
+      ...(own ? { private: true as const } : await storable(given)),
     }, askedBy);
   }
 
@@ -306,5 +412,5 @@ Each is 1 to 3 short sentences, in the language the comment is written in, the w
     }, askedBy);
   }
 
-  return { 'title-score': titleScore, 'thumbnail-score': thumbnailScore, titles, chapters, 'comment-replies': commentReplies };
+  return { 'title-score': titleScore, 'thumbnail-score': thumbnailScore, titles, description, tags, chapters, 'comment-replies': commentReplies };
 }
