@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Search, Type, UserPlus, WandSparkles, X, type LucideIcon } from 'lucide-react';
 import { api, quotaChanged, type ChannelList } from './api.ts';
+import { remixLink } from './route.ts';
 import { ViewsChart } from './ViewsChart.tsx';
 import { shortNumber } from './score.ts';
 import { AdChip, ago, n, OutlierScore, type Video } from './video.tsx';
@@ -40,7 +41,7 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
 
   const actions: Action[] = [
     { label: 'Open in YouTube', icon: ExternalLink, href: `https://www.youtube.com/watch?v=${video.id}` },
-    { label: 'Remix title', icon: Type },
+    { label: 'Remix title', icon: Type, href: remixLink(video.id) },
     { label: 'Remix thumbnail', icon: WandSparkles },
     { label: 'Find similar videos', icon: Search, href: '#/research/thumbnails?similar=' + video.id },
     { label: 'Add as competitor', icon: UserPlus, run: track },

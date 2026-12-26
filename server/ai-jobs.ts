@@ -213,6 +213,9 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
     return job ? (await views([job]))[0] : null;
   }
 
+  /** Those of these jobs that are my channel's. (`::text` first, or the network driver sends the JSON as one JSON string.) */
+  const several = async (ids: number[]) => (ids.length ? views(await store.all<Row>(`SELECT * FROM ai_jobs WHERE ${MINE} AND id IN (SELECT value::bigint FROM jsonb_array_elements_text($4::text::jsonb))`, [...mine(), JSON.stringify(ids)])) : []);
+
   /** The newest questions of a tool about one video (`data.video.id`), so a page that was closed meanwhile finds its answers again. */
   async function about(kind: string, videoId: string): Promise<JobView[]> {
     // A quote inside a text is stored as \", so only the data's own video can match.
@@ -227,18 +230,22 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
     return job?.state === 'waiting' && await groqTurn() ? look(id) : job;
   }
 
-  /** Puts a question in the queue. `askedBy`: the owner's email; null for a scheduled job. */
-  async function add(kind: string, { picture, private: isPrivate, ...question }: Question, askedBy: string | null = null): Promise<JobView> {
+  /**
+   * Puts a question in the queue. `askedBy`: the owner's email; null for a scheduled job. `noted` gets its ID before
+   * anybody answers it: Groq may take so long that the request ends first.
+   */
+  async function add(kind: string, { picture, private: isPrivate, ...question }: Question, askedBy: string | null = null, noted?: (id: number) => Promise<unknown>): Promise<JobView> {
     if (picture && !isYouTubePicture(picture)) throw new Error(NOT_YOUTUBES);
     const { id } = (await store.get<{ id: number }>(`INSERT INTO ai_jobs (channel_id, kind, input, picture, private, state, asked_by, created_at) VALUES ($1, $2, $3, $4, $5, 'waiting', $6, $7) RETURNING id`,
       [myId(), kind, JSON.stringify(question), picture ?? null, isPrivate ? 1 : 0, askedBy, iso()]))!;
+    await noted?.(id);
     return (await read(id))!;
   }
 
   /** Deletes the questions, with their answers, that hold data of the channel's Google connection. */
   const forgetPrivate = (tx: Queries, channelId: string) => tx.run('DELETE FROM ai_jobs WHERE private = 1 AND channel_id = $1', [channelId]);
 
-  return { about, add, forgetPrivate, look, read, work, seen, worker, isSetUp, helpOut };
+  return { about, add, forgetPrivate, look, read, several, work, seen, worker, isSetUp, helpOut };
 }
 
 export type AiJobs = ReturnType<typeof createAiJobs>;

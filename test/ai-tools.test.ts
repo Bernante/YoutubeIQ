@@ -154,7 +154,7 @@ test('title ideas from a video, and when the searches of today are used up', asy
 
 test('title ideas: bad requests are refused', async (t) => {
   const { ask } = await app(t);
-  for (const body of [{}, { idea: 'x', count: 4 }, { idea: 'x', count: 11 }, { idea: 'x', count: '5' }, { idea: 'x', type: 'film' }, { idea: 'x'.repeat(5001) }, { idea: 'x', previousTitles: 'a' }, { idea: 'x', previousTitles: [1] }]) {
+  for (const body of [{}, { idea: 'x', count: 4 }, { idea: 'x', count: 11 }, { idea: 'x', count: '5' }, { idea: 'x', type: 'film' }, { idea: 'x'.repeat(15_001) }, { idea: 'x', previousTitles: 'a' }, { idea: 'x', previousTitles: [1] }]) {
     assert.equal((await ask('titles', body)).status, 400, JSON.stringify(body));
   }
 });

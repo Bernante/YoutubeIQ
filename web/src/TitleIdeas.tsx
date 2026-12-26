@@ -3,7 +3,7 @@ import { Check, Sparkles, X } from 'lucide-react';
 import type { TitlesAnswer } from '../../server/ai-tools.ts';
 import { DAILY_LIMIT, SEARCH_LIMIT } from '../../server/quota.ts';
 import type { Details } from '../../server/video-text.ts';
-import { inDrawer } from './title-ideas.ts';
+import { inDrawer, lostPoints } from './title-ideas.ts';
 import { useVideoAi } from './use-video-ai.ts';
 import { AiState, PhraseField } from './VideoHelp.tsx';
 
@@ -58,11 +58,11 @@ export function TitleIdeas({ id, hidden, draft, phrase, onPhrase, canEdit, onPic
       {ideas.length > 0 && (
         <ul className="idea-list" aria-label="Ideas">
           {ideas.map((x) => {
-            const picked = draft.title === x.title, lost = x.rules.filter((r) => r.points < r.of).map((r) => r.why);
+            const picked = draft.title === x.title;
             return (
               <li key={x.title} className={picked ? 'is-picked' : ''}>
                 <button className="idea-pick" disabled={!canEdit} aria-pressed={picked} onClick={() => onPick(x.title)}><span>{x.title}</span><span className="score-chip">Title {x.score}</span></button>
-                <small>{x.why}{lost.length > 0 && ` Points lost: ${lost.join('; ')}.`}</small>
+                <small>{x.why}{lostPoints(x.rules)}</small>
                 <div className="drawer-row">
                   <button className="link-btn" disabled={busy || !canEdit} onClick={() => ask(x.title)} aria-label={`More like this: ${x.title}`}>More like this</button>
                   <button className="link-btn" onClick={() => avoid([...no, x.title])} aria-label={`Avoid: ${x.title}`}>Avoid</button>

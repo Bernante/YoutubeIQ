@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpDown, ExternalLink, TrendingUp } from 'lucide-react';
 import { api, quotaChanged, SEARCH_COST } from './api.ts';
+import { remixLink } from './route.ts';
 import { VideoDialog } from './VideoDialog.tsx';
 import { shortNumber, vphText } from './score.ts';
 import { AdChip, ago, length, n, ScoreBadge, Skeletons, type Video } from './video.tsx';
@@ -190,7 +191,7 @@ function VideoCard({ video: v, onOpen }: { video: Video; onOpen: () => void }) {
           {v.likelyAd && <AdChip />}
         </span>
         {!v.isShort && <span className="vcard-len">{length(v.durationSec)}</span>}
-        <span className="vcard-overlay"><a className="pill-btn" href={'#/research/thumbnails?similar=' + v.id} title={SEARCH_COST}>Similar</a></span>
+        <span className="vcard-overlay"><a className="pill-btn" href={'#/research/thumbnails?similar=' + v.id} title={SEARCH_COST}>Similar</a><a className="pill-btn" href={remixLink(v.id)} title="New titles for my channel from this video">Remix title</a></span>
       </span>
       <span className="vcard-line">
         {!v.likelyAd && <ScoreBadge score={v.outlierScore} />}{/* ads get no score; their chip is on the thumbnail */}

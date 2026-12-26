@@ -278,6 +278,9 @@ export function pruneYouTubeData(store: Store, now: Date) {
     await tx.run('DELETE FROM alerts WHERE at < $1', [cutoff]);
     await tx.run('DELETE FROM keyword_cache WHERE fetched_at < $1', [cutoff]);
     await tx.run('DELETE FROM ai_jobs WHERE created_at < $1', [cutoff]); // titles and comments are YouTube data
+    // The titles made for me stay (createTitleRuns.settle keeps them first); a run without any has lost its question now.
+    await tx.run('UPDATE title_runs SET remix_title = NULL WHERE made_at < $1 AND remix_title IS NOT NULL', [cutoff]);
+    await tx.run('DELETE FROM title_runs WHERE made_at < $1 AND titles IS NULL', [cutoff]);
     await tx.run('DELETE FROM channel_searches WHERE searched_at < $1', [cutoff]);
     await tx.run('DELETE FROM for_you_ideas WHERE updated_at < $1', [cutoff]);
     await tx.run('DELETE FROM rising_views WHERE day < $1', [pacificDay(new Date(cutoff))]);
