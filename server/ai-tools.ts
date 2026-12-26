@@ -5,6 +5,11 @@ import type { MyChannel } from './my-channel.ts';
 import type { OutlierSearch } from './outlier-search.ts';
 import { isYouTubePicture, NOT_YOUTUBES } from './pictures.ts';
 import { QuotaExceededError } from './quota.ts';
+import { changeRules, scriptRules } from './script-rules.ts';
+import {
+  CHANGES, checkedText, LENGTHS, markText, MAX_IDEA as MAX_SCRIPT_IDEA, MAX_PART, MAX_SOURCES, MAX_TRANSCRIPT as MAX_REFERENCE, WORDS_A_MINUTE, writeScript, type Change, type Fact,
+} from './script-text.ts';
+import type { Scripts } from './scripts.ts';
 import { SearchLimitError } from './searches.ts';
 import { parseVideoInput, VideoNotFoundError } from './tags.ts';
 import type { TitleRuns } from './title-runs.ts';
@@ -30,16 +35,18 @@ const MAX_TRANSCRIPT = 400_000; // characters, about 6 hours of talking
 const REPLIES = 3;
 const HASHTAGS = 3;
 const MIN_TAGS = 10, MAX_TAGS = 30;
+const TALKING = 0.93; // of a script's time; the rest is pauses
+const MAX_PARTS = 12, MAX_PART_TEXT = 6_000, MAX_FACTS = 150; // all parts together fit MAX_SCRIPT
 
 export type VideoType = 'long' | 'short';
 
 type Body = Record<string, unknown>;
 
 /** A text field of the request, trimmed; undefined when it is missing or empty. */
-function text(body: Body, key: string, max: number): string | undefined {
+export function text(body: Body, key: string, max: number): string | undefined {
   const value = body[key] ?? '';
   if (typeof value !== 'string') throw new InputError(`${key} must be text`);
-  if (value.length > max) throw new InputError(`${key} is too long (at most ${max} characters)`);
+  if (value.trim().length > max) throw new InputError(`${key} is too long (at most ${max} characters)`);
   return value.trim() || undefined;
 }
 
@@ -85,6 +92,8 @@ const LABELS = {
   tags: "youtubeIQ's own tags, picked by the AI.",
   chapters: "youtubeIQ's own chapters, written by the AI from the transcript.",
   'comment-replies': "youtubeIQ's own drafts, written by the AI. youtubeIQ never posts them.",
+  script: "youtubeIQ's own script, written by the AI.",
+  'script-change': "youtubeIQ's own text, written by the AI.",
 };
 
 type VideoData = { captions?: string; video?: { title: string; description: string; tags: string[] } };
@@ -102,6 +111,12 @@ export type TitlesAnswer = Partial<Advice> & {
 export type DescriptionAnswer = DescriptionParts & { label: string; /** The parts as one text, with what my description had of my own. */ text: string; basedOn: string[] };
 export type TagsAnswer = { label: string; /** All of them, the most fitting first; `rankTags` in server/keywords.ts picks those that fit. */ tags: string[]; basedOn: string[] };
 export type ChaptersAnswer = { label: string; chapters: { at: number; title: string }[]; text: string; notice: string | null };
+
+type ScriptData = { idea: string; sources?: string; reference?: { title: string; description: string; transcript?: string }; /** The reference is my own video. */ mine?: true };
+type ChangeData = { change: Change; value?: string; part: string; from: number; script: { id: string; text: string }; idea: string; sources?: string };
+export type ScriptAnswer = { label: string; text: string };
+/** `part`: what stood there, at `from`; `text`: what the AI wrote for it. */
+export type ScriptChangeAnswer = { label: string; change: Change; value: string | null; part: string; from: number; text: string };
 
 /** What of the video the AI was given. */
 function basedOn({ captions, video }: VideoData): string[] {
@@ -181,6 +196,14 @@ export const SHAPES: Record<keyof typeof LABELS, Shape> = {
     };
   },
   'comment-replies': ({ replies }) => ({ label: LABELS['comment-replies'], replies }),
+  script: ({ parts, facts }: { parts: { name: string; text: string }[]; facts: Fact[] }, { idea, sources = '', reference, mine }: ScriptData): ScriptAnswer => ({
+    label: LABELS.script,
+    text: writeScript(parts, facts, { sources: `${idea}\n${sources}`, reference: reference && !mine ? `${reference.title}\n${reference.description}\n${reference.transcript ?? ''}` : '' }),
+  }),
+  'script-change': ({ text, facts }: { text: string; facts: Fact[] }, { change, value, part, from, script, idea, sources = '' }: ChangeData): ScriptChangeAnswer => ({
+    // What the owner left in the script without a mark was checked, so it may be said again.
+    label: LABELS['script-change'], change, value: value ?? null, part, from, text: markText(text, facts, { sources: `${idea}\n${sources}\n${checkedText(script.text)}`, reference: '' }),
+  }),
 };
 
 /** What the AI is told for title ideas. The arguments only say which parts the data has: none of their text goes in here. */
@@ -210,7 +233,7 @@ function titleRules(has: { count: number; video?: object; remix?: object; idea?:
 }
 
 /** The AI tools: each takes the request and puts a question in the queue. Nothing here writes to YouTube. */
-export function createAiTools(deps: { ai: AiJobs; titleRuns: TitleRuns; youtube: YouTube; channels: Channels; myChannel: MyChannel; outlierSearch: OutlierSearch; tracker: Tracker; keywords: Keywords }) {
+export function createAiTools(deps: { ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; youtube: YouTube; channels: Channels; myChannel: MyChannel; outlierSearch: OutlierSearch; tracker: Tracker; keywords: Keywords }) {
   const { ai, youtube, tracker } = deps;
 
   /** The video the request is about (1 unit); undefined when it names none. */
@@ -472,5 +495,58 @@ Each is 1 to 3 short sentences, in the language the comment is written in, the w
     }, askedBy);
   }
 
-  return { 'title-score': titleScore, 'thumbnail-score': thumbnailScore, titles, description, tags, chapters, 'comment-replies': commentReplies };
+  const styleData = (style?: { tone: string; examples: string }) => style && { tone: style.tone || undefined, examples: style.examples || undefined };
+  const FACTS = list(object({ n: { type: 'integer', minimum: 1 }, quote: { type: 'string', maxLength: 500 } }), 0, MAX_FACTS);
+
+  /**
+   * A script from an idea. `sources`: what is true about it; claims in neither are marked. `profile`: a style of mine. `reference`:
+   * a public video to learn the build from, with `transcript` when I paste what is said in it: YouTube gives captions only of my own.
+   */
+  async function script(body: Body, askedBy: string | null) {
+    const idea = text(body, 'idea', MAX_SCRIPT_IDEA), sources = text(body, 'sources', MAX_SOURCES), tone = text(body, 'tone', 100), pasted = text(body, 'transcript', MAX_REFERENCE), type = typeOf(body);
+    if (!idea) throw new InputError('Type an idea.');
+    const seconds = (LENGTHS[type] as readonly number[]).find((x) => x === body.seconds);
+    if (!seconds) throw new InputError(`seconds must be one of ${LENGTHS[type].join(', ')}`);
+    const style = body.profile == null ? undefined : Number.isSafeInteger(body.profile) ? await deps.scripts.profile(body.profile as number) : undefined;
+    if (body.profile != null && !style) throw new InputError('This style is gone. Pick another one.');
+    if (pasted && !body.reference) throw new InputError('Give the reference video of this transcript too.');
+    const reference = await videoOf({ video: body.reference });
+    const said = pasted ? { notice: null } : await captionsOf(reference);
+    const { captions, ...marked } = await storable(reference, 'captions' in said ? said.captions : undefined);
+    const transcript = pasted ?? captions, mine = reference?.channelId === (await deps.channels.mine()).id;
+    let id = 0;
+    const job = await ai.add('script', {
+      instructions: scriptRules({ type, words: Math.round(seconds / 60 * WORDS_A_MINUTE * TALKING), tone, style, reference: reference && { transcript } }),
+      data: {
+        idea, sources, type, seconds, tone, style: styleData(style),
+        reference: reference && { title: reference.title, description: reference.description.slice(0, 1000), seconds: reference.durationSec, transcript }, mine: mine || undefined,
+      },
+      schema: object({ parts: list(object({ name: line(60), text: line(MAX_PART_TEXT) }), 1, MAX_PARTS), facts: FACTS }),
+      ...marked,
+    }, askedBy, async (jobId) => {
+      id = await deps.scripts.keep(jobId, { idea, sources: sources ?? '', type, seconds, tone: tone ?? '', profileId: style?.id ?? null, reference: reference ? { id: reference.id, title: reference.title } : null });
+    });
+    return { ...job, script: id, notice: said.notice };
+  }
+
+  /** Another wording for one part of a script of mine. Nothing changes in the script until the page saves it. */
+  async function scriptChange(body: Body, askedBy: string | null) {
+    const change = CHANGES.find((c) => c === body.change), value = text(body, 'value', 100), { part, from } = body;
+    if (!change) throw new InputError(`change must be one of ${CHANGES.join(', ')}`);
+    if (!value && (change === 'tone' || change === 'keyword')) throw new InputError(change === 'tone' ? 'Say which tone.' : 'Type the keyword.');
+    if (typeof part !== 'string' || !part.trim() || part.length > MAX_PART || !Number.isSafeInteger(from)) throw new InputError(`Send "part" (at most ${MAX_PART} characters) and "from", where it starts.`);
+    const script = Number.isSafeInteger(body.script) ? await deps.scripts.read(body.script as number) : null;
+    if (!script?.text) throw new InputError('This script is gone, or not written yet.');
+    if (!script.text.includes(part)) throw new InputError('This part is not in the script as it is saved now. Load the page again.');
+    if (script.change && script.change.state !== 'failed') throw new InputError('Another change of this script is still open. Use it or drop it first.');
+    const profile = script.profileId === null ? undefined : await deps.scripts.profile(script.profileId), tone = script.tone || undefined;
+    const style = styleData(profile);
+    return ai.add('script-change', {
+      instructions: changeRules(change, { tone, style }),
+      data: { change, value, part, from, tone, style, idea: script.idea, sources: script.sources || undefined, script: { id: String(script.id), text: script.text } },
+      schema: object({ text: line(MAX_PART_TEXT), facts: FACTS }),
+    }, askedBy, (jobId) => deps.scripts.noteChange(script.id, jobId, script.change?.id ?? null));
+  }
+
+  return { script, 'script-change': scriptChange, 'title-score': titleScore, 'thumbnail-score': thumbnailScore, titles, description, tags, chapters, 'comment-replies': commentReplies };
 }

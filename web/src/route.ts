@@ -5,10 +5,10 @@ import { VIEWS, type View } from './calendar.ts';
 export const TABS = ['for-you', 'keywords', 'videos', 'shorts', 'channels', 'thumbnails'] as const;
 export type Tab = (typeof TABS)[number];
 
-export const PAGES = ['chat', 'feed', 'optimize', 'comments', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'title-generator', 'settings', 'channel-settings'] as const;
+export const PAGES = ['chat', 'feed', 'optimize', 'comments', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'title-generator', 'script-writer', 'settings', 'channel-settings'] as const;
 export type OtherPage = (typeof PAGES)[number];
 
-export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string; kept?: 'saved' | 'templates'; remix?: string };
+export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string; kept?: 'saved' | 'templates'; remix?: string; script?: number };
 
 const OLD: Record<string, Tab> = { outliers: 'videos', keywords: 'keywords' };
 /** Tabs of the old Account Settings whose pages are gone. */
@@ -52,6 +52,9 @@ export function commentsLink({ kept, video }: { kept?: 'saved' | 'templates'; vi
 /** The Title Generator, starting from a video. Opening it spends nothing. */
 export const remixLink = (id: string) => '#/title-generator?remix=' + id;
 
+/** The Script Writer with one script open. */
+export const scriptLink = (id: number) => '#/script-writer?script=' + id;
+
 /** Asked before another address opens; false stays where we are. Set while something there would be lost. */
 export const leaving: { allowed: (() => boolean) | null } = { allowed: null };
 
@@ -86,6 +89,8 @@ export function parseRoute(hash: string): { route: Route; redirect?: string } {
   }
   const remix = params.get('remix') ?? '';
   if (page === 'title-generator' && tab === undefined && /^[\w-]{11}$/.test(remix)) return { route: { page, remix } };
+  const script = params.get('script') ?? '';
+  if (page === 'script-writer' && tab === undefined && /^\d{1,15}$/.test(script)) return { route: { page, script: Number(script) } };
   if (page === 'optimize' && tab === undefined && /^[\w-]{11}$/.test(video)) return { route: { page, video } };
   if (page === 'optimize' && tab === undefined && /^(\d{1,15}|new)$/.test(draft)) return { route: { page, drafts: true, draft: draft === 'new' ? draft : Number(draft) } };
   if (page === 'optimize' && tab === undefined && params.get('view') === 'drafts') return { route: { page, drafts: true } };

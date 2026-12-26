@@ -281,6 +281,9 @@ export function pruneYouTubeData(store: Store, now: Date) {
     // The titles made for me stay (createTitleRuns.settle keeps them first); a run without any has lost its question now.
     await tx.run('UPDATE title_runs SET remix_title = NULL WHERE made_at < $1 AND remix_title IS NOT NULL', [cutoff]);
     await tx.run('DELETE FROM title_runs WHERE made_at < $1 AND titles IS NULL', [cutoff]);
+    // The same for scripts (createScripts.settle).
+    await tx.run('UPDATE scripts SET reference_title = NULL WHERE made_at < $1 AND reference_title IS NOT NULL', [cutoff]);
+    await tx.run('DELETE FROM scripts s WHERE made_at < $1 AND NOT EXISTS (SELECT 1 FROM script_versions v WHERE v.script_id = s.id)', [cutoff]);
     await tx.run('DELETE FROM channel_searches WHERE searched_at < $1', [cutoff]);
     await tx.run('DELETE FROM for_you_ideas WHERE updated_at < $1', [cutoff]);
     await tx.run('DELETE FROM rising_views WHERE day < $1', [pacificDay(new Date(cutoff))]);

@@ -33,6 +33,7 @@ import { createOutlierSearch } from './outlier-search.ts';
 import { createPostingTimes } from './posting-times.ts';
 import { createRising, parseRisingQuery } from './rising.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
+import { createScripts } from './scripts.ts';
 import { createSearches, SearchLimitError } from './searches.ts';
 import { databaseBytes, openStore, type Queries } from './store.ts';
 import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
@@ -104,6 +105,7 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   // The Claude plan is personal.
   ['POST', /^\/api\/ai\//],
   ['GET', /^\/api\/ai\//],
+  ['DELETE', /^\/api\/ai\//],
 ];
 
 /**
@@ -201,7 +203,8 @@ export function createApp(deps: AppDeps) {
   const drafts = createDrafts({ store, env: deps.env, analytics, channels, myYoutube, optimize, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
   const titleRuns = createTitleRuns({ store, ai, now: deps.now });
-  const aiTools = createAiTools({ ai, titleRuns, youtube, channels, myChannel, outlierSearch, tracker, keywords });
+  const scripts = createScripts({ store, ai, now: deps.now });
+  const aiTools = createAiTools({ ai, titleRuns, scripts, youtube, channels, myChannel, outlierSearch, tracker, keywords });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, channels });
   const competitors = createCompetitors({ store, channels, topics: forYou.topics });
   const videoHistory = createVideoHistory({ tracker, looks });
@@ -209,7 +212,7 @@ export function createApp(deps: AppDeps) {
   const rising = createRising({ store, youtube, now: deps.now });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
-    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, alerts, analytics, feed, telegram, now: deps.now,
+    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, alerts, analytics, feed, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -272,6 +275,34 @@ export function createApp(deps: AppDeps) {
       if (!(await titleRuns.favour(Number(titleRun[1]), await readJson(req)))) return notFound(res);
       res.writeHead(204).end();
       return;
+    }
+    if (req.method === 'GET' && path === '/api/ai/scripts') return sendJson(res, 200, await scripts.list(url.searchParams));
+    const script = path.match(/^\/api\/ai\/scripts\/(\d{1,15})(?:\/(change|versions)(?:\/(\d{1,9}))?)?$/);
+    if (script) {
+      const id = Number(script[1]), route = `${req.method} ${script[2] ?? ''}${script[3] ? '/n' : ''}`;
+      if (route === 'DELETE ' || route === 'DELETE change') {
+        if (!(await (script[2] ? scripts.dropChange(id) : scripts.remove(id)))) return notFound(res);
+        res.writeHead(204).end();
+        return;
+      }
+      const found = route === 'GET ' ? await scripts.read(id) : route === 'POST versions' ? await scripts.save(id, await readJson(req, MAX_AI_BODY)) : null;
+      if (found) return sendJson(res, 200, found);
+      const old = route === 'GET versions/n' ? await scripts.textOf(id, Number(script[3])) : null;
+      return old === null ? notFound(res) : sendJson(res, 200, { text: old });
+    }
+    const style = path.match(/^\/api\/ai\/styles(?:\/(\d{1,15}))?$/);
+    if (style) {
+      const id = style[1] ? Number(style[1]) : null;
+      if (req.method === 'GET' && id === null) return sendJson(res, 200, { styles: await scripts.profiles() });
+      if (req.method === 'POST') {
+        const saved = await scripts.setProfile(id, await readJson(req));
+        return saved ? sendJson(res, id === null ? 201 : 200, saved) : notFound(res);
+      }
+      if (req.method === 'DELETE' && id !== null && await scripts.removeProfile(id)) {
+        res.writeHead(204).end();
+        return;
+      }
+      return notFound(res);
     }
     if (req.method === 'GET' && path === '/api/ai/worker') return sendJson(res, 200, await ai.worker());
     const aiJob = req.method === 'GET' && path.match(/^\/api\/ai\/jobs\/(\d{1,15})$/);
