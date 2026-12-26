@@ -10,7 +10,7 @@ import { parseVideoInput, VideoNotFoundError } from './tags.ts';
 import { scoreTitle, words, type TitleScore } from './title-score.ts';
 import { isShort, type Tracker } from './tracker.ts';
 import { clock, parseTranscript, type Line } from './transcript.ts';
-import { addTags, CHAPTER_SECONDS, MIN_CHAPTERS, writeDescription, type DescriptionParts } from './video-text.ts';
+import { CHAPTER_SECONDS, MIN_CHAPTERS, tidyTags, writeDescription, type DescriptionParts } from './video-text.ts';
 import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
 
 const MAX_TITLE = 100; // YouTube's own limit
@@ -95,7 +95,7 @@ export type TitlesAnswer = Partial<Advice> & {
   basedOn: string[];
 };
 export type DescriptionAnswer = DescriptionParts & { label: string; /** The parts as one text, with what my description had of my own. */ text: string; basedOn: string[] };
-export type TagsAnswer = { label: string; tags: string[]; basedOn: string[] };
+export type TagsAnswer = { label: string; /** All of them, the most fitting first; `rankTags` in server/keywords.ts picks those that fit. */ tags: string[]; basedOn: string[] };
 export type ChaptersAnswer = { label: string; chapters: { at: number; title: string }[]; text: string; notice: string | null };
 
 /** What of the video the AI was given. */
@@ -106,13 +106,13 @@ function basedOn({ captions, video }: VideoData): string[] {
 
 /** One line of the AI's description without what only the owner may add: links, hashtags, and times, which YouTube would read as chapters. */
 const plain = (text: string) => text.replace(/https?:\/\/\S+|www\.\S+/gi, '').replace(/[<>]/g, '').replace(/#(?=[\p{L}\p{N}_])/gu, '')
-  .replace(/\s+/g, ' ').trim().replace(/^[^\p{L}\p{N}]*(?:\d{1,2}:)?\d{1,3}:\d{2}(?!\d)[^\p{L}\p{N}]*/u, '');
+  .replace(/\s+/g, ' ').trim().replace(/^(?:[^\p{L}\p{N}]*(?:\d{1,2}:)?\d{1,3}:\d{2}(?!\d|\s*[ap]\.?m\b))+[^\p{L}\p{N}]*/iu, '');
 
 const EMPTY_HASHTAGS = new Set(['fyp', 'foryou', 'foryoupage', 'viral', 'viralvideo', 'viralshorts', 'trending']); // they say nothing about the video
 /** Exactly 3 hashtags in lower case: the AI's, then the video's tags and title words, then words that fit any video. */
 function threeHashtags(found: string[], { video }: VideoData): string[] {
   const all = [...found, ...(video?.tags ?? []), ...(video?.title ?? '').split(/\s+/).filter((w) => w.length > 3), 'youtube', 'video', 'channel'];
-  const clean = all.map((h) => h.toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')).filter((h) => /\p{L}/u.test(h) && !EMPTY_HASHTAGS.has(h));
+  const clean = all.map((h) => h.toLowerCase().replace(/[^\p{L}\p{M}\p{N}_]/gu, '')).filter((h) => /\p{L}/u.test(h) && !EMPTY_HASHTAGS.has(h));
   return [...new Set(clean)].slice(0, HASHTAGS);
 }
 
@@ -157,7 +157,7 @@ export const SHAPES: Record<keyof typeof LABELS, Shape> = {
     return { label: LABELS.description, ...parts, text: writeDescription(parts, data.video!.description), basedOn: basedOn(data) };
   },
   tags: (answer: { tags: string[] }, data: VideoData): TagsAnswer => ({
-    label: LABELS.tags, tags: addTags([], answer.tags.map((t) => t.replace(/^\s*#/, '').replace(/[<>,"]/g, ' '))), basedOn: basedOn(data),
+    label: LABELS.tags, tags: tidyTags(answer.tags.map((t) => t.replace(/^\s*#/, '').replace(/[<>,"]/g, ' '))), basedOn: basedOn(data),
   }),
   chapters: (answer, data): ChaptersAnswer => {
     const chapters = chapterList(answer.chapters, data);

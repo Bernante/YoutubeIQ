@@ -91,18 +91,23 @@ We set it up from zero.
 
 See you there.
 
-Guide: https://agentdesk.example/s/1
-
 If this helped, like the video and subscribe.
+
+Guide: https://agentdesk.example/s/1
 
 #hermes #aiagents #server`);
   assert.equal(writeDescription({ ...parts, moments: [], closing: 'See you there.' }, text), text, 'the same again changes nothing');
+  const short = { ...parts, moments: [] };
+  for (const line of ['Get it: bit.ly/abc', 'My shop is gumroad.com', 'Business: me@agentdesk.example']) assert.ok(writeDescription(short, 'Old words.\n' + line).includes(`subscribe.\n\n${line}\n\n#`), line);
 });
 
 test('chapters take the place of the old ones, else they go before the hashtags', () => {
   const chapters = '0:00 Start\n0:40 Middle\n1:30 End';
   assert.equal(putChapters('Hello.\n\n0:00 A\n0:20 B\n0:50 C\n\nBye.\n\n#a #b #c', chapters), `Hello.\n\n${chapters}\n\nBye.\n\n#a #b #c`);
   assert.equal(putChapters('Hello.\n\n#a #b #c\n', chapters), `Hello.\n\n${chapters}\n\n#a #b #c`);
+  // Other lines with a time are the owner's own text.
+  assert.equal(putChapters('0:00 A\n\n0:20 B\n\nSongs used:\n1:15 Song by X', chapters), `${chapters}\n\nSongs used:\n1:15 Song by X`);
+  assert.equal(putChapters('Hi.\n12:30 is when I post.', chapters), `Hi.\n12:30 is when I post.\n\n${chapters}`);
   assert.equal(putChapters('Hello.\n0:00 A\nBye.', chapters), `Hello.\n${chapters}\nBye.`);
   assert.equal(putChapters('Hello.', chapters), `Hello.\n\n${chapters}`);
   assert.equal(putChapters('', chapters), chapters);

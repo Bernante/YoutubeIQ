@@ -11,7 +11,7 @@ test('risk words are named by category, with the field they are in and the reaso
     ['tragedy', [['massacre', ['description', 'tags']]]],
   ]);
   for (const text of ['fuck', 'nude', 'killed', 'school shooting', 'Nazi', 'gore']) assert.ok(riskWords({ title: text, description: '', tags: [] })[0].why.length > 20, text);
-  assert.deepEqual(['fuck', 'nude', 'killed', 'school shooting', 'Nazi', 'gore'].map((title) => of({ title })[0][0]), ['profanity', 'sexual', 'violence', 'tragedy', 'hate', 'shocking']);
+  assert.deepEqual(['Fuckers', 'nude', 'raped', 'school shooting', 'Nazi', 'gore'].map((title) => of({ title })[0][0]), ['profanity', 'sexual', 'violence', 'tragedy', 'hate', 'shocking']);
 });
 
 test('only whole words count, and words YouTube calls fine for ads are left alone', () => {

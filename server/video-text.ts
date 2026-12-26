@@ -64,13 +64,24 @@ export function chaptersIn(description: string): Chapter[] {
   });
 }
 
-const isChapter = (line: string) => chaptersIn(line).length > 0;
-const LAST_HASHTAGS = /(?:^|\n)\s*(?:#[\p{L}\p{N}_]+\s*)+$/u;
+/** Where the chapters stand among `lines`: from the one at 0:00 on, as long as chapters follow. Any other line with a time is the owner's own text. */
+function chapterLines(lines: string[]): { from: number; to: number } | null {
+  const from = lines.findIndex((line) => chaptersIn(line)[0]?.at === 0);
+  if (from < 0) return null;
+  let to = from + 1;
+  for (let i = to; i < lines.length && (!lines[i].trim() || chaptersIn(lines[i]).length); i++) if (lines[i].trim()) to = i + 1;
+  return { from, to };
+}
+
+const LAST_HASHTAGS = /(?:^|\n)\s*(?:#[\p{L}\p{M}\p{N}_]+\s*)+$/u;
+const A_HASHTAG = /(^|\s)#[\p{L}\p{M}\p{N}_]+/gu;
+/** A web address, also without https, or an email address. */
+const HAS_LINK = /https?:\/\/|www\.|\S@\S+\.\p{L}|[\p{L}\p{N}-]\.\p{L}{2,}\/\S|[\p{L}\p{N}-]\.(?:com|net|org|io|app|dev|ai|co|me|ph|gg|tv|shop)(?![\p{L}\p{N}])/iu;
 
 /** `description` with these chapters (one "0:00 Intro" a line) in place of its own; without its own, before the hashtags at the end. */
 export function putChapters(description: string, chapters: string): string {
-  const lines = description.split('\n'), first = lines.findIndex(isChapter);
-  if (first >= 0) return lines.flatMap((line, i) => (i === first ? [chapters] : isChapter(line) ? [] : [line])).join('\n');
+  const lines = description.split('\n'), old = chapterLines(lines);
+  if (old) return lines.toSpliced(old.from, old.to - old.from, chapters).join('\n');
   const hashtags = LAST_HASHTAGS.exec(description);
   return [description.slice(0, hashtags?.index).trimEnd(), chapters, hashtags?.[0].trim()].filter(Boolean).join('\n\n');
 }
@@ -80,11 +91,12 @@ export type DescriptionParts = { hook: string; about: string; heading: string; m
 
 /** The parts as one text, with the chapters and the lines with a link that `current` has: nobody but the owner knows those. */
 export function writeDescription(parts: DescriptionParts, current: string): string {
-  const lines = current.split('\n').map((l) => l.trim());
-  const links = lines.filter((l) => /https?:\/\/|www\./i.test(l) && !isChapter(l)).map((l) => l.replace(/(^|\s)#[\p{L}\p{N}_]+/gu, '').trim());
+  const lines = current.split('\n').map((l) => l.trim()), old = chapterLines(lines);
+  const chapters = old ? lines.splice(old.from, old.to - old.from).filter(Boolean) : [];
+  const links = lines.filter((l) => HAS_LINK.test(l)).map((l) => l.replace(A_HASHTAG, '').trim());
   return [
     parts.hook, parts.about, parts.moments.length ? [parts.heading, ...parts.moments.map((m) => '• ' + m)].join('\n') : '',
-    lines.filter(isChapter).join('\n'), parts.closing, links.join('\n'), parts.ask, parts.hashtags.map((h) => '#' + h).join(' '),
+    chapters.join('\n'), parts.closing, parts.ask, links.join('\n'), parts.hashtags.map((h) => '#' + h).join(' '),
   ].filter(Boolean).join('\n\n');
 }
 

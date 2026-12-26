@@ -61,9 +61,9 @@ In this video:
 • The cheap server
 • The first login
 
-Guide: https://a.example/1
-
 If this helped, like the video and subscribe.
+
+Guide: https://a.example/1
 
 #hermes #aiagents #server`);
   assert.deepEqual([data.video.title, data.video.id, data.phrase, data.captions], ['My new server', ID, 'hermes server', 'Today I install Hermes on a five dollar server and we are done']);
@@ -76,21 +76,23 @@ If this helped, like the video and subscribe.
 test('the AI brings no links, no hashtags of its own in the text and no false chapters; missing hashtags come from the tags and the title', async (t) => {
   const { done } = await app(t);
   const { answer } = await done('description', { video: ID }, {
-    ...PARTS, hook: 'See https://evil.example now #ad <b>', moments: ['0:20 The login', '12:05 - The end'], hashtags: ['Hermes', 'hermes', '#fyp'],
+    ...PARTS, hook: 'See https://evil.example now #ad <b>', moments: ['0:20 The login', '0:00 - 12:05 The end', '3:00 AM and still up'], hashtags: ['Hermes', 'hermes', '#fyp'],
   });
   assert.equal(answer.hook, 'See now ad b');
-  assert.deepEqual(answer.moments, ['The login', 'The end']);
+  assert.deepEqual(answer.moments, ['The login', 'The end', '3:00 AM and still up']);
   assert.match(answer.text, /\n\n#hermes #server #\p{L}+$/u);
   assert.equal(answer.text.match(/#/g).length, 3);
 });
 
-test('recommended tags are clean, without repeats and under 500 characters together', async (t) => {
-  const { done } = await app(t);
+test('recommended tags are clean and without repeats; those shown are the best that fit in 500 characters together', async (t) => {
+  const { h, done } = await app(t);
+  await h.get('/api/keywords?q=claude');
   const { answer, data } = await done('tags', { video: ID, phrase: 'hermes server' }, {
-    tags: ['#Hermes', 'hermes', 'cheap, server', 'x<y', 'k'.repeat(100), ...Array.from({ length: 10 }, (_, i) => `long tag number ${i} ${'w'.repeat(30)}`)],
+    tags: ['#Hermes', 'hermes', 'cheap, server', 'x<y', 'k'.repeat(100), ...Array.from({ length: 10 }, (_, i) => `long tag number ${i} ${'w'.repeat(30)}`), 'claude'],
   });
   assert.deepEqual(answer.tags.slice(0, 4), ['Hermes', 'cheap server', 'x y', 'k'.repeat(100)]);
-  assert.ok(answer.tags.join(',').length <= 500 && answer.tags.length > 8);
+  const shown = (await h.send('POST', '/api/tags/ranked', { tags: answer.tags })).body.tags.map((x: any) => x.tag);
+  assert.deepEqual([shown[0], shown.join(',').length <= 500, shown.length > 8, shown.length < answer.tags.length], ['claude', true, true, true], 'a good tag at the end of a long list is not cut off');
   assert.deepEqual(data.searchedFor, ['hermes server setup', 'hermes server cost'], "what people type, from YouTube's autocomplete");
 });
 

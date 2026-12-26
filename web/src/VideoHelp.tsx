@@ -65,7 +65,7 @@ export function DescriptionHelp({ id, hidden, draft, canEdit, phrase, onPhrase, 
             {picked ? <small>In your draft. Not on YouTube until you publish.</small> : <button className="btn btn--ghost" disabled={!canEdit} onClick={() => onPick(text)}>Use this description</button>}
             <CopyButton label="Copy" text={text} />
           </div>
-          <p className="hint">Made from this video's {answer.basedOn.join(', ')}. It takes the place of the text in your draft; chapters and lines with a link stay, and Undo brings the rest back. Read it before you use it: the AI can get a fact wrong.</p>
+          <p className="hint">Made from this video's {answer.basedOn.join(', ')}. It takes the place of the text in your draft; chapters and lines with a link or an email address stay, and Undo brings the rest back. Read it before you use it: the AI can get a fact wrong.</p>
         </>
       )}
     </section>
