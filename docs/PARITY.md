@@ -33,7 +33,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Race to 4K | Own data (progress bar yes; the contest is theirs) | built as page Milestones (your-channel 09): both steps of YouTube's Partner Program with YouTube's own limits, those from 1 February 2027 too, and a date at the pace of the last 28 days; no contest, leaderboard or prizes |
 | 2026 Wrapped | Own data (from your own Analytics) | built as page Year in Review (your-channel 12, `/api/year`): slides for views, watch time, subscribers, best video, best month and uploads, each to save as a picture; no share page and no "made with vidIQ" slides |
 | YouTube Journey | Same | built (your-channel 12) on Year in Review: first video, first 100, 1,000 and 10,000 views, best days; vidIQ itself has only the address, no page |
-| Daily Video Ideas | Own data | ai-tools 06 |
+| Daily Video Ideas | Own data | built (ai-tools 06): up to 10 ideas a night with why, sources and our own view prediction; New today, Saved, Dismissed, More like this; to the Title Generator or Script Writer with one click. Nothing hidden or locked |
 | Scheduled | Own data | ai-tools 11 |
 | Content Calendar | Same | built (your-channel 05): month, week, day and board (Idea, Draft, Scheduled, Published), status filter, Today, month picker; drag to plan, a scheduled video moves on YouTube after a confirm; a list per day on a phone. No posting goals or AI hook |
 | My Assets | Same | thumbnails-video 03 |
@@ -120,7 +120,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Onboarding v2 AI channel analysis | Own data | ai-tools 16 |
 | Instagram onboarding and insights | Dropped | own-data 02: no Instagram connection |
 | Instagram Daily Reels (AI Coach) | Own data | other-sites 04, waits for the owner |
-| Idea validation | Own data | ai-tools 06 |
+| Idea validation | Own data | built (ai-tools 06): up to 6 directions for an idea or niche I type, on Daily Ideas |
 | AI comment replies (comment responder) | Own data | 3 drafts, never posted: own-data 05 (`/api/ai/comment-replies`); page: ai-tools 12 |
 | Shorts pre-publish forecast | Own data | ai-tools 13 |
 | Video packages (title + thumbnail sets) | Own data | thumbnails-video 05 |
@@ -134,7 +134,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Audience activity histogram (best time to post) | Own data | own-data 03 (`/api/my-channel/audience`): our own estimate of the best hour of the day from hourly view gains (checked every hour since own-data 06); says when there is too little data; built (your-channel 08): page Best Time to Post with a map of day and hour, a score for a time and views by day of the week (`/api/best-time`) |
 | YouTube Data API proxy and trending videos per keyword | Same | built (quota-counted YouTube client, ticket 01) |
 | Video type reclassification and direct thumbnail upload | Own data | reclassification built (your-channel 02, "Move to Shorts"), thumbnail upload built (your-channel 03) |
-| Daily ideas language and custom ideas config | Own data | ai-tools 06 |
+| Daily ideas language and custom ideas config | Own data | built (ai-tools 06): my own niche is typed on Daily Ideas; no language setting, ideas come in the language of my titles or of what I type |
 | Remix quota modal | Same | extension-youtube 12 (not shown to this account; 2026-12-14 report only) |
 | Plumbing | Same | sign-in, password reset: built; two-step codes, team invites and the support chat are not copied |
 
@@ -215,7 +215,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-51 Account switcher badge | Same | extension-youtube 17 (not seen) |
 | YT-52 vidIQ items in YouTube Create menu | Same | extension-youtube 08 |
 | YT-53 'Generate video' in YouTube Create menu | Own data | thumbnails-video 06 |
-| YT-55 Daily Ideas | Own data | ai-tools 06 |
+| YT-55 Daily Ideas | Own data | built in the app (ai-tools 06), `#/ideas`; the shortcut on youtube.com comes with the extension |
 | YT-65 Remix Video modal (title ideas) + card Remix button | Own data | built in the app (ai-tools 04): "Remix title" on Research's video cards and in Video Details opens the Title Generator with that video; the button on youtube.com itself: extension-youtube 12 |
 | YT-80 Onboarding tour / checklist (YouTube) | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only) |
 | YT-81 Logged-out teasers | Same | extension-youtube 18 (needs a signed-out browser) |

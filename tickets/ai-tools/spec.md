@@ -63,7 +63,7 @@ Each ticket's acceptance list adds the details.
 | 03 | AI descriptions, tags, chapters and risk words | 02 (AI titles) | done |
 | 04 | Title Generator page | 01 (AI foundation) | done |
 | 05 | Script Writer | 01 (AI foundation) | done |
-| 06 | Daily Ideas | 01 (AI foundation) | ready-for-agent |
+| 06 | Daily Ideas | 01 (AI foundation) | done |
 | 07 | Create hub | 06 (Daily Ideas), your-channel 13 (Comments inbox) | ready-for-agent |
 | 08 | AI Coach: chat with my channel data | 01 (AI foundation), your-channel 06 (Channel audit) | ready-for-agent |
 | 09 | AI Coach: projects, files, voice and own skills | 08 (AI Coach) | ready-for-agent |

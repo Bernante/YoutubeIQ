@@ -176,6 +176,14 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **At most 15 minutes of script,** so one answer fits the 3 minutes the laptop's AI has. Longer ones in pieces would cost several questions and lose the thread.
    - **Break tags come from the layout of the text,** set by our code: so they are right after every edit, and the seconds are counted, not guessed.
 
+53. **Daily Ideas (2026-12-27, ai-tools 06, adds to #7, #33, #35, #48 and #51):**
+   - **One question a night for each channel of the owner,** without a search, and none while one waits. A failed one is quiet: the page shows it, the job's log and Telegram don't.
+   - **An idea stands on something we gave it.** It names its sources by number and our code looks them up; without a real one it is dropped. Few good sources give few ideas. What I type myself is a source too.
+   - **The view prediction is a fixed rule on real scores,** the middle one of similar videos, never the AI's opinion. On 795 real videos it was a weak sign, so the page says that with the numbers, one video alone never gives more than Medium, and without a similar video there is no prediction.
+   - **Dismissed ideas steer the AI and are blocked by our code;** saved ones show my taste. Both are mine and stay for good, without other people's titles and scores after 30 days. Undecided ones go after 30 days.
+   - **The Script Writer warns about an idea from here:** it treats an idea as my own facts (#52), and this one the AI wrote.
+   - **No Feed card:** one more card every day is against #44.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.
