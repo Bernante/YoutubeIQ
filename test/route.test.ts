@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { auditLink, calendarLink, competitorsLink, draftLink, channelsLink, keywordsLink, parseRoute, remixLink, videoLink } from '../web/src/route.ts';
+import { auditLink, calendarLink, competitorsLink, draftLink, channelsLink, keywordsLink, parseRoute, remixLink, scriptLink, videoLink } from '../web/src/route.ts';
 
 test('old Outliers and Keywords links redirect to their Research tabs', () => {
   assert.deepEqual(parseRoute('#/outliers'), { route: { page: 'research', tab: 'videos' }, redirect: '#/research/videos' });
@@ -26,7 +26,7 @@ test('each Research tab has its own link', () => {
 });
 
 test('the other pages open by their own link, with no redirect', () => {
-  for (const page of ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'title-generator', 'settings', 'channel-settings']) {
+  for (const page of ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'title-generator', 'script-writer', 'settings', 'channel-settings']) {
     assert.deepEqual(parseRoute('#/' + page), { route: { page } }, page);
   }
 });
@@ -58,6 +58,11 @@ test('Competitors can open with a channel to add, or with one compared', () => {
 test('the Title Generator can start from a video', () => {
   assert.deepEqual(parseRoute(remixLink('MzwYKfSxToU')), { route: { page: 'title-generator', remix: 'MzwYKfSxToU' } });
   assert.deepEqual(parseRoute('#/title-generator?remix=../x'), { route: { page: 'title-generator' } });
+});
+
+test('the Script Writer can open one script', () => {
+  assert.deepEqual(parseRoute(scriptLink(12)), { route: { page: 'script-writer', script: 12 } });
+  assert.deepEqual(parseRoute('#/script-writer?script=x'), { route: { page: 'script-writer' } });
 });
 
 test('Similar thumbnails of a video is its own page', () => {

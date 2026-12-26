@@ -176,3 +176,16 @@ test('the drawer shows the ideas of all answers, the newest first, scored for th
   assert.ok(shown[3].score > inDrawer(jobs, [], '').ideas.find((x) => x.title === shown[3].title)!.score, 'the phrase counts');
   assert.deepEqual(inDrawer([], [], ''), { ideas: [], review: undefined });
 });
+
+test('a script with my own video as the reference learns from its captions, which only my laptop sees', async (t) => {
+  const { h } = await app(t);
+  const { status, body } = await h.send('POST', '/api/ai/script', { idea: 'Hermes', type: 'short', seconds: 30, reference: ID });
+  assert.deepEqual([status, body.notice], [202, null]);
+  assert.equal(await h.app.ai.work(async () => assert.fail('private'), 'groq'), false);
+  let data: any;
+  await h.app.ai.work(async (q) => { data = JSON.parse(q.user); return { parts: [{ name: 'Hook', text: 'Today I install Hermes on a five dollar server.' }], facts: [] }; });
+  assert.deepEqual([data.reference.transcript, data.mine], ['Today I install Hermes on a five dollar server', true]);
+  assert.match((await h.get('/api/ai/scripts/' + body.script)).body.text, /Today I install Hermes/, 'my own words may come back');
+  const { h: off } = await app(t, { captions: 'none' });
+  assert.match((await off.send('POST', '/api/ai/script', { idea: 'Hermes', type: 'short', seconds: 30, reference: ID })).body.notice, /no captions/);
+});
