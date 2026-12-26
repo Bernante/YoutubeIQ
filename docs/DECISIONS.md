@@ -184,6 +184,15 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **The Script Writer warns about an idea from here:** it treats an idea as my own facts (#52), and this one the AI wrote.
    - **No Feed card:** one more card every day is against #44.
 
+54. **Create hub and blueprints (2026-12-27, ai-tools 07, adds to #7, #33, #44, #48, #51 and #53):**
+   - **Opening the page costs no search and no AI question.** The sections come from what is stored or from my own Analytics and comments. Only a click asks the AI, up to 5 units.
+   - **Every section names its source and is hidden without one.** A folded list says which ones are not shown and why, so an empty page is no riddle.
+   - **A content gap is counted, not guessed:** a topic in titles of at least 3 followed channels in 30 days, whose words stand in no title or tag of mine. A tag alone is no proof that a channel covered it. My own broad title may hide a narrower gap: better one too few.
+   - **The plan is mine and stays for good.** Titles, comments and search terms of others behind it go after 30 days, and what only the Google connection gives goes with it.
+   - **A viewer's comment is no text for my video.** The question is answered, not quoted: sentences with 8 words in a row from it, or from another video's description, are left out, like whole titles and amounts nobody gave.
+   - **One topic, one blueprint:** the same start opens the one that is there. My own idea makes a new one each time.
+   - **Only for the owner,** like Daily Ideas, because it uses the owner's Claude plan.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

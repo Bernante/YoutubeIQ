@@ -82,9 +82,9 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Proposals, coach handoff, script document | Own data | ai-tools 10 |
 | IQ assistant thread (updates, tasks, deliverables) | Own data | ai-tools 10 |
 | Floating tool panels | Same | thumbnails-video 03 |
-| Generate canvas | Own data | ai-tools 07 |
-| Create (daily idea hub) | Own data | ai-tools 07 |
-| Blueprints | Own data | ai-tools 07 |
+| Generate canvas | Own data | built (ai-tools 07): the blueprint page of More tools > Create: titles, hook, outline, description, tags and thumbnail idea on one page, editable, with Send to a draft, Write a script and Get more titles; no pictures or sound |
+| Create (daily idea hub) | Own data | built (ai-tools 07): More tools > Create: my own idea, Surprise me, and 8 sections of topics that each name their source and are hidden without one |
+| Blueprints | Own data | built (ai-tools 07): a plan of the whole video on a click, kept for good, edited, saved and deleted on Create |
 | AI Title Generator | Own data | built (ai-tools 04): More tools > Title Generator: an idea, a script or a video to remix, Long-form or Shorts, up to 5 followed channels for style, 10 titles a run with our score, favourites that steer the next run, copy, send to a draft, and a history of every run |
 | Script Writer | Own data | built (ai-tools 05): More tools > Script Writer: idea, my notes, Long-form or Shorts, length, tone, style, reference video; an editor where a selected part gets shorter, a stronger hook, another tone or a keyword; every change a version to compare and put back; saved styles; claims to check; a voice version with ElevenLabs break tags and the seconds they add |
 | Clips | Own data | thumbnails-video 06 |
