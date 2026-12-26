@@ -1,6 +1,6 @@
 import { me, myChannel, myId } from './accounts.ts';
 import type { AiJobs, JobView, Question } from './ai-jobs.ts';
-import { SHAPES } from './ai-tools.ts';
+import { SHAPES, type VideoType } from './ai-tools.ts';
 import { InputError } from './channels.ts';
 import { predict, sameIdea, scoredOf, type IdeaDraft, type IdeasAnswer, type IdeasData, type Prediction, type Source } from './idea-rules.ts';
 import { manilaDay } from './milestones.ts';
@@ -11,7 +11,7 @@ const STATES = ['new', 'saved', 'dismissed'] as const;
 export type IdeaState = (typeof STATES)[number];
 export type RunKind = 'daily' | 'own' | 'like';
 const SHOWN = 50, MAX_SHOWN = 10_000;
-const MAX_EARLIER = 100, MAX_JUDGED = 50; // titles the AI is told to stay away from or to learn from
+const MAX_EARLIER = 50, MAX_JUDGED = 25; // titles for the AI; few enough that Groq can take the question too. `settle` looks at all of them
 
 /** `similar`: the videos the prediction was made of; null after 30 days, or without a prediction. */
 export type Idea = IdeaDraft & { id: number; prediction: Prediction | null; similar: { count: number; middle: number } | null; state: IdeaState; madeAt: string };
@@ -31,7 +31,7 @@ export function createIdeas(deps: { store: Store; ai: AiJobs; tracker: Tracker; 
     prediction: r.prediction, similar: r.based_on && JSON.parse(r.based_on), state: r.state, madeAt: r.made_at,
   });
 
-  const keep = (jobId: number, kind: RunKind, about: string | null) => store.run('INSERT INTO idea_runs (channel_id, job_id, kind, about, made_at) VALUES ($1, $2, $3, $4, $5)', [myChannel().id, jobId, kind, about, iso()]);
+  const keep = (jobId: number, kind: RunKind, about: string | null, type: VideoType | null) => store.run('INSERT INTO idea_runs (channel_id, job_id, kind, about, type, made_at) VALUES ($1, $2, $3, $4, $5, $6)', [myChannel().id, jobId, kind, about, type, iso()]);
 
   /** Copies the ideas of my channel's answered questions into their runs, with a prediction by our own rule. */
   async function settle() {
@@ -80,13 +80,13 @@ export function createIdeas(deps: { store: Store; ai: AiJobs; tracker: Tracker; 
   }
 
   /** The newest run about this whose question still waits, or that is today's and didn't fail: it isn't asked twice. */
-  async function openRun(kind: RunKind, about: string | null): Promise<JobView | null> {
-    const run = await store.get<Run>('SELECT * FROM idea_runs WHERE channel_id = $1 AND kind = $2 AND about IS NOT DISTINCT FROM $3 ORDER BY id DESC LIMIT 1', [myId(), kind, about]);
+  async function openRun(kind: RunKind, about: string | null, type: VideoType | null): Promise<JobView | null> {
+    const run = await store.get<Run>('SELECT * FROM idea_runs WHERE channel_id = $1 AND kind = $2 AND about IS NOT DISTINCT FROM $3 AND type IS NOT DISTINCT FROM $4 ORDER BY id DESC LIMIT 1', [myId(), kind, about, type]);
     const job = run && await ai.look(run.job_id);
     if (!job || job.state === 'failed') return null;
     return job.state !== 'done' || (kind === 'daily' && manilaDay(run.made_at) === manilaDay(iso())) ? job : null;
   }
-  const askedToday = async () => await openRun('daily', null) !== null;
+  const askedToday = async () => await openRun('daily', null, null) !== null;
 
   /** What the next question must know of my ideas so far. */
   async function known(): Promise<Pick<IdeasData, 'earlier' | 'dismissed' | 'saved'>> {

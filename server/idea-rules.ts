@@ -44,6 +44,8 @@ const SAME = 0.7; // of all main words of both titles
 /** Two titles for the same video. */
 export function sameIdea(a: string, b: string): boolean {
   if (words(a) === words(b)) return true;
+  const versions = [a, b].map((t) => words(t).trim().split(' ').slice(1).filter((w) => /^[\d.]+$/.test(w)).join()); // GPT 5 is not GPT 6; a number in front only counts things
+  if (versions[0] && versions[1] && versions[0] !== versions[1]) return false;
   const x = mainWords(a), y = mainWords(b), both = shared(x, y);
   return both > 1 && both / (x.size + y.size - both) >= SAME;
 }
@@ -67,7 +69,8 @@ export function predict(idea: Pick<IdeaDraft, 'title' | 'type' | 'sources'>, vid
 /** The videos with a score among what the AI was given. */
 export const scoredOf = (given: Given[]): Scored[] => given.flatMap((s) => ('id' in s ? [{ id: s.id, title: s.title, type: s.type, score: s.timesUsualViews }] : []));
 
-const FIGURE = /\d[\d.,]*\s*(?:[xk%]|m\b|times|views|percent)/i;
+/** Money, a percentage, or how many times or views: nothing an idea can know. */
+const FIGURE = /[$€£₱]\s*\d|\d[\d.,]*\s*(?:%|(?:x|times|percent|(?:[km]\s*)?views|dollars)\b)/i;
 
 /**
  * The AI's ideas that stand on something: each names sources it was really given, and is no copy of somebody's title, no repeat of a
@@ -77,15 +80,16 @@ export function ideasFrom(found: (Omit<IdeaDraft, 'sources'> & { sources: number
   const start = data.sources.filter((s) => s.kind === 'typed' || s.kind === 'liked').map((s) => s.n);
   const others = data.sources.flatMap((s) => (s.kind === 'outlier' ? s.title : []));
   const mine = data.sources.flatMap((s) => ('text' in s ? s.text : [])), copied = copying(others, mine);
+  const said = mine.concat(data.myVideos).join('\n'), figure = (text: string) => FIGURE.test(text) && !said.includes(FIGURE.exec(text)![0]);
   const known = [...others, ...data.sources.flatMap((s) => (s.kind === 'my-video' ? s.title : s.kind === 'liked' ? s.text : [])), ...data.myVideos, ...data.earlier, ...data.dismissed, ...data.saved];
   const ideas: IdeaDraft[] = [];
   for (const { sources, ...idea } of found) {
     const named = new Set([...start, ...sources]);
     const real = data.sources.filter((s) => named.has(s.n)).map((s): Source => ('id' in s ? { kind: s.kind, id: s.id, title: s.title, times: s.timesUsualViews } : { kind: s.kind, text: s.text }));
-    if (!real.length || copied(idea.title) || [...known, ...ideas.map((i) => i.title)].some((t) => sameIdea(t, idea.title))) continue;
+    if (!real.length || copied(idea.title) || figure(idea.title) || [...known, ...ideas.map((i) => i.title)].some((t) => sameIdea(t, idea.title))) continue;
     // Kept for good, so nothing of other people's videos may be in it: the sources, which go after 30 days, say that.
-    const own = (text: string) => (copied(text) ? '' : text);
-    ideas.push({ ...idea, type: data.type ?? idea.type, angle: own(idea.angle), why: FIGURE.test(idea.why) ? '' : own(idea.why), sources: real });
+    const own = (text: string) => (copied(text) || figure(text) ? '' : text);
+    ideas.push({ ...idea, type: data.type ?? idea.type, angle: own(idea.angle), why: own(idea.why), sources: real });
   }
   return ideas.slice(0, data.count);
 }

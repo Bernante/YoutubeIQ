@@ -6,6 +6,7 @@ CREATE TABLE idea_runs (
   job_id     BIGINT NOT NULL,            -- its question in ai_jobs, gone after 30 days
   kind       TEXT NOT NULL,              -- daily | own | like
   about      TEXT,                       -- what I typed, or the title of the idea I wanted more of
+  type       TEXT,                       -- long | short, as asked; NULL for the daily ones
   made_at    TEXT NOT NULL,
   settled    INTEGER NOT NULL DEFAULT 0  -- 1: its answer is in video_ideas
 );

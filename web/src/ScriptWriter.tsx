@@ -23,10 +23,11 @@ const time = (seconds: number) => clock(Math.round(seconds));
 
 /** Scripts from an idea, and an editor that keeps every version. `script`: the one that is open; `start`: an idea to begin with. */
 export function ScriptWriter({ script, start, mayAsk }: { script?: number; start?: StartIdea; mayAsk: boolean }) {
+  const [aiIdea] = useState(start?.idea);
   const [form, setForm] = useState(start ? formFor(start) : EMPTY); // stays while a script is open
   const [notice, setNotice] = useState<string | null>(null); // about the script just asked for
   if (!mayAsk) return <p className="notice">The scripts are written with the owner's own Claude plan, so only the owner can use this page.</p>;
-  return script === undefined ? <Start form={form} byAi={start !== undefined && form.idea === start.idea} onForm={setForm} onAsked={setNotice} />
+  return script === undefined ? <Start form={form} byAi={form.idea === aiIdea} onForm={setForm} onAsked={setNotice} />
     : <Editor key={script} id={script} notice={notice} onAgain={(s) => { setForm(formOf(s)); location.hash = '#/script-writer'; }} />;
 }
 

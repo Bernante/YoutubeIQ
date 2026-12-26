@@ -164,13 +164,15 @@ test('"More like this" starts from the idea and asks once', async (t) => {
 test('an idea or niche I type gives directions for it, with one search', async (t) => {
   const { list, ask, answer, searches } = await app(t);
   const spent = searches();
-  assert.equal((await ask({ own: NICHE, type: 'long' })).status, 202);
-  assert.equal(searches(), spent + 1);
+  const first = await ask({ own: NICHE, type: 'long' });
+  assert.deepEqual([first.status, searches()], [202, spent + 1]);
+  assert.equal((await ask({ own: NICHE, type: 'long' })).body.id, first.body.id, 'not asked twice while it waits');
+  assert.notEqual((await ask({ own: NICHE, type: 'short' })).body.id, first.body.id, 'Shorts are another question');
   const { data } = await answer((n) => [idea('Plain Stranger Tricks Every Teacher Can Use', [n('Plain Stranger number 1')])]);
   assert.deepEqual(data.sources[0], { n: 1, kind: 'typed', text: NICHE });
   assert.ok(data.sources.some((s) => s.kind === 'outlier' && s.timesUsualViews === 1), 'also those that did no better than usual');
   assert.deepEqual([data.count, data.type], [6, 'long']);
-  const [run] = (await list()).runs;
+  const run = (await list()).runs.at(-1)!;
   assert.deepEqual([run.kind, run.about], ['own', NICHE]);
   assert.deepEqual([run.ideas[0].sources.map((s) => s.kind), run.ideas[0].prediction, run.ideas[0].similar], [['typed', 'outlier'], 'medium', { count: 8, middle: 1 }]);
 });
@@ -202,6 +204,9 @@ test('the rules: what an idea may stand on', () => {
   const [kept] = from(idea('Agents at Work', [2, 2, 1], { why: 'It got 5x the views.', angle: `Like "${HIT}".` }));
   assert.deepEqual([kept.why, kept.angle, kept.sources.length], ['', '', 2], 'figures and titles of others are not kept');
   assert.ok(sameIdea('10 Claude Skills', 'Claude skill!') && !sameIdea('Claude Skills for Teachers', 'Claude Agents for Doctors'));
+  assert.ok(!sameIdea('What Is New in GPT 6?', 'What Is New in GPT 5?') && sameIdea('10 Claude Skills', '7 Claude Skills'));
+  assert.deepEqual(from(idea('I Saved $500 With Agents', [2]), idea('Agents That Work 3 Times Faster', [2])), [], 'an idea cannot know a result');
+  assert.equal(from(idea('Agents at Work', [2], { why: 'Claude 5 keeps coming up in searches.' }))[0].why, 'Claude 5 keeps coming up in searches.');
 });
 
 test('the prediction is a fixed rule on the scores of similar videos', () => {

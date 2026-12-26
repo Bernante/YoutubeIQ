@@ -562,7 +562,7 @@ Each is 1 to 3 short sentences, in the language the comment is written in, the w
     const liked = body.like == null ? undefined : await deps.ideas.find(body.like as number);
     if (body.like != null && !liked) throw new InputError('This idea is gone. Load the page again.');
     const kind: RunKind = own ? 'own' : liked ? 'like' : 'daily', about = own ?? liked?.title ?? null, type = liked?.type ?? (own ? typeOf(body) : undefined);
-    const open = await deps.ideas.openRun(kind, about);
+    const open = await deps.ideas.openRun(kind, about, type ?? null);
     if (open) return { ...open, notice: null };
 
     const mine = (await deps.channels.mine()).id, counted = await tracker.videos();
@@ -605,7 +605,7 @@ Each is 1 to 3 short sentences, in the language the comment is written in, the w
       schema: object({ ideas: list(object({
         title: line(IDEA_LENGTH), angle: line(300), why: line(200), phrase: line(60), type: { type: 'string', enum: ['long', 'short'] }, sources: list({ type: 'integer', minimum: 1 }, 0, 6), // one without any is left out, not the whole answer
       }), 0, count + SPARE_IDEAS) }),
-    }, askedBy, (id) => deps.ideas.keep(id, kind, about));
+    }, askedBy, (id) => deps.ideas.keep(id, kind, about, type ?? null));
     return { ...job, notice };
   }
 

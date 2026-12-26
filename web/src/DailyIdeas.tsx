@@ -9,6 +9,7 @@ import { AiJobStatus } from './AiJob.tsx';
 import { api, quotaChanged } from './api.ts';
 import { runTitle, similarText, sourceText } from './idea-text.ts';
 import { ideaLink } from './route.ts';
+import { Switch } from './TitleGenerator.tsx';
 import { ago } from './video.tsx';
 
 type List = Awaited<ReturnType<ReturnType<typeof createIdeas>['list']>>;
@@ -39,7 +40,7 @@ function Ideas() {
   }
   useEffect(() => { void load(); }, []);
   function open(next: IdeaState) {
-    if (next === tab) return;
+    if (next === current.current) return;
     current.current = next;
     show.current = PAGE;
     setTab(next);
@@ -65,10 +66,11 @@ function Ideas() {
       quotaChanged();
     }
   }
-  function mark(idea: Idea, to: IdeaState) {
+  /** `undo`: takes back what the notice says. */
+  function mark(idea: Idea, to: IdeaState, undo = false) {
     setMarking(true);
     setFailed(null);
-    api('POST', `${IDEAS}/${idea.id}`, { state: to }).then(() => { setMoved({ idea, to }); return load(); }).catch((e: Error) => setFailed(e.message)).finally(() => setMarking(false));
+    api('POST', `${IDEAS}/${idea.id}`, { state: to }).then(() => { setMoved(undo ? null : { idea, to }); return load(); }).catch((e: Error) => setFailed(e.message)).finally(() => setMarking(false));
   }
 
   const card = (idea: Idea) => <Card key={idea.id} idea={idea} busy={marking} asking={asking} onMark={(to) => mark(idea, to)} onLike={() => void ask({ like: idea.id })} />;
@@ -84,9 +86,7 @@ function Ideas() {
           <textarea rows={2} maxLength={MAX_OWN} value={own} onChange={(e) => setOwn(e.target.value)} placeholder="AI agents for teachers" />
         </label>
         <div className="titles-switches">
-          <div className="segmented" role="group" aria-label="Kind of video">
-            {([['long', 'Long-form'], ['short', 'Shorts']] as const).map(([key, label]) => <button key={key} type="button" className={type === key ? 'on' : ''} aria-pressed={type === key} onClick={() => setType(key)}>{label}</button>)}
-          </div>
+          <Switch label="Kind of video" value={type} options={[['long', 'Long-form'], ['short', 'Shorts']]} onChange={setType} />
           <button className="btn btn--primary" disabled={!typed || asking}><Sparkles size={16} aria-hidden /> {asking ? 'Asking…' : `Get up to ${ASKED_IDEAS} directions`}</button>
         </div>
         <p className="hint">Written by the AI, normally Claude on your laptop. Uses 1 of today's {SEARCH_LIMIT} searches and up to about 250 YouTube units, to see how videos on it do; free again within 24 hours.</p>
@@ -105,7 +105,7 @@ function Ideas() {
           <summary>How the view prediction works</summary>
           {PREDICTION_RULE.map((line) => <p key={line} className="hint">{line}</p>)}
         </details>
-        {moved && <p className="notice" role="status">{DONE[moved.to]}: “{moved.idea.title}” <button className="link-btn" disabled={marking} onClick={() => mark(moved.idea, moved.idea.state)}>Undo</button></p>}
+        {moved && <p className="notice" role="status">{DONE[moved.to]}: “{moved.idea.title}” <button className="link-btn" disabled={marking} onClick={() => mark(moved.idea, moved.idea.state, true)}>Undo</button></p>}
         {lost && <p className="notice notice--error" role="alert">Couldn't load your ideas: {lost} <button className="link-btn" onClick={() => void load()}>Try again</button></p>}
         {!list ? !lost && <span className="skeleton drawer-skeleton" aria-label="Loading" />
           : tab !== 'new' ? (

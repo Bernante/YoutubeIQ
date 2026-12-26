@@ -128,7 +128,7 @@ function Generator({ remix, start }: { remix?: string; start?: StartIdea }) {
   );
 }
 
-function Switch<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
+export function Switch<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (value: T) => void }) {
   return (
     <div className="segmented" role="group" aria-label={label}>
       {options.map(([key, text]) => <button key={key} type="button" className={value === key ? 'on' : ''} aria-pressed={value === key} onClick={() => onChange(key)}>{text}</button>)}
