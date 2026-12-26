@@ -132,6 +132,20 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
     return list.map((v) => ({ ...v, outlierScore: scores.get(v.id) ?? null }));
   }
 
+  /** `videos` with their tags. */
+  async function withTags<V extends { id: string; channelId: string }>(videos: V[]): Promise<(V & { tags: string[] })[]> {
+    const tags = new Map((await store.all<{ id: string; tags: string }>(`SELECT v.id, v.tags FROM videos v WHERE ${FOLLOWED}`, [myId()])).map((r) => [r.id, JSON.parse(r.tags) as string[]]));
+    return videos.map((v) => ({ ...v, tags: tags.get(v.id) ?? [] }));
+  }
+
+  /** What these videos gained between our first and last count of them (30 days at most), and the days between the two. */
+  async function gains(ids: string[]): Promise<Map<string, { views: number; days: number }>> {
+    if (!ids.length) return new Map();
+    const rows = await store.all<{ id: string; views: number; first: string; last: string }>(`SELECT video_id AS id, (max(views) - min(views))::float8 AS views, min(taken_at) AS first, max(taken_at) AS last
+      FROM video_snapshots WHERE video_id IN (SELECT jsonb_array_elements_text($1::text::jsonb)) GROUP BY video_id`, [JSON.stringify(ids)]);
+    return new Map(rows.map((r) => [r.id, { views: r.views, days: (Date.parse(r.last) - Date.parse(r.first)) / DAY }]));
+  }
+
   const followedIds = async () => new Set((await store.all<{ id: string }>(`SELECT v.id FROM videos v WHERE ${FOLLOWED}`, [myId()])).map((r) => r.id));
 
   /** `channelIds` and `since` narrow the list before it is cut to `limit`. */
@@ -167,7 +181,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
     return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => ({ tag, videos: count }));
   }
 
-  return { pollUploads, snapshotDue, videos, followedIds, listVideos, getVideo, viewChecks, channelTags };
+  return { pollUploads, snapshotDue, videos, withTags, gains, followedIds, listVideos, getVideo, viewChecks, channelTags };
 }
 
 export type Tracker = ReturnType<typeof createTracker>;

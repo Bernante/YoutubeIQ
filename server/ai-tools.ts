@@ -1,10 +1,14 @@
 import type { AiJobs, Schema, Shape } from './ai-jobs.ts';
+import { blueprintRules, KINDS, MAX_OWN as MAX_START, PRIVATE_KINDS, type Content, type Start } from './blueprint-text.ts';
+import { startKey, type Blueprints } from './blueprints.ts';
 import { InputError, type Channels } from './channels.ts';
+import { COMMENT_ID, NOT_SHOWN } from './comments.ts';
+import type { CreateHub } from './create-hub.ts';
 import type { ForYou } from './for-you.ts';
-import { ASKED_IDEAS, DAILY_IDEAS, ideaRules, ideasFrom, MAX_OWN, type IdeasAnswer, type IdeasData, type Part } from './idea-rules.ts';
+import { ASKED_IDEAS, DAILY_IDEAS, ideaRules, ideasFrom, madeUpFigure, MAX_OWN, type IdeasAnswer, type IdeasData, type Part } from './idea-rules.ts';
 import type { Ideas, RunKind } from './ideas.ts';
 import type { Keywords } from './keywords.ts';
-import type { MyChannel } from './my-channel.ts';
+import type { MyChannel, MyVideo } from './my-channel.ts';
 import type { OutlierSearch } from './outlier-search.ts';
 import { isYouTubePicture, NOT_YOUTUBES } from './pictures.ts';
 import { QuotaExceededError } from './quota.ts';
@@ -19,8 +23,8 @@ import type { TitleRuns } from './title-runs.ts';
 import { copying, scoreTitle, words, type TitleScore } from './title-score.ts';
 import { isShort, type Tracker } from './tracker.ts';
 import { clock, parseTranscript, type Line } from './transcript.ts';
-import { CHAPTER_SECONDS, MIN_CHAPTERS, tidyTags, writeDescription, type DescriptionParts } from './video-text.ts';
-import { YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
+import { addTags, CHAPTER_SECONDS, MIN_CHAPTERS, tidyTags, writeDescription, type DescriptionParts } from './video-text.ts';
+import { NoAccessError, YouTubeError, type VideoInfo, type YouTube } from './youtube.ts';
 
 const MAX_TITLE = 100; // YouTube's own limit
 const MAX_DRAFT = 500; // a title still being written may be too long
@@ -40,6 +44,8 @@ const MIN_TAGS = 10, MAX_TAGS = 30;
 const TALKING = 0.93; // of a script's time; the rest is pauses
 const FOLLOWED_VIDEOS = 20, VIDEOS_A_CHANNEL = 3, SEARCHED_VIDEOS = 30, MY_VIDEOS = 5, KEYWORDS = 10, MADE_TITLES = 50; // what ideas are made from
 const MAX_PARTS = 12, MAX_PART_TEXT = 6_000, MAX_FACTS = 150; // all parts together fit MAX_SCRIPT
+
+const BLUEPRINT_TITLES = 5, BLUEPRINT_OUTLIERS = 10;
 
 export type VideoType = 'long' | 'short';
 
@@ -98,6 +104,7 @@ const LABELS = {
   script: "youtubeIQ's own script, written by the AI.",
   'script-change': "youtubeIQ's own text, written by the AI.",
   ideas: "youtubeIQ's own ideas, written by the AI.",
+  blueprint: "youtubeIQ's own plan, written by the AI.",
 };
 
 type VideoData = { captions?: string; video?: { title: string; description: string; tags: string[] } };
@@ -121,6 +128,12 @@ type ChangeData = { change: Change; value?: string; part: string; from: number; 
 export type ScriptAnswer = { label: string; text: string };
 /** `part`: what stood there, at `from`; `text`: what the AI wrote for it. */
 export type ScriptChangeAnswer = { label: string; change: Change; value: string | null; part: string; from: number; text: string };
+
+type BlueprintData = TitleData & { angle?: string; question?: string; topic?: string };
+type BlueprintParts = {
+  titles: { title: string; why: string }[]; hook: string; outline: { part: string; points: string[] }[]; description: Omit<DescriptionParts, 'hashtags'>; hashtags: string[]; tags: string[];
+  thumbnail: { scene: string; words: string };
+};
 
 /** What of the video the AI was given. */
 function basedOn({ captions, video }: VideoData): string[] {
@@ -168,6 +181,36 @@ function chapterList(found: { at: number; title: string }[], { lines, seconds }:
   return chapters.length >= MIN_CHAPTERS ? chapters : [];
 }
 
+/** The AI's parts of a description, cleaned, and what it is about. */
+function descriptionParts(answer: DescriptionParts, about: VideoData): DescriptionParts {
+  const line = (key: 'hook' | 'about' | 'heading' | 'closing' | 'ask') => plain(answer[key]);
+  return {
+    hook: line('hook'), about: line('about'), heading: line('heading'), moments: answer.moments.map(plain).filter(Boolean),
+    closing: line('closing'), ask: line('ask'), hashtags: threeHashtags(answer.hashtags, about),
+  };
+}
+const plainTags = (tags: string[]) => tidyTags(tags.map((t) => t.replace(/^\s*#/, '').replace(/[<>,"]/g, ' ')));
+
+/**
+ * The AI's plan as my own text. It is kept for good, so sentences with somebody's whole title are left out, and so are those with
+ * money, percentages or "times" that nothing of mine says: the video doesn't exist yet.
+ */
+function blueprintFrom(answer: BlueprintParts, data: BlueprintData): Content {
+  const mine = [data.idea, data.angle, data.phrase, data.topic, ...data.avoid].filter((x) => x !== undefined);
+  const others = [...data.outlierTitles, ...(data.referenceTitles ?? []), ...(data.remix ? [data.remix] : [])].map((x) => x.title);
+  const copied = copying(others, mine), figure = madeUpFigure(mine.join('\n'));
+  const clean = (text: string) => text.split(/(?<=[.!?])\s+/).filter((s) => !copied(s) && !figure(s)).join(' ').trim();
+  const titles = titleIdeas(answer.titles.filter((t) => !figure(t.title)), data).map((t) => t.title), tags = addTags([], plainTags(answer.tags));
+  const { hook, about, heading, moments, closing, ask } = answer.description;
+  const parts = descriptionParts({ hook: clean(hook), about: clean(about), heading, moments: moments.map(clean), closing: clean(closing), ask: clean(ask), hashtags: answer.hashtags }, { video: { title: titles[0] ?? '', description: '', tags } });
+  const words = clean(answer.thumbnail.words);
+  return {
+    title: titles[0] ?? '', titles, hook: clean(answer.hook), tags,
+    outline: answer.outline.map(({ part, points }) => [clean(part), ...points.map(clean).filter(Boolean).map((p) => `- ${p}`)]).filter(([part]) => part).map((lines, i) => `${i + 1}. ${lines.join('\n')}`).join('\n\n'),
+    description: writeDescription(parts, ''), thumbnail: [clean(answer.thumbnail.scene), words && `Words on it: ${words}`].filter(Boolean).join('\n'),
+  };
+}
+
 /** What the page gets of each tool's answer. */
 export const SHAPES: Record<keyof typeof LABELS, Shape> = {
   'title-score': (answer, { title, phrase }) => ({ label: LABELS['title-score'], title, ...scoreTitle(title, phrase), ...answer }),
@@ -180,15 +223,11 @@ export const SHAPES: Record<keyof typeof LABELS, Shape> = {
     return { label: LABELS.titles, title: data.title, ...advice, titles, basedOn: basedOn(data), notice: titles.length < data.count ? 'There are fewer ideas than asked: copies of titles that exist already were left out.' : null };
   },
   description: (answer: DescriptionParts, data: VideoData): DescriptionAnswer => {
-    const line = (key: 'hook' | 'about' | 'heading' | 'closing' | 'ask') => plain(answer[key]);
-    const parts = {
-      hook: line('hook'), about: line('about'), heading: line('heading'), moments: answer.moments.map(plain).filter(Boolean),
-      closing: line('closing'), ask: line('ask'), hashtags: threeHashtags(answer.hashtags, data),
-    };
+    const parts = descriptionParts(answer, data);
     return { label: LABELS.description, ...parts, text: writeDescription(parts, data.video!.description), basedOn: basedOn(data) };
   },
   tags: (answer: { tags: string[] }, data: VideoData): TagsAnswer => ({
-    label: LABELS.tags, tags: tidyTags(answer.tags.map((t) => t.replace(/^\s*#/, '').replace(/[<>,"]/g, ' '))), basedOn: basedOn(data),
+    label: LABELS.tags, tags: plainTags(answer.tags), basedOn: basedOn(data),
   }),
   chapters: (answer, data): ChaptersAnswer => {
     const chapters = chapterList(answer.chapters, data);
@@ -207,6 +246,7 @@ export const SHAPES: Record<keyof typeof LABELS, Shape> = {
     label: LABELS['script-change'], change, value: value ?? null, part, from, text: markText(text, facts, { sources: `${idea}\n${sources}\n${checkedText(script.text)}`, reference: '' }),
   }),
   ideas: ({ ideas }, data: IdeasData): IdeasAnswer => ({ label: LABELS.ideas, ideas: ideasFrom(ideas, data) }),
+  blueprint: blueprintFrom,
 };
 
 /** What the AI is told for title ideas. The arguments only say which parts the data has: none of their text goes in here. */
@@ -236,7 +276,7 @@ function titleRules(has: { count: number; video?: object; remix?: object; idea?:
 }
 
 /** The AI tools: each takes the request and puts a question in the queue. Nothing here writes to YouTube. */
-export function createAiTools(deps: { ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; ideas: Ideas; forYou: ForYou; youtube: YouTube; channels: Channels; myChannel: MyChannel; outlierSearch: OutlierSearch; tracker: Tracker; keywords: Keywords }) {
+export function createAiTools(deps: { ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; ideas: Ideas; blueprints: Blueprints; hub: CreateHub; forYou: ForYou; youtube: YouTube; channels: Channels; myChannel: MyChannel; outlierSearch: OutlierSearch; tracker: Tracker; keywords: Keywords }) {
   const { ai, youtube, tracker } = deps;
 
   /** The video the request is about (1 unit); undefined when it names none. */
@@ -286,8 +326,8 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
   }
 
   /** My videos with the most views among the 50 newest (2 or 3 units), of the same type when there are enough. */
-  async function myBest(type: VideoType) {
-    const { videos } = await deps.myChannel.publicVideos();
+  const myBest = async (type: VideoType) => bestOf((await deps.myChannel.publicVideos()).videos, type);
+  function bestOf(videos: MyVideo[], type: VideoType) {
     const same = videos.filter((v) => v.type === type);
     return (same.length >= 3 ? same : videos).sort((a, b) => b.views - a.views).slice(0, BEST_TITLES).map(({ title, views }) => ({ title, views }));
   }
@@ -609,5 +649,79 @@ Each is 1 to 3 short sentences, in the language the comment is written in, the w
     return { ...job, notice };
   }
 
-  return { ideas, script, 'script-change': scriptChange, 'title-score': titleScore, 'thumbnail-score': thumbnailScore, titles, description, tags, chapters, 'comment-replies': commentReplies };
+  type Subject = { about: string; sourceId?: string; type?: VideoType; data: Partial<BlueprintData> & { under?: string } };
+  /** What a blueprint is about, read anew on the server where it came from YouTube. */
+  async function subjectOf({ kind, id, text: given }: Start): Promise<Subject> {
+    const gone = (what: string) => new InputError(`This ${what} is gone. Load the page again.`);
+    if ((kind === 'search-term' || kind === 'traffic') && !await deps.hub.connected()) throw new NoAccessError('Your channel is not connected to Google any more. Connect it in Channel Settings.');
+    if (kind === 'idea') {
+      const idea = /^\d{1,15}$/.test(id ?? '') ? await deps.ideas.find(Number(id)) : undefined;
+      if (!idea) throw gone('idea');
+      return { about: idea.title, sourceId: id, type: idea.type, data: { idea: idea.title, angle: idea.angle, phrase: idea.phrase } };
+    }
+    if (kind === 'video' || kind === 'traffic') {
+      const video = await videoOf({ video: id });
+      if (!video) throw gone('video');
+      return { about: video.title, sourceId: video.id, type: typeOf({}, video), data: { remix: { title: video.title, description: video.description.slice(0, 1000), tags: video.tags } as { title: string } } };
+    }
+    if (kind === 'question') {
+      if (!COMMENT_ID.test(id ?? '')) throw gone('comment');
+      const { got: [thread] } = await deps.myChannel.asMe((me) => me.getThreads([id!])).catch((err) => {
+        if (err instanceof YouTubeError && NOT_SHOWN.test(err.reason ?? '')) throw new VideoNotFoundError('YouTube does not show this comment any more.');
+        throw err;
+      });
+      const mine = (await deps.channels.mine()).id;
+      if (!thread || thread.on !== mine) throw gone('comment');
+      return { about: thread.text.slice(0, MAX_START), sourceId: id, data: { question: thread.text.slice(0, MAX_START), under: (await tracker.videos(mine)).find((v) => v.id === thread.videoId)?.title } };
+    }
+    if (kind === 'topic') {
+      const { topics } = await deps.forYou.topics(), used = await deps.blueprints.byStart();
+      if (!topics.length) throw new InputError('You have no topics yet: pick some on Research > Keywords > For you.');
+      const topic = topics.map((t) => ({ t, last: used.get(startKey({ kind, text: t })) ?? 0 })).sort((a, b) => a.last - b.last)[0].t; // the one it was about longest ago
+      return { about: topic, data: { topic } };
+    }
+    if (!given) throw new InputError(kind === 'own' ? 'Type an idea.' : 'text is missing');
+    if (kind === 'own') return { about: given, data: { idea: given } };
+    if (kind === 'gap') {
+      const gap = await deps.hub.gap(given);
+      if (!gap) throw gone('topic');
+      return { about: given, data: { topic: given, referenceTitles: gap.videos.slice(0, BLUEPRINT_OUTLIERS).map((v) => ({ title: v.title })) } };
+    }
+    return { about: given, data: { phrase: given } };
+  }
+
+  /**
+   * The plan of one video from one of the starts on Create (server/blueprint-text.ts), without a YouTube search. The one I have of the
+   * same start is opened instead of asking twice; `topic` and my own words make a new one, but not while the last one waits.
+   */
+  async function blueprint(body: Body, askedBy: string | null): Promise<{ blueprint: number }> {
+    const kind = KINDS.find((k) => k === body.kind), start: Start = { kind: kind!, id: text(body, 'id', 100), text: text(body, 'text', MAX_START) };
+    if (!kind) throw new InputError(`kind must be one of ${KINDS.join(', ')}`);
+    const said = body.type === undefined ? undefined : typeOf(body);
+    const had = kind === 'topic' ? undefined : (await deps.blueprints.byStart()).get(startKey(start)), old = had && await deps.blueprints.read(had);
+    if (old && (kind !== 'own' || (!old.content && old.type === (said ?? old.type)))) return { blueprint: old.id };
+
+    const { about, sourceId, type: usual, data } = await subjectOf(start);
+    const { videos } = await deps.myChannel.publicVideos();
+    const type = said ?? usual ?? (videos.filter((v) => v.type === 'short').length > videos.length / 2 ? 'short' : 'long');
+    const { titles: outlierTitles } = await outliers(undefined, undefined, type);
+    let id = 0;
+    await ai.add('blueprint', {
+      instructions: blueprintRules({ kind, type, titles: BLUEPRINT_TITLES + SPARE_IDEAS }),
+      data: {
+        ...data, type, count: BLUEPRINT_TITLES, myBestTitles: bestOf(videos, type), outlierTitles: outlierTitles.slice(0, BLUEPRINT_OUTLIERS),
+        avoid: [...videos.map((v) => v.title), ...await deps.blueprints.titles()],
+      } satisfies BlueprintData & { type: VideoType },
+      schema: object({
+        titles: list(object({ title: line(IDEA_LENGTH), why: line(200) }), BLUEPRINT_TITLES, BLUEPRINT_TITLES + SPARE_IDEAS), hook: line(800),
+        outline: list(object({ part: line(100), points: list(line(300), 1, 5) }), 2, 10),
+        description: object({ hook: line(300), about: line(800), heading: line(60), moments: list(line(150), 0, 8), closing: { type: 'string', maxLength: 200 }, ask: line(200) }),
+        hashtags: list(line(40), HASHTAGS, 8), tags: list(line(100), MIN_TAGS, MAX_TAGS), thumbnail: object({ scene: line(500), words: { type: 'string', maxLength: 60 } }),
+      }),
+      ...(PRIVATE_KINDS.includes(kind) && await deps.hub.connected() ? { private: true as const } : {}),
+    }, askedBy, async (jobId) => { id = await deps.blueprints.keep(jobId, { kind, sourceId: sourceId ?? null, about, type }); });
+    return { blueprint: id };
+  }
+
+  return { ideas, blueprint, script, 'script-change': scriptChange, 'title-score': titleScore, 'thumbnail-score': thumbnailScore, titles, description, tags, chapters, 'comment-replies': commentReplies };
 }

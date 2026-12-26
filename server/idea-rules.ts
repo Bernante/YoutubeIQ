@@ -72,6 +72,9 @@ export const scoredOf = (given: Given[]): Scored[] => given.flatMap((s) => ('id'
 /** Money, a percentage, or how many times or views: nothing an idea can know. */
 const FIGURE = /[$€£₱]\s*\d|\d[\d.,]*\s*(?:%|(?:x|times|percent|(?:[km]\s*)?views|dollars)\b)/i;
 
+/** Says of a text whether it has such a figure that isn't in what I `said`. */
+export const madeUpFigure = (said: string) => (text: string) => FIGURE.test(text) && !said.includes(FIGURE.exec(text)![0]);
+
 /**
  * The AI's ideas that stand on something: each names sources it was really given, and is no copy of somebody's title, no repeat of a
  * video of mine and none of an earlier or dismissed idea. What I typed, or the idea I liked, is always a source.
@@ -80,7 +83,7 @@ export function ideasFrom(found: (Omit<IdeaDraft, 'sources'> & { sources: number
   const start = data.sources.filter((s) => s.kind === 'typed' || s.kind === 'liked').map((s) => s.n);
   const others = data.sources.flatMap((s) => (s.kind === 'outlier' ? s.title : []));
   const mine = data.sources.flatMap((s) => ('text' in s ? s.text : [])), copied = copying(others, mine);
-  const said = mine.concat(data.myVideos).join('\n'), figure = (text: string) => FIGURE.test(text) && !said.includes(FIGURE.exec(text)![0]);
+  const figure = madeUpFigure(mine.concat(data.myVideos).join('\n'));
   const known = [...others, ...data.sources.flatMap((s) => (s.kind === 'my-video' ? s.title : s.kind === 'liked' ? s.text : [])), ...data.myVideos, ...data.earlier, ...data.dismissed, ...data.saved];
   const ideas: IdeaDraft[] = [];
   for (const { sources, ...idea } of found) {

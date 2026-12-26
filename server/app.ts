@@ -9,11 +9,13 @@ import { createAlerts, createTelegram } from './alerts.ts';
 import { createAnalytics } from './analytics.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
 import { createAuth, type User } from './auth.ts';
+import { createBlueprints } from './blueprints.ts';
 import { createBreakout } from './breakout.ts';
 import { createChannelAudit } from './channel-audit.ts';
 import { createComments } from './comments.ts';
 import { createCompetitors } from './competitors.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
+import { createHub } from './create-hub.ts';
 import { toCsv } from './csv.ts';
 import { createDrafts } from './drafts.ts';
 import { createFeed } from './feed.ts';
@@ -207,14 +209,16 @@ export function createApp(deps: AppDeps) {
   const scripts = createScripts({ store, ai, now: deps.now });
   const ideas = createIdeas({ store, ai, tracker, now: deps.now });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, channels });
-  const aiTools = createAiTools({ ai, titleRuns, scripts, ideas, forYou, youtube, channels, myChannel, outlierSearch, tracker, keywords });
   const competitors = createCompetitors({ store, channels, topics: forYou.topics });
   const videoHistory = createVideoHistory({ tracker, looks });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
+  const blueprints = createBlueprints({ store, ai, now: deps.now });
+  const hub = createHub({ ideas, rising, tracker, myChannel, analytics, channels, forYou, blueprints, now: deps.now });
+  const aiTools = createAiTools({ ai, titleRuns, scripts, ideas, blueprints, hub, forYou, youtube, channels, myChannel, outlierSearch, tracker, keywords });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
-    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, telegram, now: deps.now,
+    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -228,7 +232,7 @@ export function createApp(deps: AppDeps) {
 
   /** What only a channel's connection gave goes with it. */
   async function forgetPrivate(tx: Queries, channelId: string) {
-    for (const part of [ai, videoEditor, drafts, feed]) await part.forgetPrivate(tx, channelId);
+    for (const part of [ai, blueprints, videoEditor, drafts, feed]) await part.forgetPrivate(tx, channelId);
   }
   /** A channel somebody just connected has something to show at once: its videos and their counts, then its topics and ideas. */
   const connected = (who: Account) => actAs(who, async () => {
@@ -284,6 +288,18 @@ export function createApp(deps: AppDeps) {
       if (!(await ideas.mark(Number(idea[1]), await readJson(req)))) return notFound(res);
       res.writeHead(204).end();
       return;
+    }
+    if (req.method === 'GET' && path === '/api/ai/create') return sendJson(res, 200, await hub.read());
+    if (req.method === 'GET' && path === '/api/ai/blueprints') return sendJson(res, 200, await blueprints.list(url.searchParams));
+    const blueprint = path.match(/^\/api\/ai\/blueprints\/(\d{1,15})$/);
+    if (blueprint) {
+      const id = Number(blueprint[1]);
+      if (req.method === 'DELETE' && await blueprints.remove(id)) {
+        res.writeHead(204).end();
+        return;
+      }
+      const found = req.method === 'GET' ? await blueprints.read(id) : req.method === 'POST' ? await blueprints.save(id, await readJson(req, MAX_AI_BODY)) : null;
+      return found ? sendJson(res, 200, found) : notFound(res);
     }
     if (req.method === 'GET' && path === '/api/ai/scripts') return sendJson(res, 200, await scripts.list(url.searchParams));
     const script = path.match(/^\/api\/ai\/scripts\/(\d{1,15})(?:\/(change|versions)(?:\/(\d{1,9}))?)?$/);
@@ -373,7 +389,7 @@ export function createApp(deps: AppDeps) {
     const changed = req.method === 'GET' && path.match(/^\/api\/videos\/([\w-]{11})\/changes$/);
     if (changed) return sendJson(res, 200, await videoHistory.changes(changed[1]));
     const aboutMe = req.method === 'GET' && path.match(/^\/api\/my-channel\/(analytics|traffic|video-numbers|curve|videos|comments|audience)$/);
-    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as Exclude<keyof typeof myChannel, 'transcript' | 'publicVideos' | 'allVideos' | 'forEdit' | 'asMe'>](url.searchParams));
+    if (aboutMe) return sendJson(res, 200, await myChannel[aboutMe[1] as Exclude<keyof typeof myChannel, 'transcript' | 'trafficVideos' | 'publicVideos' | 'allVideos' | 'forEdit' | 'asMe'>](url.searchParams));
     if (req.method === 'GET' && path === '/api/optimize/videos') return sendJson(res, 200, await optimize.list());
     if (req.method === 'POST' && path === '/api/optimize/videos/refresh') return sendJson(res, 200, await optimize.refresh());
     const movedVideo = req.method === 'POST' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/type$/);

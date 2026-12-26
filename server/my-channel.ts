@@ -144,6 +144,23 @@ export function createMyChannel(deps: {
     };
   }
 
+  /**
+   * Videos of others next to which people picked one of mine in the last 28 days, most views first: YouTube names 25 at most. 1 unit
+   * more for their titles; kept for a day. Throws NoAccessError without a connection.
+   */
+  const trafficVideos = () => deps.searches.once(privateKey('traffic-videos'), async () => {
+    const answer = await deps.analytics.report({
+      ...lastDays(28), metrics: ['views'], dimensions: ['insightTrafficSourceDetail'], filters: 'insightTrafficSourceType==RELATED_VIDEO', sort: '-views', maxResults: 25,
+    });
+    if (!answer.connected) throw new NoAccessError();
+    const sent = new Map(table(answer.report).map((r) => [String(r.insightTrafficSourceDetail), Number(r.views)])), mine = (await deps.channels.mine()).id;
+    const videos = sent.size ? await deps.youtube.getVideos([...sent.keys()]) : [];
+    return {
+      videos: videos.filter((v) => v.channelId !== mine).map((v) => ({ id: v.id, title: v.title, channelTitle: v.channelTitle, thumbnail: v.thumbnail, sent: sent.get(v.id) ?? 0 })).sort((a, b) => b.sent - a.sent),
+      updatedAt: deps.now().toISOString(),
+    };
+  });
+
   /** Every video watched in the last 7, 28 or 90 days with its own numbers, most views first (YouTube gives 200 at most). */
   async function videoNumbers(q: URLSearchParams) {
     const answer = await deps.analytics.report({
@@ -303,7 +320,7 @@ export function createMyChannel(deps: {
     return { ...got, missing };
   }
 
-  return { analytics, traffic, 'video-numbers': videoNumbers, curve, videos, publicVideos, allVideos, comments, audience, transcript, forEdit, asMe };
+  return { analytics, traffic, trafficVideos, 'video-numbers': videoNumbers, curve, videos, publicVideos, allVideos, comments, audience, transcript, forEdit, asMe };
 }
 
 export type MyChannel = ReturnType<typeof createMyChannel>;
