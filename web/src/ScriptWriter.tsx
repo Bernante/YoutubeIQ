@@ -235,8 +235,11 @@ function Editor({ id, notice, onAgain }: { id: number; notice: string | null; on
     void load();
     const stay = (e: BeforeUnloadEvent) => { if (isDirty.current) e.preventDefault(); };
     addEventListener('beforeunload', stay);
+    // The browser's own event: React's onSelect misses the handles a phone selects with.
+    const pick = () => { const a = area.current; if (a && document.activeElement === a) setPicked([a.selectionStart, a.selectionEnd]); };
+    document.addEventListener('selectionchange', pick);
     leaving.allowed = () => !isDirty.current || confirm('Leave without saving? Your changes to this script are lost.');
-    return () => { removeEventListener('beforeunload', stay); leaving.allowed = null; };
+    return () => { removeEventListener('beforeunload', stay); document.removeEventListener('selectionchange', pick); leaving.allowed = null; };
   }, []);
 
   async function attempt(work: () => Promise<void>) {
@@ -302,8 +305,7 @@ function Editor({ id, notice, onAgain }: { id: number; notice: string | null; on
             {script.change && <ChangeResult key={script.change.id} change={script.change} text={text} busy={busy} onEnd={load} onDrop={drop}
               onUse={(next, { change, value }) => attempt(() => save(next, change, value ?? ''))} />}
             <textarea ref={area} aria-label="Script" rows={24} value={text} readOnly={busy} maxLength={MAX_SCRIPT}
-              onChange={(e) => { setText(e.target.value); setPicked([e.target.selectionStart, e.target.selectionEnd]); }}
-              onSelect={(e) => setPicked([e.currentTarget.selectionStart, e.currentTarget.selectionEnd])} />
+              onChange={(e) => { setText(e.target.value); setPicked([e.target.selectionStart, e.target.selectionEnd]); }} />
             <div className="script-row">
               <button className="btn btn--primary" disabled={!dirty || busy || !text.trim()} onClick={() => attempt(() => save(text, 'edited'))}>Save as a new version</button>
               <button className="btn btn--ghost" disabled={!dirty || busy} onClick={() => replace(base.text)}>Undo my changes</button>
