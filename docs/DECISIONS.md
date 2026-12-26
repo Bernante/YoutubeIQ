@@ -160,6 +160,14 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Tags get no score by themselves,** because a score costs a search. Known ones are used, the owner decides about the rest on Research.
    - **Risk words are our own list, not YouTube's:** YouTube publishes rules on subjects, no words. The note says so, gives the reason, and never blocks publishing.
 
+51. **Title Generator (2026-12-26, ai-tools 04, adds to #33, #35 and #49):**
+   - **History is kept for good, the question is not.** The question holds other people's titles and view counts, so it goes after 30 days (#7, #33). Before that, what is mine is copied into its own table: what I typed and picked, the titles made for me, my favourites. Of a remixed video only its ID stays; its title goes after 30 days too. A reason that quotes an example is left out. A run that was never answered goes with its question.
+   - **Runs belong to the channel** (#48). Ideas for one of my videos (#49) are no run: they stay in the video's drawer.
+   - **Favourites steer only the next run about the same idea or video,** so one subject never leaks into another.
+   - **Reference channels are followed ones,** at most 5, and only titles with at least twice the channel's usual views count as examples. A channel without any is named, not filled up with ordinary titles.
+   - **Copies are dropped by our code:** the same title, or one with a whole example of 4 words or more in it. My own idea and search phrase are never a copy.
+   - **Remix reads the video like any stranger** (public access only), so nothing private can get into the history. Its maker's results, money and tests are not mine to claim: the AI is told to leave them out, and the page asks to read a title before using it.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

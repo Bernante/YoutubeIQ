@@ -40,7 +40,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 22 | Your channel | [Comments inbox](your-channel/issues/13-comments-inbox.md) | done |
 | 23 | AI tools | [AI titles for my videos](ai-tools/issues/02-ai-titles-for-my-videos.md) | done |
 | 24 | AI tools | [AI descriptions, tags, chapters and risk words](ai-tools/issues/03-ai-descriptions-tags-chapters-and-risk-words.md) | done |
-| 25 | AI tools | [Title Generator page](ai-tools/issues/04-title-generator-page.md) | to do |
+| 25 | AI tools | [Title Generator page](ai-tools/issues/04-title-generator-page.md) | done |
 | 26 | AI tools | [Script Writer](ai-tools/issues/05-script-writer.md) | to do |
 | 27 | AI tools | [Daily Ideas](ai-tools/issues/06-daily-ideas.md) | to do |
 | 28 | AI tools | [Create hub](ai-tools/issues/07-create-hub.md) | to do |

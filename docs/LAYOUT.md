@@ -126,7 +126,7 @@ Thresholds read from the badges shown (2.2-3.5 blue, 5.1-5.3 purple, 13-86 red);
 - Top row: **video player 420 x 236** (radius 8) on the left; **2 x 2 stat tiles 140 x 109** on the right (raised `#242733`, radius 8, padding 16): Outlier Score, Views, Views Per Hour, Engagement; value 18 / 660, label 14 / 660 muted.
 - Under: title 18 / 660; meta (views • age, 14 muted); channel row: avatar 24, name 14 / 660, two pills 28 px ("31K subscribers", "1,079 avg views").
 - "Quick Actions" (18 / 600): **3 x 2 grid of tiles 240 x 123** (raised, radius 8, padding 16): Open in YouTube, Remix title, Remix thumbnail, Find similar titles, Find similar thumbnails, Add as competitor.
-- Ours: same window; keep our **views-over-time chart** as an extra row under the stat tiles (vidIQ has none here). Remix buttons = "coming soon" until the AI tickets.
+- Ours: same window; keep our **views-over-time chart** as an extra row under the stat tiles (vidIQ has none here). Remix title opens the Title Generator (ai-tools 04); Remix thumbnail = "coming soon" until thumbnails-video.
 
 ### 5h. Filter popovers and loading
 

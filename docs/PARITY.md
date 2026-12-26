@@ -85,7 +85,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Generate canvas | Own data | ai-tools 07 |
 | Create (daily idea hub) | Own data | ai-tools 07 |
 | Blueprints | Own data | ai-tools 07 |
-| AI Title Generator | Own data | titles: own-data 05 (`/api/ai/titles`); page: ai-tools 04 |
+| AI Title Generator | Own data | built (ai-tools 04): More tools > Title Generator: an idea, a script or a video to remix, Long-form or Shorts, up to 5 followed channels for style, 10 titles a run with our score, favourites that steer the next run, copy, send to a draft, and a history of every run |
 | Script Writer | Own data | AI: own-data 04; page: ai-tools 05 |
 | Clips | Own data | thumbnails-video 06 |
 | Custom captions | Same | thumbnails-video 07 |
@@ -216,7 +216,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-52 vidIQ items in YouTube Create menu | Same | extension-youtube 08 |
 | YT-53 'Generate video' in YouTube Create menu | Own data | thumbnails-video 06 |
 | YT-55 Daily Ideas | Own data | ai-tools 06 |
-| YT-65 Remix Video modal (title ideas) + card Remix button | Own data | ai-tools 04 |
+| YT-65 Remix Video modal (title ideas) + card Remix button | Own data | built in the app (ai-tools 04): "Remix title" on Research's video cards and in Video Details opens the Title Generator with that video; the button on youtube.com itself: extension-youtube 12 |
 | YT-80 Onboarding tour / checklist (YouTube) | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only) |
 | YT-81 Logged-out teasers | Same | extension-youtube 18 (needs a signed-out browser) |
 | YT-82 Experience feedback / store rating prompt | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only) |
