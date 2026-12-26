@@ -36,17 +36,17 @@ const REPLIES = 3;
 const HASHTAGS = 3;
 const MIN_TAGS = 10, MAX_TAGS = 30;
 const TALKING = 0.93; // of a script's time; the rest is pauses
-const MAX_PARTS = 14, MAX_FACTS = 150;
+const MAX_PARTS = 12, MAX_PART_TEXT = 6_000, MAX_FACTS = 150; // all parts together fit MAX_SCRIPT
 
 export type VideoType = 'long' | 'short';
 
 type Body = Record<string, unknown>;
 
 /** A text field of the request, trimmed; undefined when it is missing or empty. */
-function text(body: Body, key: string, max: number): string | undefined {
+export function text(body: Body, key: string, max: number): string | undefined {
   const value = body[key] ?? '';
   if (typeof value !== 'string') throw new InputError(`${key} must be text`);
-  if (value.length > max) throw new InputError(`${key} is too long (at most ${max} characters)`);
+  if (value.trim().length > max) throw new InputError(`${key} is too long (at most ${max} characters)`);
   return value.trim() || undefined;
 }
 
@@ -495,6 +495,7 @@ Each is 1 to 3 short sentences, in the language the comment is written in, the w
     }, askedBy);
   }
 
+  const styleData = (style?: { tone: string; examples: string }) => style && { tone: style.tone || undefined, examples: style.examples || undefined };
   const FACTS = list(object({ n: { type: 'integer', minimum: 1 }, quote: { type: 'string', maxLength: 500 } }), 0, MAX_FACTS);
 
   /**
@@ -517,10 +518,10 @@ Each is 1 to 3 short sentences, in the language the comment is written in, the w
     const job = await ai.add('script', {
       instructions: scriptRules({ type, words: Math.round(seconds / 60 * WORDS_A_MINUTE * TALKING), tone, style, reference: reference && { transcript } }),
       data: {
-        idea, sources, type, seconds, tone, style: style && { tone: style.tone || undefined, examples: style.examples || undefined },
+        idea, sources, type, seconds, tone, style: styleData(style),
         reference: reference && { title: reference.title, description: reference.description.slice(0, 1000), seconds: reference.durationSec, transcript }, mine: mine || undefined,
       },
-      schema: object({ parts: list(object({ name: line(60), text: line(10_000) }), 1, MAX_PARTS), facts: FACTS }),
+      schema: object({ parts: list(object({ name: line(60), text: line(MAX_PART_TEXT) }), 1, MAX_PARTS), facts: FACTS }),
       ...marked,
     }, askedBy, async (jobId) => {
       id = await deps.scripts.keep(jobId, { idea, sources: sources ?? '', type, seconds, tone: tone ?? '', profileId: style?.id ?? null, reference: reference ? { id: reference.id, title: reference.title } : null });
@@ -539,12 +540,12 @@ Each is 1 to 3 short sentences, in the language the comment is written in, the w
     if (!script.text.includes(part)) throw new InputError('This part is not in the script as it is saved now. Load the page again.');
     if (script.change && script.change.state !== 'failed') throw new InputError('Another change of this script is still open. Use it or drop it first.');
     const profile = script.profileId === null ? undefined : await deps.scripts.profile(script.profileId), tone = script.tone || undefined;
-    const style = profile && { tone: profile.tone || undefined, examples: profile.examples || undefined };
+    const style = styleData(profile);
     return ai.add('script-change', {
       instructions: changeRules(change, { tone, style }),
       data: { change, value, part, from, tone, style, idea: script.idea, sources: script.sources || undefined, script: { id: String(script.id), text: script.text } },
-      schema: object({ text: line(10_000), facts: FACTS }),
-    }, askedBy, (jobId) => deps.scripts.noteChange(script.id, jobId));
+      schema: object({ text: line(MAX_PART_TEXT), facts: FACTS }),
+    }, askedBy, (jobId) => deps.scripts.noteChange(script.id, jobId, script.change?.id ?? null));
   }
 
   return { script, 'script-change': scriptChange, 'title-score': titleScore, 'thumbnail-score': thumbnailScore, titles, description, tags, chapters, 'comment-replies': commentReplies };

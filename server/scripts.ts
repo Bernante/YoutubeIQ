@@ -1,6 +1,6 @@
 import { myChannel, myId } from './accounts.ts';
 import type { AiJobs, JobView, Question } from './ai-jobs.ts';
-import { SHAPES, type ScriptAnswer, type VideoType } from './ai-tools.ts';
+import { SHAPES, text as given, type ScriptAnswer, type VideoType } from './ai-tools.ts';
 import { InputError } from './channels.ts';
 import { CHANGES, MAX_EXAMPLES, MAX_SCRIPT, MAX_STYLE } from './script-text.ts';
 import type { Store } from './store.ts';
@@ -23,13 +23,8 @@ type Row = {
   reference_id: string | null; reference_title: string | null; change_job_id: number | null; made_at: string;
 };
 
-/** A text field of the request, trimmed. */
-function field(body: Record<string, unknown>, key: string, max: number): string {
-  const value = body[key] ?? '';
-  if (typeof value !== 'string') throw new InputError(`${key} must be text`);
-  if (value.trim().length > max) throw new InputError(`${key} is too long (at most ${max.toLocaleString('en-US')} characters)`);
-  return value.trim();
-}
+/** A text field of the request, trimmed; empty when it is missing. */
+const field = (body: Record<string, unknown>, key: string, max: number) => given(body, key, max) ?? '';
 
 /** My scripts with all their versions, and my style profiles. */
 export function createScripts(deps: { store: Store; ai: AiJobs; now: () => Date }) {
@@ -116,7 +111,13 @@ export function createScripts(deps: { store: Store; ai: AiJobs; now: () => Date 
     return true;
   }
 
-  const noteChange = (id: number, jobId: number) => store.run('UPDATE scripts SET change_job_id = $1 WHERE id = $2 AND channel_id = $3', [jobId, id, myId()]);
+  /** Notes the change just asked for, in the place of `before`, a failed one. Of two windows that ask at once only the first gets it. */
+  async function noteChange(id: number, jobId: number, before: number | null) {
+    if (await store.run(`UPDATE scripts s SET change_job_id = $1 WHERE id = $2 AND channel_id = $3
+      AND (change_job_id = $4 OR change_job_id IS NULL OR NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.id = s.change_job_id))`, [jobId, id, myId(), before])) return;
+    await store.run('DELETE FROM ai_jobs WHERE id = $1', [jobId]);
+    throw new InputError('Another change of this script is still open. Use it or drop it first.');
+  }
 
   /** Deletes a script with its versions and questions. False: I have no such script. */
   async function remove(id: number): Promise<boolean> {

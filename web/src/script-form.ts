@@ -22,10 +22,10 @@ export function versionText({ how, detail }: Pick<Version, 'how' | 'detail'>): s
 export const AGENT_DESK: Omit<StyleProfile, 'id'> = {
   name: 'Agent Desk',
   tone: `A calm, sure teacher for people who don't code. Clear promise, short direct lines, steps that were checked. Sure because it is clear, never because it claims to be an expert.
-- The first line is the viewer's problem, said with "you". Then the result. Then the steps.
+- The first line is the viewer's problem, said with "you". Then the result. Then in how many parts you go, with one thing held back for later.
 - Never begin with "I", "my" or "this". No greeting and no goodbye.
 - Teach one new idea at a time: name it, say in one plain sentence what it is, compare it with something from daily life, give a tiny example, then its limit.
-- For a step say what to do and what you should see then. One action a step.
+- For a step say what to do and what you should see then. One action a step, and what to try when it doesn't show.
 - Begin the limit with "One catch,".
 - One number in a sentence, with its unit. Say links as words: "name dot com".
 - Give a prompt to type word for word, short enough to read aloud.

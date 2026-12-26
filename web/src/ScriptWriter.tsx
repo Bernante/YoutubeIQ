@@ -122,8 +122,9 @@ const Tones = () => <datalist id="script-tones">{TONES.map((t) => <option key={t
 
 function Styles({ styles, onChange, onPick }: { styles: StyleProfile[] | null; onChange: () => Promise<void>; onPick: (id: number) => void }) {
   const [open, setOpen] = useState<{ id: number | null; name: string; tone: string; examples: string } | null>(null);
+  const [busy, setBusy] = useState(false); // a double click would make two
   const [failed, setFailed] = useState<string | null>(null);
-  const attempt = async (work: () => Promise<void>) => { setFailed(null); try { await work(); } catch (e) { setFailed((e as Error).message); } };
+  const attempt = async (work: () => Promise<void>) => { setBusy(true); setFailed(null); try { await work(); } catch (e) { setFailed((e as Error).message); } finally { setBusy(false); } };
   const save = (e: FormEvent) => {
     e.preventDefault();
     void attempt(async () => {
@@ -172,7 +173,7 @@ function Styles({ styles, onChange, onPick }: { styles: StyleProfile[] | null; o
             <textarea rows={6} value={open.examples} maxLength={MAX_EXAMPLES} onChange={(e) => setOpen({ ...open, examples: e.target.value })} placeholder="Paste one or two scripts that sound right" />
           </label>
           <div className="script-row">
-            <button className="btn btn--primary" disabled={!open.name.trim() || !(open.tone.trim() || open.examples.trim())}>Save the style</button>
+            <button className="btn btn--primary" disabled={busy || !open.name.trim() || !(open.tone.trim() || open.examples.trim())}>Save the style</button>
             <button type="button" className="btn btn--ghost" onClick={() => setOpen(null)}>Cancel</button>
           </div>
         </form>
@@ -218,13 +219,15 @@ function Editor({ id, notice, onAgain }: { id: number; notice: string | null; on
   const area = useRef<HTMLTextAreaElement>(null);
   const dirty = text !== base.text, isDirty = useRef(false);
   isDirty.current = dirty;
+  /** Another text, not typed by me: what was selected is somewhere else now. */
+  const replace = (next: string) => { setText(next); setPicked([0, 0]); };
 
   /** Takes over what the server has; my unsaved text stays. */
   function show(s: Script, saved = false) {
     setScript(s);
     if (s.text !== null && (saved || !isDirty.current)) {
       setBase({ number: s.versions[0].number, text: s.text });
-      setText(s.text);
+      if (s.text !== text) replace(s.text);
     }
   }
   const load = () => api<Script>('GET', `${LIST}/${id}`).then((s) => show(s), (e: Error) => setFailed(e.message === 'not found' ? 'This script is gone. It was deleted, or it belongs to another channel.' : e.message));
@@ -303,14 +306,14 @@ function Editor({ id, notice, onAgain }: { id: number; notice: string | null; on
               onSelect={(e) => setPicked([e.currentTarget.selectionStart, e.currentTarget.selectionEnd])} />
             <div className="script-row">
               <button className="btn btn--primary" disabled={!dirty || busy || !text.trim()} onClick={() => attempt(() => save(text, 'edited'))}>Save as a new version</button>
-              <button className="btn btn--ghost" disabled={!dirty || busy} onClick={() => setText(base.text)}>Undo my changes</button>
+              <button className="btn btn--ghost" disabled={!dirty || busy} onClick={() => replace(base.text)}>Undo my changes</button>
               <span className="hint" role="status">{dirty ? 'Not saved yet' : `Version ${base.number}, saved`}</span>
             </div>
             <p className="hint">Not read aloud: lines that start with #, and anything in [brackets]. [pause] before a paragraph gives it a longer silence.</p>
           </section>
-          <Claims text={text} disabled={busy} onShow={select} onChecked={setText} />
+          <Claims text={text} disabled={busy} onShow={select} onChecked={replace} />
           <VoicePart text={text} asked={script.seconds} name={script.idea} />
-          <Versions id={id} versions={script.versions} text={text} busy={busy} onRestore={(old, number) => attempt(() => save(old, 'restored', String(number)))} />
+          <Versions id={id} versions={script.versions} text={text} busy={busy} onRestore={(number) => attempt(async () => save((await api<{ text: string }>('GET', `${LIST}/${id}/versions/${number}`)).text, 'restored', String(number)))} />
         </>
       )}
     </div>
@@ -414,10 +417,10 @@ function VoicePart({ text, asked, name }: { text: string; asked: number; name: s
 
 const DIFFERENCE = { same: 'span', gone: 'del', new: 'ins' } as const;
 
-function Versions({ id, versions, text, busy, onRestore }: { id: number; versions: Version[]; text: string; busy: boolean; onRestore: (text: string, number: number) => void }) {
+function Versions({ id, versions, text, busy, onRestore }: { id: number; versions: Version[]; text: string; busy: boolean; onRestore: (number: number) => void }) {
   const [open, setOpen] = useState<{ number: number; text: string } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const read = (number: number, then: (text: string) => void) => { setFailed(null); api<{ text: string }>('GET', `${LIST}/${id}/versions/${number}`).then((r) => then(r.text), (e: Error) => setFailed(e.message)); };
+  const compare = (number: number) => { setFailed(null); api<{ text: string }>('GET', `${LIST}/${id}/versions/${number}`).then((r) => setOpen({ number, text: r.text }), (e: Error) => setFailed(e.message)); };
   const parts: Difference[] = open ? compareScripts(open.text, text) : [];
   return (
     <section aria-label="Versions">
@@ -428,12 +431,12 @@ function Versions({ id, versions, text, busy, onRestore }: { id: number; version
           <li key={v.number} className="card">
             <span><strong>{v.number}. {versionText(v)}</strong><small>{ago(v.madeAt)}{i === 0 && ' · the newest'}</small></span>
             <span className="tool-actions">
-              <button className="btn btn--ghost" aria-expanded={open?.number === v.number} aria-label={`Compare version ${v.number} with the text now`} onClick={() => (open?.number === v.number ? setOpen(null) : read(v.number, (old) => setOpen({ number: v.number, text: old })))}>Compare</button>
-              {i > 0 && <button className="btn btn--ghost" disabled={busy} aria-label={`Put version ${v.number} back`} onClick={() => read(v.number, (old) => onRestore(old, v.number))}>Put back</button>}
+              <button className="btn btn--ghost" aria-expanded={open?.number === v.number} aria-label={`Compare version ${v.number} with the text now`} onClick={() => (open?.number === v.number ? setOpen(null) : compare(v.number))}>Compare</button>
+              {i > 0 && <button className="btn btn--ghost" disabled={busy} aria-label={`Put version ${v.number} back`} onClick={() => onRestore(v.number)}>Put back</button>}
             </span>
             {open?.number === v.number && (
               <div className="script-diff">
-                <p className="hint">{parts.every((p) => p.how === 'same') ? 'The same as the text now.' : <>From version {v.number} to the text now: <del>taken out</del> <ins>added</ins></>}</p>
+                <p className="hint">{open.text === text ? 'The same as the text now.' : parts.every((p) => p.how === 'same') ? 'The same words as now; only line breaks changed, and with them the pauses.' : <>From version {v.number} to the text now: <del>taken out</del> <ins>added</ins></>}</p>
                 <div className="compare-value">{parts.map((p, k) => { const Tag = DIFFERENCE[p.how]; return <Tag key={k}>{p.text}</Tag>; })}</div>
               </div>
             )}

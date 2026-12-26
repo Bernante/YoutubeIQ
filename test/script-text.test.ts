@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claims, compareScripts, partOf, putPart, sentences, voiceVersion, writeScript } from '../server/script-text.ts';
+import { checkedText, claims, compareScripts, partOf, putPart, sentences, voiceVersion, writeScript } from '../server/script-text.ts';
 
 test('the voice version: break tags where a voice needs them, and the seconds they add', () => {
   const voice = voiceVersion(`## Hook
@@ -33,6 +33,7 @@ test('the voice version keeps break tags of my own, counts them, and never reads
   const voice = voiceVersion('One. <break time="1.5s" />\n\nTwo <break time="500ms" /> three.\n\n[pause]\n\n[On screen: a map]\nFour.\n');
   assert.equal(voice.text, 'One. <break time="1.5s" />\n\nTwo <break time="500ms" /> three. <break time="1.0s" />\n\nFour.');
   assert.deepEqual([voice.words, voice.breaks, voice.pauseSeconds], [4, 3, 3]);
+  assert.equal(voiceVersion('One.\n\nTwo. [pause] Three.\n\nFour.').text, 'One. <break time="0.6s" />\n\nTwo. <break time="1.0s" /> Three. <break time="0.8s" />\n\nFour.');
   assert.deepEqual([voiceVersion('').text, voiceVersion(' \n## Hook\n[pause]').text, voiceVersion('').seconds], ['', '', 0]);
 });
 
@@ -57,6 +58,22 @@ test('a claim that is not in my sources is marked "check this", whatever the AI 
   assert.match(write('It is free [1]!', [], NOTES), /It is free! \[check this\]$/);
 });
 
+test('a claim stays marked when the quote has nothing to do with it, or the number is only written in another way', () => {
+  const marked = (text: string, facts: { n: number; quote: string }[] = [], sources = NOTES) => /check this/.test(write(text, facts, sources));
+  assert.ok(marked('It was banned in France [1].', [{ n: 1, quote: 'The Pro plan' }]));
+  assert.ok(marked('Most companies use it [1, 2].', [{ n: 1, quote: 'The Pro plan costs' }]));
+  assert.ok(marked('It costs €3,50.', [], 'It costs €350.'));
+  assert.ok(!marked('It costs €3,50 and has 268,000 stars.', [], 'It costs 3.50 and has 268000 stars.'));
+  assert.ok(marked('It costs twenty dollars.'));
+  for (const text of ['On day 40 they died.', 'Reason 300 people left.']) assert.ok(marked(text), text);
+});
+
+test('a title or initial does not end a sentence, so its claim is marked and shown whole', () => {
+  assert.deepEqual(claims('Yes. Dr. Lee won. [check this] El Sr. L. Diaz too.').map((c) => c.sentence), ['Dr. Lee won.']);
+  assert.match(write('It works [1], e.g. with most banks.', [{ n: 1, quote: '' }]), /It works, e\.g\. with most banks\. \[check this\]$/);
+  assert.equal(checkedText('## Costs 49 dollars\n\nMr. A has 5 cats. [check this]\nOk.').trim(), 'Ok.', 'a heading of the AI proves nothing');
+});
+
 test('a line copied from the reference video is left out; my own words are not', () => {
   const theirs = 'Today I will show you the seven tools that changed how I work every day. Stay to the end. Now look.';
   const text = write('You waste time. Today I will show you the seven tools that changed how you work. Stay to the end. Open it.', [], '', theirs);
@@ -69,6 +86,8 @@ test('a line copied from the reference video is left out; my own words are not',
 test('the AI adds no notes, headings or tags of its own, except the longer pause', () => {
   assert.equal(write('# Title\n[On screen: x] One.\n\n\n\n[PAUSE] Two <break time="9s" /> three.  \n[check this]', []), '## Hook\n\nOne.\n\n[pause] Two three.');
   assert.equal(writeScript([{ name: ' # A \n b ', text: 'x' }, { name: 'Empty', text: '[note]' }], [], { sources: '', reference: '' }), '## A b\n\nx');
+  assert.equal(writeScript([{ name: 'one two three four five six seven', text: 'x' }], [], { sources: '', reference: '' }), '## one two three four five six\n\nx');
+  assert.equal(write('Two. [pause] Three.', []), '## Hook\n\nTwo.\n\n[pause] Three.');
 });
 
 test('a changed part goes where it was, also when the text around it changed', () => {
@@ -91,6 +110,10 @@ test('the part to change: what I selected, without its heading and with its mark
   assert.deepEqual(pick('It is fast.'), { part: 'It is fast. [check this]', from: 17 });
   assert.deepEqual(pick('## Hook\n\n[pause] It is fast. [check this] Really.\n\n'), { part: 'It is fast. [check this] Really.', from: 17 });
   for (const wrong of ['', '\n\n', '## Hook', '[check this]']) assert.match(pick(wrong) as string, /Select a part/, wrong);
+  assert.deepEqual(pick('It is fast. [che'), { part: 'It is fast. [check this]', from: 17 });
+  assert.deepEqual(pick('eck this] Reall'), { part: 'Really', from: 42 });
+  assert.deepEqual(pick('s fas'), { part: 'is fast', from: 20 });
+  assert.deepEqual(pick('ook\n\n[pause] It is fast.'), { part: 'It is fast. [check this]', from: 17 });
   assert.match(pick('Really.\n\n## Next\n\nOpen') as string, /inside one part/);
   assert.match(partOf('a'.repeat(6_001), 0, 6_001) as string, /at most 6,000/);
 });

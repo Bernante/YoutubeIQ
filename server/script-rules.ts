@@ -20,20 +20,22 @@ const PARTS: Record<VideoType, string> = {
 - the closing, one short sentence: where to find it, or one question to the viewer.`,
 };
 
-const SPOKEN = `Write only words that a voice reads aloud. Short sentences, most under 18 words, one thought each, the way a person talks. Explain a new word in one plain sentence when it first comes. Put a limit right behind the thing it limits. No greeting, no introduction of the channel, no goodbye. No headings, stage directions, sound or picture notes, links, emoji or symbols: a voice can't read them. No hype words, no urgency.`;
+const SPOKEN = `Write only words that a voice reads aloud. Short sentences, most under 18 words, one thought each, the way a person talks. Explain a new word in one plain sentence when it first comes. Put a limit right behind the thing it limits. No greeting, introduction of the channel or goodbye, unless "style" has one. No headings, stage directions, sound or picture notes, links, emoji or symbols: a voice can't read them. Use [brackets] for nothing but what is named here; a place to fill in is said in words, such as "your name". No hype words, no urgency.`;
 
 const LAYOUT = `Paragraphs have an empty line between them. The steps of a list stand on a line of their own each, without an empty line. Begin a paragraph with [pause] when it reveals a result or a catch: that gives ${PAUSES.result} second of silence. Use it rarely.`;
 
-const facts = (known: string) => `Facts: put a number in brackets, [1], [2] and so on, behind every sentence that says something about the real world that could be wrong: a number, price, date or name, what a product can do, what happened, what people do or think. Do it also when you are sure. In "facts" give for each number its "quote": the words of ${known} that say it, copied letter by letter, 3 to 25 words; an empty quote when they don't say it. The owner then checks those. Build on what ${known} say, and add little of your own: better a shorter script than made-up facts. Write numbers as digits, the way they stand there.
+const facts = (known: string) => `Facts: put a number in brackets, [1], [2] and so on, behind every sentence that says something about the real world that could be wrong: a number, price, date or name, what a product can do, what happened, what people do or think. Do it also when you are sure. Advice, comparisons and examples that are clearly made up need none. In "facts" give for each number its "quote": the words of ${known} that say it, copied letter by letter, 3 to 25 words; an empty quote when they don't say it. The owner then checks those. Build on what ${known} say, and add little of your own: when they say little, explain and compare more, and make up nothing. Write a number that stands there as digits, the same way. A small number that only counts things in this script, such as its parts, is a word: "three parts". The numbers in brackets are notes for the owner: they are not read aloud and don't count as words.
 Never say that the owner or the narrator did, tested, used, earned or saved something unless ${known} say so.`;
 
 const STYLE = '"style" is how this channel sounds: write the way its "tone" describes, also where that is stricter than the rules here. Its "examples" are earlier texts of the channel: take over their rhythm, length of sentences, way to begin and to address the viewer, never their facts or whole sentences.';
+
+const WHERE = 'Where "style" or the idea asks for another build, follow that.';
 
 export function scriptRules(has: { type: VideoType; words: number; tone?: string; style?: object; reference?: { transcript?: string } }): string {
   return [
     `You write the script of a YouTube ${has.type === 'short' ? 'Short' : 'video'}. "idea" is what the owner wants to make, "sources" is what the owner knows to be true about it. Explain or tell a story, whatever the idea asks for.`,
     `Length: about ${has.words} words together, no more than 10% above or below. Count while you write. Write in the language of "idea".`,
-    PARTS[has.type],
+    `${PARTS[has.type]}\n${WHERE}`,
     `Give each part a short "name" for the owner (never read aloud) and its "text". ${LAYOUT}`,
     SPOKEN,
     has.style && STYLE,
@@ -57,8 +59,8 @@ export function changeRules(change: Change, has: { tone?: string; style?: object
     'Words in [brackets] are notes and lines that start with # are headings: leave them out.',
     LAYOUT + ' Keep the lines and paragraphs of "part" where they still fit.',
     SPOKEN,
-    has.style && STYLE,
+    has.style && STYLE + ' Its rules on how a script begins and ends hold only when "part" is that beginning or end.',
     has.tone && change !== 'tone' && '"tone" is the tone the owner wants for this script.',
-    facts('"idea", "sources" or "script"').replace('better a shorter script than made-up facts', 'add no new claim'),
+    facts('"idea", "sources" or "script"').replace('when they say little, explain and compare more, and make up nothing', 'add no new claim'),
   ].filter(Boolean).join('\n\n');
 }

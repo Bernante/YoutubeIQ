@@ -57,12 +57,12 @@ test('a part made shorter: old and new to look at, and a version of its own once
   assert.equal((await change(id, {})).status, 202);
   assert.equal((await read(id)).change?.state, 'waiting');
   assert.match((await change(id, {})).body.error, /still open/);
-  const { data, asked } = await answer({ text: '# Hook\nTired of repeating [1]? 9,000 are [2].', facts: [{ n: 1, quote: 'explain the same thing again' }, { n: 2, quote: 'has 9,000 fans' }] });
+  const { data, asked } = await answer({ text: '# Hook\nTired of the same thing [1]? 9,000 are [2].', facts: [{ n: 1, quote: 'explain the same thing again' }, { n: 2, quote: 'has 9,000 fans' }] });
   assert.deepEqual([data.part, data.change, data.script.text], [HOOK, 'shorter', FIRST]);
   assert.match(asked.system, /half as many words/);
   const { change: made, text } = await read(id);
   // What the script says without a mark is known; what is still marked is not.
-  assert.deepEqual(made?.answer, { label: "youtubeIQ's own text, written by the AI.", change: 'shorter', value: null, part: HOOK, from: 9, text: 'Tired of repeating? 9,000 are. [check this]' });
+  assert.deepEqual(made?.answer, { label: "youtubeIQ's own text, written by the AI.", change: 'shorter', value: null, part: HOOK, from: 9, text: 'Tired of the same thing? 9,000 are. [check this]' });
   assert.equal(text, FIRST, 'nothing changes by itself');
 
   const next = FIRST.replace(HOOK, 'Tired of repeating?');
@@ -84,6 +84,10 @@ test('a stronger hook, another tone and a keyword; one nobody wants is dropped w
   }
   assert.equal((await h.app.store.all("SELECT id FROM ai_jobs WHERE kind = 'script-change'")).length, 0);
   for (const body of [{ change: 'longer' }, { change: 'tone' }, { change: 'keyword', value: ' ' }, { part: 'not in there' }, { part: ' ' }, { from: 'x' }, { script: 99 }, { script: 'x' }]) assert.equal((await change(id, body)).status, 400, JSON.stringify(body));
+  // Two windows at once: one question, not two.
+  assert.deepEqual((await Promise.all([change(id, {}), change(id, {})])).map((r) => r.status).sort(), [202, 400]);
+  assert.equal((await h.app.store.all("SELECT id FROM ai_jobs WHERE kind = 'script-change'")).length, 1);
+  await h.send('DELETE', `/api/ai/scripts/${id}/change`);
   // A failed one can be asked again at once.
   await change(id, {});
   await h.app.ai.work(async () => { throw new Error('No luck'); });
@@ -104,7 +108,7 @@ test('every change is a version that can be read, compared and put back; two win
   const back = await save(id, { seen: 3, text: FIRST, how: 'restored', detail: '1' });
   assert.deepEqual([back.body.text, back.body.versions.map((v: any) => [v.number, v.how, v.detail])], [FIRST, [[4, 'restored', '1'], [3, 'edited', ''], [2, 'edited', ''], [1, 'written', '']]]);
   assert.equal((await h.get(`/api/ai/scripts/${id}/versions/9`)).status, 404);
-  for (const body of [{ seen: 4, text: ' ' }, { seen: 4, text: 1 }, { seen: 4, text: 'x', how: 'written' }, { text: 'x' }, { seen: 4, text: 'x'.repeat(40_001) }]) assert.equal((await save(id, body)).status, 400);
+  for (const body of [{ seen: 4, text: ' ' }, { seen: 4, text: 1 }, { seen: 4, text: 'x', how: 'written' }, { text: 'x' }, { seen: 4, text: 'x'.repeat(80_001) }]) assert.equal((await save(id, body)).status, 400);
   assert.equal((await save(99, { seen: 1, text: 'x' })).status, 404);
   assert.equal((await read(id)).versions.length, 4);
 });
