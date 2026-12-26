@@ -199,7 +199,7 @@ export function createApp(deps: AppDeps) {
   const comments = createComments({ store, channels, analytics, myChannel, searches, youtube, myYoutube, now: deps.now });
   const drafts = createDrafts({ store, env: deps.env, analytics, channels, myYoutube, optimize, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
-  const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker });
+  const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker, keywords });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, channels });
   const competitors = createCompetitors({ store, channels, topics: forYou.topics });
   const videoHistory = createVideoHistory({ tracker, looks });
@@ -262,7 +262,8 @@ export function createApp(deps: AppDeps) {
     if (aiTool && Object.hasOwn(aiTools, aiTool)) {
       return sendJson(res, 202, await aiTools[aiTool as keyof typeof aiTools](await readJson(req, MAX_AI_BODY), user.email));
     }
-    if (req.method === 'GET' && path === '/api/ai/titles') return sendJson(res, 200, { jobs: await ai.about('titles', parseVideoInput(url.searchParams.get('video') ?? '')) });
+    const askedAbout = req.method === 'GET' && path.match(/^\/api\/ai\/(titles|description|tags|chapters)$/)?.[1];
+    if (askedAbout) return sendJson(res, 200, { jobs: await ai.about(askedAbout, parseVideoInput(url.searchParams.get('video') ?? '')) });
     if (req.method === 'GET' && path === '/api/ai/worker') return sendJson(res, 200, await ai.worker());
     const aiJob = req.method === 'GET' && path.match(/^\/api\/ai\/jobs\/(\d{1,15})$/);
     if (aiJob) {
@@ -440,6 +441,7 @@ export function createApp(deps: AppDeps) {
       return sendJson(res, 200, await keywords.rank(videoId, keyword));
     }
     if (req.method === 'GET' && path === '/api/tags') return sendJson(res, 200, await tags.extract(parseVideoInput(url.searchParams.get('video') ?? '')));
+    if (req.method === 'POST' && path === '/api/tags/ranked') return sendJson(res, 200, { tags: await keywords.rankTags((await readJson(req)).tags) });
     if (req.method === 'GET' && path === '/api/tags.csv') {
       const found = await tags.extract(parseVideoInput(url.searchParams.get('video') ?? ''));
       return sendCsv(res, `${found.videoId}-tags.csv`, [['tag', 'overall score'], ...found.tags.map((t) => [t.tag, String(t.score ?? '')])]);
