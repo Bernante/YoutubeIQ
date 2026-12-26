@@ -1181,3 +1181,4 @@ button.best-cell { cursor: pointer; }
 .create-titles .chip { height: auto; min-height: 32px; max-width: 100%; text-align: left; white-space: normal; }
 .create-titles .chip[aria-pressed='true'] { border-color: var(--accent); color: var(--ink); }
 .create-failed { position: sticky; top: 8px; z-index: 1; }
+.create-row { flex-wrap: wrap; justify-content: flex-start; }

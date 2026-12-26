@@ -4,6 +4,7 @@ import type { Ask } from '../server/ai-jobs.ts';
 import type { Blueprint } from '../server/blueprints.ts';
 import type { Content } from '../server/blueprint-text.ts';
 import { contentGaps } from '../server/content-gaps.ts';
+import { madeUpFigure } from '../server/idea-rules.ts';
 import { questionIn, type Hub } from '../server/create-hub.ts';
 import { asText, madeFrom, nameOf } from '../web/src/blueprint-text.ts';
 import { startPostgresServer, startTestApp, TEST_ENV } from './harness.ts';
@@ -17,6 +18,7 @@ const mine = fakeChannel(1, '@agentdesk', 'Agent Desk'), stranger = fakeChannel(
 const rivals = [2, 3, 4].map((n) => fakeChannel(n, `@rival${n}`, `Rival ${n}`));
 const before = (days: number) => new Date(Date.parse(NOW) - days * DAY).toISOString();
 const HIT = 'I Let Claude Agents Run My Inbox', NEXT = 'Seven Robots That Cook Better Than You', MADE = 'Claude Skills Explained for Beginners';
+const LONG = 'My inbox has grown so much that I cannot find anything in it';
 const QUESTION = 'How do you connect Claude to Gmail?';
 
 type Opts = { connected?: boolean; follow?: number; threads?: FakeThread[]; extra?: FakeVideo[]; env?: object; topics?: string[]; terms?: [string, number][] };
@@ -101,7 +103,7 @@ test('evergreen: older videos that still get views, once they were counted for s
   const old = fakeVideo(rivals[0], before(300), { title: 'How Agents Really Work', views: 300_000, likes: 9_000 }), dead = fakeVideo(rivals[1], before(300), { title: 'Old news about agents', views: 300_000, likes: 9_000 });
   const { h, section } = await app(t, { extra: [old, dead] });
   assert.equal(await section('evergreen'), undefined, 'one count says nothing yet');
-  for (let i = 0; i < 4; i++) { h.clock.advance(DAY); old.views += 800; dead.views += 20; await h.app.jobs.run('hourly'); }
+  for (let i = 0; i < 4; i++) { h.clock.advance(DAY); old.views += 800; dead.views -= 9_000; await h.app.jobs.run('hourly'); }
   assert.deepEqual((await section('evergreen'))!.items.map((i) => [i.title, i.detail]), [['How Agents Really Work', 'Rival 2: still about 800 views a day, 10 months after it came out']]);
 });
 
@@ -182,7 +184,7 @@ test('my own idea: asked once while it waits, again when I want another plan, an
 test('"Surprise me" takes my topics in turn', async (t) => {
   const none = await app(t);
   assert.match((await none.make({ kind: 'topic' })).body.error, /no topics yet/);
-  const { hub, make, read, answer } = await app(t, { topics: ['ai agents', 'chatbots'] });
+  const { h, hub, make, read, answer } = await app(t, { topics: ['ai agents', 'chatbots'] });
   assert.deepEqual((await hub()).topics, ['ai agents', 'chatbots']);
   const got: (string | null)[] = [];
   for (let i = 0; i < 3; i++) {
@@ -193,21 +195,27 @@ test('"Surprise me" takes my topics in turn', async (t) => {
     if (i) assert.ok(data.avoid.includes((await read(blueprint - 1)).content!.title), 'an earlier plan is not made again');
   }
   assert.deepEqual(got, ['ai agents', 'chatbots', 'ai agents']);
+  const open = (await make({ kind: 'topic' })).body.blueprint;
+  assert.equal((await make({ kind: 'topic' })).body.blueprint, open, 'not asked twice while one waits');
+  while (await h.app.ai.work(async () => { throw new Error('Your plan has ended'); }));
+  const again = (await make({ kind: 'topic', text: 'chatbots' })).body.blueprint;
+  assert.deepEqual([again !== open, (await read(again)).about], [true, 'chatbots'], 'the same topic after a failure');
 });
 
 test('what only my connection gives goes with it, and what others wrote after 30 days; my plans stay', async (t) => {
   const pg = await startPostgresServer(); // over the network, as on the live site
   t.after(pg.close);
-  const thread: FakeThread = { id: 'ask1', author: '@sam', text: QUESTION, video: 'mineeeeeeee', on: mine.id, replies: [] };
+  const thread: FakeThread = { id: 'ask1', author: '@sam', text: `${QUESTION} ${LONG}`, video: 'mineeeeeeee', on: mine.id, replies: [] };
   const { h, make, read, list, answer, section, next } = await app(t, { connected: true, threads: [thread], env: { DATABASE_URL: pg.url } });
   const ids: number[] = [];
   for (const start of [{ kind: 'question', id: 'ask1' }, { kind: 'traffic', id: next.id }, (await section('viral'))!.items[0].start]) {
     ids.push((await make(start)).body.blueprint);
-    await answer();
-    assert.ok((await read(ids.at(-1)!)).content!.title);
+    await answer({ hook: `${start.kind === 'question' ? LONG : 'Go'}. Start here.` });
+    if (start.kind !== 'traffic') assert.ok((await read(ids.at(-1)!)).content!.title);
   }
   const { data } = JSON.parse((await h.app.store.all<{ input: string }>("SELECT input FROM ai_jobs WHERE kind = 'blueprint' ORDER BY id"))[0].input);
-  assert.deepEqual([data.question, data.under], [QUESTION, MADE]);
+  assert.deepEqual([data.question, data.under], [`${QUESTION} ${LONG}`, MADE]);
+  assert.equal((await read(ids[0])).content!.hook, 'Start here.', "a viewer's sentence is not kept");
   assert.deepEqual((await h.app.store.all<{ private: number }>("SELECT private FROM ai_jobs WHERE kind = 'blueprint' ORDER BY id")).map((r) => r.private), [1, 1, 0]);
   const waiting = (await make({ kind: 'search-term', text: 'claude skills' })).body.blueprint;
   assert.equal((await h.send('DELETE', '/api/analytics/connection')).status, 204);
@@ -230,6 +238,7 @@ test('content gaps: 3 channels, 30 days, not mine, and one topic once', () => {
   assert.deepEqual(of(...three.slice(1), video('a', 'Claude Skills are here', { publishedAt: before(31) })), [], 'older than 30 days');
   assert.deepEqual(of(...three, video('me', 'A Claude skill for teachers', { publishedAt: before(200) })), [], 'I have it');
   assert.deepEqual(of(...three, video('me', 'Something', { tags: ['claude skills'] })), [], 'I have it as a tag');
+  assert.deepEqual(of(...three, video('me', 'Skills that Claude has')), [], 'I have it in other words');
   assert.deepEqual(of(...['a', 'b', 'c'].map((c) => video(c, `The best free guide ${c}`))), [], 'words that name no topic');
   assert.deepEqual(of(...['a', 'b', 'c'].map((c, i) => video(c, `Sora ${['made', 'against', 'versus'][i]} ${c}x`, { tags: i ? [] : ['sora'] }))), [['sora', 3]], 'one word counts when somebody has it as a tag');
   assert.deepEqual(of(...['a', 'b', 'c'].map((c) => video(c, `GPT 6 ${c}`))), [['gpt 6', 3]]);
@@ -238,7 +247,8 @@ test('content gaps: 3 channels, 30 days, not mine, and one topic once', () => {
 test('a question in a comment', () => {
   const asks: [string, string | null][] = [
     ['Great! Which model do you use?', 'Which model do you use?'], ['how do i install this', 'how do i install this'], ['Nice video', null], ['What?', null], ['wow what a video', null],
-    ['See https://x.y/?a=b for more', null], ['Paano po ito gamitin? 😀', 'Paano po ito gamitin?'], ['Thanks\nCan you show Excel next', 'Can you show Excel next'],
+    ['See https://x.y/?a=b for more', null], ['Paano po ito gamitin? 😀', 'Paano po ito gamitin?'], ['Thanks\nCan you show Excel next.', 'Can you show Excel next.'],
+    ['What is great about this is the pace.', null], ['Can I use e.g. Gmail with this? Thanks', 'Can I use e.g. Gmail with this?'],
   ];
   for (const [comment, question] of asks) assert.equal(questionIn(comment)?.replace(/ 😀$/, '') ?? null, question, comment);
 });
@@ -248,4 +258,9 @@ test('the page says what a blueprint was made from, and copies all of it', () =>
   assert.equal(madeFrom({ kind: 'question', about: QUESTION }), `From a viewer's question “${QUESTION}”`);
   assert.deepEqual([nameOf({ kind: 'video', about: null, content }), nameOf({ kind: 'video', about: HIT, content: null }), nameOf({ kind: 'video', about: null, content: null })], ['Mine', HIT, "A plan from somebody's video"]);
   assert.equal(asText(content), 'Title\nMine\n\nHook\nGo.\n\nDescription\nD\n\nTags\na, b');
+});
+
+test('an amount is only known when I said all of it', () => {
+  const madeUp = madeUpFigure('Tools under $5, twice as fast, 10x growth');
+  assert.deepEqual(['Pay $5.', 'I earned $5,000', 'Only $5 and then $90', 'It gives 10x', 'It gives 100x', 'GPT 6 is here'].map(madeUp), [false, true, true, false, true, false]);
 });

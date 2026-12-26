@@ -80,6 +80,9 @@ export function createBlueprints(deps: { store: Store; ai: AiJobs; now: () => Da
     return new Map(rows.map((r) => [startKey({ kind: r.kind, id: r.source_id ?? undefined, text: r.about ?? undefined }), r.id]));
   }
 
+  /** The one of this kind that still waits for the AI. */
+  const waiting = async (kind: Kind) => (await store.get<{ id: number }>("SELECT b.id FROM blueprints b JOIN ai_jobs j ON j.id = b.job_id WHERE b.channel_id = $1 AND b.kind = $2 AND j.state IN ('waiting', 'working') ORDER BY b.id DESC LIMIT 1", [myId(), kind]))?.id;
+
   /** The titles I picked, for the AI to plan something else. */
   async function titles(): Promise<string[]> {
     await settle();
@@ -87,14 +90,14 @@ export function createBlueprints(deps: { store: Store; ai: AiJobs; now: () => Da
     return rows.map((r) => r.title).filter(Boolean);
   }
 
-  /** What only a channel's connection gave goes with it; what I made of it stays. */
+  /** What only a channel's connection gave goes with it; what was made of it stays (`settle` first, or an answer nobody opened is lost). */
   async function forgetPrivate(tx: Queries, channelId: string) {
     const lent = `channel_id = $1 AND kind IN (${PRIVATE_KINDS.map((k) => `'${k}'`).join()})`;
     await tx.run(`DELETE FROM blueprints WHERE ${lent} AND content IS NULL`, [channelId]);
     await tx.run(`UPDATE blueprints SET about = NULL, source_id = NULL WHERE ${lent}`, [channelId]);
   }
 
-  return { keep, settle, list, read, save, remove, byStart, titles, forgetPrivate };
+  return { keep, settle, list, read, save, remove, byStart, waiting, titles, forgetPrivate };
 }
 
 /** The same for two starts that would give the same blueprint. */

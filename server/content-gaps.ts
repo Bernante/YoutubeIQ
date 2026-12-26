@@ -33,7 +33,8 @@ function topicsIn({ title, tags }: Video): Map<string, string> {
 }
 
 /**
- * Topics that stand in a title of at least 3 channels I follow within 30 days, and in no title or tag of a video of mine that we count.
+ * Topics that stand in a title of at least 3 channels I follow within 30 days, and whose words
+ * stand in no title or tag of a video of mine that we count. A tag alone is no proof for them: many tags have little to do with the video.
  * Fixed rules on stored data: the most channels first, then the video that did best.
  */
 export function contentGaps(videos: Video[], mine: string, now: Date): Gap[] {
@@ -46,7 +47,7 @@ export function contentGaps(videos: Video[], mine: string, now: Date): Gap[] {
 
   const found = [...topics].flatMap(([key, topic]) => {
     const about = theirs.filter((v) => v.text.includes(key)), channels = new Map(about.map((v) => [v.channelId, v.channelTitle]));
-    return channels.size < GAP_CHANNELS || covered.some((text) => text.includes(key)) ? [] : [{ key, topic, channels: [...channels.values()], videos: about.map((v) => ({ id: v.id, title: v.title, score: v.outlierScore })) }];
+    return channels.size < GAP_CHANNELS || covered.some((text) => key.trim().split(' ').every((w) => text.includes(` ${w} `))) ? [] : [{ key, topic, channels: [...channels.values()], videos: about.map((v) => ({ id: v.id, title: v.title, score: v.outlierScore })) }];
   }).sort((a, b) => b.channels.length - a.channels.length || (b.videos[0].score ?? 0) - (a.videos[0].score ?? 0) || b.key.length - a.key.length);
   // "claude code" and "claude code skills" are one topic: the first of them stays.
   const kept: typeof found = [];

@@ -19,8 +19,13 @@ const TEXTS: [key: 'hook' | 'outline' | 'description' | 'thumbnail', label: stri
 ];
 const same = (a: Content | null, b: Content | null) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Asks for a blueprint, or finds the one I have of this start, and opens it. */
-export const openBlueprint = (start: Start & { type?: VideoType }) => api<{ blueprint: number }>('POST', '/api/ai/blueprint', start).then(({ blueprint }) => { quotaChanged(); location.hash = blueprintLink(blueprint); });
+/** Asks for a blueprint, or finds the one I have of this start, and opens it, unless I went somewhere else meanwhile. Gives its ID. */
+export async function openBlueprint(start: Start & { type?: VideoType }): Promise<number> {
+  const here = location.hash, { blueprint } = await api<{ blueprint: number }>('POST', '/api/ai/blueprint', start);
+  quotaChanged();
+  if (location.hash === here) location.hash = blueprintLink(blueprint);
+  return blueprint;
+}
 
 /** One plan of a video: every part can be edited and saved. */
 export function BlueprintPage({ id }: { id: number }) {
@@ -61,7 +66,8 @@ export function BlueprintPage({ id }: { id: number }) {
   });
   const toDraft = ({ title, description, tags }: Content) => attempt(async () => setDraft((await api<VideoDraft>('POST', '/api/drafts', { draft: { title, description, tags }, plannedAt: null })).id));
   const again = ({ kind, sourceId, about, type }: Blueprint) => attempt(async () => {
-    await openBlueprint({ kind, ...(sourceId ? { id: sourceId } : { text: about ?? '' }), type });
+    const made = await openBlueprint({ kind, ...(sourceId ? { id: sourceId } : { text: about ?? '' }), type });
+    if (made === id) throw new Error('This plan waits for your Google connection. Connect your channel again in Channel Settings.');
     await api('DELETE', path).catch(() => {}); // the new one is there; a failed one more in the list does no harm
   });
   const change = (part: Partial<Content>) => { setEdit((e) => e && { ...e, ...part }); setDraft(null); };
@@ -78,7 +84,7 @@ export function BlueprintPage({ id }: { id: number }) {
       {plan.job && <AiJobStatus job={plan.job} onEnd={(job) => { if (job.state === 'done') void load(); else setPlan({ ...plan, job }); }} />}
       {!plan.content && !plan.job && <p className="notice">The question of this blueprint is gone, so no answer will come.</p>}
       {problem}
-      {stopped && <div className="drawer-row"><button className="btn btn--primary" disabled={busy} onClick={() => void again(plan)}><Sparkles size={16} aria-hidden /> Ask again</button></div>}
+      {stopped && <div className="drawer-row create-row"><button className="btn btn--primary" disabled={busy} onClick={() => void again(plan)}><Sparkles size={16} aria-hidden /> Ask again</button></div>}
       {edit && (
         <form className="card titles-form" aria-label="Blueprint" onSubmit={(e) => { e.preventDefault(); if (dirty) void save(); }}>
           <label className="field">Title <input value={edit.title} maxLength={LIMITS.title} onChange={(e) => change({ title: e.target.value })} /></label>
@@ -91,7 +97,7 @@ export function BlueprintPage({ id }: { id: number }) {
           <div className="field">Tags <Tags tags={edit.tags} canEdit onChange={(tags) => change({ tags })} /></div>
           <RiskNote details={edit} />
           <p className="hint">Written by the AI, which can be wrong: check every fact before you say it. The title scores are youtubeIQ's own checklist, not a forecast of views.</p>
-          <div className="drawer-row">
+          <div className="drawer-row create-row">
             <button className="btn btn--primary" disabled={!dirty || busy}><Save size={16} aria-hidden /> {dirty ? 'Save' : 'Saved'}</button>
             <CopyButton label="Copy all" text={asText(edit)} />
             {draft ? <a className="btn btn--ghost" href={draftLink(draft)}>Open the draft</a> : <button type="button" className="btn btn--ghost" disabled={busy || !edit.title.trim()} onClick={() => void toDraft(edit)}>Send to a draft</button>}
@@ -99,12 +105,12 @@ export function BlueprintPage({ id }: { id: number }) {
         </form>
       )}
       {start && (
-        <div className="drawer-row">
+        <div className="drawer-row create-row">
           <a className="btn btn--ghost" href={ideaLink('script-writer', start)}><FileText size={16} aria-hidden /> Write a script</a>
           <a className="btn btn--ghost" href={ideaLink('title-generator', start)}><Type size={16} aria-hidden /> Get more titles</a>
         </div>
       )}
-      <div className="drawer-row"><button className="btn btn--ghost btn--danger" disabled={busy} onClick={() => void remove()}><Trash2 size={16} aria-hidden /> Delete</button></div>
+      <div className="drawer-row create-row"><button className="btn btn--ghost btn--danger" disabled={busy} onClick={() => void remove()}><Trash2 size={16} aria-hidden /> Delete</button></div>
     </div>
   );
 }

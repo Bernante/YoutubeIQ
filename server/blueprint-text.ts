@@ -16,7 +16,7 @@ export const LENT_KINDS: readonly Kind[] = ['video', ...PRIVATE_KINDS];
 export type Start = { kind: Kind; id?: string; text?: string };
 
 export const MAX_OWN = 1_000;
-export const LIMITS = { title: 200, hook: 2_000, outline: 10_000, description: 5_000, thumbnail: 2_000 } as const;
+export const LIMITS = { title: 200, hook: 2_000, outline: 20_000, description: 5_000, thumbnail: 2_000 } as const;
 const MAX_TITLES = 20, MAX_TAGS = 250, MAX_TAG = 500;
 
 /** All of it is my own text, to be edited freely. `title`: the one I picked. */

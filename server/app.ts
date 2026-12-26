@@ -230,6 +230,8 @@ export function createApp(deps: AppDeps) {
   }
   const settled = async () => { while (running.size) await Promise.all(running); };
 
+  /** Before a connection goes: takes over what YouTube and the AI have finished. */
+  const beforeForget = async () => { await drafts.settle(); await blueprints.settle(); };
   /** What only a channel's connection gave goes with it. */
   async function forgetPrivate(tx: Queries, channelId: string) {
     for (const part of [ai, blueprints, videoEditor, drafts, feed]) await part.forgetPrivate(tx, channelId);
@@ -512,10 +514,10 @@ export function createApp(deps: AppDeps) {
       return sendCsv(res, `${found.videoId}-tags.csv`, [['tag', 'overall score'], ...found.tags.map((t) => [t.tag, String(t.score ?? '')])]);
     }
     if (req.method === 'GET' && path === '/api/analytics/connect') return analytics.connect(res);
-    if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url, { prepare: drafts.settle, forget: forgetPrivate, connected });
+    if (req.method === 'GET' && path === '/api/analytics/callback') return analytics.callback(req, res, url, { prepare: beforeForget, forget: forgetPrivate, connected });
     if (req.method === 'GET' && path === '/api/analytics/connection') return sendJson(res, 200, await analytics.connection());
     if (req.method === 'DELETE' && path === '/api/analytics/connection') {
-      await drafts.settle();
+      await beforeForget();
       await analytics.disconnect(forgetPrivate);
       res.writeHead(204).end();
       return;

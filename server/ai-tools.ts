@@ -14,7 +14,7 @@ import { isYouTubePicture, NOT_YOUTUBES } from './pictures.ts';
 import { QuotaExceededError } from './quota.ts';
 import { changeRules, scriptRules } from './script-rules.ts';
 import {
-  CHANGES, checkedText, LENGTHS, markText, MAX_IDEA as MAX_SCRIPT_IDEA, MAX_PART, MAX_SOURCES, MAX_TRANSCRIPT as MAX_REFERENCE, WORDS_A_MINUTE, writeScript, type Change, type Fact,
+  CHANGES, checkedText, LENGTHS, markText, MAX_IDEA as MAX_SCRIPT_IDEA, MAX_PART, MAX_SOURCES, MAX_TRANSCRIPT as MAX_REFERENCE, WORDS_A_MINUTE, copiedIn, writeScript, type Change, type Fact,
 } from './script-text.ts';
 import type { Scripts } from './scripts.ts';
 import { SearchLimitError } from './searches.ts';
@@ -129,7 +129,7 @@ export type ScriptAnswer = { label: string; text: string };
 /** `part`: what stood there, at `from`; `text`: what the AI wrote for it. */
 export type ScriptChangeAnswer = { label: string; change: Change; value: string | null; part: string; from: number; text: string };
 
-type BlueprintData = TitleData & { angle?: string; question?: string; topic?: string };
+type BlueprintData = Omit<TitleData, 'remix'> & { remix?: { title: string; description: string; tags: string[] }; angle?: string; question?: string; topic?: string };
 type BlueprintParts = {
   titles: { title: string; why: string }[]; hook: string; outline: { part: string; points: string[] }[]; description: Omit<DescriptionParts, 'hashtags'>; hashtags: string[]; tags: string[];
   thumbnail: { scene: string; words: string };
@@ -192,17 +192,22 @@ function descriptionParts(answer: DescriptionParts, about: VideoData): Descripti
 const plainTags = (tags: string[]) => tidyTags(tags.map((t) => t.replace(/^\s*#/, '').replace(/[<>,"]/g, ' ')));
 
 /**
- * The AI's plan as my own text. It is kept for good, so sentences with somebody's whole title are left out, and so are those with
+ * The AI's plan as my own text. It is kept for good, so sentences with somebody's whole title, or 8 words in a row of a viewer's comment
+ * or another video's description, are left out, and so are those with
  * money, percentages or "times" that nothing of mine says: the video doesn't exist yet.
  */
 function blueprintFrom(answer: BlueprintParts, data: BlueprintData): Content {
   const mine = [data.idea, data.angle, data.phrase, data.topic, ...data.avoid].filter((x) => x !== undefined);
   const others = [...data.outlierTitles, ...(data.referenceTitles ?? []), ...(data.remix ? [data.remix] : [])].map((x) => x.title);
   const copied = copying(others, mine), figure = madeUpFigure(mine.join('\n'));
-  const clean = (text: string) => text.split(/(?<=[.!?])\s+/).filter((s) => !copied(s) && !figure(s)).join(' ').trim();
-  const titles = titleIdeas(answer.titles.filter((t) => !figure(t.title)), data).map((t) => t.title), tags = addTags([], plainTags(answer.tags));
+  const lent = [data.question, data.remix?.description].filter(Boolean).join('\n'), taken = (list: string[]) => copiedIn(list, lent, mine.join('\n'));
+  const clean = (text: string) => {
+    const all = text.split(/(?<=[.!?])\s+/), theirs = taken(all);
+    return all.filter((s, i) => !theirs[i] && !copied(s) && !figure(s)).join(' ').trim();
+  };
+  const titles = titleIdeas(answer.titles.filter((t) => !figure(t.title) && !taken([t.title])[0]), data).map((t) => t.title), tags = addTags([], plainTags(answer.tags).filter((t) => !copied(t)));
   const { hook, about, heading, moments, closing, ask } = answer.description;
-  const parts = descriptionParts({ hook: clean(hook), about: clean(about), heading, moments: moments.map(clean), closing: clean(closing), ask: clean(ask), hashtags: answer.hashtags }, { video: { title: titles[0] ?? '', description: '', tags } });
+  const parts = descriptionParts({ hook: clean(hook), about: clean(about), heading: clean(heading), moments: moments.map(clean), closing: clean(closing), ask: clean(ask), hashtags: answer.hashtags }, { video: { title: titles[0] ?? '', description: '', tags } });
   const words = clean(answer.thumbnail.words);
   return {
     title: titles[0] ?? '', titles, hook: clean(answer.hook), tags,
@@ -662,7 +667,7 @@ Each is 1 to 3 short sentences, in the language the comment is written in, the w
     if (kind === 'video' || kind === 'traffic') {
       const video = await videoOf({ video: id });
       if (!video) throw gone('video');
-      return { about: video.title, sourceId: video.id, type: typeOf({}, video), data: { remix: { title: video.title, description: video.description.slice(0, 1000), tags: video.tags } as { title: string } } };
+      return { about: video.title, sourceId: video.id, type: typeOf({}, video), data: { remix: { title: video.title, description: video.description.slice(0, 1000), tags: video.tags } } };
     }
     if (kind === 'question') {
       if (!COMMENT_ID.test(id ?? '')) throw gone('comment');
@@ -677,7 +682,7 @@ Each is 1 to 3 short sentences, in the language the comment is written in, the w
     if (kind === 'topic') {
       const { topics } = await deps.forYou.topics(), used = await deps.blueprints.byStart();
       if (!topics.length) throw new InputError('You have no topics yet: pick some on Research > Keywords > For you.');
-      const topic = topics.map((t) => ({ t, last: used.get(startKey({ kind, text: t })) ?? 0 })).sort((a, b) => a.last - b.last)[0].t; // the one it was about longest ago
+      const topic = topics.find((t) => t === given) ?? topics.map((t) => ({ t, last: used.get(startKey({ kind, text: t })) ?? 0 })).sort((a, b) => a.last - b.last)[0].t; // the one it was about longest ago
       return { about: topic, data: { topic } };
     }
     if (!given) throw new InputError(kind === 'own' ? 'Type an idea.' : 'text is missing');
@@ -698,7 +703,7 @@ Each is 1 to 3 short sentences, in the language the comment is written in, the w
     const kind = KINDS.find((k) => k === body.kind), start: Start = { kind: kind!, id: text(body, 'id', 100), text: text(body, 'text', MAX_START) };
     if (!kind) throw new InputError(`kind must be one of ${KINDS.join(', ')}`);
     const said = body.type === undefined ? undefined : typeOf(body);
-    const had = kind === 'topic' ? undefined : (await deps.blueprints.byStart()).get(startKey(start)), old = had && await deps.blueprints.read(had);
+    const had = kind === 'topic' ? await deps.blueprints.waiting(kind) : (await deps.blueprints.byStart()).get(startKey(start)), old = had && await deps.blueprints.read(had);
     if (old && (kind !== 'own' || (!old.content && old.type === (said ?? old.type)))) return { blueprint: old.id };
 
     const { about, sourceId, type: usual, data } = await subjectOf(start);

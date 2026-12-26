@@ -35,10 +35,10 @@ function Sections() {
   const section = (s: HubSection) => <Section key={s.id} section={s} asking={asking} onAsk={ask} />;
   return (
     <div className="titles-page create-page">
-      <p className="hint">Preview lets the AI, normally Claude on your laptop, plan the whole video: titles, hook, outline, description, tags and a thumbnail idea. It costs a few YouTube units and no search. Nothing is published.</p>
+      <p className="hint">Preview lets the AI, normally Claude on your laptop, plan the whole video: titles, hook, outline, description, tags and a thumbnail idea. It costs up to 5 YouTube units and no search. Nothing is published.</p>
       {failed && <p className="notice notice--error create-failed" role="alert">{failed}</p>}
       {first.map(section)}
-      <OwnIdea topics={hub?.topics ?? []} asking={asking} onAsk={ask} />
+      <OwnIdea topics={hub?.topics ?? []} usual={hub?.usual} asking={asking} onAsk={ask} />
       {error ? <p className="notice notice--error" role="alert">Couldn't load the topics: {error}</p> : !hub && <span className="skeleton drawer-skeleton" aria-label="Loading" />}
       {rest.map(section)}
       <Blueprints />
@@ -54,8 +54,8 @@ function Sections() {
 
 type Asks = { asking: boolean; onAsk: (start: Start & { type?: VideoType }) => void };
 
-function OwnIdea({ topics, asking, onAsk }: { topics: string[] } & Asks) {
-  const [idea, setIdea] = useState(''), [type, setType] = useState<VideoType>('long'), typed = idea.trim();
+function OwnIdea({ topics, usual = 'long', asking, onAsk }: { topics: string[]; usual?: VideoType } & Asks) {
+  const [idea, setIdea] = useState(''), [picked, setType] = useState<VideoType | null>(null), type = picked ?? usual, typed = idea.trim();
   const send = (e: FormEvent) => { e.preventDefault(); if (typed) onAsk({ kind: 'own', text: typed, type }); };
   return (
     <form className="card titles-form" onSubmit={send} aria-label="Start From Your Idea">

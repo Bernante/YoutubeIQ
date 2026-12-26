@@ -141,7 +141,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
   /** What these videos gained between our first and last count of them (30 days at most), and the days between the two. */
   async function gains(ids: string[]): Promise<Map<string, { views: number; days: number }>> {
     if (!ids.length) return new Map();
-    const rows = await store.all<{ id: string; views: number; first: string; last: string }>(`SELECT video_id AS id, (max(views) - min(views))::float8 AS views, min(taken_at) AS first, max(taken_at) AS last
+    const rows = await store.all<{ id: string; views: number; first: string; last: string }>(`SELECT video_id AS id, ((array_agg(views ORDER BY taken_at DESC))[1] - (array_agg(views ORDER BY taken_at))[1])::float8 AS views, min(taken_at) AS first, max(taken_at) AS last
       FROM video_snapshots WHERE video_id IN (SELECT jsonb_array_elements_text($1::text::jsonb)) GROUP BY video_id`, [JSON.stringify(ids)]);
     return new Map(rows.map((r) => [r.id, { views: r.views, days: (Date.parse(r.last) - Date.parse(r.first)) / DAY }]));
   }

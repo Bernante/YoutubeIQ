@@ -1,3 +1,4 @@
+import type { VideoType } from './ai-tools.ts';
 import type { Analytics } from './analytics.ts';
 import { myId } from './accounts.ts';
 import { startKey, type Blueprints } from './blueprints.ts';
@@ -24,7 +25,7 @@ const NOT_CONNECTED = 'Connect your channel to Google in Channel Settings.';
 export type HubItem = { start: Start; title: string; detail: string; link: string | null; thumbnail: string | null; blueprint: number | null };
 export type HubSection = { id: string; title: string; source: string; items: HubItem[] };
 /** `hidden`: the sections with nothing to show, and why. `topics`: mine, for "Surprise me". */
-export type Hub = { sections: HubSection[]; hidden: { title: string; why: string }[]; topics: string[] };
+export type Hub = { sections: HubSection[]; hidden: { title: string; why: string }[]; topics: string[]; /** The kind of video I mostly make. */ usual: VideoType };
 type Item = Pick<HubItem, 'start' | 'title' | 'detail'> & Partial<HubItem>;
 
 const n = (x: number) => x.toLocaleString('en-US');
@@ -32,10 +33,13 @@ const round = (x: number) => Math.round(x * 10) / 10;
 const videoAt = (id: string) => 'https://www.youtube.com/watch?v=' + id;
 
 const ASKS = /^(?:how (?:do|does|did|can|could|to|would|about|much|many|long)|what (?:is|are|about|if|do|does|kind)|why (?:do|does|did|is|are|not)|where (?:can|do|is|are)|which (?:one|is|are)|when (?:will|do|does|can)|can (?:you|i|we|it|this)|could you|is there|is it|are there|do (?:you|i|we)|does (?:it|this|that)|will (?:you|it|this)|would (?:you|it))\b/i;
+const WISHES = /^(?:can|could|will|would) you\b/i;
+/** Where a sentence ends: not after "e.g." and the like. */
+const ENDS = /(?<=[!?])\s+|(?<=(?<!\b(?:e\.g|i\.e|vs|etc|mr|mrs|dr))\.)\s+|\n+/i;
 /** The first question of a comment; null when it asks nothing. By fixed rules: a sentence of 3 words or more that ends in "?" or starts like a question. */
 export function questionIn(comment: string): string | null {
-  const sentences = comment.replace(/https?:\/\/\S+/g, ' ').split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim());
-  const found = sentences.find((s) => (/\?["')\]]*(?:\s*[^\p{L}\p{N}]+)?$/u.test(s) || ASKS.test(s)) && (s.match(/[\p{L}\p{N}]+/gu) ?? []).length >= 3);
+  const sentences = comment.replace(/https?:\/\/\S+/g, ' ').split(ENDS).map((s) => s.trim());
+  const found = sentences.find((s) => (/\?["')\]]*(?:\s*[^\p{L}\p{N}]+)?$/u.test(s) || (ASKS.test(s) && (WISHES.test(s) || !/[.!]$/.test(s)))) && (s.match(/[\p{L}\p{N}]+/gu) ?? []).length >= 3);
   return found ? (found.length > MAX_QUESTION ? found.slice(0, MAX_QUESTION).trimEnd() + '…' : found) : null;
 }
 
@@ -70,9 +74,9 @@ export function createHub(deps: { ideas: Ideas; rising: Rising; tracker: Tracker
     const { comments } = await deps.myChannel.comments(new URLSearchParams()), seen = new Set<string>(); // 1 unit; kept nowhere (DECISIONS #47)
     return comments.flatMap((c): Item[] => {
       const asked = c.authorChannelId === myId() ? null : questionIn(c.text), key = asked?.toLowerCase();
-      if (!key || seen.has(key)) return [];
+      if (!key || !c.videoId || seen.has(key)) return []; // without a video there is no link to it
       seen.add(key);
-      return [{ start: { kind: 'question', id: c.id }, title: asked!, detail: `Asked by ${c.author} on ${c.publishedAt.slice(0, 10)}${c.likes ? `, ${n(c.likes)} like${c.likes === 1 ? '' : 's'}` : ''}`, link: c.videoId && `${videoAt(c.videoId)}&lc=${encodeURIComponent(c.id)}` }];
+      return [{ start: { kind: 'question', id: c.id }, title: asked!, detail: `Asked by ${c.author} on ${c.publishedAt.slice(0, 10)}${c.likes ? `, ${n(c.likes)} like${c.likes === 1 ? '' : 's'}` : ''}`, link: `${videoAt(c.videoId)}&lc=${encodeURIComponent(c.id)}` }];
     }).slice(0, SHOWN);
   }
 
@@ -125,7 +129,8 @@ export function createHub(deps: { ideas: Ideas; rising: Rising; tracker: Tracker
       { id: 'gaps', title: 'Fill Content Gaps', source: `From the titles of the channels you follow: topics at least ${GAP_CHANNELS} of them covered in ${GAP_DAYS} days, and you have not.`, none: `No topic you have not covered stands in titles of ${GAP_CHANNELS} channels you follow within ${GAP_DAYS} days.`, make: () => contentGapItems(videos) },
       { id: 'traffic', title: 'Videos Sending You Traffic', source: `From your YouTube Analytics: videos of others next to which people picked yours, last ${TERM_DAYS} days.`, none: "YouTube Analytics names no other channel's video that sent you viewers yet.", make: traffic },
     ];
-    const hub: Hub = { sections: [], hidden: [], topics };
+    const made = videos.filter((v) => v.channelId === myId());
+    const hub: Hub = { sections: [], hidden: [], topics, usual: made.filter((v) => v.isShort).length > made.length / 2 ? 'short' : 'long' };
     for (const { id, title, source, none, make } of all) {
       const found = await Promise.resolve().then(make).catch((err: unknown) => {
         if (err instanceof NoAccessError) return NOT_CONNECTED;
