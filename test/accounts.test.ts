@@ -351,7 +351,7 @@ test('a member manages the own channel like the owner; who may sign in and the A
   assert.equal((await ben.as('POST', '/api/settings/topics', { topics: ['endgames'] })).status, 200);
   assert.deepEqual([(await ben.get('/api/keywords/for-you')).topics, (await ada.get('/api/keywords/for-you')).topics], [['endgames'], ['growing tomatoes']]);
   assert.equal((await ben.as('POST', '/api/keywords/for-you/run')).status, 200);
-  for (const [method, path] of [['GET', '/api/team'], ['POST', '/api/ai/topics'], ['GET', '/api/ai/worker']]) assert.equal((await ben.as(method, path)).status, 403, path);
+  for (const [method, path] of [['GET', '/api/team'], ['POST', '/api/ai/topics'], ['GET', '/api/ai/worker'], ['GET', '/api/ai/title-runs']]) assert.equal((await ben.as(method, path)).status, 403, path);
 });
 
 test('without sign-in there is the channel connected last here, and none before that', async (t) => {

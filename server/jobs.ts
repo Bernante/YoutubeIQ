@@ -9,6 +9,7 @@ import type { MostViewed } from './most-viewed.ts';
 import type { Optimize } from './optimize.ts';
 import type { Rising } from './rising.ts';
 import { pruneYouTubeData, type Store } from './store.ts';
+import type { TitleRuns } from './title-runs.ts';
 import type { Tracker } from './tracker.ts';
 
 export const JOB_NAMES = ['hourly', 'daily', 'for-you'] as const;
@@ -32,7 +33,7 @@ const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, 
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; everyChannel: () => Promise<Account[]>; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; alerts: Alerts; analytics: Analytics; feed: FeedMaker; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; everyChannel: () => Promise<Account[]>; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; titleRuns: TitleRuns; alerts: Alerts; analytics: Analytics; feed: FeedMaker; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -85,7 +86,7 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
       const notes: string[] = [];
       const errors = await runSteps([
         ['Channel stats: ', deps.channels.snapshotDaily],
-        ['Cleanup: ', () => pruneYouTubeData(store, deps.now())],
+        ['Cleanup: ', async () => { await deps.titleRuns.settle(); await pruneYouTubeData(store, deps.now()); }],
         ['Reconnect reminder: ', deps.analytics.remindReconnect],
         ['My videos: ', () => everyChannel('My videos: ', async () => { await deps.optimize.refreshDaily(); return {}; })],
         ['For you: ', () => everyChannel('For you: ', () => oneForYou(() => deps.forYou.run()), notes)],

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Flame, GalleryHorizontal, Gauge, LogOut, MessageSquarePlus, MessagesSquare, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Users, type LucideIcon,
+  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Flame, GalleryHorizontal, Gauge, LogOut, MessageSquarePlus, MessagesSquare, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Type, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, SEARCH_COST, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
@@ -19,6 +19,7 @@ import { MostViewed } from './MostViewed.tsx';
 import { Optimize } from './Optimize.tsx';
 import { Research } from './Research.tsx';
 import { leaving, parseRoute, type Route, type Tab } from './route.ts';
+import { TitleGenerator } from './TitleGenerator.tsx';
 import { useDismiss } from './use-dismiss.ts';
 import { ComingSoon } from './video.tsx';
 import { Year } from './Year.tsx';
@@ -33,6 +34,7 @@ const NAV: NavItem[] = [
   { page: 'milestones', label: 'Milestones', icon: Trophy },
 ];
 const MORE: NavItem[] = [
+  { page: 'title-generator', label: 'Title Generator', icon: Type },
   { page: 'comments', label: 'Comments', icon: MessagesSquare },
   { page: 'calendar', label: 'Calendar', icon: CalendarDays },
   { page: 'best-time', label: 'Best Time to Post', icon: Clock },
@@ -46,7 +48,7 @@ const SETTINGS: NavItem = { page: 'settings', label: 'Account Settings', icon: S
 const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Settings', icon: Settings2 };
 
 /** Pages about my own channel: without one they show how to connect it. */
-const MY_PAGES: Route['page'][] = ['feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'year', 'competitors'];
+const MY_PAGES: Route['page'][] = ['feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'year', 'competitors', 'title-generator'];
 
 /** Who is signed in, their role and channel; null until the server answers. */
 function useMe(): Me | null {
@@ -222,6 +224,7 @@ export function App() {
             : route.page === 'audit' ? <ChannelAudit key={route.channel} channel={route.channel} video={route.video} />
             : route.page === 'optimize' && route.drafts ? <Drafts open={route.draft} />
             : route.page === 'optimize' ? <Optimize video={route.video} />
+            : route.page === 'title-generator' ? me && <TitleGenerator key={route.remix} remix={route.remix} mayAsk={me.role === 'owner'} />
             : route.page === 'settings' ? <AccountSettings me={me} />
             : route.page === 'channel-settings' ? <ChannelSettings />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}

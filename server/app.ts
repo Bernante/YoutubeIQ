@@ -36,6 +36,7 @@ import { createQuotaLedger, QuotaExceededError } from './quota.ts';
 import { createSearches, SearchLimitError } from './searches.ts';
 import { databaseBytes, openStore, type Queries } from './store.ts';
 import { createTags, parseVideoInput, VideoNotFoundError } from './tags.ts';
+import { createTitleRuns } from './title-runs.ts';
 import { createTracker } from './tracker.ts';
 import { createVideoEditor } from './video-editor.ts';
 import { createVideoHistory } from './video-history.ts';
@@ -199,7 +200,8 @@ export function createApp(deps: AppDeps) {
   const comments = createComments({ store, channels, analytics, myChannel, searches, youtube, myYoutube, now: deps.now });
   const drafts = createDrafts({ store, env: deps.env, analytics, channels, myYoutube, optimize, now: deps.now });
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
-  const aiTools = createAiTools({ ai, youtube, channels, myChannel, outlierSearch, tracker, keywords });
+  const titleRuns = createTitleRuns({ store, ai, now: deps.now });
+  const aiTools = createAiTools({ ai, titleRuns, youtube, channels, myChannel, outlierSearch, tracker, keywords });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, channels });
   const competitors = createCompetitors({ store, channels, topics: forYou.topics });
   const videoHistory = createVideoHistory({ tracker, looks });
@@ -207,7 +209,7 @@ export function createApp(deps: AppDeps) {
   const rising = createRising({ store, youtube, now: deps.now });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
-    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, alerts, analytics, feed, telegram, now: deps.now,
+    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, alerts, analytics, feed, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -264,6 +266,13 @@ export function createApp(deps: AppDeps) {
     }
     const askedAbout = req.method === 'GET' && path.match(/^\/api\/ai\/(titles|description|tags|chapters)$/)?.[1];
     if (askedAbout) return sendJson(res, 200, { jobs: await ai.about(askedAbout, parseVideoInput(url.searchParams.get('video') ?? '')) });
+    if (req.method === 'GET' && path === '/api/ai/title-runs') return sendJson(res, 200, await titleRuns.list(url.searchParams));
+    const titleRun = req.method === 'POST' && path.match(/^\/api\/ai\/title-runs\/(\d{1,15})\/favourites$/);
+    if (titleRun) {
+      if (!(await titleRuns.favour(Number(titleRun[1]), await readJson(req)))) return notFound(res);
+      res.writeHead(204).end();
+      return;
+    }
     if (req.method === 'GET' && path === '/api/ai/worker') return sendJson(res, 200, await ai.worker());
     const aiJob = req.method === 'GET' && path.match(/^\/api\/ai\/jobs\/(\d{1,15})$/);
     if (aiJob) {

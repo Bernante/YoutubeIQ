@@ -1,6 +1,12 @@
 import type { JobView } from '../../server/ai-jobs.ts';
 import type { TitlesAnswer } from '../../server/ai-tools.ts';
-import { scoreTitle, words } from '../../server/title-score.ts';
+import { scoreTitle, words, type Rule } from '../../server/title-score.ts';
+
+/** What a title loses points for, as a sentence after its reason; empty when it loses none. */
+export function lostPoints(rules: Rule[]): string {
+  const lost = rules.filter((r) => r.points < r.of).map((r) => r.why);
+  return lost.length ? ` Points lost: ${lost.join('; ')}.` : '';
+}
 
 /**
  * What the drawer shows of a video's questions for title ideas (the newest first): every idea once and without the avoided

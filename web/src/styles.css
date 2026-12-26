@@ -720,6 +720,35 @@ a.comment-author:hover { text-decoration: underline; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 0; }
 .facts dt { color: var(--muted); font-size: 12px; }
 .facts dd { margin: 0; font-weight: 600; }
+/* Title Generator (ai-tools 04) */
+.titles-page { display: grid; gap: 24px; width: 100%; max-width: 900px; margin: 0 auto; }
+.titles-page > section { display: grid; gap: 12px; min-width: 0; }
+.titles-page > section > .btn { justify-self: start; }
+.titles-form { display: grid; gap: 16px; min-width: 0; }
+.titles-form:focus { outline: none; }
+.titles-form h2 { font: 600 24px/32px var(--display); }
+.titles-form > .btn { justify-self: start; }
+.titles-form .field input { background: var(--ground); }
+.titles-form .field textarea { width: 100%; background: var(--ground); font-size: 16px; line-height: 24px; }
+.titles-switches { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
+.titles-switches .segmented button { cursor: pointer; }
+.titles-remix { display: grid; gap: 8px; }
+.titles-remix img { width: 160px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
+.titles-references summary { min-height: 32px; cursor: pointer; }
+.titles-references .tag-list { max-height: 200px; margin-top: 12px; padding: 2px; overflow-y: auto; }
+.titles-references .chip { max-width: 100%; }
+.titles-references .chip:disabled { opacity: 0.5; }
+.titles-run { min-width: 0; padding: 16px 24px; }
+.titles-run > summary { cursor: pointer; }
+.titles-run > summary strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.titles-run > summary small { color: var(--muted); }
+.titles-run[open] > * + * { margin-top: 12px; }
+.titles-about { display: grid; gap: 8px; justify-items: start; overflow-wrap: anywhere; }
+.titles-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0; font-size: 16px; line-height: 24px; overflow-wrap: anywhere; }
+.titles-title strong { font-weight: 600; min-width: 0; }
+.titles-title .score-chip { flex-shrink: 0; }
+.titles-like { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 720px) { .titles-form, .titles-run { padding: 16px; } }
 /* Drafts (your-channel 04) */
 .draft-blank { display: grid; place-items: center; height: 100%; color: var(--muted); }
 .draft-score { align-self: flex-start; }

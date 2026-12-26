@@ -213,6 +213,9 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
     return job ? (await views([job]))[0] : null;
   }
 
+  /** Those of these jobs that are my channel's. */
+  const several = async (ids: number[]) => (ids.length ? views(await store.all<Row>(`SELECT * FROM ai_jobs WHERE ${MINE} AND id IN (SELECT value::bigint FROM jsonb_array_elements_text($4::jsonb))`, [...mine(), JSON.stringify(ids)])) : []);
+
   /** The newest questions of a tool about one video (`data.video.id`), so a page that was closed meanwhile finds its answers again. */
   async function about(kind: string, videoId: string): Promise<JobView[]> {
     // A quote inside a text is stored as \", so only the data's own video can match.
@@ -238,7 +241,7 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
   /** Deletes the questions, with their answers, that hold data of the channel's Google connection. */
   const forgetPrivate = (tx: Queries, channelId: string) => tx.run('DELETE FROM ai_jobs WHERE private = 1 AND channel_id = $1', [channelId]);
 
-  return { about, add, forgetPrivate, look, read, work, seen, worker, isSetUp, helpOut };
+  return { about, add, forgetPrivate, look, read, several, work, seen, worker, isSetUp, helpOut };
 }
 
 export type AiJobs = ReturnType<typeof createAiJobs>;
