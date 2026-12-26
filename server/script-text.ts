@@ -100,7 +100,7 @@ function isUnproven(sentence: string, quotes: (string | undefined)[], sources: s
 }
 
 /** Which of these sentences have 8 words in a row, or are short and lie whole within 8, that somebody else said and I did not. */
-function copiedIn(all: string[], theirs: string, mine: string): boolean[] {
+export function copiedIn(all: string[], theirs: string, mine: string): boolean[] {
   if (!theirs.trim()) return all.map(() => false);
   const said = all.flatMap((s, i) => words(s).trim().split(' ').filter(Boolean).map((word) => ({ word, i }))), hit = said.map(() => false);
   const reference = words(theirs), own = words(mine);

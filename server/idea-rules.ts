@@ -70,7 +70,14 @@ export function predict(idea: Pick<IdeaDraft, 'title' | 'type' | 'sources'>, vid
 export const scoredOf = (given: Given[]): Scored[] => given.flatMap((s) => ('id' in s ? [{ id: s.id, title: s.title, type: s.type, score: s.timesUsualViews }] : []));
 
 /** Money, a percentage, or how many times or views: nothing an idea can know. */
-const FIGURE = /[$€£₱]\s*\d|\d[\d.,]*\s*(?:%|(?:x|times|percent|(?:[km]\s*)?views|dollars)\b)/i;
+const FIGURE = /[$€£₱]\s*\d[\d.,]*|\d[\d.,]*\s*(?:%|(?:x|times|percent|(?:[km]\s*)?views|dollars)\b)/gi;
+const figuresIn = (text: string) => (text.match(FIGURE) ?? []).map((x) => x.toLowerCase().replace(/\s|[.,]+$/g, ''));
+
+/** Says of a text whether it has such a figure that isn't in what I `said`. */
+export function madeUpFigure(said: string): (text: string) => boolean {
+  const known = new Set(figuresIn(said));
+  return (text) => figuresIn(text).some((x) => !known.has(x));
+}
 
 /**
  * The AI's ideas that stand on something: each names sources it was really given, and is no copy of somebody's title, no repeat of a
@@ -80,7 +87,7 @@ export function ideasFrom(found: (Omit<IdeaDraft, 'sources'> & { sources: number
   const start = data.sources.filter((s) => s.kind === 'typed' || s.kind === 'liked').map((s) => s.n);
   const others = data.sources.flatMap((s) => (s.kind === 'outlier' ? s.title : []));
   const mine = data.sources.flatMap((s) => ('text' in s ? s.text : [])), copied = copying(others, mine);
-  const said = mine.concat(data.myVideos).join('\n'), figure = (text: string) => FIGURE.test(text) && !said.includes(FIGURE.exec(text)![0]);
+  const figure = madeUpFigure(mine.concat(data.myVideos).join('\n'));
   const known = [...others, ...data.sources.flatMap((s) => (s.kind === 'my-video' ? s.title : s.kind === 'liked' ? s.text : [])), ...data.myVideos, ...data.earlier, ...data.dismissed, ...data.saved];
   const ideas: IdeaDraft[] = [];
   for (const { sources, ...idea } of found) {

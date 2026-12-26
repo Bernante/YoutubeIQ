@@ -182,6 +182,7 @@ test('nobody can read, change or upload to the channel of somebody else, also wh
   await h.app.store.run("INSERT INTO video_versions (video_id, kind, replaced_at, changed, title, description, tags, channel_id) VALUES ('gardenhidde', 'details', $1, '[]', 'Old secret title', '', '[]', $2)", [NOW, garden.id]);
   await h.app.store.run("INSERT INTO idea_runs (id, channel_id, job_id, kind, made_at, settled) VALUES (71, $1, 0, 'daily', $2, 1)", [garden.id, NOW]);
   await h.app.store.run("INSERT INTO video_ideas (id, run_id, channel_id, title, angle, why, phrase, type, sources) VALUES (72, 71, $1, 'Secret garden idea', '', '', '', 'long', '[]')", [garden.id]);
+  await h.app.store.run("INSERT INTO blueprints (id, channel_id, job_id, kind, about, type, content, version, made_at) VALUES (73, $1, 0, 'own', 'Secret garden plan', 'long', '{}', 1, $2)", [garden.id, NOW]);
   const card = (await ada.get('/api/feed')).cards.find((c: any) => c.kind === 'milestone').id, version = (await ada.get('/api/optimize/videos/gardenhidde/history'));
   assert.match(JSON.stringify(version), /Old secret title/);
 
@@ -193,6 +194,7 @@ test('nobody can read, change or upload to the channel of somebody else, also wh
     ['POST', `/api/feed/cards/${card}/dismissed`], ['DELETE', `/api/channels/${rake.id}`], ['DELETE', `/api/comments/templates/${template}`], ['GET', '/api/videos/gardenhidde/transcript'],
     ['GET', '/api/optimize/videos/gardenhidde'], ['GET', '/api/optimize/videos/gardenhidde/history/1/picture'], ['POST', '/api/optimize/videos/gardenhidde/publish', { opened: now, wanted: { ...now, title: 'New' } }],
     ['POST', '/api/optimize/videos/gardenhidde/schedule', { opened: before(0), at: before(-DAY) }], ['GET', `/api/ai/jobs/${job}`], ['POST', '/api/ai/ideas/72', { state: 'dismissed' }], ['POST', '/api/ai/ideas', { like: 72 }],
+    ['GET', '/api/ai/blueprints/73'], ['DELETE', '/api/ai/blueprints/73'], ['POST', '/api/ai/blueprints/73', { seen: 1, content: { title: '', titles: [], hook: '', outline: '', description: '', tags: [], thumbnail: '' } }], ['POST', '/api/ai/blueprint', { kind: 'idea', id: '72' }],
   ] as [string, string, unknown?][]) {
     const { status, body: answer } = await ben.as(method, path, body);
     assert.ok(status >= 400 && status < 500, `${method} ${path}: ${status}`);

@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 
 import { dirname } from 'node:path';
 import { PGlite, type PGliteInterface } from '@electric-sql/pglite';
 import postgres from 'postgres';
+import { LENT_KINDS } from './blueprint-text.ts';
 import { pacificDay } from './pacific.ts';
 
 /** Values a statement takes. Placeholders are Postgres-style `$1, $2, ...` for every engine. */
@@ -290,6 +291,9 @@ export function pruneYouTubeData(store: Store, now: Date) {
     await tx.run(`UPDATE video_ideas SET based_on = NULL, sources = (SELECT jsonb_agg(CASE WHEN x ? 'id' THEN x || '{"title":null,"times":null}' ELSE x END ORDER BY n)
       FROM jsonb_array_elements(sources::jsonb) WITH ORDINALITY AS s(x, n))::text WHERE run_id IN (${old}) AND (based_on IS NOT NULL OR sources ~ '"(title|times)": ?[^n ]')`, [cutoff]);
     await tx.run('DELETE FROM idea_runs r WHERE made_at < $1 AND NOT EXISTS (SELECT 1 FROM video_ideas i WHERE i.run_id = r.id)', [cutoff]);
+    // Blueprints (createBlueprints.settle) stay, without the titles, comments and search terms they were made from.
+    await tx.run(`UPDATE blueprints SET about = NULL WHERE made_at < $1 AND about IS NOT NULL AND kind IN (${LENT_KINDS.map((k) => `'${k}'`).join()})`, [cutoff]);
+    await tx.run('DELETE FROM blueprints WHERE made_at < $1 AND content IS NULL', [cutoff]);
     await tx.run('DELETE FROM channel_searches WHERE searched_at < $1', [cutoff]);
     await tx.run('DELETE FROM for_you_ideas WHERE updated_at < $1', [cutoff]);
     await tx.run('DELETE FROM rising_views WHERE day < $1', [pacificDay(new Date(cutoff))]);

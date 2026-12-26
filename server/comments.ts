@@ -24,9 +24,10 @@ export type Kept = { saved: SavedComment[]; templates: ReplyTemplate[] };
 export type Replied = { replies: Comment[] } & ({ posted: true } | { posted: false; why: 'same' | 'answered' });
 
 const LATE_MS = 10 * 60_000; // YouTube can show a new reply late; until then a repeat is refused rather than risked
-const COMMENT_ID = /^[\w.-]{1,100}$/, VIDEO_ID = /^[\w-]{11}$/;
+export const COMMENT_ID = /^[\w.-]{1,100}$/;
+const VIDEO_ID = /^[\w-]{11}$/;
 /** YouTube's words for a comment it can't show. */
-const NOT_SHOWN = /^(commentThreadNotFound|commentNotFound|videoNotFound|commentsDisabled|forbidden)$/;
+export const NOT_SHOWN = /^(commentThreadNotFound|commentNotFound|videoNotFound|commentsDisabled|forbidden)$/;
 
 function commentText(value: unknown): string {
   const text = typeof value === 'string' ? value.trim() : '';
