@@ -15,7 +15,7 @@ import { ago } from './video.tsx';
 import { PhraseField } from './VideoHelp.tsx';
 import { CopyButton } from './VideoTools.tsx';
 
-const RUNS = '/api/ai/title-runs', PAGE = 20;
+const RUNS = '/api/ai/title-runs', PAGE = 50;
 const EMPTY: RunForm = { from: 'idea', idea: '', video: '', type: 'long', phrase: '', channels: [] };
 const n = (x: number) => x.toLocaleString('en-US');
 const short = (text: string) => (text.length > 120 ? text.slice(0, 120).trimEnd() + '…' : text); // a script is long
@@ -28,7 +28,7 @@ export function TitleGenerator({ remix, mayAsk }: { remix?: string; mayAsk: bool
 function Generator({ remix }: { remix?: string }) {
   const [form, setForm] = useState<RunForm>(remix ? { ...EMPTY, from: 'video', video: 'https://www.youtube.com/watch?v=' + remix } : EMPTY);
   const [runs, setRuns] = useState<TitleRun[] | null>(null);
-  const [show, setShow] = useState(PAGE);
+  const [lost, setLost] = useState<string | null>(null); // why the earlier runs could not be read
   const [more, setMore] = useState(false);
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -37,12 +37,21 @@ function Generator({ remix }: { remix?: string }) {
   const others = channels.data?.channels.filter((c) => !c.isMine) ?? [];
   const top = useRef<HTMLFormElement>(null);
 
-  const load = () => api<{ runs: TitleRun[]; more: boolean }>('GET', `${RUNS}?show=${show}`).then((r) => { setRuns(r.runs); setMore(r.more); }, (e: Error) => setFailed(`Couldn't load your earlier titles: ${e.message}`));
-  useEffect(() => { void load(); }, [show]);
+  const show = useRef(PAGE), reads = useRef(0);
+  function load() {
+    const read = ++reads.current; // only the newest answer counts
+    return api<{ runs: TitleRun[]; more: boolean }>('GET', `${RUNS}?show=${show.current}`).then((r) => {
+      if (read !== reads.current) return;
+      setRuns(r.runs);
+      setMore(r.more);
+      setLost(null);
+    }, (e: Error) => { if (read === reads.current) setLost(e.message); });
+  }
+  useEffect(() => { void load(); }, []);
 
   const change = (part: Partial<RunForm>) => setForm({ ...form, ...part });
   const known = earlier(runs ?? [], form), isRemix = form.from === 'video', video = isRemix ? videoIn(form.video) : null;
-  const long = form.idea.trim().length > MAX_IDEA, ready = runs !== null && !asking && !known.open && !long && (isRemix ? video !== null : form.idea.trim() !== '');
+  const long = form.idea.trim().length > MAX_IDEA, ready = (runs !== null || lost !== null) && !asking && !known.open && !long && (isRemix ? video !== null : form.idea.trim() !== '');
 
   async function ask(e: FormEvent) {
     e.preventDefault();
@@ -52,7 +61,7 @@ function Generator({ remix }: { remix?: string }) {
     setNotice(null);
     try {
       const { type, phrase, channels: picked } = form, { favourites, previousTitles } = known;
-      const asked = await api<{ notice: string | null }>('POST', '/api/ai/titles', { idea: form.idea, ...(video ? { remix: video } : {}), type, phrase: phrase.trim(), channels: picked, favourites, previousTitles });
+      const asked = await api<{ notice: string | null }>('POST', '/api/ai/titles', { idea: form.idea.trim(), ...(video ? { remix: video } : {}), type, phrase: phrase.trim(), channels: picked, favourites, previousTitles });
       setNotice(asked.notice);
       await load();
     } catch (err) {
@@ -101,16 +110,17 @@ function Generator({ remix }: { remix?: string }) {
       </form>
       <section aria-label="Your titles">
         <h2 className="section-title">Your titles</h2>
-        {!runs ? !failed && <span className="skeleton drawer-skeleton" aria-label="Loading" />
+        {lost && <p className="notice notice--error" role="alert">Couldn't load your earlier titles: {lost} <button className="link-btn" onClick={() => void load()}>Try again</button></p>}
+        {!runs ? !lost && <span className="skeleton drawer-skeleton" aria-label="Loading" />
           : !runs.length ? <div className="empty"><Type size={32} aria-hidden /><p>No titles yet. Every run stays here, with your favourites.</p></div>
           : (
             <>
               <p className="hint">The scores are youtubeIQ's own checklist, not a forecast of views. Read a title before you use it: the AI can promise more than your video shows.</p>
               {runs.map((run, i) => (
                 <Run key={run.id} run={run} first={i === 0} channels={others} onAgain={() => again(run)} onDone={load}
-                  onChange={(change) => setRuns((all) => all && all.map((r) => (r.id === run.id ? change(r) : r)))} />
+                  onChange={(next) => setRuns((all) => all && all.map((r) => (r.id === run.id ? next(r) : r)))} />
               ))}
-              {more && <button className="btn btn--ghost" onClick={() => setShow(show + PAGE)}>Show older ones</button>}
+              {more && <button className="btn btn--ghost" onClick={() => { show.current += PAGE; void load(); }}>Show older ones</button>}
             </>
           )}
       </section>
@@ -148,9 +158,10 @@ function References({ channels, error, loaded, picked, onPick }: { channels: Cha
 }
 
 /** One run with its titles. `onDone`: its answer is there, so the list must be read again. */
-function Run({ run, first, channels, onAgain, onDone, onChange }: { run: TitleRun; first: boolean; channels: Channel[]; onAgain: () => void; onDone: () => void; onChange: (change: (run: TitleRun) => TitleRun) => void }) {
+function Run({ run, first, channels, onAgain, onDone, onChange }: { run: TitleRun; first: boolean; channels: Channel[]; onAgain: () => void; onDone: () => void; onChange: (next: (run: TitleRun) => TitleRun) => void }) {
   const [open, setOpen] = useState(first || run.job !== null);
   const [drafts, setDrafts] = useState<Record<string, number>>({}); // by title: the draft made of it just now
+  const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const styles = run.channels.map((id) => channels.find((c) => c.id === id)?.title ?? 'a channel you no longer follow');
 
@@ -161,7 +172,10 @@ function Run({ run, first, channels, onAgain, onDone, onChange }: { run: TitleRu
   const attempt = (work: Promise<unknown>) => { setFailed(null); work.catch((e: Error) => setFailed(e.message)); };
   const favour = (title: string, on: boolean) => attempt(api('POST', `${RUNS}/${run.id}/favourites`, { title, on })
     .then(() => onChange((r) => ({ ...r, favourites: r.favourites.filter((t) => t !== title).concat(on ? title : []) }))));
-  const toDraft = (title: string) => attempt(api<VideoDraft>('POST', '/api/drafts', { draft: { title, description: '', tags: [] }, plannedAt: null }).then((d) => setDrafts((all) => ({ ...all, [title]: d.id }))));
+  function toDraft(title: string) {
+    setSending(true); // a double click would make two
+    attempt(api<VideoDraft>('POST', '/api/drafts', { draft: { title, description: '', tags: [] }, plannedAt: null }).then((d) => setDrafts((all) => ({ ...all, [title]: d.id }))).finally(() => setSending(false)));
+  }
 
   return (
     <details className="card titles-run" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -188,7 +202,7 @@ function Run({ run, first, channels, onAgain, onDone, onChange }: { run: TitleRu
                 <div className="drawer-row">
                   <button className="link-btn titles-like" aria-pressed={liked} aria-label={`Favourite: ${title}`} onClick={() => favour(title, !liked)}><Heart size={16} aria-hidden fill={liked ? 'currentColor' : 'none'} /> Favourite</button>
                   <CopyButton className="link-btn titles-like" label="Copy" text={title} />
-                  {draft ? <a href={draftLink(draft)}>Open the draft</a> : <button className="link-btn" aria-label={`Send to a draft: ${title}`} onClick={() => toDraft(title)}>Send to a draft</button>}
+                  {draft ? <a href={draftLink(draft)}>Open the draft</a> : <button className="link-btn" disabled={sending} aria-label={`Send to a draft: ${title}`} onClick={() => toDraft(title)}>Send to a draft</button>}
                 </div>
               </li>
             );

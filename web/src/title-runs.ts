@@ -1,7 +1,8 @@
+import type { VideoType } from '../../server/ai-tools.ts';
 import type { TitleRun } from '../../server/title-runs.ts';
 
 /** What is in the form. `video`: the link typed, only used with `from: 'video'`. */
-export type RunForm = { from: 'idea' | 'video'; idea: string; video: string; type: 'long' | 'short'; phrase: string; channels: string[] };
+export type RunForm = { from: 'idea' | 'video'; idea: string; video: string; type: VideoType; phrase: string; channels: string[] };
 
 export const MAX_IDEA = 15_000, MAX_CHANNELS = 5; // what the server takes
 const MAX_FAVOURITES = 20, MAX_PREVIOUS = 50;

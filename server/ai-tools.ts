@@ -31,7 +31,7 @@ const REPLIES = 3;
 const HASHTAGS = 3;
 const MIN_TAGS = 10, MAX_TAGS = 30;
 
-type VideoType = 'long' | 'short';
+export type VideoType = 'long' | 'short';
 
 type Body = Record<string, unknown>;
 
@@ -89,7 +89,7 @@ const LABELS = {
 
 type VideoData = { captions?: string; video?: { title: string; description: string; tags: string[] } };
 type TitleData = VideoData & {
-  title?: string; phrase?: string; count: number; myBestTitles: { title: string }[]; outlierTitles: { title: string }[];
+  title?: string; phrase?: string; idea?: string; count: number; myBestTitles: { title: string }[]; outlierTitles: { title: string }[];
   avoid: string[]; like?: string; disliked?: string[]; favourites?: string[]; referenceTitles?: { title: string }[]; remix?: { title: string };
 };
 export type Advice = { works: string[]; improve: { what: string; how: string }[] };
@@ -129,10 +129,13 @@ const outliersOf = <V extends { outlierScore: number | null; isShort: boolean }>
 function titleIdeas(ideas: { title: string; why: string }[], data: TitleData) {
   const texts = [data.title, data.video?.title, data.like, ...data.avoid, ...(data.disliked ?? []), ...(data.favourites ?? [])].filter((x) => x !== undefined);
   const others = [...data.outlierTitles, ...(data.referenceTitles ?? []), ...(data.remix ? [data.remix] : [])].map((x) => words(x.title));
-  const long = others.filter((x) => x.trim().split(' ').length >= MIN_COPIED);
+  // Words of my own are no copy, also when somebody's whole title is just the search phrase.
+  const own = [data.phrase, data.idea, data.title, data.video?.title].map((x) => words(x ?? ''));
+  const long = others.filter((x) => x.trim().split(' ').length >= MIN_COPIED && !own.some((o) => o.includes(x)));
+  const copied = (text: string) => long.some((x) => words(text).includes(x));
   const seen = new Set([...data.myBestTitles.map((x) => x.title), ...texts].map(words).concat(others));
-  return ideas.filter(({ title }) => !seen.has(words(title)) && !long.some((x) => words(title).includes(x)) && seen.add(words(title)))
-    .slice(0, data.count).map((idea) => ({ ...idea, ...scoreTitle(idea.title, data.phrase) })).sort((a, b) => b.score - a.score);
+  return ideas.filter(({ title }) => !seen.has(words(title)) && !copied(title) && seen.add(words(title)))
+    .slice(0, data.count).map(({ title, why }) => ({ title, why: copied(why) ? '' : why, ...scoreTitle(title, data.phrase) })).sort((a, b) => b.score - a.score);
 }
 
 /** The AI's chapters at times when something is said, by YouTube's rules: from 0:00, at least 10 seconds each, 3 or more. */
@@ -369,8 +372,7 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
       },
       schema: object({ ...(title ? ADVICE : {}), titles: list(object({ title: line(IDEA_LENGTH), why: line(200) }), count as number, count as number + SPARE_IDEAS) }),
       ...marked,
-    }, askedBy);
-    if (!video) await deps.titleRuns.keep(job.id, { idea: idea ?? description ?? null, phrase: phrase ?? null, type, remix: remix ? { id: remix.id, title: remix.title } : null, channels: picked });
+    }, askedBy, video ? undefined : (id) => deps.titleRuns.keep(id, { idea: idea ?? description ?? null, phrase: phrase ?? null, type, remix: remix ? { id: remix.id, title: remix.title } : null, channels: picked }));
     return { ...job, notice: notices.join(' ') || null };
   }
 

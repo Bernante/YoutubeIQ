@@ -1,17 +1,17 @@
 import { myChannel, myId } from './accounts.ts';
 import type { AiJobs, JobView, Question } from './ai-jobs.ts';
-import { SHAPES, type TitlesAnswer } from './ai-tools.ts';
+import { SHAPES, type TitlesAnswer, type VideoType } from './ai-tools.ts';
 import { InputError } from './channels.ts';
 import type { Store } from './store.ts';
 
 const SHOWN = 20, MAX_SHOWN = 10_000;
 
 /** What a run was asked with. `remix`: the video it started from; its title is null 30 days later (DECISIONS #7). */
-export type RunInput = { idea: string | null; phrase: string | null; type: 'long' | 'short'; remix: { id: string; title: string | null } | null; channels: string[] };
+export type RunInput = { idea: string | null; phrase: string | null; type: VideoType; remix: { id: string; title: string | null } | null; channels: string[] };
 /** `titles`: null until the AI has answered; `job` then tells how it is going. */
 export type TitleRun = RunInput & { id: number; madeAt: string; titles: { title: string; why: string }[] | null; favourites: string[]; job: JobView | null };
 
-type Row = { id: number; job_id: number; idea: string | null; remix_id: string | null; remix_title: string | null; type: 'long' | 'short'; phrase: string | null; channels: string; made_at: string; titles: string | null; favourites: string };
+type Row = { id: number; job_id: number; idea: string | null; remix_id: string | null; remix_title: string | null; type: VideoType; phrase: string | null; channels: string; made_at: string; titles: string | null; favourites: string };
 
 /** The history of the Title Generator: every run of my channel, with my favourites. */
 export function createTitleRuns(deps: { store: Store; ai: AiJobs; now: () => Date }) {
@@ -51,8 +51,8 @@ export function createTitleRuns(deps: { store: Store; ai: AiJobs; now: () => Dat
   /** Makes a title of one of my runs a favourite, or no longer one. In the database, so two clicks at once both count. False: I have no such title. */
   async function favour(id: number, { title, on }: Record<string, unknown>): Promise<boolean> {
     if (typeof title !== 'string' || typeof on !== 'boolean') throw new InputError('Send { "title": "<a title of the run>", "on": true or false }');
-    return await store.run(`UPDATE title_runs SET favourites = ((favourites::jsonb - $1::text) || $2::jsonb)::text
-      WHERE id = $3 AND channel_id = $4 AND titles::jsonb @> $5::jsonb`, [title, JSON.stringify(on ? [title] : []), id, myId(), JSON.stringify([{ title }])]) > 0;
+    return await store.run(`UPDATE title_runs SET favourites = ((favourites::jsonb - $1::text) || $2::text::jsonb)::text
+      WHERE id = $3 AND channel_id = $4 AND titles::jsonb @> $5::text::jsonb`, [title, JSON.stringify(on ? [title] : []), id, myId(), JSON.stringify([{ title }])]) > 0;
   }
 
   return { keep, settle, list, favour };

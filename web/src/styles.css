@@ -162,7 +162,7 @@ button { font: inherit; }
 .vcard-thumb img, .vcard-thumb .thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
 .vcard-corner { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; }
 .vcard-len { position: absolute; right: 8px; bottom: 8px; padding: 1px 6px; border-radius: 6px; background: rgb(11 15 20 / 0.85); font-size: 12px; font-variant-numeric: tabular-nums; }
-.vcard-overlay { position: absolute; inset: 0; display: none; place-items: center; background: rgb(11 15 20 / 0.8); }
+.vcard-overlay { position: absolute; inset: 0; display: none; gap: 8px; place-items: center; align-content: center; background: rgb(11 15 20 / 0.8); }
 .vcard:hover .vcard-overlay { display: grid; }
 .vcard-overlay .pill-btn { width: auto; height: 36px; padding: 0 16px; margin: 0; position: relative; z-index: 2; }
 .vcard-line { display: flex; align-items: center; gap: 6px; padding: 4px 8px 2px; }
