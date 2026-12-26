@@ -301,7 +301,7 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
     const titles = examples.flatMap(({ channel, best }) => best.map((v) => ({ channel, title: v.title, timesUsualViews: v.outlierScore })));
     return {
       titles: titles.length ? titles : undefined,
-      notice: without.length ? `No ${type === 'short' ? 'Short' : 'long video'} of ${without.join(', ')} that we count got ${OUTLIER_FROM} times the usual views, so there was no example to learn from.` : null,
+      notice: without.length ? `No ${type === 'short' ? 'Short' : 'long video'} of ${without.join(', ')} that we count got at least twice its channel's usual views, so there was no example to learn from.` : null,
     };
   }
 

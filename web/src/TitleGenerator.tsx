@@ -18,6 +18,7 @@ import { CopyButton } from './VideoTools.tsx';
 const RUNS = '/api/ai/title-runs', PAGE = 20;
 const EMPTY: RunForm = { from: 'idea', idea: '', video: '', type: 'long', phrase: '', channels: [] };
 const n = (x: number) => x.toLocaleString('en-US');
+const short = (text: string) => (text.length > 120 ? text.slice(0, 120).trimEnd() + '…' : text); // a script is long
 
 /** Titles for an idea, a script or somebody's video, in the style of my channel; every run stays in the list below the form. `remix`: the video to start from. */
 export function TitleGenerator({ remix, mayAsk }: { remix?: string; mayAsk: boolean }) {
@@ -165,11 +166,11 @@ function Run({ run, first, channels, onAgain, onDone, onChange }: { run: TitleRu
   return (
     <details className="card titles-run" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        <strong>{run.remix ? `Remix of ${run.remix.title ? `“${run.remix.title}”` : 'a video'}` : run.idea}</strong>
+        <strong>{run.remix ? `Remix of ${run.remix.title ? `“${run.remix.title}”` : 'a video'}` : short(run.idea ?? '')}</strong>
         <small>{ago(run.madeAt)} · {run.type === 'short' ? 'Shorts' : 'Long-form'}{run.titles && ` · ${run.titles.length} titles`}{run.favourites.length > 0 && ` · ${run.favourites.length} favourite${run.favourites.length === 1 ? '' : 's'}`}</small>
       </summary>
       <div className="titles-about">
-        {run.remix && <p className="hint">{run.idea && <>Different in yours: {run.idea}. </>}<a href={'https://www.youtube.com/watch?v=' + run.remix.id} target="_blank" rel="noreferrer">Open the video on YouTube</a></p>}
+        {run.remix && <p className="hint">{run.idea && <>Different in yours: {short(run.idea)} </>}<a href={'https://www.youtube.com/watch?v=' + run.remix.id} target="_blank" rel="noreferrer">Open the video on YouTube</a></p>}
         {run.phrase && <p className="hint">Search phrase: {run.phrase}</p>}
         {styles.length > 0 && <p className="hint">In the style of {styles.join(', ')}</p>}
         <button className="btn btn--ghost" onClick={onAgain}><RotateCcw size={16} aria-hidden /> Use this again</button>

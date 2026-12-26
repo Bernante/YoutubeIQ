@@ -79,7 +79,7 @@ test('the best titles of channels I follow are examples of a style, and none is 
   assert.deepEqual(data.referenceTitles, [{ channel: 'Rival', title: HIT, timesUsualViews: 40 }]);
   assert.match(asked.system, /"referenceTitles"/);
   assert.ok(!asked.system.includes(HIT));
-  assert.match(added.notice, /No long video of Quiet .*2 times the usual views/);
+  assert.match(added.notice, /No long video of Quiet .*twice its channel's usual views/);
   const [run] = (await history()).runs;
   assert.deepEqual([run.channels, run.titles!.some((x) => /for a Month/i.test(x.title)), run.titles!.some((x) => x.title === 'I Tried Hermes')], [[rival.id, quiet.id], false, true]);
 

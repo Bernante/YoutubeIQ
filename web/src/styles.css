@@ -724,6 +724,7 @@ a.comment-author:hover { text-decoration: underline; }
 .titles-page { display: grid; gap: 24px; width: 100%; max-width: 900px; margin: 0 auto; }
 .titles-page > section { display: grid; gap: 12px; min-width: 0; }
 .titles-page > section > .btn { justify-self: start; }
+.titles-page .section-title { margin: 0; }
 .titles-form { display: grid; gap: 16px; min-width: 0; }
 .titles-form:focus { outline: none; }
 .titles-form h2 { font: 600 24px/32px var(--display); }
@@ -740,8 +741,8 @@ a.comment-author:hover { text-decoration: underline; }
 .titles-references .chip:disabled { opacity: 0.5; }
 .titles-run { min-width: 0; padding: 16px 24px; }
 .titles-run > summary { cursor: pointer; }
-.titles-run > summary strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.titles-run > summary small { color: var(--muted); }
+.titles-run > summary strong { overflow-wrap: anywhere; }
+.titles-run > summary small { display: block; color: var(--muted); }
 .titles-run[open] > * + * { margin-top: 12px; }
 .titles-about { display: grid; gap: 8px; justify-items: start; overflow-wrap: anywhere; }
 .titles-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0; font-size: 16px; line-height: 24px; overflow-wrap: anywhere; }
