@@ -61,7 +61,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Video detail drawer | Same | built (your-channel 03): Title, Thumbnail, Description, Tags, Chapters, History, Overview, Undo, Reset, Publish changes with old and new side by side; AI Video Review: ai-tools 13, Preview: thumbnails-video 02, A/B test: extension-studio 06; Overview links to the video's comments (your-channel 13); no Redo |
 | Title score and title suggestions | Own data | data: own-data 05: score from fixed rules at once, the AI's reasons after it (`/api/ai/title-score`); 5 to 10 ideas with scores from my best titles and the topic's outliers, 1 search (`/api/ai/titles`); page built (ai-tools 02): in the video's drawer, with strengths and improvements, a search phrase, "More like this" and "Avoid"; a click fills the draft; the captions are used when they can be read |
 | Thumbnail score, feedback and AI thumbnails | Own data | score and feedback: own-data 05 (`/api/ai/thumbnail-score`): Claude sees the picture and rates five things; YouTube's own pictures only; page: thumbnails-video 01. No AI-made pictures (DECISIONS #31) |
-| Description, tags, chapters, ad-risk note (SEO) | Own data | your-channel 03 |
+| Description, tags, chapters, ad-risk note (SEO) | Own data | built (ai-tools 03) in the video's drawer: a description in my format with 3 hashtags, tags with those of a known keyword score first, chapters from my captions to edit and save, and words that can limit ads from our own list |
 | AI Video Review | Own data | ai-tools 13 |
 | Drafts and upload | Same | built (your-channel 04): drafts with thumbnail and planned time, upload straight from the browser to YouTube, private or scheduled, can be continued; YouTube only (no TikTok, Threads, Facebook, LinkedIn or Pinterest); up to 256 GB instead of 2 GB |
 | Video audit | Own data | checks on each video built (your-channel 06): title, description, tags, chapters, retention; the suggested new title: "Title ideas" in the video's drawer (ai-tools 02) |
@@ -125,7 +125,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Shorts pre-publish forecast | Own data | ai-tools 13 |
 | Video packages (title + thumbnail sets) | Own data | thumbnails-video 05 |
 | Channel insights via the extension (YouTube Studio data) | Own data | extension-studio 05 |
-| Transcript pipeline for chapters | Own data | own captions as timed lines once the owner allows it at Google: your-channel 01 (`/api/videos/:id/transcript`); chapters from them or from a pasted transcript with times: `/api/ai/chapters` (own-data 05); page: ai-tools 03 |
+| Transcript pipeline for chapters | Own data | own captions as timed lines once the owner allows it at Google: your-channel 01 (`/api/videos/:id/transcript`); chapters from them or from a pasted transcript with times: `/api/ai/chapters` (own-data 05); page built (ai-tools 03): edit, copy, save as text, put in the description |
 | Likeness photo, subject images, face enhancer | Own data | thumbnails-video 04 |
 | Background AI audit trigger | Own data | ai-tools 13 |
 | Video metadata snapshots | Same | built (your-channel 03): History in the video drawer, with Put back |

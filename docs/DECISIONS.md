@@ -153,6 +153,13 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **The title of a video that isn't public never becomes a YouTube search,** because searches are kept for everybody. The owner can type a search phrase instead.
    - **What was asked about a video is found again** through its question, so nothing is lost while the laptop is off. Questions that hold captions or a hidden video's text go only to the laptop, and are deleted with the connection.
 
+50. **Description, tags, chapters and risk words (2026-12-26, ai-tools 03, adds to #49):**
+   - **The AI writes parts, our code makes the text.** So the format, the 3 lowercase hashtags and YouTube's limits always hold. Links, hashtags and times the AI adds by itself are taken out.
+   - **What only the owner knows stays:** the chapters that start at 0:00 and every line with a link or an email address. The rest of the old text is replaced, and Undo brings it back.
+   - **Every description ends with 3 hashtags, Shorts too.** The owner's cartoon Shorts sometimes go without: take them out in the draft.
+   - **Tags get no score by themselves,** because a score costs a search. Known ones are used, the owner decides about the rest on Research.
+   - **Risk words are our own list, not YouTube's:** YouTube publishes rules on subjects, no words. The note says so, gives the reason, and never blocks publishing.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

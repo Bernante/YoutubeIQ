@@ -60,7 +60,7 @@ Each ticket's acceptance list adds the details.
 |---|---|---|---|
 | 01 | AI foundation: models, limits and queue | None (can start immediately) | ready-for-agent |
 | 02 | AI titles for my videos | 01 (AI foundation), your-channel 03 (Video details) | done |
-| 03 | AI descriptions, tags, chapters and risk words | 02 (AI titles) | ready-for-agent |
+| 03 | AI descriptions, tags, chapters and risk words | 02 (AI titles) | done |
 | 04 | Title Generator page | 01 (AI foundation) | ready-for-agent |
 | 05 | Script Writer | 01 (AI foundation) | ready-for-agent |
 | 06 | Daily Ideas | 01 (AI foundation) | ready-for-agent |
