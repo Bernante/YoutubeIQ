@@ -5,6 +5,13 @@ export type TitleScore = { score: number; rules: Rule[] };
 /** Lower case words (also 1.0, c++ and c#) with one space between them and around them, so whole words can be looked up. */
 export const words = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}.+#]+|\.(?!\p{N})|(?<!\p{L})#/gu, ' ').replace(/ +/g, ' ').trim()} `;
 
+const MIN_COPIED = 4; // words: a text with a whole title this long in it copies it
+/** Says of a text whether a whole title of `others` stands in it. What stands in `own` is no copy, also when it is somebody's whole title. */
+export function copying(others: string[], own: string[] = []): (text: string) => boolean {
+  const mine = own.map(words), long = others.map(words).filter((x) => x.trim().split(' ').length >= MIN_COPIED && !mine.some((o) => o.includes(x)));
+  return (text) => long.some((x) => words(text).includes(x));
+}
+
 function length(title: string): Rule {
   const n = [...title].length;
   const [points, why] = n < 20 ? [10, 'too short to say what the video gives']

@@ -18,6 +18,7 @@ import { toCsv } from './csv.ts';
 import { createDrafts } from './drafts.ts';
 import { createFeed } from './feed.ts';
 import { createForYou } from './for-you.ts';
+import { createIdeas } from './ideas.ts';
 import { createGroq } from './groq.ts';
 import { createJobs } from './jobs.ts';
 import { createKeywords } from './keywords.ts';
@@ -204,15 +205,16 @@ export function createApp(deps: AppDeps) {
   const ai = createAiJobs({ store, now: deps.now, telegram, groq: createGroq(deps), shapes: SHAPES });
   const titleRuns = createTitleRuns({ store, ai, now: deps.now });
   const scripts = createScripts({ store, ai, now: deps.now });
-  const aiTools = createAiTools({ ai, titleRuns, scripts, youtube, channels, myChannel, outlierSearch, tracker, keywords });
+  const ideas = createIdeas({ store, ai, tracker, now: deps.now });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, channels });
+  const aiTools = createAiTools({ ai, titleRuns, scripts, ideas, forYou, youtube, channels, myChannel, outlierSearch, tracker, keywords });
   const competitors = createCompetitors({ store, channels, topics: forYou.topics });
   const videoHistory = createVideoHistory({ tracker, looks });
   const tags = createTags({ youtube, keywords });
   const rising = createRising({ store, youtube, now: deps.now });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
-    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, alerts, analytics, feed, telegram, now: deps.now,
+    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -273,6 +275,13 @@ export function createApp(deps: AppDeps) {
     const titleRun = req.method === 'POST' && path.match(/^\/api\/ai\/title-runs\/(\d{1,15})\/favourites$/);
     if (titleRun) {
       if (!(await titleRuns.favour(Number(titleRun[1]), await readJson(req)))) return notFound(res);
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.method === 'GET' && path === '/api/ai/ideas') return sendJson(res, 200, await ideas.list(url.searchParams));
+    const idea = req.method === 'POST' && path.match(/^\/api\/ai\/ideas\/(\d{1,15})$/);
+    if (idea) {
+      if (!(await ideas.mark(Number(idea[1]), await readJson(req)))) return notFound(res);
       res.writeHead(204).end();
       return;
     }

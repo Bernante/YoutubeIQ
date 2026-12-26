@@ -3,7 +3,12 @@ import type { Script, StyleProfile, Version } from '../../server/scripts.ts';
 
 /** What is in the form. `reference`: the link typed. */
 export type ScriptForm = { idea: string; sources: string; type: VideoType; seconds: number; tone: string; profile: number | null; reference: string; transcript: string };
-export const EMPTY: ScriptForm = { idea: '', sources: '', type: 'long', seconds: 480, tone: '', profile: null, reference: '', transcript: '' };
+/** The length a form begins with. */
+export const USUAL: Record<VideoType, number> = { long: 480, short: 60 };
+export const EMPTY: ScriptForm = { idea: '', sources: '', type: 'long', seconds: USUAL.long, tone: '', profile: null, reference: '', transcript: '' };
+
+/** The form for an idea from another page. */
+export const formFor = ({ idea, type }: { idea: string; type: VideoType }): ScriptForm => ({ ...EMPTY, idea, type, seconds: USUAL[type] });
 
 /** The form a script was asked with. The transcript isn't kept with the script. */
 export const formOf = (s: Script): ScriptForm => ({

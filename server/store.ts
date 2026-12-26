@@ -284,6 +284,12 @@ export function pruneYouTubeData(store: Store, now: Date) {
     // The same for scripts (createScripts.settle).
     await tx.run('UPDATE scripts SET reference_title = NULL WHERE made_at < $1 AND reference_title IS NOT NULL', [cutoff]);
     await tx.run('DELETE FROM scripts s WHERE made_at < $1 AND NOT EXISTS (SELECT 1 FROM script_versions v WHERE v.script_id = s.id)', [cutoff]);
+    // Ideas (createIdeas): those I decided about stay, without the titles and scores of the videos they came from.
+    const old = 'SELECT id FROM idea_runs WHERE made_at < $1';
+    await tx.run(`DELETE FROM video_ideas WHERE state = 'new' AND run_id IN (${old})`, [cutoff]);
+    await tx.run(`UPDATE video_ideas SET based_on = NULL, sources = (SELECT jsonb_agg(CASE WHEN x ? 'id' THEN x || '{"title":null,"times":null}' ELSE x END ORDER BY n)
+      FROM jsonb_array_elements(sources::jsonb) WITH ORDINALITY AS s(x, n))::text WHERE run_id IN (${old}) AND (based_on IS NOT NULL OR sources ~ '"(title|times)": ?[^n ]')`, [cutoff]);
+    await tx.run('DELETE FROM idea_runs r WHERE made_at < $1 AND NOT EXISTS (SELECT 1 FROM video_ideas i WHERE i.run_id = r.id)', [cutoff]);
     await tx.run('DELETE FROM channel_searches WHERE searched_at < $1', [cutoff]);
     await tx.run('DELETE FROM for_you_ideas WHERE updated_at < $1', [cutoff]);
     await tx.run('DELETE FROM rising_views WHERE day < $1', [pacificDay(new Date(cutoff))]);

@@ -7,7 +7,7 @@ import type { TitleRun } from '../../server/title-runs.ts';
 import { scoreTitle } from '../../server/title-score.ts';
 import { AiJobStatus } from './AiJob.tsx';
 import { api, quotaChanged, type Channel, type ChannelList } from './api.ts';
-import { draftLink } from './route.ts';
+import { draftLink, type StartIdea } from './route.ts';
 import { lostPoints } from './title-ideas.ts';
 import { earlier, formOf, MAX_CHANNELS, MAX_IDEA, videoIn, type RunForm } from './title-runs.ts';
 import { useApi } from './use-api.ts';
@@ -20,13 +20,13 @@ const EMPTY: RunForm = { from: 'idea', idea: '', video: '', type: 'long', phrase
 const n = (x: number) => x.toLocaleString('en-US');
 const short = (text: string) => (text.length > 120 ? text.slice(0, 120).trimEnd() + '…' : text); // a script is long
 
-/** Titles for an idea, a script or somebody's video, in the style of my channel; every run stays in the list below the form. `remix`: the video to start from. */
-export function TitleGenerator({ remix, mayAsk }: { remix?: string; mayAsk: boolean }) {
-  return mayAsk ? <Generator remix={remix} /> : <p className="notice">The titles are written with the owner's own Claude plan, so only the owner can use this page.</p>;
+/** Titles for an idea, a script or somebody's video, in the style of my channel; every run stays in the list below the form. `remix`: the video to start from; `start`: the idea. */
+export function TitleGenerator({ remix, start, mayAsk }: { remix?: string; start?: StartIdea; mayAsk: boolean }) {
+  return mayAsk ? <Generator remix={remix} start={start} /> : <p className="notice">The titles are written with the owner's own Claude plan, so only the owner can use this page.</p>;
 }
 
-function Generator({ remix }: { remix?: string }) {
-  const [form, setForm] = useState<RunForm>(remix ? { ...EMPTY, from: 'video', video: 'https://www.youtube.com/watch?v=' + remix } : EMPTY);
+function Generator({ remix, start }: { remix?: string; start?: StartIdea }) {
+  const [form, setForm] = useState<RunForm>(remix ? { ...EMPTY, from: 'video', video: 'https://www.youtube.com/watch?v=' + remix } : { ...EMPTY, ...start });
   const [runs, setRuns] = useState<TitleRun[] | null>(null);
   const [lost, setLost] = useState<string | null>(null); // why the earlier runs could not be read
   const [more, setMore] = useState(false);

@@ -104,3 +104,21 @@ Tried on the public numbers of the 20 channels in `docs/competitors.md`, read on
 - **Score of a time**: 50 x times the usual views, 100 at most. It is a description, not a forecast.
 - The views at 48 hours lie on a straight line between two checks at most 12 hours apart; without those the video is not counted.
 - **Days of the week** come from YouTube Analytics (Pacific days): each day against the others of its own week, then the middle of the last 12 whole weeks. Weeks under 70 views don't count, and it takes 4.
+
+## View prediction of an idea (ai-tools 06, 2026-12-27)
+
+`predict` in `server/idea-rules.ts`: the middle outlier score of the videos an idea is made from and of every counted video of the same kind that shares at least two main words with its title. Very high from 3 times (5 videos or more), High from 2 (2 or more), Medium from 1, else Low.
+
+Tried on the videos we count on the live site (read only, at least 3 days old): each was treated as an idea and judged by the others, for each connected channel with the channels it follows.
+
+| Rule says | Videos | Middle score they really got | Got twice the usual views or more |
+|---|---|---|---|
+| Very high | 2 | 1.57 | none |
+| High | 24 | 1.13 | 17% |
+| Medium | 411 | 1.07 | 20% |
+| Low | 256 | 0.93 | 14% |
+| No prediction | 102 | 0.94 | 13% |
+
+- **So it is a weak sign,** and the page says so. Low and Medium differ a little; High and Very high are too rare to judge.
+- Sharing one word instead of two, or leaving out words that stand in more than 5%, 10% or 20% of the titles, was no better.
+- One video gives Medium at most, because the videos an idea is made from were picked for having done well.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, FileText, Flame, GalleryHorizontal, Gauge, LogOut, MessageSquarePlus, MessagesSquare, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Type, Users, type LucideIcon,
+  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, FileText, Flame, GalleryHorizontal, Gauge, Lightbulb, LogOut, MessageSquarePlus, MessagesSquare, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Type, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, SEARCH_COST, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
@@ -11,6 +11,7 @@ import { ChannelSettings, ConnectFirst } from './ChannelSettings.tsx';
 import { Comments } from './Comments.tsx';
 import { Competitors } from './Competitors.tsx';
 import { Drafts } from './Drafts.tsx';
+import { DailyIdeas } from './DailyIdeas.tsx';
 import { Feed } from './Feed.tsx';
 import { KeywordBox } from './KeywordBox.tsx';
 import { LiveStats } from './LiveStats.tsx';
@@ -35,6 +36,7 @@ const NAV: NavItem[] = [
   { page: 'milestones', label: 'Milestones', icon: Trophy },
 ];
 const MORE: NavItem[] = [
+  { page: 'ideas', label: 'Daily Ideas', icon: Lightbulb },
   { page: 'title-generator', label: 'Title Generator', icon: Type },
   { page: 'script-writer', label: 'Script Writer', icon: FileText },
   { page: 'comments', label: 'Comments', icon: MessagesSquare },
@@ -50,7 +52,7 @@ const SETTINGS: NavItem = { page: 'settings', label: 'Account Settings', icon: S
 const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Settings', icon: Settings2 };
 
 /** Pages about my own channel: without one they show how to connect it. */
-const MY_PAGES: Route['page'][] = ['feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'year', 'competitors', 'title-generator', 'script-writer'];
+const MY_PAGES: Route['page'][] = ['feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'year', 'competitors', 'ideas', 'title-generator', 'script-writer'];
 
 /** Who is signed in, their role and channel; null until the server answers. */
 function useMe(): Me | null {
@@ -226,8 +228,9 @@ export function App() {
             : route.page === 'audit' ? <ChannelAudit key={route.channel} channel={route.channel} video={route.video} />
             : route.page === 'optimize' && route.drafts ? <Drafts open={route.draft} />
             : route.page === 'optimize' ? <Optimize video={route.video} />
-            : route.page === 'title-generator' ? me && <TitleGenerator key={route.remix} remix={route.remix} mayAsk={me.role === 'owner'} />
-            : route.page === 'script-writer' ? me && <ScriptWriter script={route.script} mayAsk={me.role === 'owner'} />
+            : route.page === 'ideas' ? me && <DailyIdeas mayAsk={me.role === 'owner'} />
+            : route.page === 'title-generator' ? me && <TitleGenerator key={route.remix ?? route.start?.idea} remix={route.remix} start={route.start} mayAsk={me.role === 'owner'} />
+            : route.page === 'script-writer' ? me && <ScriptWriter script={route.script} start={route.start} mayAsk={me.role === 'owner'} />
             : route.page === 'settings' ? <AccountSettings me={me} />
             : route.page === 'channel-settings' ? <ChannelSettings />
             : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}
