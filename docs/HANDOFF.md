@@ -4,9 +4,12 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
+- 2026-12-26: ai-tools 05 is live (merge `e84b8de`): **Script Writer** under More tools: a script from an idea and my notes, an editor where a selected part is changed by the AI, versions to compare and put back, styles, claims marked "check this", and a voice version with break tags and their seconds. Details: "Built" in `tickets/ai-tools/issues/05-script-writer.md`; rules: DECISIONS #52. Not checked: answers through `claude` on the laptop (see below), so also not whether 15 minutes of script fit its 3 minutes, and the page on the live site itself, because it needs a sign-in.
+- **Next: row 27 of `tickets/ORDER.md`, ai-tools 06** (Daily Ideas): `tickets/ai-tools/issues/06-daily-ideas.md`. It needs a link that fills in the idea on both pages; so far there are only `remixLink(id)` for the Title Generator and `scriptLink(id)` for a script that exists. The forms: `RunForm` in `web/src/title-runs.ts`, `ScriptForm` in `web/src/script-form.ts`.
+- **For anything that writes text with claims** (Coach, reports): `markText` and `claims` in `server/script-text.ts` mark what my notes don't say; `voiceVersion` there gives seconds and break tags.
+- **The AI worker is installed on the laptop and connected to the live site** (task `\youtubeIQ AI\ai-worker`, seen 2026-12-26; it answered two topic questions there, the last on 2026-12-25). Only its Claude account is refused now, so a question fails with that reason instead of waiting. Older lines below that say it is not installed are out of date.
 - 2026-12-26: ai-tools 04 is live (merge `1365a1a`): **Title Generator** under More tools: 10 titles from an idea, a script or a video to remix, reference channels for style, favourites that steer the next run, and a history of every run. Details: "Built" in `tickets/ai-tools/issues/04-title-generator-page.md`; rules: DECISIONS #51. Not checked: answers through `claude` on the laptop (see below) and the page on the live site itself, because it needs a sign-in.
-- **Next: row 26 of `tickets/ORDER.md`, ai-tools 05** (Script Writer): `tickets/ai-tools/issues/05-script-writer.md`.
-- **For the next AI pages with a history (ai-tools 05, 06):** `server/title-runs.ts` is the pattern: a row in its own table, written by `noted` of `ai.add` before anybody answers, filled by `settle()` when the list is read and before the daily cleanup. The question in `ai_jobs` still goes after 30 days. Daily Ideas (06) needs a link that fills in the idea: only `#/title-generator?remix=<id>` exists yet (`remixLink`).
+- **For the next AI pages with a history (ai-tools 05, 06):** `server/title-runs.ts` is the pattern: a row in its own table, written by `noted` of `ai.add` before anybody answers, filled by `settle()` when the list is read and before the daily cleanup. The question in `ai_jobs` still goes after 30 days.
 - **JSON as a query parameter needs `$1::text::jsonb`,** never `$1::jsonb`: the network driver of the live database would send it as one JSON string, and the in-memory database of the tests hides it. Test new SQL with JSON once over `startPostgresServer` (as in `test/title-runs.test.ts`).
 - 2026-12-26: ai-tools 03 is live (merge `3d398d5`): **description, tags and chapters from the AI** on the tabs of a video on Optimize, and **words that can limit ads** at once, on drafts too. Details: "Built" in `tickets/ai-tools/issues/03-ai-descriptions-tags-chapters-and-risk-words.md`; rules: DECISIONS #50. Not checked: answers through `claude` on the laptop (see the next line), a real video's own captions, and the page on the live site itself, because it needs a sign-in.
 - **The laptop's `claude` command answers nothing at the moment** (2026-12-26): "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due". See "Waiting for the owner". Until then judge the wording of a new tool by giving its question to a Sonnet subagent. Questions 100 to 102 and title run 1 in the preview database are only a test.
@@ -81,7 +84,7 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 - Live site: https://youtube-iq-azure.vercel.app (Vercel project `youtube-iq`). A push to `main` goes live after the GitHub check `check`. Every pushed branch gets a preview.
 - `gh` is at `C:\Program Files\GitHub CLI`. Settings are in the gitignored `server.env`; never print them. The live database is `DATABASE_URL_PRODUCTION` there, the preview one `DATABASE_URL_PREVIEW`; `npm run migrate` reads `DATABASE_URL`. In Git Bash put `MSYS_NO_PATHCONV=1` before `vercel curl "/api/..."`, or the path gets rewritten.
-- Next database migration number: 026, next decision: #52. Run it on the preview database first, then on the live one before merging. Migrations only add.
+- Next database migration number: 027, next decision: #53. Run it on the preview database first, then on the live one before merging. Migrations only add.
 - Tests: 4 shards with `--test-concurrency=1`. More at once runs the laptop out of memory and gives false failures.
 - YouTube searches: 100 a day, counted apart from the 10,000 units (1 each). The live site and a local app with the same key share Google's real limit but not our counter.
 - The databases are reached through Supabase's pooler, which shares connections: a plain `SET` stays on for the next program. For a read-only look use `BEGIN READ ONLY` ... `COMMIT`, never `SET default_transaction_read_only`: on 2026-12-23 that made the live daily job fail once (run again the same hour, see the Jobs log on GitHub).
@@ -100,7 +103,8 @@ Nothing blocks the next ticket.
   5. Clicked **Cancel** at Google? Open any page and click **Connect your YouTube channel**.
   - An account that may not sign in to youtubeIQ yet has to be added to `ALLOWED_EMAILS` in the Vercel settings first.
 
-- **Turn on the AI on your laptop** (once; it uses your own Claude plan). Until then AI jobs on the live site wait.
+- **Sign in to Claude on your laptop with the account that has your paid plan.** The AI worker is installed and on (2026-12-26), but its Claude account is refused, so titles, scripts and descriptions fail on the live site until this is done. Open PowerShell, type `claude`, then `/login`, and sign in; or pay at https://claude.ai/settings/billing. Then try a script: More tools > **Script Writer**.
+- **If the AI is ever off** (Account Settings says so), turn it on again:
   1. Open PowerShell and run these two lines, one after the other:
 
      ```powershell
@@ -110,8 +114,6 @@ Nothing blocks the next ticket.
      ```powershell
      npm run ai-worker:install
      ```
-
-     Before that, once: the account the `claude` command uses has no working plan (2026-12-26). Run `claude`, type `/login` and sign in with the account that has your paid plan, or pay at https://claude.ai/settings/billing.
 
   2. It says "Done. The AI worker runs now and starts at every Windows sign-in."
   3. On the live site open the account menu (bottom left) > **Account Settings**. **AI on your laptop** says **On** within a minute.
@@ -139,7 +141,7 @@ Not built, and why (DECISIONS #32, 2026-12-23):
 
 One chat starts a new session for every row of `tickets/ORDER.md`, checks it, then starts the next one. It never builds a ticket itself, and hands over to a new chat after 8 tickets.
 
-- 2026-12-25: the second coordinator chat checked rows 5b and 5 to 20: git, the GitHub check, the live site's answer, the row and this handoff. Row 21 is done too (2026-12-25), with the look at the first live daily job under "Now". Rows 22 and 23 are done too (2026-12-25), and rows 24 and 25 (2026-12-26). Next: row 26.
+- 2026-12-25: the second coordinator chat checked rows 5b and 5 to 20: git, the GitHub check, the live site's answer, the row and this handoff. Row 21 is done too (2026-12-25), with the look at the first live daily job under "Now". Rows 22 and 23 are done too (2026-12-25), and rows 24 to 26 (2026-12-26). Next: row 27.
 - For each row: git clean on `main`, the last GitHub check passed, no other session building in this folder; start the first "to do" row in this folder, not a worktree; say "Waiting for ticket N" and end the turn; when the app's note comes, check with short commands (git, GitHub check, live site, the row, this file), tell the owner in one or two plain sentences what is live and what was not checked, and start the next one in the same turn.
 - The app starts a session only on the owner's own words in that chat, or on its own note that a session of that chat finished. After a message from another session it refuses. So never ask a ticket session to message you, and ask for no idle notices.
 - A ticket session that waits for a check in the background ends its turn too early, and its real end may bring no note. Say in every brief: wait in the foreground (`gh run watch <run id> --exit-status`) and end the turn only when everything is done. If it still happens, send that session one message to finish in one turn.

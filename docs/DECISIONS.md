@@ -168,6 +168,14 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Copies are dropped by our code:** the same title, or one with a whole example of 4 words or more in it. My own idea and search phrase are never a copy.
    - **Remix reads the video like any stranger** (public access only), so nothing private can get into the history. Its maker's results, money and tests are not mine to claim: the AI is told to leave them out, and the page asks to read a title before using it.
 
+52. **Script Writer (2026-12-26, ai-tools 05, adds to #33, #35, #48 and #51):**
+   - **My notes are the only truth.** The AI must name the words in my idea or notes behind each claim, and our code looks them up; what isn't found, and every number that isn't there, is marked "check this". Better a mark too many than a wrong claim read aloud. In a change of a part, what stands in the script without a mark counts as checked.
+   - **Nothing changes in a script without a click,** and every change is a version, kept for good: it is my own text. Notes, scripts and styles belong to the channel (#48).
+   - **A channel's rules are a style, not the app's.** The owner's script guide is offered as the "Agent Desk" style, in short words of our own, because the repository is public. The fixed instructions only hold what fits most videos, and a style overrules them.
+   - **A reference video teaches the build, nothing else.** Facts from it are claims to check. Sentences with 8 words in a row from it are left out, not marked: they would stay longer than 30 days. For my own video its captions are used, and my own words may come back.
+   - **At most 15 minutes of script,** so one answer fits the 3 minutes the laptop's AI has. Longer ones in pieces would cost several questions and lose the thread.
+   - **Break tags come from the layout of the text,** set by our code: so they are right after every edit, and the seconds are counted, not guessed.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

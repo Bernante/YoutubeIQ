@@ -86,7 +86,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Create (daily idea hub) | Own data | ai-tools 07 |
 | Blueprints | Own data | ai-tools 07 |
 | AI Title Generator | Own data | built (ai-tools 04): More tools > Title Generator: an idea, a script or a video to remix, Long-form or Shorts, up to 5 followed channels for style, 10 titles a run with our score, favourites that steer the next run, copy, send to a draft, and a history of every run |
-| Script Writer | Own data | AI: own-data 04; page: ai-tools 05 |
+| Script Writer | Own data | built (ai-tools 05): More tools > Script Writer: idea, my notes, Long-form or Shorts, length, tone, style, reference video; an editor where a selected part gets shorter, a stronger hook, another tone or a keyword; every change a version to compare and put back; saved styles; claims to check; a voice version with ElevenLabs break tags and the seconds they add |
 | Clips | Own data | thumbnails-video 06 |
 | Custom captions | Same | thumbnails-video 07 |
 | Clips editor | Own data | thumbnails-video 08 |
