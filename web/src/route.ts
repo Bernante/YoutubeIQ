@@ -1,15 +1,20 @@
 import { MAX_KEYWORDS, tidy } from '../../server/keyword-list.ts';
+import type { VideoType } from '../../server/ai-tools.ts';
 import { VIEWS, type View } from './calendar.ts';
 
 /** Hash routes. Research tabs live at #/research/<tab>; the v1 Outliers and Keywords links redirect there. */
 export const TABS = ['for-you', 'keywords', 'videos', 'shorts', 'channels', 'thumbnails'] as const;
 export type Tab = (typeof TABS)[number];
 
-export const PAGES = ['chat', 'feed', 'optimize', 'comments', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'title-generator', 'script-writer', 'settings', 'channel-settings'] as const;
+export const PAGES = ['chat', 'feed', 'optimize', 'comments', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'ideas', 'title-generator', 'script-writer', 'settings', 'channel-settings'] as const;
 export type OtherPage = (typeof PAGES)[number];
 
-export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string; kept?: 'saved' | 'templates'; remix?: string; script?: number };
+/** An idea to fill a form with. */
+export type StartIdea = { idea: string; type: VideoType; phrase: string };
 
+export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string; kept?: 'saved' | 'templates'; remix?: string; script?: number; start?: StartIdea };
+
+const MAX_START = 1_000; // characters of an idea in a link
 const OLD: Record<string, Tab> = { outliers: 'videos', keywords: 'keywords' };
 /** Tabs of the old Account Settings whose pages are gone. */
 const GONE_SETTINGS = ['mcp', 'plans'];
@@ -55,6 +60,9 @@ export const remixLink = (id: string) => '#/title-generator?remix=' + id;
 /** The Script Writer with one script open. */
 export const scriptLink = (id: number) => '#/script-writer?script=' + id;
 
+/** The Title Generator or the Script Writer with an idea filled in. Opening it asks nothing. */
+export const ideaLink = (page: 'title-generator' | 'script-writer', { idea, type, phrase }: StartIdea) => `#/${page}?idea=${encodeURIComponent(idea)}&type=${type}` + (phrase ? '&phrase=' + encodeURIComponent(phrase) : '');
+
 /** Asked before another address opens; false stays where we are. Set while something there would be lost. */
 export const leaving: { allowed: (() => boolean) | null } = { allowed: null };
 
@@ -91,6 +99,8 @@ export function parseRoute(hash: string): { route: Route; redirect?: string } {
   if (page === 'title-generator' && tab === undefined && /^[\w-]{11}$/.test(remix)) return { route: { page, remix } };
   const script = params.get('script') ?? '';
   if (page === 'script-writer' && tab === undefined && /^\d{1,15}$/.test(script)) return { route: { page, script: Number(script) } };
+  const idea = params.get('idea')?.trim().slice(0, MAX_START);
+  if ((page === 'title-generator' || page === 'script-writer') && tab === undefined && idea) return { route: { page, start: { idea, type: params.get('type') === 'short' ? 'short' : 'long', phrase: (params.get('phrase') ?? '').trim().slice(0, 100) } } };
   if (page === 'optimize' && tab === undefined && /^[\w-]{11}$/.test(video)) return { route: { page, video } };
   if (page === 'optimize' && tab === undefined && /^(\d{1,15}|new)$/.test(draft)) return { route: { page, drafts: true, draft: draft === 'new' ? draft : Number(draft) } };
   if (page === 'optimize' && tab === undefined && params.get('view') === 'drafts') return { route: { page, drafts: true } };

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import type { Ask } from '../server/ai-jobs.ts';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { startTestApp, tempDir, TEST_ENV, type Responder } from './harness.ts';
@@ -41,11 +42,15 @@ function world(extra: Partial<FakeKeywords> = {}) {
 }
 
 type GroqCall = { url: string; auth: string | null; body: any };
+/** The nightly question for ideas (test/ideas.test.ts), which is not about topics. */
+const forIdeas = (asked: string) => asked.includes('You find ideas for the next videos');
+
 /** Groq answers `reply` (topics, or a Response such as a refusal); `calls` records what it was asked. */
 function fakeGroq(reply: { topics: unknown } | (() => Response)) {
   const state = { reply, calls: [] as GroqCall[] };
   const respond: Responder = (url, init) => {
     if (url.href !== GROQ) return undefined;
+    if (forIdeas(String(init?.body))) return { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: '{"ideas":[]}' } }] };
     state.calls.push({ url: url.href, auth: new Headers(init?.headers).get('authorization'), body: JSON.parse(String(init?.body)) });
     const r = state.reply;
     if (typeof r === 'function') return r();
@@ -296,20 +301,22 @@ test('the hourly job goes on with topics that came in later; the AI is asked aga
   t.after(h.close);
   await h.app.ai.seen();
   let asked = 0;
-  const claude = async () => (asked++, { topics: TOPICS });
+  const claude: Ask = async ({ system }) => (forIdeas(system) ? { ideas: [] } : (asked++, { topics: TOPICS }));
+  const answerAll = async () => { while (await h.app.ai.work(claude)); };
   await h.app.jobs.run('daily');
-  await h.app.ai.work(claude);
+  await answerAll();
   h.clock.advance(HOUR);
   await h.app.jobs.run('hourly');
   assert.equal((await forYou()).ideas.length, 10);
 
   for (let day = 1; day <= 7; day++) {
-    assert.equal(await h.app.ai.work(claude), false, `day ${day}`);
+    await answerAll();
+    assert.equal(asked, 1, `day ${day}`);
     h.clock.advance(DAY);
     await h.app.jobs.run('daily');
   }
   assert.equal((await forYou()).searchesUsed, 0); // the old topics' ideas wait: new ones are on their way
-  assert.equal(await h.app.ai.work(claude), true);
+  await answerAll();
   assert.equal(asked, 2);
 });
 

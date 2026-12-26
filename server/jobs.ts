@@ -34,7 +34,7 @@ const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, 
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; everyChannel: () => Promise<Account[]>; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; alerts: Alerts; analytics: Analytics; feed: FeedMaker; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; everyChannel: () => Promise<Account[]>; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; dailyIdeas: () => Promise<{ notes: string[] }>; alerts: Alerts; analytics: Analytics; feed: FeedMaker; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -93,6 +93,7 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
         ['For you: ', () => everyChannel('For you: ', () => oneForYou(() => deps.forYou.run()), notes)],
         ['Rising: ', deps.rising.snapshot], // after For you, so today's new ideas are followed from today
         ['Feed: ', () => everyChannel('', async () => ({ notes: await deps.feed.daily() }), notes)], // after Rising, whose new counts it reads
+        ['Daily ideas: ', () => everyChannel('', deps.dailyIdeas, notes)], // after For you and Rising, whose keywords they use
         ['Database size: ', async () => { notes.push(...await sizeWarning()); }],
       ]);
       return { errors, notes };

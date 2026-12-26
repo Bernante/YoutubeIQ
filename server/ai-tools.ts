@@ -1,5 +1,8 @@
 import type { AiJobs, Schema, Shape } from './ai-jobs.ts';
 import { InputError, type Channels } from './channels.ts';
+import type { ForYou } from './for-you.ts';
+import { ASKED_IDEAS, DAILY_IDEAS, ideaRules, ideasFrom, MAX_OWN, type IdeasAnswer, type IdeasData, type Part } from './idea-rules.ts';
+import type { Ideas, RunKind } from './ideas.ts';
 import type { Keywords } from './keywords.ts';
 import type { MyChannel } from './my-channel.ts';
 import type { OutlierSearch } from './outlier-search.ts';
@@ -13,7 +16,7 @@ import type { Scripts } from './scripts.ts';
 import { SearchLimitError } from './searches.ts';
 import { parseVideoInput, VideoNotFoundError } from './tags.ts';
 import type { TitleRuns } from './title-runs.ts';
-import { scoreTitle, words, type TitleScore } from './title-score.ts';
+import { copying, scoreTitle, words, type TitleScore } from './title-score.ts';
 import { isShort, type Tracker } from './tracker.ts';
 import { clock, parseTranscript, type Line } from './transcript.ts';
 import { CHAPTER_SECONDS, MIN_CHAPTERS, tidyTags, writeDescription, type DescriptionParts } from './video-text.ts';
@@ -27,7 +30,6 @@ const BEST_TITLES = 10, OUTLIER_TITLES = 15, MIN_OUTLIERS = 5;
 const OUTLIER_FROM = 2; // times the channel's usual views
 const MAX_REFERENCES = 5, REFERENCE_TITLES = 5; // channels, and titles of each
 const MAX_FAVOURITES = 20;
-const MIN_COPIED = 4; // words: an idea with a whole title this long in it is a copy too
 const NEAR_SECONDS = 30; // a time further from every spoken line than this is made up
 const MAX_IDEA = 15_000; // characters of an idea or script
 const MAX_SPOKEN = 15_000; // characters of the captions that title ideas get, about 15 minutes of talking
@@ -36,6 +38,7 @@ const REPLIES = 3;
 const HASHTAGS = 3;
 const MIN_TAGS = 10, MAX_TAGS = 30;
 const TALKING = 0.93; // of a script's time; the rest is pauses
+const FOLLOWED_VIDEOS = 20, VIDEOS_A_CHANNEL = 3, SEARCHED_VIDEOS = 30, MY_VIDEOS = 5, KEYWORDS = 10, MADE_TITLES = 50; // what ideas are made from
 const MAX_PARTS = 12, MAX_PART_TEXT = 6_000, MAX_FACTS = 150; // all parts together fit MAX_SCRIPT
 
 export type VideoType = 'long' | 'short';
@@ -94,6 +97,7 @@ const LABELS = {
   'comment-replies': "youtubeIQ's own drafts, written by the AI. youtubeIQ never posts them.",
   script: "youtubeIQ's own script, written by the AI.",
   'script-change': "youtubeIQ's own text, written by the AI.",
+  ideas: "youtubeIQ's own ideas, written by the AI.",
 };
 
 type VideoData = { captions?: string; video?: { title: string; description: string; tags: string[] } };
@@ -143,12 +147,10 @@ const outliersOf = <V extends { outlierScore: number | null; isShort: boolean }>
 /** The AI's ideas without repeats and copies of a title it was shown, best score first. */
 function titleIdeas(ideas: { title: string; why: string }[], data: TitleData) {
   const texts = [data.title, data.video?.title, data.like, ...data.avoid, ...(data.disliked ?? []), ...(data.favourites ?? [])].filter((x) => x !== undefined);
-  const others = [...data.outlierTitles, ...(data.referenceTitles ?? []), ...(data.remix ? [data.remix] : [])].map((x) => words(x.title));
+  const others = [...data.outlierTitles, ...(data.referenceTitles ?? []), ...(data.remix ? [data.remix] : [])].map((x) => x.title);
   // Words of my own are no copy, also when somebody's whole title is just the search phrase.
-  const own = [data.phrase, data.idea, data.title, data.video?.title].map((x) => words(x ?? ''));
-  const long = others.filter((x) => x.trim().split(' ').length >= MIN_COPIED && !own.some((o) => o.includes(x)));
-  const copied = (text: string) => long.some((x) => words(text).includes(x));
-  const seen = new Set([...data.myBestTitles.map((x) => x.title), ...texts].map(words).concat(others));
+  const copied = copying(others, [data.phrase, data.idea, data.title, data.video?.title].map((x) => x ?? ''));
+  const seen = new Set([...data.myBestTitles.map((x) => x.title), ...texts, ...others].map(words));
   return ideas.filter(({ title }) => !seen.has(words(title)) && !copied(title) && seen.add(words(title)))
     .slice(0, data.count).map(({ title, why }) => ({ title, why: copied(why) ? '' : why, ...scoreTitle(title, data.phrase) })).sort((a, b) => b.score - a.score);
 }
@@ -204,6 +206,7 @@ export const SHAPES: Record<keyof typeof LABELS, Shape> = {
     // What the owner left in the script without a mark was checked, so it may be said again.
     label: LABELS['script-change'], change, value: value ?? null, part, from, text: markText(text, facts, { sources: `${idea}\n${sources}\n${checkedText(script.text)}`, reference: '' }),
   }),
+  ideas: ({ ideas }, data: IdeasData): IdeasAnswer => ({ label: LABELS.ideas, ideas: ideasFrom(ideas, data) }),
 };
 
 /** What the AI is told for title ideas. The arguments only say which parts the data has: none of their text goes in here. */
@@ -233,7 +236,7 @@ function titleRules(has: { count: number; video?: object; remix?: object; idea?:
 }
 
 /** The AI tools: each takes the request and puts a question in the queue. Nothing here writes to YouTube. */
-export function createAiTools(deps: { ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; youtube: YouTube; channels: Channels; myChannel: MyChannel; outlierSearch: OutlierSearch; tracker: Tracker; keywords: Keywords }) {
+export function createAiTools(deps: { ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; ideas: Ideas; forYou: ForYou; youtube: YouTube; channels: Channels; myChannel: MyChannel; outlierSearch: OutlierSearch; tracker: Tracker; keywords: Keywords }) {
   const { ai, youtube, tracker } = deps;
 
   /** The video the request is about (1 unit); undefined when it names none. */
@@ -548,5 +551,63 @@ Each is 1 to 3 short sentences, in the language the comment is written in, the w
     }, askedBy, (jobId) => deps.scripts.noteChange(script.id, jobId, script.change?.id ?? null));
   }
 
-  return { script, 'script-change': scriptChange, 'title-score': titleScore, 'thumbnail-score': thumbnailScore, titles, description, tags, chapters, 'comment-replies': commentReplies };
+  /**
+   * Ideas for my next videos. `own`: an idea or niche I typed, in the direction of which they go (1 search, free again for 24
+   * hours). `like`: the ID of an idea to give more of. Neither: today's ideas, asked once a day; the daily job asks for them too.
+   */
+  async function ideas(body: Body, askedBy: string | null) {
+    const own = text(body, 'own', MAX_OWN);
+    if (own && body.like != null) throw new InputError('Give an idea of your own or one to vary, not both.');
+    if (body.like != null && !Number.isSafeInteger(body.like)) throw new InputError('like must be the ID of an idea');
+    const liked = body.like == null ? undefined : await deps.ideas.find(body.like as number);
+    if (body.like != null && !liked) throw new InputError('This idea is gone. Load the page again.');
+    const kind: RunKind = own ? 'own' : liked ? 'like' : 'daily', about = own ?? liked?.title ?? null, type = liked?.type ?? (own ? typeOf(body) : undefined);
+    const open = await deps.ideas.openRun(kind, about, type ?? null);
+    if (open) return { ...open, notice: null };
+
+    const mine = (await deps.channels.mine()).id, counted = await tracker.videos();
+    type Counted = { id: string; title: string; channelId: string; channelTitle: string; isShort: boolean; outlierScore: number | null };
+    let found: Counted[] = [], notice: string | null = null;
+    try {
+      // All of them, also those that did badly: the prediction needs both.
+      if (own) found = (await deps.outlierSearch.search(own.slice(0, MAX_TITLE), { kind: type === 'short' ? 'short' : 'video' }, false)).videos.filter((v) => v.channelId !== mine && v.outlierScore !== null).slice(0, SEARCHED_VIDEOS);
+    } catch (err) {
+      if (!(err instanceof SearchLimitError)) throw err;
+      notice = "Today's YouTube searches are used up: the ideas are made only from the channels you follow.";
+    }
+    const best = (type ? [type] : ['long', 'short'] as const).flatMap((t) => outliersOf(counted.filter((v) => v.channelId !== mine), t)).sort((a, b) => b.outlierScore! - a.outlierScore!);
+    const perChannel = new Map<string, number>(); // a few of each channel, so one that had a good month isn't all there is
+    for (const v of best) {
+      const had = perChannel.get(v.channelId) ?? 0;
+      if (found.length >= FOLLOWED_VIDEOS || had >= VIDEOS_A_CHANNEL || found.some((f) => f.id === v.id)) continue;
+      perChannel.set(v.channelId, had + 1);
+      found.push(v);
+    }
+    const forYou = await deps.forYou.page(), searched = [...await deps.keywords.saved(), ...forYou.ideas].filter((k) => k.score && !k.score.rare).sort((a, b) => b.score!.demand - a.score!.demand);
+    const keywords = [...new Set(searched.map((k) => k.keyword))].slice(0, KEYWORDS), good = found.length + keywords.length;
+    if (kind === 'daily' && !good) throw new InputError('There is nothing to make ideas from yet: track channels on Competitors, or pick topics on Research > Keywords > For you.');
+
+    const { videos } = await deps.myChannel.publicVideos(), scores = new Map(counted.map((v) => [v.id, v.outlierScore]));
+    const sources: Part[] = [
+      ...(about ? [{ kind: own ? 'typed' as const : 'liked' as const, text: about }] : []),
+      ...found.map((v) => ({ kind: 'outlier' as const, id: v.id, title: v.title, type: v.isShort ? 'short' as const : 'long' as const, channel: v.channelTitle, timesUsualViews: v.outlierScore })),
+      ...videos.filter((v) => !type || v.type === type).sort((a, b) => b.views - a.views).slice(0, MY_VIDEOS)
+        .map((v) => ({ kind: 'my-video' as const, id: v.id, title: v.title, type: v.type, timesUsualViews: scores.get(v.id) ?? null })),
+      ...keywords.map((text) => ({ kind: 'keyword' as const, text })), ...forYou.topics.map((text) => ({ kind: 'topic' as const, text })),
+    ];
+    const count = kind === 'daily' ? Math.min(DAILY_IDEAS, good) : ASKED_IDEAS;
+    const job = await ai.add('ideas', {
+      instructions: ideaRules({ count, from: kind }),
+      data: {
+        count, type, makes: { long: videos.filter((v) => v.type === 'long').length, short: videos.filter((v) => v.type === 'short').length },
+        sources: sources.map((s, i) => ({ n: i + 1, ...s })), myVideos: videos.slice(0, MADE_TITLES).map((v) => v.title), ...await deps.ideas.known(),
+      } satisfies IdeasData & { makes: object },
+      schema: object({ ideas: list(object({
+        title: line(IDEA_LENGTH), angle: line(300), why: line(200), phrase: line(60), type: { type: 'string', enum: ['long', 'short'] }, sources: list({ type: 'integer', minimum: 1 }, 0, 6), // one without any is left out, not the whole answer
+      }), 0, count + SPARE_IDEAS) }),
+    }, askedBy, (id) => deps.ideas.keep(id, kind, about, type ?? null));
+    return { ...job, notice };
+  }
+
+  return { ideas, script, 'script-change': scriptChange, 'title-score': titleScore, 'thumbnail-score': thumbnailScore, titles, description, tags, chapters, 'comment-replies': commentReplies };
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { auditLink, calendarLink, competitorsLink, draftLink, channelsLink, keywordsLink, parseRoute, remixLink, scriptLink, videoLink } from '../web/src/route.ts';
+import { auditLink, calendarLink, competitorsLink, draftLink, channelsLink, keywordsLink, parseRoute, remixLink, ideaLink, scriptLink, videoLink } from '../web/src/route.ts';
 
 test('old Outliers and Keywords links redirect to their Research tabs', () => {
   assert.deepEqual(parseRoute('#/outliers'), { route: { page: 'research', tab: 'videos' }, redirect: '#/research/videos' });
@@ -26,7 +26,7 @@ test('each Research tab has its own link', () => {
 });
 
 test('the other pages open by their own link, with no redirect', () => {
-  for (const page of ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'title-generator', 'script-writer', 'settings', 'channel-settings']) {
+  for (const page of ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'ideas', 'title-generator', 'script-writer', 'settings', 'channel-settings']) {
     assert.deepEqual(parseRoute('#/' + page), { route: { page } }, page);
   }
 });
@@ -63,6 +63,10 @@ test('the Title Generator can start from a video', () => {
 test('the Script Writer can open one script', () => {
   assert.deepEqual(parseRoute(scriptLink(12)), { route: { page: 'script-writer', script: 12 } });
   assert.deepEqual(parseRoute('#/script-writer?script=x'), { route: { page: 'script-writer' } });
+  const start = { idea: 'Agents & me: 100%?\nShows it #live', type: 'short', phrase: 'ai agents' } as const;
+  for (const page of ['title-generator', 'script-writer'] as const) assert.deepEqual(parseRoute(ideaLink(page, start)), { route: { page, start } });
+  assert.deepEqual(parseRoute('#/title-generator?idea=x&type=y'), { route: { page: 'title-generator', start: { idea: 'x', type: 'long', phrase: '' } } });
+  assert.deepEqual(parseRoute('#/script-writer?idea=+'), { route: { page: 'script-writer' } });
 });
 
 test('Similar thumbnails of a video is its own page', () => {

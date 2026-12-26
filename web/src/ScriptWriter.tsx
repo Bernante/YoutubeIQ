@@ -8,8 +8,8 @@ import type { Script, ScriptRow, StyleProfile, Version } from '../../server/scri
 import { clock } from '../../server/transcript.ts';
 import { AiJobStatus, isOpen } from './AiJob.tsx';
 import { api, quotaChanged } from './api.ts';
-import { leaving, scriptLink } from './route.ts';
-import { AGENT_DESK, EMPTY, formOf, lengthText, versionText, type ScriptForm } from './script-form.ts';
+import { leaving, scriptLink, type StartIdea } from './route.ts';
+import { AGENT_DESK, EMPTY, formFor, formOf, lengthText, USUAL, versionText, type ScriptForm } from './script-form.ts';
 import { videoIn } from './title-runs.ts';
 import { ago } from './video.tsx';
 import { CopyButton } from './VideoTools.tsx';
@@ -21,16 +21,18 @@ const n = (x: number) => x.toLocaleString('en-US');
 const short = (text: string, max = 120) => (text.length > max ? text.slice(0, max).trimEnd() + '…' : text);
 const time = (seconds: number) => clock(Math.round(seconds));
 
-/** Scripts from an idea, and an editor that keeps every version. `script`: the one that is open. */
-export function ScriptWriter({ script, mayAsk }: { script?: number; mayAsk: boolean }) {
-  const [form, setForm] = useState(EMPTY); // stays while a script is open
+/** Scripts from an idea, and an editor that keeps every version. `script`: the one that is open; `start`: an idea to begin with. */
+export function ScriptWriter({ script, start, mayAsk }: { script?: number; start?: StartIdea; mayAsk: boolean }) {
+  const [aiIdea] = useState(start?.idea);
+  const [form, setForm] = useState(start ? formFor(start) : EMPTY); // stays while a script is open
   const [notice, setNotice] = useState<string | null>(null); // about the script just asked for
   if (!mayAsk) return <p className="notice">The scripts are written with the owner's own Claude plan, so only the owner can use this page.</p>;
-  return script === undefined ? <Start form={form} onForm={setForm} onAsked={setNotice} />
+  return script === undefined ? <Start form={form} byAi={form.idea === aiIdea} onForm={setForm} onAsked={setNotice} />
     : <Editor key={script} id={script} notice={notice} onAgain={(s) => { setForm(formOf(s)); location.hash = '#/script-writer'; }} />;
 }
 
-function Start({ form, onForm, onAsked }: { form: ScriptForm; onForm: (form: ScriptForm) => void; onAsked: (notice: string | null) => void }) {
+/** `byAi`: the idea came from Daily Ideas and I haven't changed it. */
+function Start({ form, byAi, onForm, onAsked }: { form: ScriptForm; byAi: boolean; onForm: (form: ScriptForm) => void; onAsked: (notice: string | null) => void }) {
   const [styles, setStyles] = useState<StyleProfile[] | null>(null);
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -69,13 +71,14 @@ function Start({ form, onForm, onAsked }: { form: ScriptForm; onForm: (form: Scr
         <div className="titles-switches">
           <div className="segmented" role="group" aria-label="Kind of video">
             {([['long', 'Long-form'], ['short', 'Shorts']] as const).map(([type, label]) => (
-              <button key={type} type="button" className={form.type === type ? 'on' : ''} aria-pressed={form.type === type} onClick={() => type !== form.type && change({ type, seconds: type === 'long' ? 480 : 60 })}>{label}</button>
+              <button key={type} type="button" className={form.type === type ? 'on' : ''} aria-pressed={form.type === type} onClick={() => type !== form.type && change({ type, seconds: USUAL[type] })}>{label}</button>
             ))}
           </div>
         </div>
         <label className="field">Your idea
           <textarea rows={3} value={form.idea} onChange={(e) => change({ idea: e.target.value })} placeholder="What is the video about, and what should the viewer get from it?" />
         </label>
+        {byAi && <p className="notice">The AI wrote this idea. Take out what isn't true: the script counts everything here as your own facts.</p>}
         <label className="field">What you know is true about it (optional)
           <textarea rows={5} value={form.sources} onChange={(e) => change({ sources: e.target.value })} placeholder="Paste your notes, facts, prices, dates, or text from a page you trust" />
         </label>

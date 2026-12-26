@@ -750,6 +750,16 @@ a.comment-author:hover { text-decoration: underline; }
 .titles-title .score-chip { flex-shrink: 0; }
 .titles-like { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 720px) { .titles-form, .titles-run { padding: 16px; } }
+/* Daily Ideas (ai-tools 06) */
+.ideas-rule summary, .ideas-earlier summary { min-height: 32px; cursor: pointer; }
+.ideas-rule p { margin: 8px 0 0; }
+.ideas-run { display: grid; gap: 12px; min-width: 0; }
+.ideas-run .section-title small { color: var(--muted); font: 14px Inter, sans-serif; }
+.ideas-earlier .ideas-run { margin-top: 16px; }
+.ideas-angle { margin: 0; overflow-wrap: anywhere; }
+.ideas-prediction--very-high, .ideas-prediction--high { color: var(--accent); }
+.ideas-run .idea-list .drawer-row, .titles-page .idea-list .drawer-row { gap: 4px 16px; }
+.idea-list a.titles-like { min-height: 32px; font-weight: 600; text-decoration: none; }
 /* Script Writer (ai-tools 05) */
 .script-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .titles-form .field select { background: var(--ground); }
