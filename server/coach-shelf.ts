@@ -11,6 +11,8 @@ export type Project = { id: number; name: string; chats: number };
 /** A chat as everybody with its link sees it. `left`: how many of its questions are not shown. */
 export type SharedChat = { title: string | null; sharedAt: string; turns: { question: string; picks: string[]; answer: Answer; askedAt: string }[]; left: number };
 
+/** Whether an answer (`t`) may hold what only I should see: my Analytics, or something from a file I attached before it. */
+export const PERSONAL = '(t.private = 1 OR EXISTS (SELECT 1 FROM chat_files f JOIN chat_turns o ON o.id = f.turn_id WHERE o.chat_id = t.chat_id AND o.id <= t.id))';
 const ROW = 'c.id, c.title, c.used_at AS "usedAt", c.project_id AS "projectId", c.share_token IS NOT NULL AS shared';
 
 /** Where my chats are kept: projects, search, names, and links that show one chat to others. */
@@ -59,35 +61,34 @@ export function createCoachShelf({ store, now, isConnected }: { store: Store; no
   }
 
   /**
-   * Makes the public link of a chat, or lets the one it has show the questions asked since. Answers that hold my Analytics need an
-   * answer of mine first: `private` true shows them too, false leaves them out.
+   * Makes the public link of a chat, or lets the one it has show what was asked since. Answers with my Analytics in them, or made
+   * after I attached a file, need an answer of mine first: `private` true shows them too, false leaves them out.
    */
-  async function share(id: number, body: Record<string, unknown>): Promise<boolean> {
-    return store.transaction(async (tx) => {
-      if (!await tx.get('SELECT 1 FROM chats WHERE id = $1 AND channel_id = $2 FOR UPDATE', [id, myId()])) return false;
-      const turns = await tx.all<{ state: string; private: number }>('SELECT state, private FROM chat_turns WHERE chat_id = $1', [id]);
-      if (turns.some((t) => t.state === 'thinking' || t.state === 'asks')) throw new InputError('The coach still works on your last question. Share the chat when the answer is there.');
-      if (!turns.some((t) => t.state === 'done')) throw new InputError('There is no answer in this chat to share.');
-      if (typeof body.private !== 'boolean' && turns.some((t) => t.private === 1)) throw new InputError('This chat holds numbers from your private YouTube Analytics. Say whether the link may show them: private must be true or false.');
-      await tx.run('UPDATE chats SET share_token = coalesce(share_token, $1), shared_at = $2, share_private = $3 WHERE id = $4', [randomToken(), now().toISOString(), body.private === true ? 1 : 0, id]);
-      return true;
-    });
-  }
+  const share = (id: number, body: Record<string, unknown>): Promise<boolean> => store.transaction(async (tx) => {
+    if (!await tx.get('SELECT 1 FROM chats WHERE id = $1 AND channel_id = $2 FOR UPDATE', [id, myId()])) return false;
+    const turns = await tx.all<{ state: string; personal: boolean }>(`SELECT state, ${PERSONAL} AS personal FROM chat_turns t WHERE chat_id = $1`, [id]);
+    if (turns.some((t) => t.state === 'thinking' || t.state === 'asks')) throw new InputError('The coach still works on your last question. Share the chat when the answer is there.');
+    if (!turns.some((t) => t.state === 'done')) throw new InputError('There is no answer in this chat to share.');
+    if (typeof body.private !== 'boolean' && turns.some((t) => t.state === 'done' && t.personal)) throw new InputError('This chat holds answers from your private YouTube Analytics or your files. Say whether the link may show them: private must be true or false.');
+    const all = body.private === true;
+    await tx.run('UPDATE chats SET share_token = coalesce(share_token, $1), shared_at = $2, share_private = $3 WHERE id = $4', [randomToken(), now().toISOString(), all ? 1 : 0, id]);
+    // An answer is marked, not a time: one that is asked again at the same moment loses its mark or never gets it.
+    await tx.run(`UPDATE chat_turns t SET shown = CASE WHEN state = 'done' AND ($2 = 1 OR NOT ${PERSONAL}) THEN 1 ELSE 0 END WHERE chat_id = $1`, [id, all ? 1 : 0]);
+    return true;
+  });
 
   /** The link shows nothing from now on, for good: sharing again makes another one. */
   const unshare = async (id: number) => await store.run('UPDATE chats SET share_token = NULL, shared_at = NULL, share_private = 0 WHERE id = $1 AND channel_id = $2', [id, myId()]) > 0;
 
   /** The chat behind a public link, for anybody who has it. Null: there is none, or it was switched off. */
   async function shared(token: string): Promise<SharedChat | null> {
-    const chat = await store.get<{ id: number; channel_id: string; title: string; renamed: number; shared_at: string; share_private: number }>('SELECT id, channel_id, title, renamed, shared_at, share_private FROM chats WHERE share_token = $1', [token]);
+    const chat = await store.get<{ id: number; channel_id: string; title: string; renamed: number; shared_at: string }>('SELECT id, channel_id, title, renamed, shared_at FROM chats WHERE share_token = $1', [token]);
     if (!chat) return null;
+    const turns = await store.all<{ question: string; picks: string; answer: string | null; private: number; shown: number; asked_at: string }>(
+      "SELECT question, picks, answer, private, CASE WHEN state = 'done' THEN shown ELSE 0 END AS shown, asked_at FROM chat_turns WHERE chat_id = $1 ORDER BY id", [chat.id]);
     // Without a working connection nobody may see my Analytics, whatever I said when I shared it.
-    const withPrivate = chat.share_private === 1 && await isConnected(store, chat.channel_id);
-    // Asked again later: that answer is not the one I shared.
-    const turns = await store.all<{ question: string; picks: string; answer: string | null; state: string; private: number; asked_at: string }>(
-      'SELECT question, picks, answer, state, private, asked_at FROM chat_turns WHERE chat_id = $1 AND asked_at <= $2 ORDER BY id', [chat.id, chat.shared_at]);
-    const may = (t: (typeof turns)[number]) => t.state === 'done' && t.answer !== null && (t.private === 0 || withPrivate);
-    const open = turns.filter(may);
+    const connected = turns.some((t) => t.shown && t.private) && await isConnected(store, chat.channel_id);
+    const may = (t: (typeof turns)[number]) => t.shown === 1 && t.answer !== null && (t.private === 0 || connected), open = turns.filter(may);
     return {
       title: chat.renamed || (turns[0] && may(turns[0])) ? chat.title : null, // else the name is a question that is not shown
       sharedAt: chat.shared_at, left: turns.length - open.length,

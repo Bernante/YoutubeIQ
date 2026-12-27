@@ -30,7 +30,7 @@ const partHtml = (p: Part, i: number, all: Part[]) => {
 function bodyOf({ title, sharedAt, turns, left }: SharedChat): string {
   return `<header><div class="logo" aria-hidden="true">IQ</div><h1>${escapeHtml(title ?? 'A chat with the coach')}</h1><p class="muted">A chat with youtubeIQ's AI coach, shared on ${day(sharedAt)}.</p></header>
 ${turns.map((t) => `<article><div class="ask">${t.picks.length ? `<p class="muted">${t.picks.map((p) => '@' + escapeHtml(p)).join(', ')}</p>` : ''}<h2>${escapeHtml(t.question)}</h2></div>
-<div class="answer">${t.answer.parts.map(partHtml).join('')}<p class="muted">Answered on ${day(t.askedAt)}, with the numbers of that day.</p></div></article>`).join('\n')}
+<div class="answer">${t.answer.parts.map(partHtml).join('')}${t.answer.seen ? '<p class="muted">Some numbers here were read from a picture by the AI, and nobody checked them.</p>' : ''}<p class="muted">Answered on ${day(t.askedAt)}, with the numbers of that day.</p></div></article>`).join('\n')}
 ${left ? `<p class="muted">${left === 1 ? 'One question of this chat is' : `${left} questions of this chat are`} not shown here: left out by the owner, or older than 30 days.</p>` : ''}
 <footer class="muted">The answers were written by an AI and can be wrong. This page shows only this chat, and its owner can switch it off at any time.</footer>`;
 }

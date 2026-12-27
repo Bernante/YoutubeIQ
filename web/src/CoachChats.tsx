@@ -1,27 +1,15 @@
-import { ChevronRight, Copy, Folder, FolderPlus, History, MessageSquarePlus, Pencil, Search, Share2, Trash2, WandSparkles, X } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ChevronRight, Copy, Folder, FolderPlus, History, MessageSquarePlus, Pencil, Search, Share2, Trash2, WandSparkles } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Project } from '../../server/coach-shelf.ts';
 import type { Chat, ChatRow } from '../../server/coach.ts';
 import { api } from './api.ts';
 import { SkillsDialog } from './CoachSkills.tsx';
+import { Dialog } from './Dialog.tsx';
 import { chatLink, newChatLink } from './route.ts';
 import { ago } from './video.tsx';
 
 const PAGE = 30, MAX_NAME = 80;
 type Page = { chats: ChatRow[]; more: boolean };
-
-/** A window over the page. `children` gets how to close it. */
-export function Dialog({ title, className = 'dialog--small', mayClose, onClose, children }: { title: string; className?: string; mayClose?: () => boolean; onClose: () => void; children: (close: () => void) => ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
-  const close = () => { if (!mayClose || mayClose()) ref.current?.close(); };
-  return (
-    <dialog ref={ref} className={'dialog coach-dialog ' + className} aria-label={title} onClose={onClose} onCancel={(e) => { if (mayClose && !mayClose()) e.preventDefault(); }}>
-      <header className="dialog-head"><h2>{title}</h2><button className="round-btn round-btn--32" onClick={close} aria-label="Close"><X size={18} aria-hidden /></button></header>
-      {children(() => ref.current?.close())}
-    </dialog>
-  );
-}
 
 /** Asks for a name; `onSave` throws when the server says no. */
 function NameDialog({ title, name, onSave, onClose }: { title: string; name: string; onSave: (name: string) => Promise<unknown>; onClose: () => void }) {
@@ -68,7 +56,7 @@ export function ChatHead({ chat, onChange }: { chat: Chat; onChange: () => void 
 }
 
 function ShareDialog({ chat, onChange, onClose }: { chat: Chat; onChange: () => void; onClose: () => void }) {
-  const { share, privateAnswers } = chat, link = share && `${location.origin}/shared/${share.token}`;
+  const { share, personal: { analytics, files } } = chat, some = analytics + files, link = share && `${location.origin}/shared/${share.token}`;
   const [withPrivate, setPrivate] = useState(share?.private ?? false), [busy, setBusy] = useState(false), [said, setSaid] = useState<string | null>(null), [error, setError] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
   async function send(method: 'POST' | 'DELETE', done: string) {
@@ -78,19 +66,20 @@ function ShareDialog({ chat, onChange, onClose }: { chat: Chat; onChange: () => 
     setBusy(false);
   }
   const copy = () => { field.current!.select(); navigator.clipboard.writeText(link!).then(() => setSaid('The link is copied.'), () => setSaid('Press Ctrl + C to copy the link.')); };
-  const outdated = share && (share.newer > 0 || (privateAnswers > 0 && withPrivate !== share.private));
+  const outdated = share && (share.newer > 0 || (some > 0 && withPrivate !== share.private));
   return (
     <Dialog title="Share this chat" onClose={onClose}>{() => (
       <>
         <p>{share ? 'Anybody with this link can read this chat, without an account.' : 'This makes a link to a page anybody can read without an account.'} It shows your questions, the videos and channels you picked, and the answers, as they are now. It does not show your files, your other chats or anything else of youtubeIQ.</p>
-        {privateAnswers > 0 && (
+        {some > 0 && (
           <div className="notice coach-private">
-            <p><strong>{privateAnswers === 1 ? 'One answer here holds' : `${privateAnswers} answers here hold`} private numbers of your channel</strong> that only your Google connection gives, such as watch time or search terms. Without your yes the link leaves {privateAnswers === 1 ? 'that question and answer' : 'those questions and answers'} out.</p>
-            <label><input type="checkbox" checked={withPrivate} disabled={busy} onChange={(e) => setPrivate(e.target.checked)} /> Show my private numbers to everybody with the link</label>
+            <p><strong>{some === 1 ? 'One answer here is' : `${some} answers here are`} not for everybody.</strong> {[analytics > 0 && `${analytics === 1 ? 'One holds' : `${analytics} hold`} private numbers of your channel that only your Google connection gives, such as watch time or search terms.`,
+              files > 0 && `${files === 1 ? 'One' : files} came after you attached a file, and may repeat what stands in it.`].filter(Boolean).join(' ')} Without your yes the link leaves {some === 1 ? 'that question and answer' : 'those questions and answers'} out.</p>
+            <label><input type="checkbox" checked={withPrivate} disabled={busy} onChange={(e) => setPrivate(e.target.checked)} /> Show {some === 1 ? 'it' : 'them'} to everybody with the link</label>
           </div>
         )}
         {link && <div className="coach-link"><input ref={field} readOnly value={link} aria-label="Public link" onFocus={(e) => e.target.select()} /><button className="btn btn--primary" onClick={copy}><Copy size={16} aria-hidden /> Copy</button></div>}
-        {share && share.newer > 0 && <p className="hint">{share.newer === 1 ? 'Your newest question is' : `Your ${share.newer} newest questions are`} not on that page yet.</p>}
+        {share && share.newer > 0 && <p className="hint">{share.newer === 1 ? 'One newer answer is' : `${share.newer} newer answers are`} not on that page yet.</p>}
         {said && <p className="hint" role="status">{said}</p>}
         {error && <p className="notice notice--error" role="alert">{error}</p>}
         <div className="drawer-row">

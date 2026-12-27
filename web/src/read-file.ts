@@ -60,8 +60,8 @@ async function readWord(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
     .replace(/<(w:delText|w:instrText|wp:posOffset|wp14:pct\w+)\b[^>]*>[^<]*<\/\1>/g, '').replace(/<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, '').replace(/<[^>]+>/g, ''));
 }
 
-/** Whether a cell format shows a day or a time. */
-const isDate = (id: number, code: string) => (id >= 14 && id <= 22) || (id >= 45 && id <= 47) || /[ymdhs]/i.test(code.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, ''));
+/** Whether a cell format shows a day or a time, or a share as a percentage. */
+const formatOf = (id: number, code: string) => (id === 9 || id === 10 || code.includes('%') ? 'percent' : (id >= 14 && id <= 22) || (id >= 45 && id <= 47) || /[ymdhs]/i.test(code.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '')) ? 'date' : null);
 /** Excel counts days, from the end of 1899 or, in files of old Macs, from 1904. */
 function dayOf(serial: number, from1904: boolean): string {
   const at = new Date(Math.round((serial + (from1904 ? 1462 : 0) - 25_569) * 86_400) * 1_000);
@@ -75,9 +75,10 @@ async function readExcel(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   if (book === null) throw new FileError('This is not an Excel file.');
   const strings = [...(await part('xl/sharedStrings.xml') ?? '').matchAll(/<si>([\s\S]*?)<\/si>|<si\/>/g)].map((m) => texts(m[1] ?? ''));
   const styles = await part('xl/styles.xml') ?? '', codes = new Map([...styles.matchAll(/<numFmt\b[^>]*>/g)].map(([tag]) => [Number(attribute(tag, 'numFmtId')), attribute(tag, 'formatCode')]));
-  const dates = [...(styles.match(/<cellXfs\b[\s\S]*?<\/cellXfs>/)?.[0] ?? '').matchAll(/<xf\b[^>]*>/g)].map(([tag]) => { const id = Number(attribute(tag, 'numFmtId')); return isDate(id, codes.get(id) ?? ''); });
+  const formats = [...(styles.match(/<cellXfs\b[\s\S]*?<\/cellXfs>/)?.[0] ?? '').matchAll(/<xf\b[^>]*>/g)].map(([tag]) => { const id = Number(attribute(tag, 'numFmtId')); return formatOf(id, codes.get(id) ?? ''); });
   const targets = new Map([...(await part('xl/_rels/workbook.xml.rels') ?? '').matchAll(/<Relationship\b[^>]*>/g)].map(([tag]) => [attribute(tag, 'Id'), attribute(tag, 'Target')]));
   const from1904 = /<workbookPr\b[^>]*\bdate1904="(1|true)"/.test(book), out: string[] = [];
+  const shown = (n: number, raw: string, format: string | null | undefined) => (format === 'date' ? dayOf(n, from1904) : format === 'percent' ? Number((n * 100).toPrecision(12)) + '%' : raw);
   let length = 0;
   for (const [sheet] of book.matchAll(/<sheet\b[^>]*>/g)) {
     const target = targets.get(attribute(sheet, 'r:id')) ?? '', xml = await part(target.startsWith('/') ? target.slice(1) : 'xl/' + target);
@@ -89,7 +90,7 @@ async function readExcel(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
         const type = attribute(tag, 't'), raw = plain(inside.match(/<v>([^<]*)<\/v>/)?.[1] ?? '');
         const column = [...attribute(tag, 'r').replace(/\d/g, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
         const value = type === 's' ? strings[Number(raw)] ?? '' : type === 'inlineStr' ? texts(inside) : type === 'b' ? (raw === '1' ? 'TRUE' : 'FALSE')
-          : !type || type === 'n' ? (raw && dates[Number(attribute(tag, 's') || 0)] ? dayOf(Number(raw), from1904) : raw) : raw;
+          : raw && (!type || type === 'n') ? shown(Number(raw), raw, formats[Number(attribute(tag, 's') || 0)]) : raw;
         if (column >= 0 && column < 16_384) cells[column] = value.replace(/\s+/g, ' ');
       }
       const text = Array.from(cells, (c) => c ?? '').join('\t').trimEnd();

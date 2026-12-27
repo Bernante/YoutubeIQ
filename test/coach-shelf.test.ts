@@ -67,6 +67,9 @@ test('a file goes with the question and the ones after it, its numbers count, an
   await a.ask('And now?', {}, id);
   assert.equal((await a.answer(says(say('Good.')))).data.lookups[0].data.content, 'My plan: 41 videos about bees.');
   await a.chat(id);
+  await a.ask('Stop this', {}, id);
+  await a.h.send('POST', `/api/ai/chats/${id}/stop`, {});
+  assert.ok(!JSON.stringify(await store.all('SELECT * FROM ai_jobs')).includes('about bees'), 'also when I stop it');
   assert.equal((await a.h.send('DELETE', '/api/ai/chat-files/' + file.id)).status, 404, 'it belongs to the question now');
   assert.equal((await a.h.send('POST', '/api/ai/chats', { text: 'x', files: [file.id] })).status, 400, 'and to one question only');
 });
@@ -87,19 +90,23 @@ test('files are kept for 30 days, those never asked with for one', async (t) => 
   const { id } = await a.ask('Read it', { files: [file.id] });
   await a.answer(says(say('Done.')));
   await a.chat(id);
+  const alone = await chatted(a, 'Read this too', 'Done.', undefined, { files: [(await attach(a)).id] });
   a.h.clock.advance(2 * DAY);
   await a.h.app.jobs.run('daily');
-  assert.deepEqual(await a.h.app.store.all('SELECT id FROM chat_files'), [{ id: file.id }]);
+  assert.ok(!(await a.h.app.store.all<{ id: number }>('SELECT id FROM chat_files')).some((f) => f.id === left.id));
   assert.equal((await a.h.send('POST', '/api/ai/chats', { text: 'x', files: [left.id] })).status, 400);
-  a.h.clock.advance(29 * DAY);
+  a.h.clock.advance(27 * DAY);
+  await a.ask('Nobody reads this answer', {}, id);
+  a.h.clock.advance(2 * DAY);
   await a.h.app.jobs.run('daily');
   await a.h.app.ai.seen();
-  assert.deepEqual([last(await a.chat(id)).files[0].kept, last(await a.chat(id)).files[0].name], [false, 'plan.txt']);
-  assert.deepEqual(await a.h.app.store.get('SELECT data FROM chat_files'), { data: null });
+  assert.deepEqual([(await a.chat(id)).turns[0].files[0].kept, (await a.chat(id)).turns[0].files[0].name], [false, 'plan.txt']);
+  assert.deepEqual(await a.h.app.store.all('SELECT data FROM chat_files WHERE data IS NOT NULL'), []);
+  assert.ok(!JSON.stringify(await a.h.app.store.all('SELECT input FROM ai_jobs')).includes('about bees'));
   await a.h.app.store.run('DELETE FROM ai_jobs');
-  await a.h.send('POST', `/api/ai/chats/${id}/again`, {});
+  await a.h.send('POST', `/api/ai/chats/${alone}/again`, {});
   assert.match((await a.answer(says(say('Gone.')))).data.lookups[0].data.notAvailable, /30 days/);
-  await a.h.send('DELETE', '/api/ai/chats/' + id);
+  for (const chat of [id, alone]) await a.h.send('DELETE', '/api/ai/chats/' + chat);
   assert.deepEqual(await a.h.app.store.all('SELECT id FROM chat_files'), [], 'a deleted chat takes its files along');
 });
 
@@ -145,7 +152,7 @@ test('a shared link shows that chat only, as it was, until it is switched off', 
   assert.equal((await h.send('POST', `/api/ai/chats/${(await a.ask('Not answered')).id}/share`, {})).status, 400);
   await h.app.ai.work(async () => says(say('x')));
   const file = await attach(a, { name: 'secret-file.txt' });
-  const id = await chatted(a, 'Is <b>this</b> good?', 'Yes & "no" <script>alert(1)</script>', undefined, { files: [file.id], picks: [{ kind: 'channel', id: rival.id }] });
+  const id = await chatted(a, 'Is <b>this</b> good?', 'Yes & "no" <script>alert(1)</script>', undefined, { picks: [{ kind: 'channel', id: rival.id }] });
   const other = await chatted(a, 'Another chat of mine', 'Secret.');
   assert.equal((await a.chat(id)).share, null);
   assert.equal((await h.send('POST', `/api/ai/chats/${id}/share`, {})).status, 204);
@@ -167,9 +174,27 @@ test('a shared link shows that chat only, as it was, until it is switched off', 
   await h.send('POST', `/api/ai/chats/${id}/share`, {});
   assert.ok((await page(a, token)).html.includes('Later answer.'), 'until I say so, with the same link');
 
+  await h.send('POST', `/api/ai/chats/${id}/again`, {});
+  await a.answer(says(say('Another answer.')));
+  await a.chat(id);
+  assert.ok(!/Later answer|Another answer/.test((await page(a, token)).html), 'an answer made after sharing is not shown either, at the same moment too');
+
+  await a.ask('With a file', { files: [file.id] }, id);
+  await a.answer(says(say('The plan is about bees.', [1])));
+  await a.chat(id);
+  await chatted(a, 'And what else?', 'Bees again.', id);
+  assert.deepEqual((await a.chat(id)).personal, { analytics: 0, files: 2 });
+  assert.match((await h.send('POST', `/api/ai/chats/${id}/share`, {})).body.error, /files/);
+  await h.send('POST', `/api/ai/chats/${id}/share`, { private: false });
+  assert.ok(!/bees|With a file/i.test((await page(a, token)).html), 'what may come from my file needs my yes');
+  assert.equal((await a.chat(id)).share!.newer, 0);
+  await h.send('POST', `/api/ai/chats/${id}/share`, { private: true });
+  assert.match((await page(a, token)).html, /The plan is about bees/);
+  assert.ok(!(await page(a, token)).html.includes('secret-file'));
+
   assert.equal((await h.send('DELETE', `/api/ai/chats/${id}/share`)).status, 204);
   assert.deepEqual([(await page(a, token)).status, (await a.chat(id)).share], [404, null]);
-  await h.send('POST', `/api/ai/chats/${id}/share`, {});
+  await h.send('POST', `/api/ai/chats/${id}/share`, { private: false });
   assert.notEqual((await a.chat(id)).share!.token, token);
   assert.equal((await page(a, token)).status, 404, 'an old link stays dead');
   for (const bad of ['x', '', String(other), 'x'.repeat(43), token + 'x', '%00']) assert.equal((await page(a, bad)).status, 404, bad);
@@ -186,7 +211,7 @@ test('a shared link shows my Analytics only after my yes, and only while my chan
   await a.answer(wants(wish('my-analytics')));
   await a.chat(id);
   await a.answer(says(say('“claude skills” brought 777 views.', [1])));
-  assert.equal((await a.chat(id)).privateAnswers, 1);
+  assert.deepEqual((await a.chat(id)).personal, { analytics: 1, files: 0 });
   assert.match((await h.send('POST', `/api/ai/chats/${id}/share`, {})).body.error, /private/);
   assert.equal((await h.send('POST', `/api/ai/chats/${id}/share`, { private: false })).status, 204);
   const { token } = (await a.chat(id)).share!;
@@ -205,4 +230,18 @@ test('a shared link shows my Analytics only after my yes, and only while my chan
   assert.ok(!(await page(a, token)).html.includes('777'));
   const file = await attach(a), skill = await h.send('POST', '/api/ai/chat-skills', { name: 'a', description: 'b', instructions: 'c' });
   assert.deepEqual([file.kept, skill.status, (await h.send('POST', '/api/ai/chat-projects', { name: 'x' })).status], [true, 201, 201]);
+});
+
+test('all of it belongs to the channel: with another one connected I see and reach nothing of it', async (t) => {
+  const a = await app(t), { h } = a, file = await attach(a), project = (await h.send('POST', '/api/ai/chat-projects', { name: 'Bees' })).body.id;
+  const skill = (await h.send('POST', '/api/ai/chat-skills', { name: 'Bee skill', description: 'x', instructions: 'Bee instructions' })).body.id;
+  const id = await chatted(a, 'About bees', 'Fine.', undefined, { project });
+  await h.send('POST', `/api/ai/chats/${id}/share`, {});
+  await h.app.store.run('UPDATE accounts SET channel_id = $1, handle = $2', [rival.id, rival.handle]);
+  for (const path of ['chats', 'chats?q=bees', 'chats?project=' + project, 'chat-projects', 'chat-skills', `chat-skills/${skill}/versions`]) assert.deepEqual(Object.values((await h.get('/api/ai/' + path)).body)[0], [], path);
+  for (const [method, path, body] of [['GET', 'chats/' + id], ['POST', `chats/${id}/details`, { title: 'x' }], ['POST', `chats/${id}/share`, {}], ['DELETE', `chats/${id}/share`], ['POST', 'chat-projects/' + project, { name: 'x' }], ['DELETE', 'chat-projects/' + project],
+    ['DELETE', 'chat-files/' + file.id], ['POST', 'chat-skills/' + skill, { on: false }], ['DELETE', 'chat-skills/' + skill]] as [string, string, object?][]) assert.equal((await h.send(method, '/api/ai/' + path, body)).status, 404, `${method} ${path}`);
+  for (const body of [{ files: [file.id] }, { project }]) assert.equal((await h.send('POST', '/api/ai/chats', { text: 'x', ...body })).status, 400);
+  await a.ask('My other channel');
+  assert.ok(!('skills' in (await a.answer(says(say('Ok.')))).data));
 });

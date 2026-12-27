@@ -15,9 +15,8 @@ export function Box({ isNew, blocked, busy, onAsk, onStop }: { isNew: boolean; b
   const [files, setFiles] = useState<ChatFile[]>([]), [reading, setReading] = useState(0), [problem, setProblem] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null);
   const voice = useDictation((said) => setText((t) => (t + (t && !/\s$/.test(t) ? ' ' : '') + said).slice(0, MAX_ASK)));
-  const typed = text.trim(), can = Boolean(typed) && !busy && !onStop && !reading;
+  const typed = text.trim(), can = Boolean(typed) && !busy && !onStop && !reading && !voice.on;
   const send = (e?: FormEvent) => { e?.preventDefault(); if (!can) return;
-    voice.stop();
     void onAsk(typed, mode, picks, files.map((f) => f.id)).then((ok) => { if (ok) { setText(''); setPicks([]); setFiles([]); setWord(null); setProblem(null); } });
   };
   /** Reads files here and sends what is in them, one after the other. */
@@ -71,7 +70,7 @@ export function Box({ isNew, blocked, busy, onAsk, onStop }: { isNew: boolean; b
           {f.kind === 'picture' ? <Image size={14} aria-hidden /> : <FileText size={14} aria-hidden />} {f.name}{f.cut && ' (beginning)'} <X size={14} aria-hidden /></button>)}{reading > 0 && <span className="hint" role="status">Reading the file…</span>}</p>}
         <textarea ref={field} rows={2} maxLength={MAX_ASK} value={text} aria-label="Your question" placeholder="Ask about your channel. Type @ to pick a video or channel." onKeyDown={keys}
           onChange={(e) => change(e.target.value, e.target.selectionStart)} />
-        {voice.on && <p className="hint" role="status">Listening… {voice.hearing}</p>}
+        {voice.on && <p className="hint" role="status">Listening… {voice.hearing || 'Click the microphone again when you are done.'}</p>}
         <input ref={picker} type="file" multiple hidden accept={ACCEPT} onChange={(e) => { void attach([...e.target.files!]); e.target.value = ''; }} />
         <div className="coach-row">
           <button type="button" className="coach-round" aria-label="Attach files" title="Attach text, PDF, Word, Excel or pictures, up to 20 MB each" disabled={files.length >= MAX_FILES || reading > 0} onClick={() => picker.current!.click()}><Paperclip size={18} aria-hidden /></button>

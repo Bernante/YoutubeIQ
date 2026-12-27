@@ -5,7 +5,7 @@ import type { Analytics } from './analytics.ts';
 import { InputError, type Channels } from './channels.ts';
 import type { ChatFile, CoachFiles } from './coach-files.ts';
 import { day, type CoachLookups, type Wish } from './coach-lookups.ts';
-import type { CoachShelf } from './coach-shelf.ts';
+import { PERSONAL, type CoachShelf } from './coach-shelf.ts';
 import type { CoachSkills } from './coach-skills.ts';
 import { checked, coachRules, LIMITS, MAX_ASK, MAX_PICKS, MODES, type Answer, type Mode, type Part } from './coach-rules.ts';
 import type { Optimize } from './optimize.ts';
@@ -29,14 +29,14 @@ export type Turn = {
   used: { n: number; title: string; /** Empty for a file. */ page: string; ok: boolean }[]; wants: string[]; searchesLeft: number | null; job: JobView | null;
 };
 export type ChatRow = { id: number; title: string; usedAt: string; /** null: in no project. */ projectId: number | null; shared: boolean };
-/** `share`: its public link; `newer`: how many questions were asked after it was made. `privateAnswers`: those with my Analytics in them. */
-export type Chat = Omit<ChatRow, 'shared'> & { turns: Turn[]; share: { token: string; at: string; private: boolean; newer: number } | null; privateAnswers: number };
+/** `share`: its public link; `newer`: how many answers it could show but doesn't yet. `personal`: how many answers hold my Analytics, and how many may hold something from my files. */
+export type Chat = Omit<ChatRow, 'shared'> & { turns: Turn[]; share: { token: string; at: string; private: boolean; newer: number } | null; personal: { analytics: number; files: number } };
 
 /** What was looked up. A file has the name "file" and no data here: that stays in one place, and goes after 30 days. */
 type Lookup = { wish: Wish; title: string; ok: boolean; data: unknown };
 type Row = {
   id: number; chat_id: number; question: string; mode: Mode; picks: string; state: TurnState; job_id: number | null; round: number; lookups: string; wants: string;
-  answer: string | null; error: string | null; private: number; busy_at: string | null; asked_by: string | null; asked_at: string; hidden: boolean;
+  answer: string | null; error: string | null; private: number; busy_at: string | null; asked_by: string | null; asked_at: string; hidden: boolean; shown: number; personal: boolean;
 };
 const isOpen = (t: Row) => t.state === 'thinking' || t.state === 'asks';
 const NONE: Omit<Wish, 'name'> = { id: '', phrase: '', days: 0, type: 'any' };
@@ -49,10 +49,10 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
   const iso = () => deps.now().toISOString();
 
   /** Turns of my chats; `hidden`: they hold my Analytics, and this account has no connection now. */
-  const TURNS = `SELECT t.*, (t.private = 1 AND NOT ${connectedSql('$2', '$1')}) AS hidden FROM chat_turns t JOIN chats c ON c.id = t.chat_id WHERE c.channel_id = $1`;
+  const TURNS = `SELECT t.*, (t.private = 1 AND NOT ${connectedSql('$2', '$1')}) AS hidden, ${PERSONAL} AS personal FROM chat_turns t JOIN chats c ON c.id = t.chat_id WHERE c.channel_id = $1`;
   const turnsOf = (chat: number) => store.all<Row>(`${TURNS} AND t.chat_id = $3 ORDER BY t.id`, [myId(), me().key, chat]);
 
-  const rowOf = (id: number) => store.get<Row>('SELECT *, false AS hidden FROM chat_turns WHERE id = $1', [id]);
+  const rowOf = (id: number) => store.get<Row>('SELECT *, false AS hidden, false AS personal FROM chat_turns WHERE id = $1', [id]);
 
   /** Takes a turn to work on it: only one request at a time does. Gives the stamp that proves it is still ours. */
   async function claim(id: number, from: TurnState): Promise<string | null> {
@@ -62,7 +62,7 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
   }
 
   /** Changes a turn and lets go of it. False: it was stopped or deleted meanwhile. */
-  async function put(id: number, stamp: string, to: Partial<Omit<Row, 'id' | 'chat_id' | 'hidden' | 'busy_at'>>, keep = false): Promise<boolean> {
+  async function put(id: number, stamp: string, to: Partial<Omit<Row, 'id' | 'chat_id' | 'hidden' | 'personal' | 'busy_at'>>, keep = false): Promise<boolean> {
     const fields = Object.entries(to);
     return await store.run(`UPDATE chat_turns SET ${[...fields.map(([name], i) => `${name} = $${i + 3}`), ...(keep ? [] : ['busy_at = NULL'])].join(', ')} WHERE id = $1 AND busy_at = $2 AND state = 'thinking'`,
       [id, stamp, ...fields.map(([, value]) => value)]) > 0;
@@ -125,9 +125,10 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     await finish(turn, stamp, { state: 'done', answer: JSON.stringify(checked(answer.parts, full.map((l) => [l.title, l.data]), said, seen)) });
   }
 
+  const hasFiles = (t: Row) => (JSON.parse(t.lookups) as Lookup[]).some((l) => isFile(l.wish));
   /** The end of a turn. A question with the text of my files in it goes now: they are kept in one place only. */
   async function finish(turn: Row, stamp: string, to: Partial<Row>) {
-    const drop = (JSON.parse(turn.lookups) as Lookup[]).some((l) => isFile(l.wish));
+    const drop = hasFiles(turn);
     if (await put(turn.id, stamp, { ...to, ...(drop ? { job_id: null } : {}) }) && drop) await forgetJob(turn.job_id);
   }
 
@@ -223,10 +224,11 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     if (!found) return null;
     const { share_token: token, shared_at: at, share_private, ...chat } = found, attached = await files.ofChat(id);
     const rows = await turnsOf(id), jobs = await ai.several(rows.flatMap((t) => (t.state === 'thinking' && t.job_id !== null ? t.job_id : [])));
+    const done = rows.filter((t) => t.state === 'done');
     const left = rows.some((t) => t.state === 'asks') ? (await deps.searches.limit()).left : null;
     return {
-      ...chat, privateAnswers: rows.filter((t) => t.private === 1).length,
-      share: token === null ? null : { token, at, private: share_private === 1, newer: rows.filter((t) => t.asked_at > at).length },
+      ...chat, personal: { analytics: done.filter((t) => t.private === 1).length, files: done.filter((t) => t.personal && t.private === 0).length },
+      share: token === null ? null : { token, at, private: share_private === 1, newer: done.filter((t) => !t.shown && (share_private === 1 || !t.personal)).length },
       turns: rows.map((t) => {
         const shut = t.hidden, wants: Wish[] = JSON.parse(t.wants), had: Lookup[] = shut ? [] : JSON.parse(t.lookups);
         return {
@@ -249,7 +251,10 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
   /** Stops the question the coach works on. */
   async function stop(id: number): Promise<Chat | null> {
     const last = (await turnsOf(id)).at(-1);
-    if (last && await store.run("UPDATE chat_turns SET state = 'stopped', busy_at = NULL, wants = '[]' WHERE id = $1 AND state IN ('thinking', 'asks')", [last.id]) && last.job_id !== null) await ai.cancel(last.job_id);
+    if (last && await store.run("UPDATE chat_turns SET state = 'stopped', busy_at = NULL, wants = '[]' WHERE id = $1 AND state IN ('thinking', 'asks')", [last.id]) && last.job_id !== null) {
+      await ai.cancel(last.job_id);
+      if (hasFiles(last)) await forgetJob(last.job_id);
+    }
     return view(id);
   }
 
@@ -257,7 +262,7 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
   async function again(id: number): Promise<Chat | null> {
     const last = (await turnsOf(id)).at(-1);
     if (!last) return null;
-    const fresh = await store.run(`UPDATE chat_turns SET state = 'thinking', job_id = NULL, round = 0, lookups = '[]', wants = '[]', answer = NULL, error = NULL, private = 0, busy_at = NULL, asked_at = $1
+    const fresh = await store.run(`UPDATE chat_turns SET state = 'thinking', job_id = NULL, round = 0, lookups = '[]', wants = '[]', answer = NULL, error = NULL, private = 0, shown = 0, busy_at = NULL, asked_at = $1
       WHERE id = $2 AND state NOT IN ('thinking', 'asks')`, [iso(), last.id]);
     if (fresh) {
       await forgetJob(last.job_id);

@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { MAX_SKILLS_ON, SKILL } from '../../server/coach-rules.ts';
 import type { Skill, SkillText, SkillVersion } from '../../server/coach-skills.ts';
 import { api } from './api.ts';
-import { Dialog } from './CoachChats.tsx';
+import { Dialog } from './Dialog.tsx';
 import { ago } from './video.tsx';
 
 const PATH = '/api/ai/chat-skills', EMPTY: SkillText = { name: '', description: '', instructions: '' };
