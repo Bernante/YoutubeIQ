@@ -58,11 +58,11 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Compare views | Same | built (your-channel 11) as "You against one competitor" on Competitors: growth in percent from the same day, and the numbers side by side (vidIQ's own address only leads to its Feed) |
 | Optimize video list | Own data | built (your-channel 02): every video straight from YouTube, Videos / Shorts, All / Public / Not public, sort, search, title score with its points; private, unlisted and scheduled ones once the owner allows it at Google (your-channel 01); no CTR on the cards; thumbnail score: thumbnails-video 01 |
 | Unlock video (credits) | Dropped | no credits (DECISIONS #31) |
-| Video detail drawer | Same | built (your-channel 03): Title, Thumbnail, Description, Tags, Chapters, History, Overview, Undo, Reset, Publish changes with old and new side by side; AI Video Review: ai-tools 13, Preview: thumbnails-video 02, A/B test: extension-studio 06; Overview links to the video's comments (your-channel 13); no Redo |
+| Video detail drawer | Same | built (your-channel 03): Title, Thumbnail, Description, Tags, Chapters, History, Overview, Undo, Reset, Publish changes with old and new side by side; Review (ai-tools 13), Preview: thumbnails-video 02, A/B test: extension-studio 06; Overview links to the video's comments (your-channel 13); no Redo |
 | Title score and title suggestions | Own data | data: own-data 05: score from fixed rules at once, the AI's reasons after it (`/api/ai/title-score`); 5 to 10 ideas with scores from my best titles and the topic's outliers, 1 search (`/api/ai/titles`); page built (ai-tools 02): in the video's drawer, with strengths and improvements, a search phrase, "More like this" and "Avoid"; a click fills the draft; the captions are used when they can be read |
 | Thumbnail score, feedback and AI thumbnails | Own data | score and feedback: own-data 05 (`/api/ai/thumbnail-score`): Claude sees the picture and rates five things; YouTube's own pictures only; page: thumbnails-video 01. No AI-made pictures (DECISIONS #31) |
 | Description, tags, chapters, ad-risk note (SEO) | Own data | built (ai-tools 03) in the video's drawer: a description in my format with 3 hashtags, tags with those of a known keyword score first, chapters from my captions to edit and save, and words that can limit ads from our own list |
-| AI Video Review | Own data | ai-tools 13 |
+| AI Video Review | Own data | built (ai-tools 13, `/api/ai/video-review`): tab Review in the drawer of a video or draft: points for hook, pacing, editing, value and retention, and findings with a time and a fix on a timeline |
 | Drafts and upload | Same | built (your-channel 04): drafts with thumbnail and planned time, upload straight from the browser to YouTube, private or scheduled, can be continued; YouTube only (no TikTok, Threads, Facebook, LinkedIn or Pinterest); up to 256 GB instead of 2 GB |
 | Video audit | Own data | checks on each video built (your-channel 06): title, description, tags, chapters, retention; the suggested new title: "Title ideas" in the video's drawer (ai-tools 02) |
 | Reviews | Same | ai-tools 14 |
@@ -122,14 +122,14 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Instagram Daily Reels (AI Coach) | Own data | other-sites 04, waits for the owner |
 | Idea validation | Own data | built (ai-tools 06): up to 6 directions for an idea or niche I type, on Daily Ideas |
 | AI comment replies (comment responder) | Own data | built (ai-tools 12, `/api/ai/comment-replies`): 3 drafts in the way I write in the reply box on Comments, 5 tones, other drafts on a click; never posted by itself |
-| Shorts pre-publish forecast | Own data | ai-tools 13 |
+| Shorts pre-publish forecast | Own data | check before publishing built (ai-tools 13): hook, sound, title and look, title and look next to similar outliers; no forecast of views, because it was no better than my usual views (`docs/calibration.md`, DECISIONS #60) |
 | Video packages (title + thumbnail sets) | Own data | thumbnails-video 05 |
 | Channel insights via the extension (YouTube Studio data) | Own data | extension-studio 05 |
 | Transcript pipeline for chapters | Own data | own captions as timed lines once the owner allows it at Google: your-channel 01 (`/api/videos/:id/transcript`); chapters from them or from a pasted transcript with times: `/api/ai/chapters` (own-data 05); page built (ai-tools 03): edit, copy, save as text, put in the description |
 | Likeness photo, subject images, face enhancer | Own data | thumbnails-video 04 |
-| Background AI audit trigger | Own data | ai-tools 13 |
+| Background AI audit trigger | Dropped | a review starts only on a click (DECISIONS #49 and #60) |
 | Video metadata snapshots | Same | built (your-channel 03): History in the video drawer, with Put back |
-| Video file analysis helper (frames + Groq transcription) | Own data | ai-tools 13 |
+| Video file analysis helper (frames + Groq transcription) | Own data | built (ai-tools 13): 36 frames, picture changes and loudness, read in the browser; the text is pasted, from a subtitle file, or from my own captions; no transcription |
 | Feed auto-thumbnails setting and telemetry | Dropped | our cards have no AI-made pictures, so the switch would do nothing (DECISIONS #44) |
 | Audience activity histogram (best time to post) | Own data | own-data 03 (`/api/my-channel/audience`): our own estimate of the best hour of the day from hourly view gains (checked every hour since own-data 06); says when there is too little data; built (your-channel 08): page Best Time to Post with a map of day and hour, a score for a time and views by day of the week (`/api/best-time`) |
 | YouTube Data API proxy and trending videos per keyword | Same | built (quota-counted YouTube client, ticket 01) |

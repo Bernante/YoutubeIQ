@@ -70,7 +70,7 @@ Each ticket's acceptance list adds the details.
 | 10 | AI Coach proposals | 08 (AI Coach), your-channel 03 (Video details) | done |
 | 11 | Scheduled reports | 08 (AI Coach) | done |
 | 12 | AI comment tools | 01 (AI foundation), your-channel 13 (Comments inbox) | done |
-| 13 | AI video review and forecast | 02 (AI titles), your-channel 04 (Drafts) | ready-for-agent |
+| 13 | AI video review and forecast | 02 (AI titles), your-channel 04 (Drafts) | done |
 | 14 | Reviews with notes on frames | 09 (AI Coach: projects, files) | ready-for-agent |
 | 15 | youtubeIQ inside Claude and ChatGPT | vercel-supabase 12 (Setup and switch-over) | ready-for-agent |
 | 16 | Channel analysis on first run | 06 (Daily Ideas), your-channel 06 (Channel audit) | ready-for-agent |

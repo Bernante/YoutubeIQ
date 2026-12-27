@@ -239,6 +239,16 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **One Feed card for all unanswered comments,** not one for each. It holds IDs only.
    - **Only the owner scans and drafts,** because it uses the owner's Claude plan (#48). Members see a notice; the Feed card is for everybody.
    - **Not built:** other people's videos, a label of its own for hate, reading only what is new since the last scan.
+60. **AI video review (2026-12-27, ai-tools 13, adds to #7, #31, #48 and #49):**
+   - **No forecast of views.** Tested on 64 old videos of 12 channels we follow, with only what was known before each came out: my usual views were typically off by 1.74 times, the forecast by 2.03 times. None of my own videos can be tested yet. So no 14-day range and no comparing after 14 days, here or in the extension. Numbers: `docs/calibration.md`.
+   - **A review starts only on my click,** so there is none in the background. Only the owner asks, because it uses the owner's Claude plan (#48).
+   - **The video file never leaves the computer.** 36 frames, the times when the picture changes, the loudness and the text are sent. The frames go after a day, or when the AI has looked at them if that is later. Reviews go after 30 days (#7), with the Google connection when they hold its data, or with the draft.
+   - **Only what can be known is judged.** Editing needs the file. Retention is counted from YouTube's own curve by our rule, and is "not known" before a video is out. Fewer than 3 judged areas: no score for the whole.
+   - **Hook and sound are judged by the own file,** title and look also next to similar outliers: YouTube gives nobody the words or sound of other people's videos.
+   - **Places outside the video, and sentences with a number nobody gave, are left out** of the AI's answer.
+   - **A cut in YouTube Studio can't be undone** once it is saved (YouTube's help, read on 2026-12-27), so the AI advises one only where the video is clearly better without the part, and the page warns.
+   - **An unlisted or private video counts as not out yet.** Its title is never sent to YouTube as a search.
+   - **Not built:** speech to text for drafts. The browser has none that is free and good without a big download; after an upload YouTube makes the captions.
 
 ## Order of work from 2026-12-18
 

@@ -9,6 +9,7 @@
 - [ ] Not tested live in the REA (it needs a real upload): first step is a private test upload to see the window.
 - [ ] Frames and sound are read on my computer.
 - [ ] Forecast card and report as in ai-tools 13; check-in after publishing compares forecast and result.
+  - **Changed by DECISIONS #60 (2026-12-27):** there is no forecast, because its test failed. Show the check "Before it goes out" of ai-tools 13 here instead.
 - [ ] First comment: saved draft, posted only after I confirm once the video is live.
 - [ ] Videos to gain views from, and moments for YouTube cards: suggestions that fill the card window.
 - [ ] Tests at the seam cover the points above; the rows in `docs/PARITY.md` are updated.
