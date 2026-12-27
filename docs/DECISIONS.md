@@ -211,6 +211,16 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **A shared link shows only marked answers of one chat,** those that were there when I shared it. What holds my Analytics, or came after I attached a file, needs my yes each time; without a working Google connection Analytics are never shown. Switched off means gone for good.
    - **No connections to other apps:** each needs an account and a consent, and a file does the same job.
 
+57. **AI Coach proposals (2026-12-27, ai-tools 10, adds to #7, #36, #38, #48, #52, #55 and #56):**
+   - **The AI only proposes.** Its answer names changes, our code checks them, and only my click on a list with old and new does them, through the same way as on the page of the video (#36). There is no setting to accept by itself.
+   - **A description or tags may only be replaced when the coach has read them for this very answer** and they are still the same: else something I added since would be gone without a word.
+   - **Only my own words count as mine:** my questions, skills and files. What the coach said before, or the title of a video I picked, proves nothing, so it can't bring in somebody else's title or a made-up result.
+   - **Links a new description adds or drops are named,** because a comment the AI has read may have put one there.
+   - **All accepted changes of one video go out as one,** for 51 units instead of 51 each.
+   - **What fails is said, not hidden:** a proposal our code drops leaves a line with the reason; an accepted one that YouTube refuses stays open with the reason.
+   - **Calendar entries are saved as ideas** (#38); plans that exist are moved on the Calendar only.
+   - **Proposals go with their answer** (30 days, connection), and never onto a shared link.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

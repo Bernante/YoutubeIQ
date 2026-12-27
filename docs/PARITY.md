@@ -73,14 +73,14 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | AI Coach chat | Own data | built (ai-tools 08, `/api/ai/chats`): New Chat. Claude on the laptop names lookups, our server makes them (2 or 4 rounds), and our code checks every number. Honest progress instead of streaming. No like and dislike, no sharing; projects, files, voice and search are ai-tools 09 |
 | AI Coach modes (Regular, Deep thinking, MAX) | Own data | built (ai-tools 08): Regular is the small model with 2 rounds of lookups, Deep thinking the large one with 4. No MAX: it was a paid step |
 | AI Coach starter prompts and tool chips | Same | built (ai-tools 08): Get more views, Channel audit, New title |
-| AI Coach skills toggles and agent tools | Own data | built (ai-tools 08): 14 lookups, always on; the two that cost a search ask first. Changes to videos and the calendar are ai-tools 10, own skills are built (ai-tools 09). No voice, music, stock or generated video |
+| AI Coach skills toggles and agent tools | Own data | built (ai-tools 08): 14 lookups, always on; the two that cost a search ask first. Changes to videos and the calendar are proposals I accept (ai-tools 10), own skills are built (ai-tools 09). No voice, music, stock or generated video |
 | Conversations, folders (Projects), search, share | Same | built (ai-tools 09, `/api/ai/chat-projects`): projects, search in names, questions and answers, rename, delete, and a public link that shows one chat as it was, with a yes for private answers |
 | Attachments and image edits | Own data | built (ai-tools 09, `/api/ai/chat-files`): text, PDF, Word, Excel and pictures up to 20 MB, read in the browser, kept 30 days. No picture edits: no free source |
 | Custom skills | Same | built (ai-tools 09, `/api/ai/chat-skills`): up to 5 on at once, with previous versions |
 | Proactive / scheduled jobs | Own data | ai-tools 11 |
 | Connectors | Own data | not built (ai-tools 09): off at vidIQ too, and each needs an account key and a consent of the owner |
-| Proposals, coach handoff, script document | Own data | ai-tools 10 |
-| IQ assistant thread (updates, tasks, deliverables) | Own data | ai-tools 10 |
+| Proposals, coach handoff, script document | Own data | built (ai-tools 10): titles, descriptions, tags, calendar entries and channels to track, accepted one by one or together after a list with old and new; a script opens in the Script Writer |
+| IQ assistant thread (updates, tasks, deliverables) | Own data | built (ai-tools 10): proposals and scripts stand in the chat with their state. Regular updates are ai-tools 11 |
 | Floating tool panels | Same | thumbnails-video 03 |
 | Generate canvas | Own data | built (ai-tools 07): the blueprint page of More tools > Create: titles, hook, outline, description, tags and thumbnail idea on one page, editable, with Send to a draft, Write a script and Get more titles; no pictures or sound |
 | Create (daily idea hub) | Own data | built (ai-tools 07): More tools > Create: my own idea, Surprise me, and 8 sections of topics that each name their source and are hidden without one |
@@ -201,7 +201,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-16 Channel Audit | Own data | built (your-channel 06): score with five categories and their rules, quick wins, videos to improve, 28 days against the 28 before; any public channel. Google gives no end screen clicks, so views from end screens. No playlists, high-res thumbnail check, sharing or image |
 | YT-17 AI Coach chat panel | Own data | the chat itself is built on our site (ai-tools 08); the panel on YouTube comes with the extension |
 | YT-18 AI Coach limit / upgrade / connect-channel banners | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |
-| YT-19 AI Coach agent actions and artifacts (thumbnail, clip, script, composed video) | Own data | the coach only reads (ai-tools 08); proposals and scripts are ai-tools 10. No free source for clips and composed videos |
+| YT-19 AI Coach agent actions and artifacts (thumbnail, clip, script, composed video) | Own data | built (ai-tools 08, 10): it reads, proposes changes I accept, and writes scripts. No free source for clips and composed videos |
 | YT-20 AI Chat widget settings and hotkey | Same | comes with the panel of the extension |
 | YT-21 AI Chat voice input | Same | built on our site (ai-tools 09): the browser's own speech recognition; the panel on YouTube comes with the extension |
 | YT-22 AI Chat file attachments | Own data | built on our site (ai-tools 09): no PowerPoint and no video; the panel on YouTube comes with the extension |
