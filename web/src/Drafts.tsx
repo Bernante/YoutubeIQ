@@ -4,17 +4,19 @@ import type { DraftList, UploadCheck, UploadFinish, VideoDraft } from '../../ser
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import { scoreTitle } from '../../server/title-score.ts';
 import { changedFields, checks, LIMITS, LONG_TITLE, problems, used, type Details, type Field } from '../../server/video-text.ts';
-import { api, quotaChanged } from './api.ts';
+import { api, quotaChanged, type Me } from './api.ts';
 import { draftLink, DRAFTS_LINK, leaving, videoLink } from './route.ts';
+import { useApi } from './use-api.ts';
 import { fromField, putToYouTube, sameFile, sendFile, toField, uploadUnits } from './upload.ts';
 import type { NewPicture } from './video-edit.ts';
 import { ago, Skeletons } from './video.tsx';
 import { RiskNote } from './VideoHelp.tsx';
+import { VideoReview } from './VideoReview.tsx';
 import { Chapters, Checklist, Counter, n, Review, shown, Tags, Thumbnail, TitlePoints, when } from './VideoDrawer.tsx';
 
 const LIST = '/api/drafts';
 const LOOK_MS = 30_000, LOOKS = 40; // while YouTube processes a Short: 20 minutes, 1 unit a look
-const TABS = ['Title', 'Thumbnail', 'Description', 'Tags', 'Chapters', 'Time and file'] as const;
+const TABS = ['Title', 'Thumbnail', 'Description', 'Tags', 'Chapters', 'Review', 'Time and file'] as const;
 type Tab = (typeof TABS)[number];
 const pictureOf = (d: VideoDraft) => (d.picture ? `${LIST}/${d.id}/picture?v=${d.version}` : null);
 const megabytes = (bytes: number) => (bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e9).toFixed(2)} GB`);
@@ -112,6 +114,8 @@ function DraftEditor({ draft, list, signal, onState, onGone }: Inside & { draft:
   const [picture, setPicture] = useState<NewPicture | 'removed' | null>(null); // null: as it is saved
   const [file, setFile] = useState<File | null>(null);
   const [tab, setTab] = useState<Tab>('Title');
+  const [phrase, setPhrase] = useState(''); // what the review compares it with
+  const mayAsk = useApi<Me>('/api/me').data?.role === 'owner'; // the AI works on the owner's Claude plan
   const [goPublic, setGoPublic] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [begun, setBegun] = useState<VideoDraft | null>(null);
@@ -198,7 +202,7 @@ function DraftEditor({ draft, list, signal, onState, onGone }: Inside & { draft:
     <>
       {list.missing && <p className="notice">You can plan, but not upload yet. {list.missing} <a href="#/channel-settings">Open Channel Settings</a></p>}
       <div className="segmented drawer-tabs" role="group" aria-label="Part of the draft">
-        {TABS.map((t) => <button key={t} className={tab === t ? 'on' : ''} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
+        {TABS.filter((t) => t !== 'Review' || mayAsk).map((t) => <button key={t} className={tab === t ? 'on' : ''} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
       </div>
       <div className="drawer-tab">
         {tab === 'Title' && (
@@ -241,6 +245,8 @@ function DraftEditor({ draft, list, signal, onState, onGone }: Inside & { draft:
           </>
         )}
         {tab === 'Chapters' && <Chapters description={text.description} list={lists.chapters} onEdit={() => setTab('Description')} />}
+        {mayAsk && saved && <VideoReview key={saved.id} subject={{ of: 'draft', id: String(saved.id), title: text.title, description: text.description, published: false, thumbnail: picture === 'removed' ? null : picture?.url ?? pictureOf(saved) }} hidden={tab !== 'Review'} phrase={phrase} onPhrase={setPhrase} file={file} onFile={setFile} />}
+        {tab === 'Review' && !saved && <><p className="notice">Save the draft first, so its review has a place.</p><div className="drawer-row"><button className="btn btn--ghost" disabled={busy} onClick={() => work(async () => { await save(); setNote('Draft saved.'); })}>Save draft</button></div></>}
         {tab === 'Time and file' && (
           <>
             <label className="field">Planned time

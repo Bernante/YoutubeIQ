@@ -44,14 +44,15 @@ export function createClaude(deps: { env: Record<string, string | undefined>; cw
     child.stdin.end(input);
   });
 
-  /** The question with its pictures, as one message. */
-  function withPictures(user: string, pictures: OwnPicture[]): string {
-    const content = [...pictures.map(({ type, base64 }) => ({ type: 'image', source: { type: 'base64', media_type: type, data: base64 } })), { type: 'text', text: user }];
+  /** The question with its pictures, as one message. `null`: one that is gone, whose place stays, because the question counts them. */
+  function withPictures(user: string, pictures: (OwnPicture | null)[]): string {
+    const content = [...pictures.map((p, i) => (p ? { type: 'image', source: { type: 'base64', media_type: p.type, data: p.base64 } } : { type: 'text', text: `Picture ${i + 1} could not be loaded. Say nothing about it.` })), { type: 'text', text: user }];
     return JSON.stringify({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }) + '\n';
   }
 
-  const ask: Ask = async ({ system, user, schema, picture, pictures, model }) => {
-    const shown = picture ? [await readPicture(deps.fetch ?? globalThis.fetch, picture)] : pictures ?? [];
+  const ask: Ask = async ({ system, user, schema, picture, pictures = [], more = [], model }) => {
+    const load = (url: string) => readPicture(deps.fetch ?? globalThis.fetch, url);
+    const shown = [...pictures, ...(picture ? [await load(picture)] : await Promise.all(more.map((url) => load(url).catch(() => null))))];
     const input = shown.length ? withPictures(user, shown) : user;
     const out = await run(['-p', ...(shown.length ? WITH_PICTURE : TEXT), ...FLAGS, '--model', model ? MODELS[model] : deps.env.CLAUDE_MODEL?.trim() || 'sonnet', '--system-prompt', system, '--json-schema', JSON.stringify(schema)], input);
     let result: Result | undefined;

@@ -305,7 +305,9 @@ export function pruneYouTubeData(store: Store, now: Date) {
     await tx.run('UPDATE chat_files SET data = NULL WHERE made_at < $1 AND data IS NOT NULL', [cutoff]);
     await tx.run(`DELETE FROM ai_jobs WHERE picture LIKE 'files:%' AND id IN (SELECT t.job_id FROM chat_turns t JOIN chat_turns o ON o.chat_id = t.chat_id JOIN chat_files f ON f.turn_id = o.id
       WHERE f.data IS NULL)`); // a question nobody read the answer of has the text of the file too
-    await tx.run('DELETE FROM chat_files WHERE turn_id IS NULL AND made_at < $1', [new Date(now.getTime() - 86_400_000).toISOString()]);
+    // The frames of a video review have no question of the coach either: they stay until the AI has looked at them.
+    await tx.run(`DELETE FROM chat_files f WHERE turn_id IS NULL AND made_at < $1 AND NOT EXISTS (SELECT 1 FROM ai_jobs j WHERE j.state IN ('waiting', 'working') AND j.picture LIKE 'files:%'
+      AND f.id::text = ANY (string_to_array(split_part(substr(j.picture, 7), ' ', 1), ',')))`, [new Date(now.getTime() - 86_400_000).toISOString()]);
     await tx.run('DELETE FROM report_runs WHERE started_at < $1', [cutoff]);
     await tx.run('DELETE FROM comment_scans WHERE made_at < $1', [cutoff]); // labels I corrected stay
     await tx.run('DELETE FROM channel_searches WHERE searched_at < $1', [cutoff]);

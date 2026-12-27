@@ -226,11 +226,12 @@ export function createApp(deps: AppDeps) {
   const rising = createRising({ store, youtube, now: deps.now });
   const blueprints = createBlueprints({ store, ai, now: deps.now });
   const hub = createHub({ ideas, rising, tracker, myChannel, analytics, channels, forYou, blueprints, now: deps.now });
-  const aiTools = createAiTools({ ai, titleRuns, scripts, ideas, blueprints, hub, forYou, youtube, channels, comments, myChannel, outlierSearch, tracker, keywords });
+  const coachFiles = createCoachFiles({ store, now: deps.now });
+  const aiTools = createAiTools({ drafts, files: coachFiles, ai, titleRuns, scripts, ideas, blueprints, hub, forYou, youtube, channels, comments, myChannel, outlierSearch, tracker, keywords });
   const commentInsights = createCommentInsights({ store, ai, comments, youtube, channels, now: deps.now });
   const coachLookups = createCoachLookups({ audit, optimize, myChannel, analytics, tracker, outlierSearch, channels, forYou, competitors, keywords, rising, drafts, postingTimes, milestones, news: createYouTubeNews({ fetch: deps.fetch, now: deps.now }), now: deps.now });
   const reports = createReports({ store, ai, lookups: coachLookups, analytics, channels, telegram, publicUrl, now: deps.now });
-  const coachFiles = createCoachFiles({ store, now: deps.now }), coachSkills = createCoachSkills({ store, now: deps.now }), coachShelf = createCoachShelf({ store, now: deps.now, isConnected: accounts.isConnected });
+  const coachSkills = createCoachSkills({ store, now: deps.now }), coachShelf = createCoachShelf({ store, now: deps.now, isConnected: accounts.isConnected });
   /** The one way a video's texts change on YouTube: from its own page, or from a proposal I accepted. */
   async function publish(id: string, body: Record<string, unknown>) {
     const answer = await videoEditor.publish(id, body);
@@ -300,6 +301,11 @@ export function createApp(deps: AppDeps) {
     }
     const askedAbout = req.method === 'GET' && path.match(/^\/api\/ai\/(titles|description|tags|chapters)$/)?.[1];
     if (askedAbout) return sendJson(res, 200, { jobs: await ai.about(askedAbout, parseVideoInput(url.searchParams.get('video') ?? '')) });
+    if (req.method === 'GET' && path === '/api/ai/video-review') {
+      const draft = url.searchParams.get('draft');
+      if (draft !== null && !/^\d{1,15}$/.test(draft)) throw new BadRequestError('draft must be the ID of a draft');
+      return sendJson(res, 200, { jobs: draft === null ? await ai.about('video-review', parseVideoInput(url.searchParams.get('video') ?? '')) : await ai.about('video-review', draft, 'draft') });
+    }
     if (req.method === 'GET' && path === '/api/ai/comment-replies') {
       const id = url.searchParams.get('id') ?? '';
       if (!COMMENT_ID.test(id)) throw new BadRequestError('id must be a comment');
@@ -521,6 +527,7 @@ export function createApp(deps: AppDeps) {
       if (route === 'POST /upload/stop') return sendJson(res, 200, await drafts.stop(id));
       if (route === 'DELETE ') {
         await drafts.remove(id);
+        await ai.forget('video-review', String(id), 'draft');
         res.writeHead(204).end();
         return;
       }

@@ -13,9 +13,10 @@ import { ChapterHelp, DescriptionHelp, RiskNote, TagHelp } from './VideoHelp.tsx
 import { useApi } from './use-api.ts';
 import { changes, edit, rebase, restart, startEditing, undo, type Draft, type Editing, type NewPicture } from './video-edit.ts';
 import { ago, length } from './video.tsx';
+import { VideoReview } from './VideoReview.tsx';
 import { ViewsChart } from './ViewsChart.tsx';
 
-const TABS = ['Title', 'Thumbnail', 'Description', 'Tags', 'Chapters', 'History', 'Overview'] as const;
+const TABS = ['Title', 'Thumbnail', 'Description', 'Tags', 'Chapters', 'Review', 'History', 'Overview'] as const;
 type Tab = (typeof TABS)[number];
 const NAMES: Record<Field | 'thumbnail', string> = { title: 'Title', thumbnail: 'Thumbnail', description: 'Description', tags: 'Tags' };
 const MAX_MB = 3;
@@ -67,6 +68,7 @@ function Editor({ video, onTitle, onState }: { video: OpenVideo; onTitle: (title
   const [picture, setPicture] = useState({ url: video.picture, mark: video.pictureMark }); // the thumbnail YouTube has
   const [small, setSmall] = useState(false); // YouTube only gives a small copy of it
   const [tab, setTab] = useState<Tab>('Title');
+  const [file, setFile] = useState<File | null>(null); // the video's file, for the review; it stays in this browser
   const [phrase, setPhrase] = useState(''); // the search phrase the title, description and tags aim for
   const mayAsk = useApi<Me>('/api/me').data?.role === 'owner'; // the AI works on the owner's Claude plan
   const [confirming, setConfirming] = useState(false);
@@ -167,7 +169,7 @@ function Editor({ video, onTitle, onState }: { video: OpenVideo; onTitle: (title
       <p className="drawer-video"><strong>{opened.title}</strong> <a href={'https://www.youtube.com/watch?v=' + video.id} target="_blank" rel="noreferrer">Open on YouTube <ExternalLink size={12} aria-hidden /></a></p>
       {video.missing && <p className="notice">You can't publish yet. {video.missing} <a href="#/channel-settings">Open Channel Settings</a></p>}
       <div className="segmented drawer-tabs" role="group" aria-label="Part of the video">
-        {TABS.map((t) => <button key={t} className={tab === t ? 'on' : ''} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}{touched[t] && <span className="drawer-dot" role="img" aria-label="changed" />}</button>)}
+        {TABS.filter((t) => t !== 'Review' || mayAsk).map((t) => <button key={t} className={tab === t ? 'on' : ''} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}{touched[t] && <span className="drawer-dot" role="img" aria-label="changed" />}</button>)}
       </div>
       <div className="drawer-tab">
         {tab === 'Title' && (
@@ -211,6 +213,7 @@ function Editor({ video, onTitle, onState }: { video: OpenVideo; onTitle: (title
             <DescriptionHelp id={video.id} hidden={tab !== 'Description'} draft={draft} canEdit={canEdit} phrase={phrase} onPhrase={setPhrase} onPick={(description) => change({ description })} />
             <TagHelp id={video.id} hidden={tab !== 'Tags'} draft={draft} canEdit={canEdit} phrase={phrase} onPhrase={setPhrase} onPick={(tags) => change({ tags })} />
             <ChapterHelp id={video.id} hidden={tab !== 'Chapters'} draft={draft} canEdit={canEdit} durationSec={video.durationSec} onPick={(description) => change({ description })} />
+            <VideoReview subject={{ of: 'video', id: video.id, title: draft.title, description: draft.description, published: video.visibility === 'public', thumbnail: draft.picture?.url ?? null }} hidden={tab !== 'Review'} phrase={phrase} onPhrase={setPhrase} file={file} onFile={setFile} />
           </>
         )}
         {tab === 'History' && <History id={video.id} canEdit={canEdit} onPutBack={(back) => { change(back); setTab('picture' in back ? 'Thumbnail' : 'Title'); }} />}

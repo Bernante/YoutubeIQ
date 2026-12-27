@@ -56,6 +56,13 @@ test('a picture is read from YouTube and given to Claude next to the question', 
     { type: 'text', text: QUESTION.user },
   ] });
   assert.equal(args[args.indexOf('--input-format') + 1], 'stream-json');
+  // My own pictures come first, then YouTube's: a video review counts them that way.
+  const both = await claude.ask({ ...QUESTION, pictures: [{ type: 'image/jpeg', base64: 'bWluZQ==' }], more: [PICTURE] }) as { input: string };
+  assert.deepEqual(JSON.parse(both.input).message.content.map((c: any) => c.source?.data ?? c.text), ['bWluZQ==', Buffer.from('jpeg bytes').toString('base64'), QUESTION.user]);
+  // One that is gone keeps its place, and the question is still asked.
+  const GONE = PICTURE.replace('.jpg', 'x.jpg'), some = claudeThat(t, `${STREAM} result({ is_error: false, structured_output: { args, input } })`, { fetch: async (url: any) => (String(url) === GONE ? new Response('', { status: 404 }) : picture(url)) });
+  const rest = await some.ask({ ...QUESTION, more: [GONE, PICTURE] }) as { input: string };
+  assert.deepEqual(JSON.parse(rest.input).message.content.map((c: any) => c.type), ['text', 'image', 'text']);
   assert.equal(args[args.indexOf('--tools') + 1], '');
   await assert.rejects(claudeThat(t, `${STREAM} result({ is_error: true, result: "You've hit your session limit" })`, { fetch: picture }).ask({ ...QUESTION, picture: PICTURE }), LimitError);
 });
