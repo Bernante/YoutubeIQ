@@ -272,7 +272,7 @@ export async function databaseBytes(store: Store): Promise<number> {
 }
 
 /** SQL: what is left of a question to the coach without its answer, its lookups and the titles picked for it. */
-export const FORGOTTEN = `state = 'gone', job_id = NULL, lookups = '[]', wants = '[]', answer = NULL, error = NULL, private = 0, busy_at = NULL,
+export const FORGOTTEN = `state = 'gone', job_id = NULL, lookups = '[]', wants = '[]', proposals = '{"list":[],"leftOut":[]}', answer = NULL, error = NULL, private = 0, busy_at = NULL,
   picks = coalesce((SELECT jsonb_agg(p || '{"title":null}' ORDER BY n) FROM jsonb_array_elements(picks::jsonb) WITH ORDINALITY AS x(p, n)), '[]')::text`;
 
 /** Prune fetched stats and the alert log. Keep the IDs needed to avoid notifying twice. */

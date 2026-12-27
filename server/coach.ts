@@ -6,8 +6,10 @@ import { InputError, type Channels } from './channels.ts';
 import type { ChatFile, CoachFiles } from './coach-files.ts';
 import { day, type CoachLookups, type Wish } from './coach-lookups.ts';
 import { PERSONAL, type CoachShelf } from './coach-shelf.ts';
+import type { CoachProposals, Raw, RawScript } from './coach-proposals.ts';
 import type { CoachSkills } from './coach-skills.ts';
 import { checked, coachRules, LIMITS, MAX_ASK, MAX_PICKS, MODES, type Answer, type Mode, type Part } from './coach-rules.ts';
+import { isVideo, KINDS, MAX_PROPOSALS, type Proposed } from './proposal-rules.ts';
 import type { Optimize } from './optimize.ts';
 import type { Searches } from './searches.ts';
 import { FORGOTTEN, type Queries, type Store } from './store.ts';
@@ -27,6 +29,7 @@ export type TurnState = 'thinking' | 'asks' | 'done' | 'failed' | 'stopped' | 'g
 export type Turn = {
   id: number; question: string; mode: Mode; picks: Pick[]; files: ChatFile[]; state: TurnState; askedAt: string; answer: Answer | null; error: string | null;
   used: { n: number; title: string; /** Empty for a file. */ page: string; ok: boolean }[]; wants: string[]; searchesLeft: number | null; job: JobView | null;
+  /** Changes it proposes. Nothing of them happens before I accept. */ proposed: Proposed;
 };
 export type ChatRow = { id: number; title: string; usedAt: string; /** null: in no project. */ projectId: number | null; shared: boolean };
 /** `share`: its public link; `newer`: how many answers it could show but doesn't yet. `personal`: how many answers hold my Analytics, and how many may hold something from my files. */
@@ -36,15 +39,26 @@ export type Chat = Omit<ChatRow, 'shared'> & { turns: Turn[]; share: { token: st
 type Lookup = { wish: Wish; title: string; ok: boolean; data: unknown };
 type Row = {
   id: number; chat_id: number; question: string; mode: Mode; picks: string; state: TurnState; job_id: number | null; round: number; lookups: string; wants: string;
-  answer: string | null; error: string | null; private: number; busy_at: string | null; asked_by: string | null; asked_at: string; hidden: boolean; shown: number; personal: boolean;
+  proposals: string; answer: string | null; error: string | null; private: number; busy_at: string | null; asked_by: string | null; asked_at: string; hidden: boolean; shown: number; personal: boolean;
 };
 const isOpen = (t: Row) => t.state === 'thinking' || t.state === 'asks';
+const NO_PROPOSALS: Proposed = { list: [], leftOut: [] };
 const NONE: Omit<Wish, 'name'> = { id: '', phrase: '', days: 0, type: 'any' };
 const CONNECT = 'This answer holds your YouTube Analytics. Connect your channel in Channel Settings to see it.';
+const SCRIPT = object({
+  title: line(200), type: { type: 'string', enum: ['long', 'short'] }, parts: list(object({ name: line(60), text: line(6_000) }), 1, 12),
+  facts: list(object({ n: { type: 'integer', minimum: 1 }, quote: { type: 'string', maxLength: 500 } }), 0, 100),
+});
+const PROPOSAL = object({
+  kind: { type: 'string', enum: [...KINDS] }, id: { type: 'string', maxLength: 40 }, title: { type: 'string', maxLength: 300 }, text: { type: 'string', maxLength: 8_000 }, tags: list(line(200), 0, 80),
+  date: { type: 'string', maxLength: 16 }, why: { type: 'string', maxLength: 500 }, from: list({ type: 'integer' }, 0, 20),
+});
+/** `proposals` and `scripts` are missing in a question from before ai-tools 10. */
+type AiAnswer = { lookups?: Wish[]; parts: Part[]; proposals?: Raw[]; scripts?: RawScript[] };
 const REFUSED = { notAvailable: 'The owner did not allow this YouTube search. Answer without it.' };
 
 /** Chats about my channel. Claude has no access to anything: it names lookups, our server makes them and asks again, a limited number of times. */
-export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLookups; analytics: Analytics; channels: Channels; optimize: Optimize; tracker: Tracker; searches: Searches; files: CoachFiles; skills: CoachSkills; shelf: CoachShelf; now: () => Date }) {
+export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLookups; analytics: Analytics; channels: Channels; optimize: Optimize; tracker: Tracker; searches: Searches; files: CoachFiles; skills: CoachSkills; shelf: CoachShelf; proposals: CoachProposals; now: () => Date }) {
   const { store, ai, lookups, files, shelf } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -88,16 +102,17 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     const shown = await deps.channels.shown(), parts = list(object({ kind: { type: 'string', enum: ['heading', 'text', 'point'] }, text: line(1_500), from: list({ type: 'integer' }, 0, 20) }), 0, 40);
     const { full, pictures } = await withFiles(had), skills = await deps.skills.active();
     let ours = true;
+    const final = { parts, proposals: list(PROPOSAL, 0, MAX_PROPOSALS), scripts: list(SCRIPT, 0, 1) };
     const job = await ai.add('coach', {
       instructions: coachRules({ lookups: may ? lookups.forAi : [], most }), model,
       data: {
         question: turn.question, today: day(iso()), channel: shown && { id: shown.id, title: shown.title }, picked: JSON.parse(turn.picks), ...(may ? { roundsLeft: rounds - round } : {}),
-        earlier: earlier.map((t) => ({ question: t.question, answer: plain(t) })), lookups: full.map((l, i) => ({ n: i + 1, what: l.title, data: l.data })), ...(skills.length ? { skills } : {}),
+        earlier: earlier.map((t, i) => ({ question: t.question, answer: plain(t), ...deps.proposals.forAi(t.proposals, i === earlier.length - 1) })), lookups: full.map((l, i) => ({ n: i + 1, what: l.title, data: l.data })), ...(skills.length ? { skills } : {}),
       },
       schema: object(may ? {
         lookups: list(object({ name: { type: 'string', enum: lookups.names }, id: { type: 'string', maxLength: 40 }, phrase: { type: 'string', maxLength: 100 }, days: { type: 'integer' }, type: { type: 'string', enum: ['long', 'short', 'any'] } }), 0, most),
-        parts,
-      } : { parts }),
+        ...final,
+      } : final),
       ...(isPrivate ? { private: true as const } : {}), ...(had.some((l) => isFile(l.wish)) ? { files: pictures } : {}),
     }, turn.asked_by, async (id) => { ours = await put(turn.id, stamp, { job_id: id }); });
     if (!ours) await ai.cancel(job.id);
@@ -109,7 +124,7 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
   const plain = (t: Row) => (JSON.parse(t.answer!) as Answer).parts.map((p) => p.text).join('\n');
 
   /** The AI has answered: looks up what it wants and asks again, asks me about searches, or keeps the answer our code has checked. */
-  async function use(turn: Row, stamp: string, answer: { lookups?: Wish[]; parts: Part[] }) {
+  async function use(turn: Row, stamp: string, answer: AiAnswer) {
     const had: Lookup[] = JSON.parse(turn.lookups), key = (w: Wish) => JSON.stringify([w.name, w.id, w.phrase.trim().toLowerCase(), w.days, w.type]);
     const known = new Set(had.map((l) => key(l.wish))), wishes = [...new Map((answer.lookups ?? []).map((w) => [key(w), { ...w, phrase: w.phrase.trim() }])).entries()].filter(([k]) => !known.has(k)).map(([, w]) => w);
     const { rounds } = LIMITS[turn.mode];
@@ -120,9 +135,16 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     }
     if (answer.lookups?.length && !answer.parts.length && turn.round < rounds) return ask(turn, stamp, had, rounds); // it only wants what it has: now it must answer
     const all = await turnsOf(turn.chat_id), before = all.filter((t) => t.id <= turn.id && !t.hidden);
-    const said = [before.map((t) => [t.question, (JSON.parse(t.picks) as Pick[]).map((p) => p.title), t.id < turn.id && t.answer ? plain(t) : '']), day(iso()), (await deps.skills.active()).map((s) => s.instructions)];
+    const skills = (await deps.skills.active()).map((s) => s.instructions), own = [before.map((t) => t.question), skills];
+    const said = [before.map((t) => [t.question, (JSON.parse(t.picks) as Pick[]).map((p) => p.title), t.id < turn.id && t.answer ? plain(t) : '']), day(iso()), skills];
     const { full } = await withFiles(had), seen = full.flatMap((l, i) => (isFile(l.wish) && l.ok && 'picture' in (l.data as object) ? i + 1 : []));
-    await finish(turn, stamp, { state: 'done', answer: JSON.stringify(checked(answer.parts, full.map((l) => [l.title, l.data]), said, seen)) });
+    const material = full.map((l) => [l.title, l.data]), proposed = await deps.proposals.make(answer.proposals ?? [], answer.scripts ?? [], { lookups: full, earlier: before.flatMap((t) => JSON.parse(t.lookups) as Lookup[]), material, said, own, isMine });
+    const parts: Part[] = answer.parts.length || !proposed.list.length ? answer.parts : [{ kind: 'text', text: 'This is what I propose.', from: [] }];
+    await finish(turn, stamp, {
+      state: 'done', answer: JSON.stringify(checked(parts, material, said, seen)), proposals: JSON.stringify(proposed),
+      // What a video of mine has now may be private too.
+      private: turn.private || (proposed.list.some(isVideo) && (await deps.analytics.connection()).connected) ? 1 : 0,
+    });
   }
 
   const hasFiles = (t: Row) => (JSON.parse(t.lookups) as Lookup[]).some((l) => isFile(l.wish));
@@ -145,7 +167,7 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
       if (turn.job_id === null) return await begin(now, stamp);
       if (!job) return void await put(turn.id, stamp, { state: 'failed', error: 'The question to the AI is gone. Ask again.' });
       if (job.state === 'failed') return void await finish(now, stamp, { state: 'failed', error: job.error ?? 'The AI could not do this.' });
-      await use(now, stamp, job.answer as { lookups?: Wish[]; parts: Part[] });
+      await use(now, stamp, job.answer as AiAnswer);
     } catch (err) {
       await put(turn.id, stamp, {}); // the next look tries again
       throw err;
@@ -235,7 +257,7 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
           id: t.id, question: t.question, mode: t.mode, picks: (JSON.parse(t.picks) as Pick[]).map((p) => (shut ? { ...p, title: null } : p)), files: attached.get(t.id) ?? [], state: shut && isOpen(t) ? 'done' : t.state, askedAt: t.asked_at,
           answer: shut || !t.answer ? null : JSON.parse(t.answer), error: shut && t.state !== 'gone' ? CONNECT : t.error,
           used: had.map((l, i) => ({ n: i + 1, title: l.title, page: isFile(l.wish) ? '' : lookups.page(l.wish), ok: l.ok })), wants: shut ? [] : wants.map(lookups.title), searchesLeft: t.state === 'asks' ? left : null,
-          job: jobs.find((j) => j.id === t.job_id) ?? null,
+          job: jobs.find((j) => j.id === t.job_id) ?? null, proposed: shut ? NO_PROPOSALS : deps.proposals.read(t.proposals),
         };
       }),
     };
@@ -262,8 +284,9 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
   async function again(id: number): Promise<Chat | null> {
     const last = (await turnsOf(id)).at(-1);
     if (!last) return null;
-    const fresh = await store.run(`UPDATE chat_turns SET state = 'thinking', job_id = NULL, round = 0, lookups = '[]', wants = '[]', answer = NULL, error = NULL, private = 0, shown = 0, busy_at = NULL, asked_at = $1
-      WHERE id = $2 AND state NOT IN ('thinking', 'asks')`, [iso(), last.id]);
+    if (deps.proposals.isBusy(last.proposals)) throw new InputError('A change you accepted is being made just now. Wait until it is done.');
+    const fresh = await store.run(`UPDATE chat_turns SET state = 'thinking', job_id = NULL, round = 0, lookups = '[]', wants = '[]', proposals = $3, answer = NULL, error = NULL, private = 0, shown = 0, busy_at = NULL, asked_at = $1
+      WHERE id = $2 AND state NOT IN ('thinking', 'asks') AND proposals = $4`, [iso(), last.id, JSON.stringify(NO_PROPOSALS), last.proposals]);
     if (fresh) {
       await forgetJob(last.job_id);
       await store.run('UPDATE chats SET used_at = $1 WHERE id = $2', [iso(), id]);
@@ -291,6 +314,16 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     return view(id);
   }
 
+  /** My yes or no to proposals of one answer. */
+  async function decide(id: number, body: Record<string, unknown>): Promise<Chat | null> {
+    const all = await turnsOf(id), turn = all.find((t) => t.id === body.turn);
+    if (!all.length) return null;
+    if (turn?.state !== 'done') throw new InputError('This answer is gone. Load the page again.');
+    if (turn.hidden) throw new NoAccessError(CONNECT);
+    await deps.proposals.decide(turn.id, body);
+    return view(id);
+  }
+
   /** Deletes a chat with its questions to the AI. */
   const remove = (id: number) => store.transaction(async (tx) => {
     const jobs = await tx.all<{ job_id: number }>('SELECT t.job_id FROM chat_turns t JOIN chats c ON c.id = t.chat_id WHERE c.id = $1 AND c.channel_id = $2 AND t.job_id IS NOT NULL', [id, myId()]);
@@ -302,7 +335,7 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
   /** Answers with my Analytics in them go with the connection; my questions stay. */
   const forgetPrivate = (tx: Queries, channelId: string) => tx.run(`UPDATE chat_turns SET ${FORGOTTEN} WHERE private = 1 AND chat_id IN (SELECT id FROM chats WHERE channel_id = $1)`, [channelId]);
 
-  return { say, read, stop, again, allow, remove, find, forgetPrivate };
+  return { say, read, stop, again, allow, decide, remove, find, forgetPrivate };
 }
 
 export type Coach = ReturnType<typeof createCoach>;

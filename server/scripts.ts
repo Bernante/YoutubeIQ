@@ -2,7 +2,7 @@ import { myChannel, myId } from './accounts.ts';
 import type { AiJobs, JobView, Question } from './ai-jobs.ts';
 import { SHAPES, text as given, type ScriptAnswer, type VideoType } from './ai-tools.ts';
 import { InputError } from './channels.ts';
-import { CHANGES, MAX_EXAMPLES, MAX_SCRIPT, MAX_STYLE } from './script-text.ts';
+import { CHANGES, LENGTHS, MAX_EXAMPLES, MAX_SCRIPT, MAX_STYLE, voiceVersion } from './script-text.ts';
 import type { Store } from './store.ts';
 
 const SHOWN = 50, MAX_SHOWN = 10_000;
@@ -19,9 +19,11 @@ export type ScriptRow = Pick<Script, 'id' | 'idea' | 'type' | 'seconds' | 'madeA
 export type StyleProfile = { id: number; name: string; tone: string; examples: string };
 
 type Row = {
-  id: number; job_id: number; idea: string; sources: string; type: VideoType; seconds: number; tone: string; profile_id: number | null;
+  id: number; /** null: the coach wrote it. */ job_id: number | null; idea: string; sources: string; type: VideoType; seconds: number; tone: string; profile_id: number | null;
   reference_id: string | null; reference_title: string | null; change_job_id: number | null; made_at: string;
 };
+
+const nearest = (lengths: readonly number[], seconds: number) => lengths.reduce((best, x) => (Math.abs(x - seconds) < Math.abs(best - seconds) ? x : best));
 
 /** A text field of the request, trimmed; empty when it is missing. */
 const field = (body: Record<string, unknown>, key: string, max: number) => given(body, key, max) ?? '';
@@ -36,6 +38,14 @@ export function createScripts(deps: { store: Store; ai: AiJobs; now: () => Date 
     `INSERT INTO scripts (channel_id, job_id, idea, sources, type, seconds, tone, profile_id, reference_id, reference_title, made_at)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
     [myChannel().id, jobId, s.idea, s.sources, s.type, s.seconds, s.tone, s.profileId, s.reference?.id ?? null, s.reference?.title ?? null, iso()]))!.id;
+
+  /** A script the coach wrote in a chat, as one of the lengths the Script Writer knows. Gives its ID. */
+  const add = (s: { idea: string; type: VideoType; text: string }) => store.transaction(async (tx) => {
+    const { id } = (await tx.get<{ id: number }>("INSERT INTO scripts (channel_id, idea, sources, type, seconds, tone, made_at) VALUES ($1, $2, '', $3, $4, '', $5) RETURNING id",
+      [myChannel().id, s.idea, s.type, nearest(LENGTHS[s.type], voiceVersion(s.text).seconds), iso()]))!;
+    await tx.run("INSERT INTO script_versions (script_id, number, how, detail, text, made_at) VALUES ($1, 1, 'written', '', $2, $3)", [id, s.text, iso()]);
+    return id;
+  });
 
   /** Copies what the AI wrote into its scripts, everybody's: the questions are deleted after 30 days. */
   async function settle() {
@@ -67,7 +77,7 @@ export function createScripts(deps: { store: Store; ai: AiJobs; now: () => Date 
     const r = await find(id);
     if (!r) return null;
     const versions = await store.all<Version>('SELECT number, how, detail, made_at AS "madeAt" FROM script_versions WHERE script_id = $1 ORDER BY number DESC', [id]);
-    const jobs = await ai.several([...(versions.length ? [] : [r.job_id]), ...(r.change_job_id === null ? [] : [r.change_job_id])]);
+    const jobs = await ai.several([...(versions.length || r.job_id === null ? [] : [r.job_id]), ...(r.change_job_id === null ? [] : [r.change_job_id])]);
     const job = (jobId: number | null) => jobs.find((j) => j.id === jobId) ?? null;
     return {
       id, madeAt: r.made_at, idea: r.idea, sources: r.sources, type: r.type, seconds: r.seconds, tone: r.tone, profileId: r.profile_id,
@@ -145,7 +155,7 @@ export function createScripts(deps: { store: Store; ai: AiJobs; now: () => Date 
   }
   const removeProfile = async (id: number) => await store.run('DELETE FROM style_profiles WHERE id = $1 AND channel_id = $2', [id, myId()]) > 0;
 
-  return { keep, settle, list, read, textOf, save, dropChange, noteChange, remove, profiles, profile, setProfile, removeProfile };
+  return { keep, add, settle, list, read, textOf, save, dropChange, noteChange, remove, profiles, profile, setProfile, removeProfile };
 }
 
 export type Scripts = ReturnType<typeof createScripts>;

@@ -1,7 +1,8 @@
 import { myId } from './accounts.ts';
 import type { Analytics } from './analytics.ts';
 import type { Audits } from './channel-audit.ts';
-import { InputError, type Channels } from './channels.ts';
+import { ChannelNotFoundError, InputError, type Channels } from './channels.ts';
+import type { Competitors } from './competitors.ts';
 import type { createDrafts } from './drafts.ts';
 import type { ForYou } from './for-you.ts';
 import type { Keywords } from './keywords.ts';
@@ -23,7 +24,9 @@ const DAY = 86_400_000;
 const ROWS = 25, BEST = 10; // videos of a list: the newest, and the most viewed
 const FIRST_COUNT = 50; // videos read when a channel is added (server/tracker.ts)
 const HITS_FROM = 2, HITS_DAYS = 90; // times the usual views, and how new
-const COMMENTS = 40, COMMENT_LENGTH = 300, DESCRIPTION = 1_500;
+const COMMENTS = 40, COMMENT_LENGTH = 300;
+/** Characters of a description the AI gets: all of it, so it can write it again without losing its end. */
+export const DESCRIPTION = 5_000;
 const CURVE_POINTS = 10;
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const NOT_CONNECTED = 'The channel is not connected to Google, which gives this: Channel Settings.';
@@ -45,9 +48,12 @@ const daysOf = ({ days }: Wish) => (days === 7 || days === 90 ? days : 28);
 const kindOf = ({ type }: Wish) => (type === 'short' ? 'short' as const : 'video' as const);
 const mid = (views: number[]) => (views.length ? Math.round(median(views)) : null);
 
+/** An error whose words are meant for me; any other belongs in the server's log. */
+export const isPlain = (err: unknown): err is Error => [InputError, NoAccessError, VideoNotFoundError, ChannelNotFoundError, SearchLimitError, QuotaExceededError, YouTubeError].some((kind) => err instanceof kind);
+
 /** The fixed list of what the coach can look up. Our server runs it; the AI only names it (DECISIONS #55). */
 export function createCoachLookups(deps: {
-  audit: Audits; optimize: Optimize; myChannel: MyChannel; analytics: Analytics; tracker: Tracker; outlierSearch: OutlierSearch; channels: Channels; forYou: ForYou;
+  audit: Audits; optimize: Optimize; myChannel: MyChannel; analytics: Analytics; tracker: Tracker; outlierSearch: OutlierSearch; channels: Channels; forYou: ForYou; competitors: Competitors;
   keywords: Keywords; rising: Rising; drafts: ReturnType<typeof createDrafts>; postingTimes: ReturnType<typeof createPostingTimes>; milestones: ReturnType<typeof createMilestones>; now: () => Date;
 }) {
   const { tracker, myChannel } = deps;
@@ -136,7 +142,7 @@ export function createCoachLookups(deps: {
 
   async function searchVideos(w: Wish) {
     const { videos } = await deps.outlierSearch.search(w.phrase, { kind: kindOf(w) }, false);
-    return { searchedFor: w.phrase, found: videos.length, videos: videos.sort((a, b) => (b.outlierScore ?? 0) - (a.outlierScore ?? 0)).slice(0, ROWS).map((v) => ({ id: v.id, title: v.title, channel: v.channelTitle, channelSubscribers: v.channelSubscribers, published: day(v.publishedAt), views: v.views, timesUsualViews: v.outlierScore })) };
+    return { searchedFor: w.phrase, found: videos.length, videos: videos.sort((a, b) => (b.outlierScore ?? 0) - (a.outlierScore ?? 0)).slice(0, ROWS).map((v) => ({ id: v.id, title: v.title, channelId: v.channelId, channel: v.channelTitle, channelSubscribers: v.channelSubscribers, published: day(v.publishedAt), views: v.views, timesUsualViews: v.outlierScore })) };
   }
 
   async function competitors() {
@@ -154,6 +160,11 @@ export function createCoachLookups(deps: {
     const channel = (await deps.channels.list()).channels.find((c) => c.id === w.id);
     if (!channel) throw new InputError('The owner does not follow this channel, so its videos are not counted.');
     return { channel: { id: channel.id, title: channel.title, subscribers: channel.subscribers, views: channel.views }, ...summary(await tracker.videos(channel.id)) };
+  }
+
+  async function suggested() {
+    const { channels } = await deps.competitors.suggested();
+    return { note: 'The owner does not follow these yet. They came up in searches of the owner.', channels: channels.map((c) => ({ id: c.id, title: c.title, handle: c.handle, subscribers: c.subscribers, views: c.views, videos: c.videoCount, foundWith: c.why.searches, topicsInCommon: c.why.topics })) };
   }
 
   type Scored = NonNullable<Awaited<ReturnType<Keywords['saved']>>[number]['score']>;
@@ -200,6 +211,7 @@ export function createCoachLookups(deps: {
     milestones: { what: "how far the channel is from YouTube's Partner Program", page: '#/milestones', mine: true, title: () => 'Milestones', run: async () => { const { partner } = await deps.milestones.read(); return { tiers: partner.tiers, counted: partner.counted }; } },
     competitors: { what: 'all channels the owner follows, next to their own: size, videos in 30 days, middle views', page: '#/competitors', title: () => 'Competitors', run: competitors },
     'channel-videos': { what: 'the newest and most viewed videos of one followed channel ("id")', page: '#/competitors', title: () => 'Videos of one channel', named: (c) => `Videos of ${c.channel.title}`, run: channelVideos },
+    'suggested-channels': { what: 'channels the owner does not follow yet and may want to track', page: '#/competitors', title: () => 'Suggested competitors', run: suggested },
     outliers: { what: `videos of followed channels from the last ${HITS_DAYS} days with at least ${HITS_FROM} times the usual views of their channel ("type")`, page: '#/research/videos', title: () => 'Outliers of my competitors', run: outliers },
     keywords: { what: 'topics, keyword ideas and saved keywords with the scores we know, and which are growing', page: '#/research/for-you', title: () => 'My keywords', run: knownKeywords },
     'search-videos': { what: 'videos on all of YouTube for a "phrase" ("type"), with their views against the usual of their channel. It costs one of the few YouTube searches of the day and the owner is asked first: only when the free lookups can\'t answer', page: '#/research/videos', title: (w) => `YouTube search: “${w.phrase}”${w.type === 'short' ? ', Shorts' : ''}`, free: (w) => deps.outlierSearch.isFree(w.phrase, kindOf(w)), run: searchVideos },
@@ -221,8 +233,7 @@ export function createCoachLookups(deps: {
       const data = await run(w);
       return { title: named?.(data) ?? title(w), ok: true, data };
     } catch (err) {
-      if (err instanceof NoAccessError) return no(err.message || NOT_CONNECTED);
-      if (err instanceof InputError || err instanceof VideoNotFoundError || err instanceof SearchLimitError || err instanceof QuotaExceededError || err instanceof YouTubeError) return no(err.message);
+      if (isPlain(err)) return no(err.message || NOT_CONNECTED);
       console.error(`Coach, ${w.name}: ${err instanceof Error ? err.message : err}`);
       return no('It could not be read just now.');
     }

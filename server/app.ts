@@ -15,6 +15,7 @@ import { createChannelAudit } from './channel-audit.ts';
 import { createCoach } from './coach.ts';
 import { createCoachFiles } from './coach-files.ts';
 import { createCoachLookups } from './coach-lookups.ts';
+import { createCoachProposals } from './coach-proposals.ts';
 import { createCoachShelf } from './coach-shelf.ts';
 import { createCoachSkills } from './coach-skills.ts';
 import { createComments } from './comments.ts';
@@ -223,9 +224,16 @@ export function createApp(deps: AppDeps) {
   const blueprints = createBlueprints({ store, ai, now: deps.now });
   const hub = createHub({ ideas, rising, tracker, myChannel, analytics, channels, forYou, blueprints, now: deps.now });
   const aiTools = createAiTools({ ai, titleRuns, scripts, ideas, blueprints, hub, forYou, youtube, channels, myChannel, outlierSearch, tracker, keywords });
-  const coachLookups = createCoachLookups({ audit, optimize, myChannel, analytics, tracker, outlierSearch, channels, forYou, keywords, rising, drafts, postingTimes, milestones, now: deps.now });
+  const coachLookups = createCoachLookups({ audit, optimize, myChannel, analytics, tracker, outlierSearch, channels, forYou, competitors, keywords, rising, drafts, postingTimes, milestones, now: deps.now });
   const coachFiles = createCoachFiles({ store, now: deps.now }), coachSkills = createCoachSkills({ store, now: deps.now }), coachShelf = createCoachShelf({ store, now: deps.now, isConnected: accounts.isConnected });
-  const coach = createCoach({ store, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, files: coachFiles, skills: coachSkills, shelf: coachShelf, now: deps.now });
+  /** The one way a video's texts change on YouTube: from its own page, or from a proposal I accepted. */
+  async function publish(id: string, body: Record<string, unknown>) {
+    const answer = await videoEditor.publish(id, body);
+    if (answer.published) await feed.changed(id, answer.now).catch((err) => console.error(err)); // it is published all the same
+    return answer;
+  }
+  const coachProposals = createCoachProposals({ store, myChannel, channels, drafts, scripts, publish, now: deps.now });
+  const coach = createCoach({ store, proposals: coachProposals, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, files: coachFiles, skills: coachSkills, shelf: coachShelf, now: deps.now });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
     store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, telegram, now: deps.now,
@@ -297,14 +305,15 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/ai/chats') return sendJson(res, 200, await coachShelf.chats(url.searchParams));
     if (req.method === 'POST' && path === '/api/ai/chats') return sendJson(res, 202, await coach.say(null, await readJson(req), user.email));
     if (req.method === 'GET' && path === '/api/ai/chats/picks') return sendJson(res, 200, await coach.find(url.searchParams));
-    const chat = path.match(/^\/api\/ai\/chats\/(\d{1,15})(\/stop|\/again|\/searches|\/details|\/share)?$/);
+    const chat = path.match(/^\/api\/ai\/chats\/(\d{1,15})(\/stop|\/again|\/searches|\/proposals|\/details|\/share)?$/);
     if (chat) {
       const id = Number(chat[1]), route = `${req.method} ${chat[2] ?? ''}`;
       const did = route === 'DELETE ' ? await coach.remove(id) : route === 'POST /details' ? await coachShelf.change(id, await readJson(req))
         : route === 'POST /share' ? await coachShelf.share(id, await readJson(req)) : route === 'DELETE /share' ? await coachShelf.unshare(id) : null;
       if (did) return void res.writeHead(204).end();
       const found = route === 'GET ' ? await coach.read(id) : route === 'POST ' ? await coach.say(id, await readJson(req), user.email) : route === 'POST /stop' ? await coach.stop(id)
-        : route === 'POST /again' ? await coach.again(id) : route === 'POST /searches' ? await coach.allow(id, await readJson(req)) : null;
+        : route === 'POST /again' ? await coach.again(id) : route === 'POST /searches' ? await coach.allow(id, await readJson(req))
+        : route === 'POST /proposals' ? await coach.decide(id, await readJson(req)) : null;
       return found ? sendJson(res, 200, found) : notFound(res);
     }
     if (req.method === 'POST' && path === '/api/ai/chat-files') return sendJson(res, 201, await coachFiles.add(await readJson(req, MAX_FILE_BODY)));
@@ -439,11 +448,7 @@ export function createApp(deps: AppDeps) {
     const myVideo = path.match(/^\/api\/optimize\/videos\/([\w-]{11})(\/publish|\/thumbnail|\/schedule|\/history)?$/);
     if (req.method === 'GET' && myVideo && !myVideo[2]) return sendJson(res, 200, await videoEditor.open(myVideo[1]));
     if (req.method === 'GET' && myVideo?.[2] === '/history') return sendJson(res, 200, await videoEditor.history(myVideo[1]));
-    if (req.method === 'POST' && myVideo?.[2] === '/publish') {
-      const answer = await videoEditor.publish(myVideo[1], await readJson(req));
-      if (answer.published) await feed.changed(myVideo[1], answer.now).catch((err) => console.error(err)); // it is published all the same
-      return sendJson(res, 200, answer);
-    }
+    if (req.method === 'POST' && myVideo?.[2] === '/publish') return sendJson(res, 200, await publish(myVideo[1], await readJson(req)));
     if (req.method === 'POST' && myVideo?.[2] === '/thumbnail') return sendJson(res, 200, await videoEditor.publishThumbnail(myVideo[1], await readJson(req, MAX_PICTURE_BODY)));
     if (req.method === 'POST' && myVideo?.[2] === '/schedule') return sendJson(res, 200, await videoEditor.reschedule(myVideo[1], await readJson(req)));
     const oldPicture = req.method === 'GET' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/history\/(\d{1,15})\/picture$/);

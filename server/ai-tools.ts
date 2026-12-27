@@ -189,7 +189,7 @@ function descriptionParts(answer: DescriptionParts, about: VideoData): Descripti
     closing: line('closing'), ask: line('ask'), hashtags: threeHashtags(answer.hashtags, about),
   };
 }
-const plainTags = (tags: string[]) => tidyTags(tags.map((t) => t.replace(/^\s*#/, '').replace(/[<>,"]/g, ' ')));
+export const plainTags = (tags: string[]) => tidyTags(tags.map((t) => t.replace(/^\s*#/, '').replace(/[<>,"]/g, ' ')));
 
 /**
  * The AI's plan as my own text. It is kept for good, so sentences with somebody's whole title, or 8 words in a row of a viewer's comment

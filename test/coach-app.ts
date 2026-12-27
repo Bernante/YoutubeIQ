@@ -51,7 +51,7 @@ export async function app(t: TestContext, { connected = false, env = {} }: { con
   /** Claude answers the question that waits; gives what it was asked. */
   async function answer(with_: object) {
     let asked: Parameters<Ask>[0] | undefined;
-    assert.ok(await h.app.ai.work(async (q) => { asked = q; return with_; }), 'a question waits');
+    assert.ok(await h.app.ai.work(async (q) => { asked = q; return { ...('parts' in with_ ? { proposals: [], scripts: [] } : {}), ...with_ }; }), 'a question waits');
     return { ...asked!, data: JSON.parse(asked!.user) };
   }
   const searches = () => h.calls.filter((c) => c.url.includes('/youtube/v3/search')).length;
