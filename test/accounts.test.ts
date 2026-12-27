@@ -203,6 +203,7 @@ test('nobody can read, change or upload to the channel of somebody else, also wh
     ['GET', '/api/ai/chats/74'], ['POST', '/api/ai/chats/74', { text: 'And?' }], ['DELETE', '/api/ai/chats/74'], ['POST', '/api/ai/chats/74/stop', {}], ['POST', '/api/ai/chats/74/again', {}], ['POST', '/api/ai/chats/74/searches', { allowed: true }], ['POST', '/api/ai/chats/74/proposals', { turn: 1, ids: ['x'], what: 'accept' }],
     ['POST', '/api/ai/chats/74/details', { title: 'Taken over' }], ['POST', '/api/ai/chats/74/share', { private: true }], ['DELETE', '/api/ai/chats/74/share'], ['POST', '/api/ai/chat-projects/75', { name: 'Taken over' }], ['DELETE', '/api/ai/chat-projects/75'],
     ['DELETE', '/api/ai/chat-files/76'], ['POST', '/api/ai/chat-skills/77', { on: true }], ['DELETE', '/api/ai/chat-skills/77'], ['POST', '/api/ai/chats', { text: 'Hi', files: [76] }], ['POST', '/api/ai/chats', { text: 'Hi', project: 75 }],
+    ['POST', '/api/ai/video-review', { draft: draft.id, file: { seconds: 5, sheets: [{ file: 76, times: [0] }], changes: { every: 1, times: [] } } }], ['POST', '/api/ai/video-review', { video: 'gardenhidde' }],
   ] as [string, string, unknown?][]) {
     const { status, body: answer } = await ben.as(method, path, body);
     assert.ok(status >= 400 && status < 500, `${method} ${path}: ${status}`);
