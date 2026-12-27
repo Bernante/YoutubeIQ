@@ -133,7 +133,7 @@ test('a script in a chat opens in the Script Writer, with what nobody said marke
   assert.equal(unitsOf([script]), 0);
   const [{ made }] = await decide(a, c, 'accept');
   const opened = (await a.h.get('/api/ai/scripts/' + made)).body;
-  assert.deepEqual([opened.idea, opened.type, opened.versions.length, opened.text, opened.job], ['Skills in one minute', 'short', 1, script.kind === 'script' && script.to.text, null]);
+  assert.deepEqual([opened.idea, opened.type, opened.seconds, opened.versions.length, opened.text, opened.job], ['Skills in one minute', 'short', 30, 1, script.kind === 'script' && script.to.text, null]);
   assert.equal((await a.h.get('/api/ai/scripts')).body.scripts.length, 1);
   assert.equal((await a.h.send('DELETE', '/api/ai/scripts/' + made)).status, 204);
 });

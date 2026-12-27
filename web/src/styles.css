@@ -786,7 +786,7 @@ a.comment-author:hover { text-decoration: underline; }
 .script-diff del { color: var(--danger); }
 .script-diff ins { color: var(--accent); text-decoration: none; background: rgb(47 224 160 / 0.12); }
 @media (max-width: 720px) {
-  .script-change .compare-text { grid-template-columns: 1fr; }
+  .script-change .compare-text, .coach-proposals .compare-text { grid-template-columns: 1fr; }
   .script-bar [role='group'] { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .script-bar [role='group'] .btn { flex-shrink: 0; }
 }

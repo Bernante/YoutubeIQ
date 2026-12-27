@@ -2,7 +2,7 @@ import { myChannel, myId } from './accounts.ts';
 import type { AiJobs, JobView, Question } from './ai-jobs.ts';
 import { SHAPES, text as given, type ScriptAnswer, type VideoType } from './ai-tools.ts';
 import { InputError } from './channels.ts';
-import { CHANGES, MAX_EXAMPLES, MAX_SCRIPT, MAX_STYLE, voiceVersion } from './script-text.ts';
+import { CHANGES, LENGTHS, MAX_EXAMPLES, MAX_SCRIPT, MAX_STYLE, voiceVersion } from './script-text.ts';
 import type { Store } from './store.ts';
 
 const SHOWN = 50, MAX_SHOWN = 10_000;
@@ -23,6 +23,8 @@ type Row = {
   reference_id: string | null; reference_title: string | null; change_job_id: number | null; made_at: string;
 };
 
+const nearest = (lengths: readonly number[], seconds: number) => lengths.reduce((best, x) => (Math.abs(x - seconds) < Math.abs(best - seconds) ? x : best));
+
 /** A text field of the request, trimmed; empty when it is missing. */
 const field = (body: Record<string, unknown>, key: string, max: number) => given(body, key, max) ?? '';
 
@@ -37,10 +39,10 @@ export function createScripts(deps: { store: Store; ai: AiJobs; now: () => Date 
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
     [myChannel().id, jobId, s.idea, s.sources, s.type, s.seconds, s.tone, s.profileId, s.reference?.id ?? null, s.reference?.title ?? null, iso()]))!.id;
 
-  /** A script the coach wrote in a chat. Gives its ID. */
+  /** A script the coach wrote in a chat, as one of the lengths the Script Writer knows. Gives its ID. */
   const add = (s: { idea: string; type: VideoType; text: string }) => store.transaction(async (tx) => {
     const { id } = (await tx.get<{ id: number }>("INSERT INTO scripts (channel_id, idea, sources, type, seconds, tone, made_at) VALUES ($1, $2, '', $3, $4, '', $5) RETURNING id",
-      [myChannel().id, s.idea, s.type, Math.round(voiceVersion(s.text).seconds), iso()]))!;
+      [myChannel().id, s.idea, s.type, nearest(LENGTHS[s.type], voiceVersion(s.text).seconds), iso()]))!;
     await tx.run("INSERT INTO script_versions (script_id, number, how, detail, text, made_at) VALUES ($1, 1, 'written', '', $2, $3)", [id, s.text, iso()]);
     return id;
   });

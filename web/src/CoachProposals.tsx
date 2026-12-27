@@ -68,7 +68,7 @@ export function Proposals({ proposed: { list, leftOut }, busy, onDecide }: { pro
 /** The confirm step (DECISIONS #36): every change with old and new, and nothing happens before the click. */
 function Confirm({ list, busy, onAccept, onClose }: { list: Proposal[]; busy: boolean; onAccept: (ids: string[]) => Promise<unknown>; onClose: () => void }) {
   const [without, setWithout] = useState<string[]>([]);
-  const chosen = list.filter((p) => !without.includes(p.id)), many = list.length > 1, videos = chosen.filter(isVideo);
+  const chosen = list.filter((p) => !without.includes(p.id)), many = list.length > 1, videos = chosen.filter(isVideo), several = new Set(videos.map((p) => p.video)).size > 1;
   return (
     <Dialog title={many ? 'Make these changes?' : 'Make this change?'} className="dialog--proposals" mayClose={() => !busy} onClose={onClose}>
       {(close) => <>
@@ -78,11 +78,11 @@ function Confirm({ list, busy, onAccept, onClose }: { list: Proposal[]; busy: bo
             <BeforeAfter p={p} />
           </div>
         ))}
-        {videos.some((p) => p.noLanguage) && <p className="notice">{videos.length > 1 ? 'For at least one of these videos: ' : ''}{NO_LANGUAGE}</p>}
+        {videos.some((p) => p.noLanguage) && <p className="notice">{several ? 'For at least one of these videos: ' : ''}{NO_LANGUAGE}</p>}
         <p className="hint">{cost(unitsOf(chosen))}.{videos.length > 0 && ' Videos change on YouTube at once, but not where somebody changed the same text meanwhile. The old version stays in History.'}</p>
         <div className="drawer-row">
           <button className="btn btn--ghost" disabled={busy} onClick={close}>Cancel</button>
-          <button className="btn btn--primary" disabled={busy || !chosen.length} onClick={() => void onAccept(chosen.map((p) => p.id)).then(close)}>{busy ? 'Working…' : videos.length === chosen.length && videos.length ? 'Publish to YouTube' : many ? `Accept ${chosen.length}` : 'Accept'}</button>
+          <button className="btn btn--primary" disabled={busy || !chosen.length} onClick={() => void onAccept(chosen.map((p) => p.id)).then(close)}>{busy ? 'Working…' : videos.length === chosen.length && videos.length ? 'Publish to YouTube' : many ? `Accept ${chosen.length} ${chosen.length === 1 ? 'change' : 'changes'}` : 'Accept'}</button>
         </div>
       </>}
     </Dialog>
