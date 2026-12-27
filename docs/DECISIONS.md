@@ -221,6 +221,14 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Calendar entries are saved as ideas** (#38); plans that exist are moved on the Calendar only.
    - **Proposals go with their answer** (30 days, connection), and never onto a shared link.
 
+58. **Scheduled reports (2026-12-27, ai-tools 11, adds to #7, #33, #34, #48 and #55):**
+   - **A report asks the AI once.** I pick what it reads, our server reads it, and there is no second round and no YouTube search: a report runs when nobody can say yes.
+   - **One open question for each report.** While the laptop is off, the runs that come due in the meantime are skipped, not saved up.
+   - **Reports may send only news of failure once,** until one works again, and never fail the hourly job.
+   - **What I typed stays, results go after 30 days** (#7), those with my Analytics also with the connection. Without a working connection such a result is hidden and goes into no new question.
+   - **YouTube changes come from YouTube's own pages only.** Its words there count as facts; titles and comments of others still count only as quotes.
+   - **No Feed card and no email:** the page and Telegram are enough.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

@@ -34,7 +34,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | 2026 Wrapped | Own data (from your own Analytics) | built as page Year in Review (your-channel 12, `/api/year`): slides for views, watch time, subscribers, best video, best month and uploads, each to save as a picture; no share page and no "made with vidIQ" slides |
 | YouTube Journey | Same | built (your-channel 12) on Year in Review: first video, first 100, 1,000 and 10,000 views, best days; vidIQ itself has only the address, no page |
 | Daily Video Ideas | Own data | built (ai-tools 06): up to 10 ideas a night with why, sources and our own view prediction; New today, Saved, Dismissed, More like this; to the Title Generator or Script Writer with one click. Nothing hidden or locked |
-| Scheduled | Own data | ai-tools 11 |
+| Scheduled | Own data | built (ai-tools 11): 8 templates and my own, every few hours to monthly, end date, Telegram or only here, run now, pause, edit, delete, results of 30 days |
 | Content Calendar | Same | built (your-channel 05): month, week, day and board (Idea, Draft, Scheduled, Published), status filter, Today, month picker; drag to plan, a scheduled video moves on YouTube after a confirm; a list per day on a phone. No posting goals or AI hook |
 | My Assets | Same | thumbnails-video 03 |
 | Research hub: routes, tabs and redirects | Same | built |
@@ -77,10 +77,10 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Conversations, folders (Projects), search, share | Same | built (ai-tools 09, `/api/ai/chat-projects`): projects, search in names, questions and answers, rename, delete, and a public link that shows one chat as it was, with a yes for private answers |
 | Attachments and image edits | Own data | built (ai-tools 09, `/api/ai/chat-files`): text, PDF, Word, Excel and pictures up to 20 MB, read in the browser, kept 30 days. No picture edits: no free source |
 | Custom skills | Same | built (ai-tools 09, `/api/ai/chat-skills`): up to 5 on at once, with previous versions |
-| Proactive / scheduled jobs | Own data | ai-tools 11 |
+| Proactive / scheduled jobs | Own data | built (ai-tools 11): 20 reports, at most one an hour each, Regular or Deep thinking. No "Max", no Instagram, Telegram in place of email |
 | Connectors | Own data | not built (ai-tools 09): off at vidIQ too, and each needs an account key and a consent of the owner |
 | Proposals, coach handoff, script document | Own data | built (ai-tools 10): titles, descriptions, tags, calendar entries and channels to track, accepted one by one or together after a list with old and new; a script opens in the Script Writer |
-| IQ assistant thread (updates, tasks, deliverables) | Own data | built (ai-tools 10): proposals and scripts stand in the chat with their state. Regular updates are ai-tools 11 |
+| IQ assistant thread (updates, tasks, deliverables) | Own data | built (ai-tools 10): proposals and scripts stand in the chat with their state. Regular updates are the Scheduled Reports (ai-tools 11) |
 | Floating tool panels | Same | thumbnails-video 03 |
 | Generate canvas | Own data | built (ai-tools 07): the blueprint page of More tools > Create: titles, hook, outline, description, tags and thumbnail idea on one page, editable, with Send to a draft, Write a script and Get more titles; no pictures or sound |
 | Create (daily idea hub) | Own data | built (ai-tools 07): More tools > Create: my own idea, Surprise me, and 8 sections of topics that each name their source and are hidden without one |
