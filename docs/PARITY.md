@@ -23,7 +23,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 
 | Feature | Rating | Status |
 |---|---|---|
-| Home Feed (inbox of cards) | Own data | built (your-channel 10, `/api/feed`): the home page; cards made by the hourly and daily jobs from our own data, once per event, with dismiss and undo. No chat box yet (AI coach) |
+| Home Feed (inbox of cards) | Own data | built (your-channel 10, `/api/feed`): the home page; cards made by the hourly and daily jobs from our own data, once per event, with dismiss and undo. No chat box on it: the coach is New Chat (ai-tools 08) |
 | Channel stats header with milestone progress | Same | built on Milestones (your-channel 09, `/api/milestones`): count and a bar from the last milestone to the next; also on top of the Feed (your-channel 10) |
 | Milestones / achievements cards | Same | built (your-channel 09): subscribers, views, uploads, likes, hours watched and comments, each with its day when it is known; cards on the Feed (your-channel 10) |
 | Latest Video (launch window) card | Same | built (your-channel 10): against the usual views of my earlier videos at the same age, from 24 hours on and with 5 or more to compare with |
@@ -70,10 +70,10 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | YT preview | Same | thumbnails-video 02 |
 | Channel settings (connect the channel once) | Own data | built (own-data 02): the channel and its one Google connection: connect, re-authenticate, remove; also a card in Account Settings. Each signed-in account has its own channel, the one picked at Google (your-channel 15, DECISIONS #48), so no Add Channel. your-channel 01: what the connection may do, when it runs out, and the permission for private videos, captions and publishing |
 | Shared sidebar (every page in this section) | Own data | built; since own-data 02 without Upgrade, Learn and Subscribers, and the foot shows who is signed in |
-| AI Coach chat | Own data | ai-tools 08 |
-| AI Coach modes (Regular, Deep thinking, MAX) | Own data | ai-tools 08 |
-| AI Coach starter prompts and tool chips | Same | ai-tools 08 |
-| AI Coach skills toggles and agent tools | Own data | ai-tools 08 |
+| AI Coach chat | Own data | built (ai-tools 08, `/api/ai/chats`): New Chat. Claude on the laptop names lookups, our server makes them (2 or 4 rounds), and our code checks every number. Honest progress instead of streaming. No like and dislike, no sharing; projects, files, voice and search are ai-tools 09 |
+| AI Coach modes (Regular, Deep thinking, MAX) | Own data | built (ai-tools 08): Regular is the small model with 2 rounds of lookups, Deep thinking the large one with 4. No MAX: it was a paid step |
+| AI Coach starter prompts and tool chips | Same | built (ai-tools 08): Get more views, Channel audit, New title |
+| AI Coach skills toggles and agent tools | Own data | built (ai-tools 08): 14 lookups, always on; the two that cost a search ask first. Changes to videos and the calendar are ai-tools 10, own skills ai-tools 09. No voice, music, stock or generated video |
 | Conversations, folders (Projects), search, share | Same | ai-tools 09 |
 | Attachments and image edits | Own data | ai-tools 09 |
 | Custom skills | Same | ai-tools 09 |
@@ -199,9 +199,9 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-14 Competitors tool | Same | on our Competitors page: suggested competitors and indexed growth built (your-channel 11) |
 | YT-15 Most Viewed (trending videos) tool | Own data | own-data 01: YouTube's US charts; Trending videos and Trending Shorts score the 60 fastest with our outlier rule |
 | YT-16 Channel Audit | Own data | built (your-channel 06): score with five categories and their rules, quick wins, videos to improve, 28 days against the 28 before; any public channel. Google gives no end screen clicks, so views from end screens. No playlists, high-res thumbnail check, sharing or image |
-| YT-17 AI Coach chat panel | Own data | ai-tools 08 |
+| YT-17 AI Coach chat panel | Own data | the chat itself is built on our site (ai-tools 08); the panel on YouTube comes with the extension |
 | YT-18 AI Coach limit / upgrade / connect-channel banners | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |
-| YT-19 AI Coach agent actions and artifacts (thumbnail, clip, script, composed video) | Own data | ai-tools 08 |
+| YT-19 AI Coach agent actions and artifacts (thumbnail, clip, script, composed video) | Own data | the coach only reads (ai-tools 08); proposals and scripts are ai-tools 10. No free source for clips and composed videos |
 | YT-20 AI Chat widget settings and hotkey | Same | ai-tools 09 |
 | YT-21 AI Chat voice input | Same | ai-tools 09 |
 | YT-22 AI Chat file attachments | Own data | ai-tools 09 |

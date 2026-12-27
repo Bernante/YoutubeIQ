@@ -193,6 +193,16 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **One topic, one blueprint:** the same start opens the one that is there. My own idea makes a new one each time.
    - **Only for the owner,** like Daily Ideas, because it uses the owner's Claude plan.
 
+55. **AI Coach (2026-12-27, ai-tools 08, adds to #7, #31, #33, #35, #47, #48 and #54):**
+   - **Claude gets no access.** It names lookups from a fixed list, our server makes them and asks again: 2 rounds for Regular, 4 for Deep thinking, then it must answer. So a text from YouTube can at most make it ask for a wrong lookup, never change or send anything.
+   - **Every number is checked by our code,** against the lookups a part names, my own words and earlier answers of the chat. A sentence with another number is left out, and the page says so: better a gap than a wrong number. Numbers in titles and comments only count as quotes.
+   - **Regular is the small model (`haiku`), Deep thinking the large one (`opus`).** Opus uses the plan up faster, so Regular is the default.
+   - **A YouTube search needs my yes,** with the exact phrase on the page, because searches are few and kept for everybody.
+   - **My questions stay, answers don't:** they are full of YouTube's numbers, so they go after 30 days (#7), those with my Analytics also with the connection. "Answer again" brings today's numbers.
+   - **Chats belong to the channel** (#48); only the owner may ask, like all AI pages.
+   - **Comments go to the AI without the names** of who wrote them, and are kept only inside the answer's lookups for those 30 days.
+   - **No streaming:** an answer is only shown after its check.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.
