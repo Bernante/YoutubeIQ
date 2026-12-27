@@ -68,7 +68,7 @@ function figure(raw: string): Figure {
 }
 
 /** Fields with words of other people: their numbers prove nothing, but may be quoted. */
-const THEIR_WORDS = new Set(['title', 'text', 'description', 'tags', 'under', 'term', 'keyword', 'mostViewedTitle']);
+const THEIR_WORDS = new Set(['title', 'text', 'description', 'tags', 'under', 'term', 'keyword', 'topic', 'mostViewedTitle']);
 type Known = { values: Set<number>; times: Set<string>; spans: Set<number>; dates: Set<string>; quotable: Set<number> };
 /** Every number in the data, also inside its texts. */
 function figuresOf(data: unknown, found: Known, theirs = false): Known {

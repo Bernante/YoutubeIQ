@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Ask } from '../server/ai-jobs.ts';
+import { checked } from '../server/coach-rules.ts';
 import type { Report } from '../server/reports.ts';
 import { MAX_REPORTS, nextRun, scheduleOf, scheduleText, TEMPLATES, type ReportForm } from '../server/report-rules.ts';
 import { createYouTubeNews } from '../server/youtube-news.ts';
@@ -176,6 +177,39 @@ test('results with my Analytics go with the connection, all results after 30 day
   h.clock.advance(31 * 24 * HOUR);
   await h.app.jobs.run('daily');
   assert.deepEqual([(await read(open)).runs, (await read(open)).name], [[], 'Breakouts']);
+});
+
+test('while the connection is lost, results with my Analytics are hidden and go into no new question', async (t) => {
+  const { h, add, read, run, answer } = await app(t, { connected: true }), { id } = await add({ sources: ['my-videos', 'outliers'] });
+  await run(id);
+  await answer({ parts: [part('A secret of my Analytics.', [])] });
+  assert.deepEqual([(await read(id)).runs.length, (await read(id)).hidden], [1, false]);
+  await h.app.store.run("UPDATE accounts SET status = 'revoked'");
+  assert.deepEqual([(await read(id)).runs.length, (await read(id)).hidden], [0, true]);
+  await run(id);
+  const { data } = await answer({ parts: [GOOD] });
+  assert.ok(!JSON.stringify(data).includes('secret'), 'this question may go to Groq');
+});
+
+test('a failure Telegram did not get is said the next time', async (t) => {
+  let refused = true;
+  const { add, read, hourly, fail, sent } = await app(t, { telegram: (text) => (refused && text.startsWith('Breakouts') ? { ok: false, description: 'down' } : undefined) }), { id } = await add({ telegram: true, schedule: { every: 'hours', hours: 1 } });
+  for (let i = 0; i < 3; i++) { await hourly(1); await fail(); await read(id); refused = false; }
+  assert.equal(sent().length, 2, 'the refused one and one more');
+});
+
+test('a report deleted while it reads its sources leaves no question behind', async (t) => {
+  const { h, add, run } = await app(t), { id } = await add();
+  const add_ = h.app.ai.add;
+  h.app.ai.add = async (...args) => { await h.send('DELETE', `/api/ai/reports/${id}`); return add_(...args); };
+  await run(id);
+  assert.equal((await h.app.store.all("SELECT id FROM ai_jobs WHERE kind = 'report'")).length, 0);
+});
+
+test('a number in the name of a content gap proves nothing', () => {
+  const lookup = { topics: [{ topic: '750 prompts challenge', channels: ['A'] }] };
+  const text = (t: string) => checked([{ kind: 'text', text: t, from: [1] }], [lookup], []).left;
+  assert.deepEqual([text('You need 750 prompts.'), text('They cover “750 prompts challenge”.')], [1, 0]);
 });
 
 test('a long report ends with a link in Telegram; one that Telegram refuses says so on the page', async (t) => {

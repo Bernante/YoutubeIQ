@@ -22,14 +22,14 @@ export const wants = (...lookups: object[]) => ({ lookups, parts: [] });
 export const says = (...parts: Part[]) => ({ lookups: [], parts });
 
 /** An app of the owner on a stand-in YouTube, Google and Claude. */
-export async function app(t: TestContext, { connected = false, env = {}, telegram }: { connected?: boolean; env?: object; /** What Telegram answers; without it every send succeeds. */ telegram?: () => unknown } = {}) {
+export async function app(t: TestContext, { connected = false, env = {}, telegram }: { connected?: boolean; env?: object; /** What Telegram answers; without it every send succeeds. */ telegram?: (text: string) => unknown } = {}) {
   const plain = Array.from({ length: 6 }, (_, i) => fakeVideo(rival, before(40 + i), { title: `Plain ${i}`, views: 1_000, likes: 50 }));
   const youtube = fakeKeywords({ channels: [mine, rival, stranger], uploads: [own, hit, ...plain, fakeVideo(stranger, before(20), { title: 'Agents for claude skills', views: 900 })] });
   const thread: FakeThread = { id: 'ask1', author: '@sam', text: 'How do I connect it?', video: own.id, on: mine.id, replies: [] }, comments = fakeComments([thread], mine);
   const h = await startTestApp({
     now: NOW, env: { ...TEST_ENV, YOUTUBE_OAUTH_CLIENT_ID: 'desk-client', YOUTUBE_OAUTH_CLIENT_SECRET: 'desk-secret', ...env },
     fixtures: (url, init) => {
-      if (url.hostname === 'api.telegram.org') return telegram?.();
+      if (url.hostname === 'api.telegram.org') return telegram?.(JSON.parse(String(init!.body)).text);
       if (url.href === 'https://oauth2.googleapis.com/token') return { access_token: 'access', refresh_token: 'refresh', expires_in: 3599, scope: SCOPES };
       if (url.href.startsWith('https://oauth2.googleapis.com/revoke')) return {};
       if (url.origin === 'https://youtubeanalytics.googleapis.com') return url.searchParams.get('dimensions') === 'insightTrafficSourceDetail'

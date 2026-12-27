@@ -21,7 +21,7 @@ export type ReportRun = {
   id: number; state: 'waiting' | 'done' | 'failed'; byHand: boolean; startedAt: string; finishedAt: string | null; answer: ReportAnswer | null; error: string | null;
   used: { n: number; title: string; page: string; ok: boolean }[]; /** Why Telegram didn't get it. */ notSent: string | null; /** The question, while it waits. */ job: JobView | null;
 };
-export type Report = ReportForm & { id: number; paused: boolean; /** null: it doesn't run again. */ nextAt: string | null; runs: ReportRun[]; /** Older results are there. */ more: boolean };
+export type Report = ReportForm & { id: number; paused: boolean; /** null: it doesn't run again. */ nextAt: string | null; runs: ReportRun[]; /** Older results are there. */ more: boolean; /** Results with my Analytics that can't be shown without the connection. */ hidden: boolean };
 
 type Row = { id: number; channel_id: string; name: string; prompt: string; sources: string; mode: ReportForm['mode']; schedule: string; ends_on: string | null; telegram: number; paused: number; next_at: string | null };
 type RunRow = { id: number; report_id: number; job_id: number | null; state: ReportRun['state']; by_hand: number; used: string; answer: string | null; error: string | null; not_sent: string | null; private: number; started_at: string; finished_at: string | null };
@@ -90,8 +90,9 @@ export function createReports(deps: { store: Store; ai: AiJobs; lookups: CoachLo
       const used = found.map((l, i) => ({ n: i + 1, title: l.title, page: lookups.page(l.wish), ok: l.ok }));
       await store.run('UPDATE report_runs SET used = $1 WHERE id = $2', [JSON.stringify(used), run.id]);
       if (!found.some((l) => l.ok)) throw new InputError(`Nothing could be read. ${(found[0].data as { notAvailable: string }).notAvailable}`);
-      const before = await store.get<RunRow>("SELECT * FROM report_runs WHERE report_id = $1 AND state = 'done' ORDER BY id DESC LIMIT 1", [report.id]);
-      const isPrivate = (before?.private === 1 || wishes.some(lookups.isMine)) && (await deps.analytics.connection()).connected, shown = await deps.channels.shown();
+      const { connected } = await deps.analytics.connection(); // without it nothing private goes along, so the question need not be
+      const before = await store.get<RunRow>(`SELECT * FROM report_runs WHERE report_id = $1 AND state = 'done'${connected ? '' : ' AND private = 0'} ORDER BY id DESC LIMIT 1`, [report.id]);
+      const isPrivate = connected && (before?.private === 1 || wishes.some(lookups.isMine)), shown = await deps.channels.shown();
       await store.run('UPDATE report_runs SET private = $1 WHERE id = $2', [isPrivate ? 1 : 0, run.id]);
       await ai.add('report', {
         instructions: REPORT_RULES, model: LIMITS[report.mode].model, schema: SCHEMA, ...(isPrivate ? { private: true as const } : {}),
@@ -99,7 +100,10 @@ export function createReports(deps: { store: Store; ai: AiJobs; lookups: CoachLo
           name: report.name, wish: report.prompt, today: day(iso()), channel: shown && { id: shown.id, title: shown.title }, lookups: found.map((l, i) => ({ n: i + 1, what: l.title, data: l.data })),
           ...(before ? { previous: { day: day(before.started_at), report: plain(JSON.parse(before.answer!)).slice(0, PREVIOUS) } } : {}),
         },
-      }, askedBy, (job) => store.run('UPDATE report_runs SET job_id = $1 WHERE id = $2', [job, run.id]));
+      }, askedBy, async (job) => {
+        // I deleted the report while it read its sources.
+        if (!await store.run('UPDATE report_runs SET job_id = $1 WHERE id = $2', [job, run.id])) await store.run('DELETE FROM ai_jobs WHERE id = $1', [job]);
+      });
     } catch (err) {
       if (!(err instanceof InputError)) console.error(err);
       await end(report, run.id, { state: 'failed', error: err instanceof InputError ? err.message : 'The report could not be started. It is tried again next time.' });
@@ -114,9 +118,9 @@ export function createReports(deps: { store: Store; ai: AiJobs; lookups: CoachLo
     if (!await store.run("UPDATE report_runs SET state = $1, answer = $2, error = $3, finished_at = $4 WHERE id = $5 AND state = 'waiting'", [to.state, to.answer ? JSON.stringify(to.answer) : null, to.error ?? null, iso(), run])) return;
     if (!report.telegram) return;
     if (to.state === 'failed') {
-      // Only the first failure is news, until one works again.
-      const before = await store.get<{ state: string }>("SELECT state FROM report_runs WHERE report_id = $1 AND id < $2 AND state <> 'waiting' ORDER BY id DESC LIMIT 1", [report.id, run]);
-      if (before?.state === 'failed') return;
+      // Only the first failure Telegram got is news, until a report works again.
+      const before = await store.get<{ state: string; not_sent: string | null }>("SELECT state, not_sent FROM report_runs WHERE report_id = $1 AND id < $2 AND state <> 'waiting' ORDER BY id DESC LIMIT 1", [report.id, run]);
+      if (before?.state === 'failed' && before.not_sent === null) return;
     }
     await deps.telegram.send(await message(report, to)).catch((err) => store.run('UPDATE report_runs SET not_sent = $1 WHERE id = $2', [reason(err), run]));
   }
@@ -175,11 +179,12 @@ export function createReports(deps: { store: Store; ai: AiJobs; lookups: CoachLo
   async function withRuns(rows: Row[], show: number): Promise<Report[]> {
     const runs = await store.all<RunRow>(`SELECT * FROM (SELECT r.*, row_number() OVER (PARTITION BY r.report_id ORDER BY r.id DESC) AS nth FROM report_runs r JOIN reports p ON p.id = r.report_id
       WHERE p.channel_id = $1 AND (r.private = 0 OR ${connectedSql('$2', '$1')})) x WHERE nth <= $3 ORDER BY id DESC`, [myId(), me().key, show + 1]);
+    const hidden = new Set((await store.all<{ id: number }>(`SELECT DISTINCT r.report_id AS id FROM report_runs r JOIN reports p ON p.id = r.report_id WHERE p.channel_id = $1 AND r.private = 1 AND NOT ${connectedSql('$2', '$1')}`, [myId(), me().key])).map((r) => r.id));
     const jobs = await ai.several(runs.flatMap((r) => (r.state === 'waiting' && r.job_id !== null ? r.job_id : [])));
     return rows.map((r) => {
       const mine = runs.filter((x) => x.report_id === r.id);
       return {
-        id: r.id, name: r.name, prompt: r.prompt, sources: JSON.parse(r.sources), mode: r.mode, schedule: JSON.parse(r.schedule), endsOn: r.ends_on, telegram: r.telegram === 1, paused: r.paused === 1, nextAt: r.next_at, more: mine.length > show,
+        id: r.id, name: r.name, prompt: r.prompt, sources: JSON.parse(r.sources), mode: r.mode, schedule: JSON.parse(r.schedule), endsOn: r.ends_on, telegram: r.telegram === 1, paused: r.paused === 1, nextAt: r.next_at, more: mine.length > show, hidden: hidden.has(r.id),
         runs: mine.slice(0, show).map((x) => ({
           id: x.id, state: x.state, byHand: x.by_hand === 1, startedAt: x.started_at, finishedAt: x.finished_at, answer: x.answer && JSON.parse(x.answer), error: x.error, used: JSON.parse(x.used), notSent: x.not_sent, job: jobs.find((j) => j.id === x.job_id) ?? null,
         })),

@@ -52,7 +52,7 @@ function AllReports() {
               <li key={r.id}>
                 <p className="titles-title"><a href={reportLink(r.id)}><strong>{r.name}</strong></a><span className="score-chip score-chip--none">{r.paused ? 'Paused' : r.nextAt ? 'On' : 'Ended'}</span></p>
                 <small>{timing(r)}</small>
-                <small>{lastText(r.runs[0])}</small>
+                <small>{r.hidden && !r.runs.length ? HIDDEN : lastText(r.runs[0])}</small>
               </li>
             ))}</ul>}
       </section>
@@ -60,6 +60,7 @@ function AllReports() {
   );
 }
 
+const HIDDEN = 'Results with your Analytics are hidden until your channel is connected to Google again.';
 const timing = (r: Report) => [scheduleText(r.schedule), r.paused ? 'paused' : r.nextAt ? `next: ${when(r.nextAt)}` : 'its last day is over', r.endsOn && r.nextAt && `until ${r.endsOn}`, r.telegram ? 'also on Telegram' : 'only here'].filter(Boolean).join(' · ');
 const lastText = (run?: ReportRun) => (!run ? 'It has not run yet.' : run.state === 'waiting' ? 'It is being written.' : run.state === 'failed' ? `It failed ${ago(run.startedAt)}: ${run.error}` : `Last report: ${ago(run.startedAt)}`);
 
@@ -98,7 +99,8 @@ function OneReport({ id }: { id: number }) {
         </section>
       )}
       {problem}
-      {newest ? <Result run={newest} onDone={load} /> : <div className="empty"><FileClock size={32} aria-hidden /><p>No results yet. {report.nextAt && !report.paused ? `The first one starts ${when(report.nextAt)}, or with Run now.` : 'Run now makes one.'}</p></div>}
+      {report.hidden && <p className="notice">{HIDDEN} <a href="#/channel-settings">Channel Settings</a></p>}
+      {newest ? <Result run={newest} onDone={load} /> : !report.hidden && <div className="empty"><FileClock size={32} aria-hidden /><p>No results yet. {report.nextAt && !report.paused ? `The first one starts ${when(report.nextAt)}, or with Run now.` : 'Run now makes one.'}</p></div>}
       {older.length > 0 && (
         <section aria-label="Earlier results">
           <h2 className="section-title">Earlier results</h2>
