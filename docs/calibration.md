@@ -122,3 +122,21 @@ Tried on the videos we count on the live site (read only, at least 3 days old): 
 - **So it is a weak sign,** and the page says so. Low and Medium differ a little; High and Very high are too rare to judge.
 - Sharing one word instead of two, or leaving out words that stand in more than 5%, 10% or 20% of the titles, was no better.
 - One video gives Medium at most, because the videos an idea is made from were picked for having done well.
+
+## Forecast of a video's first 14 days (ai-tools 13, 2026-12-27)
+
+**Not built: it was no better than "my usual views".** The rule was fixed before looking at any result: my usual views (the middle one of my last 10 videos of the same kind that were at least 14 days old) times the middle outlier score of similar videos (`predict` in `server/idea-rules.ts`). For each old video only counts from before it came out were used.
+
+**My own videos: none can be tested.** Of the 31 videos of both connected channels, 9 have a count of ours at day 14, and for none of those were 5 earlier videos already 14 days old and counted when it came out. The channels are too new. YouTube Analytics would add the first 14 days of older videos, but not what similar videos had back then, which we count only since 2026-12-06: at most 2 videos more. So 10 can't be reached, and nothing was stretched to get there.
+
+**The same test on the channels we follow** (12 channels, 64 videos, public counts only):
+
+| | Videos | Usual views: typically off by | Forecast: typically off by | Within half to double: usual / forecast | Forecast closer / further |
+|---|---|---|---|---|---|
+| All | 64 | 1.74 times | 2.03 times | 56% / 50% | 24 / 30 |
+| Shorts | 40 | 1.41 times | 1.70 times | 68% / 60% | 15 / 18 |
+| Long | 24 | 2.26 times | 2.34 times | 38% / 33% | 9 / 12 |
+
+- With the similar videos counting half (their square root) it was off by 1.77 times, so no better either.
+- It fits what was found for ideas above: similar videos are a weak sign.
+- Worth another look when 10 of my own videos have everything known before they came out: a channel with 5 videos older than 14 days, all counted by us, and then 10 more that reach day 14.
