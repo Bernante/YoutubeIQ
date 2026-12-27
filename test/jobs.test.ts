@@ -108,11 +108,11 @@ test('each run is logged with the units it spent', async (t) => {
   const before = (await h.get('/api/quota')).body.used;
   const hourly = await h.app.jobs.run('hourly');
   const daily = await h.app.jobs.run('daily');
-  // Hourly: 2 uploads lists + 2 videos.list + 3 popular charts. Daily: 1 batched channels.list for both channels, and 2 to look for topics in my own channel's titles.
-  assert.deepEqual([hourly.status, hourly.units, daily.status, daily.units], ['ok', 7, 'ok', 3]);
-  assert.equal((await h.get('/api/quota')).body.used - before, 10);
+  // Hourly: 2 uploads lists + 2 videos.list + 3 popular charts. Daily: 1 batched channels.list for both channels, 2 to look for topics in my own channel's titles, and 1 for its comments.
+  assert.deepEqual([hourly.status, hourly.units, daily.status, daily.units], ['ok', 7, 'ok', 4]);
+  assert.equal((await h.get('/api/quota')).body.used - before, 11);
   const { body } = await h.get('/api/jobs');
-  assert.deepEqual(body.runs.map((r: any) => [r.name, r.status, r.units]), [['daily', 'ok', 3], ['hourly', 'ok', 7]]);
+  assert.deepEqual(body.runs.map((r: any) => [r.name, r.status, r.units]), [['daily', 'ok', 4], ['hourly', 'ok', 7]]);
   assert.ok(body.runs.every((r: any) => r.startedAt && r.finishedAt));
 });
 
