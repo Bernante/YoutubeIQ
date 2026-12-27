@@ -1186,6 +1186,7 @@ button.best-cell { cursor: pointer; }
 /* New Chat: the AI coach */
 .coach { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 32px; min-height: 100%; padding-right: 16px; }
 .coach-main { display: flex; flex-direction: column; gap: 32px; width: 100%; max-width: 760px; min-width: 0; margin: 0 auto; }
+.coach-turns { display: grid; gap: 32px; min-width: 0; }
 .coach-main--new { justify-content: center; padding-bottom: 96px; gap: 24px; }
 .coach-start { font: 600 31px/38px var(--display); text-align: center; }
 .coach-turn { display: grid; gap: 12px; min-width: 0; }

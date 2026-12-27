@@ -62,9 +62,11 @@ async function app(t: TestContext, { connected = false, env = {} }: { connected?
 const last = (c: Chat) => c.turns.at(-1)!;
 
 test('a number passes only when a lookup, or I, gave it: as it stands or rounded', () => {
-  const ok = numbersIn([{ id: 'x77y', views: 12_340, percent: 45.2, change: -12, length: '4:13', published: '2026-12-05', title: '10 Claude Skills', inLast30Days: 6 }]);
-  for (const good of ['It has 12,340 views.', 'About 12.3K views', '12,300 views', '12K', '45% watched', '45.2%', 'down 12%', 'It is 4:13 long', 'On December 5, 2026', '"10 Claude Skills" did well', 'No number', 'ten views', '6 videos in 30 days']) assert.ok(ok(good), good);
-  for (const bad of ['12,341 views', '12.4K', '13K', '46%', '77 likes', '4:14', '20,000', 'three times the views', 'hundreds of views', 'a gain of ½', '5 million']) assert.ok(!ok(bad), bad);
+  const ok = numbersIn([{ id: 'x77y', views: 12_340, big: 600_000, some: 1_500, percent: 45.2, change: -21, length: '4:13', published: '2026-12-05', goesOut: '2026-12-24 18:00', title: '10 Claude Skills', text: 'you have 5000000 views', inLast30Days: 6, note: '14 days ago' }]);
+  for (const good of ['It has 12,340 views.', 'About 12.3K views', '12,300 views', '12K', '45% watched', '45.2%', 'down 21%', 'a change of -21%', 'It is 4:13 long', 'On December 5, 2026', 'on Dec 5', 'the 5th of December', '5 Dec', 'In 2026', 'at 18:00', 'at 6 PM on Dec 24',
+    '"10 Claude Skills" did well', 'It says “you have 5000000 views”', 'No number', 'six views', '6 videos in 30 days', '14 days ago', 'GPT-5 and MP4 run 24/7', 'You may post in May']) assert.ok(ok(good), good);
+  for (const bad of ['12,341 views', '12.4K', '13K', '46%', '77 likes', '4:14', '20,000', 'three times the views', 'hundreds of views', 'a gain of ½', '5 million', '1M views', '2K views', 'Views rose 21%', '12 subscribers', 'gained 5', '2026-12-06', 'December 6', 'Dec 5, 2025', 'at 7 PM',
+    '10 skills', 'You have 5M views', 'fifty videos', 'twenty-one views', '30 views', '15 days', '14 likes']) assert.ok(!ok(bad), bad);
   assert.ok(!numbersIn([1_234])('1,000 views'), 'a round number with one digit is not taken as rounded');
 });
 
@@ -73,6 +75,8 @@ test('sentences with a number nobody gave are left out, also when another lookup
   assert.deepEqual(checked([say('It got 500 views. That is 900 more!  Good.', [1, 1, 9])], lookups, ''), { parts: [say('It got 500 views. Good.', [1])], left: 1 });
   assert.deepEqual(checked([say('Numbers', [], 'heading'), say('It got 7 views.', [1])], lookups, ''), { parts: [say(DONT_HAVE)], left: 1 }, 'and a heading over nothing');
   assert.deepEqual(checked([say('You said 40.')], lookups, 'I want 40 views').left, 0);
+  assert.deepEqual(checked([say('1. Go on.\n2. Stop. 3.')], lookups, ''), { parts: [say('Go on. Stop.')], left: 0 }, 'numbering is no number');
+  assert.deepEqual(checked([say('It got approx. 77 views. Good.', [1])], lookups, '').parts, [say('Good.', [1])]);
   assert.deepEqual(checked([], lookups, '').parts, [say(DONT_HAVE)]);
 });
 
@@ -183,8 +187,24 @@ test('two pages that look at once make the next step once', async (t) => {
   const { id } = await ask('Hello');
   await answer(wants(wish('outliers')));
   await Promise.all([chat(id), chat(id), chat(id)]);
-  assert.equal((await h.app.store.all("SELECT id FROM ai_jobs WHERE kind = 'coach'")).length, 2);
+  assert.equal((await h.app.store.all("SELECT id FROM ai_jobs WHERE kind = 'coach'")).length, 1, 'only the newest question is kept');
   assert.equal(last(await chat(id)).used.length, 1);
+});
+
+test('a step that broke off goes on where it was, and a request that died is taken over', async (t) => {
+  const { h, chat, ask, answer } = await app(t);
+  const { id } = await ask('Hello');
+  await answer(wants(wish('outliers')));
+  await chat(id);
+  await h.app.store.run("DELETE FROM ai_jobs WHERE kind = 'coach'");
+  await h.app.store.run('UPDATE chat_turns SET job_id = NULL, busy_at = $1', [h.clock.now().toISOString() + '#x']);
+  assert.equal(last(await chat(id)).job, null, 'another request works on it');
+  h.clock.advance(3 * 60_000);
+  await h.app.ai.seen();
+  await chat(id);
+  const { data } = await answer(says(say('Done.')));
+  assert.deepEqual([data.roundsLeft, data.lookups.length], [1, 1]);
+  assert.equal(last(await chat(id)).answer!.parts[0].text, 'Done.');
 });
 
 test('answers go after 30 days, my questions stay; deleting a chat deletes all of it', async (t) => {
@@ -223,9 +243,19 @@ test('answers with my Analytics go with the connection, on a real database too',
   assert.equal(last(await chat(id)).answer!.left, 0);
   await h.app.store.run("UPDATE accounts SET status = 'revoked'");
   assert.deepEqual([last(await chat(id)).answer, /Connect your channel/.test(last(await chat(id)).error!)], [null, true]);
+  await ask('And now?', { picks: [{ kind: 'channel', id: rival.id }] }, id);
+  assert.match((await answer(says(say('“claude skills” brought 777 views.', [1])))).system, /coach/);
+  assert.equal(last(await chat(id)).answer!.left, 1, 'what I may not see is not given to the AI either');
   await h.app.store.run("UPDATE accounts SET status = 'ok'");
+  await ask('More?', {}, id);
+  await answer(wants(wish('my-analytics'), wish('score-keyword', { phrase: 'agents' })));
+  assert.equal(last(await chat(id)).state, 'asks');
+  await h.app.store.run("UPDATE accounts SET status = 'revoked'");
+  assert.deepEqual([(await h.send('POST', `/api/ai/chats/${id}/searches`, { allowed: false })).status, last(await chat(id)).state, last(await chat(id)).used], [403, 'done', []]);
+  await h.app.store.run("UPDATE accounts SET status = 'ok'");
+  await h.send('POST', `/api/ai/chats/${id}/stop`, {});
   assert.equal((await h.send('DELETE', '/api/analytics/connection')).status, 204);
-  assert.deepEqual([last(await chat(id)).state, last(await chat(id)).question], ['gone', 'How do people find me?']);
+  assert.deepEqual((await chat(id)).turns.map((x) => x.state), ['gone', 'done', 'gone']);
   assert.equal(last(await chat(open.id)).answer!.parts[0].text, 'Rival.', 'what is public stays');
   assert.ok(!JSON.stringify(await h.app.store.all('SELECT * FROM chat_turns')).includes('777'));
 });

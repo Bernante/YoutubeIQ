@@ -10,6 +10,7 @@ import type { MyChannel } from './my-channel.ts';
 import type { Optimize } from './optimize.ts';
 import type { OutlierSearch } from './outlier-search.ts';
 import { median } from './outliers.ts';
+import { TIMEZONE } from './best-time.ts';
 import type { createPostingTimes } from './posting-times.ts';
 import { QuotaExceededError } from './quota.ts';
 import type { Rising } from './rising.ts';
@@ -37,7 +38,9 @@ const clock = (seconds: number | null) => {
   const s = Math.round(seconds), two = (x: number) => String(x).padStart(2, '0');
   return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
 };
-const day = (iso: string | null) => iso && iso.slice(0, 10);
+/** As every page about my videos shows it: "2026-12-05 18:00" in Manila. */
+const at = (iso: string | null) => iso && new Date(iso).toLocaleString('sv-SE', { timeZone: TIMEZONE, dateStyle: 'short', timeStyle: 'short' });
+export const day = (iso: string | null) => at(iso)?.slice(0, 10) ?? null;
 const daysOf = ({ days }: Wish) => (days === 7 || days === 90 ? days : 28);
 const kindOf = ({ type }: Wish) => (type === 'short' ? 'short' as const : 'video' as const);
 const mid = (views: number[]) => (views.length ? Math.round(median(views)) : null);
@@ -54,7 +57,7 @@ export function createCoachLookups(deps: {
 
   const row = (v: Counted) => ({
     id: v.id, title: v.title, type: v.isShort ? 'short' : 'long', published: day(v.publishedAt), length: clock(v.durationSec), views: v.views, likes: v.likes, comments: v.comments,
-    viewsPerHourNow: v.vph === null ? null : Math.round(v.vph * 10) / 10, timesUsualViews: v.outlierScore,
+    viewsPerHour: v.vph === null ? null : Math.round(v.vph * 10) / 10, timesUsualViews: v.outlierScore,
   });
   const newest = <T extends { publishedAt: string }>(videos: T[]) => [...videos].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
   const most = <T extends { views: number }>(videos: T[]) => [...videos].sort((a, b) => b.views - a.views).slice(0, BEST);
@@ -112,6 +115,7 @@ export function createCoachLookups(deps: {
     const { minutes, averageViewDuration, ...change } = got.change;
     return {
       from: got.start, to: got.end, now: total(got.current), before: total(got.previous), changeInPercent: { ...change, watchHours: minutes, averageWatched: averageViewDuration },
+      ...(got.viewsChangeFrom === 'views' ? {} : { note: 'YouTube changed how it counts views between the two periods. So "views" in changeInPercent is the change of engagedViews: never set it next to the two numbers of views.' }),
       ...(daysOf(w) === 90 ? {} : { byDay: got.days.map((d) => ({ day: d.day, views: d.views, subscribersGained: d.subscribersGained })) }),
       whereViewsCameFrom: traffic.connected ? traffic.traffic.map((t) => ({ from: t.from, views: t.views })) : null,
       searchTerms: terms.connected ? terms.terms.slice(0, ROWS).map((t) => ({ term: t.term, views: t.views })) : null,
@@ -141,7 +145,7 @@ export function createCoachLookups(deps: {
     return {
       followed: channels.filter((c) => !c.isMine).length, channels: channels.map((c) => {
         const { newest: _, mostViewed, ...numbers } = summary(by.get(c.id) ?? []);
-        return { id: c.id, title: c.title, handle: c.handle, isTheOwners: c.isMine, subscribers: c.subscribers, views: c.views, videos: c.videoCount, ...numbers, mostViewed: mostViewed[0]?.title ?? null };
+        return { id: c.id, title: c.title, handle: c.handle, isTheOwners: c.isMine, subscribers: c.subscribers, views: c.views, videos: c.videoCount, ...numbers, mostViewedTitle: mostViewed[0]?.title ?? null };
       }),
     };
   }
@@ -166,9 +170,9 @@ export function createCoachLookups(deps: {
   async function calendar() {
     const [{ drafts }, list] = await Promise.all([deps.drafts.list(), deps.optimize.list()]);
     return {
-      planned: drafts.map((d) => ({ title: d.title, idea: d.idea, plannedFor: d.plannedAt })),
-      scheduledOnYouTube: list.videos.filter((v) => v.publishAt && v.visibility === 'scheduled').map((v) => ({ id: v.id, title: v.title, goesOut: v.publishAt })),
-      publishedInLast30Days: list.videos.filter((v) => v.visibility === 'public' && v.publishedAt >= since(30)).map((v) => ({ id: v.id, title: v.title, type: v.type, published: v.publishedAt })), note: list.missing,
+      planned: drafts.map((d) => ({ title: d.title, idea: d.idea, plannedFor: at(d.plannedAt) })),
+      scheduledOnYouTube: list.videos.filter((v) => v.publishAt && v.visibility === 'scheduled').map((v) => ({ id: v.id, title: v.title, goesOut: at(v.publishAt) })),
+      publishedInLast30Days: list.videos.filter((v) => v.visibility === 'public' && v.publishedAt >= since(30)).map((v) => ({ id: v.id, title: v.title, type: v.type, published: at(v.publishedAt) })), timezone: TIMEZONE, note: list.missing,
     };
   }
 
@@ -227,8 +231,8 @@ export function createCoachLookups(deps: {
   return {
     names: Object.keys(all), forAi: Object.entries(all).map(([name, l]) => `${name}: ${l.what}`),
     title: (w: Wish) => all[w.name].title(w), page: (w: Wish) => all[w.name].page, isMine: (w: Wish) => all[w.name].mine === true,
-    /** Costs a YouTube search now. */
-    costs: async (w: Wish) => Boolean(all[w.name].free) && !wrong(w) && !await all[w.name].free!(w),
+    /** Costs a YouTube search now, or may. */
+    costs: async (w: Wish) => Boolean(all[w.name].free) && !wrong(w) && !await all[w.name].free!(w).catch(() => false),
     run,
   };
 }

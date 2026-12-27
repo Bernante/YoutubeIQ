@@ -59,12 +59,12 @@ function Conversation({ id }: { id?: number }) {
   return (
     <section className={'coach-main' + (id ? '' : ' coach-main--new')} aria-label="Chat">
       {id && !chat && !error && <span className="skeleton drawer-skeleton" aria-label="Loading" />}
-      {turns.map((t, i) => (
+      {turns.length > 0 && <div className="coach-turns" role="log" aria-label="Questions and answers">{turns.map((t, i) => (
         <div key={t.id} ref={i === turns.length - 1 ? lastTurn : undefined}>
           <TurnView turn={t} last={i === turns.length - 1} busy={busy} lost={lost}
             onAgain={() => void send(path + '/again', {})} onSearch={(allowed) => void send(path + '/searches', { allowed }).then(quotaChanged)} />
         </div>
-      ))}
+      ))}</div>}
       {!id && <h2 className="coach-start">Where should we start?</h2>}
       {error && <p className="notice notice--error" role="alert">{error}</p>}
       {(!id || chat) && <Box isNew={!id} blocked={last?.state === 'asks'} busy={busy} onAsk={ask} onStop={open || last?.state === 'asks' ? () => void send(path + '/stop', {}) : null} />}
@@ -137,7 +137,6 @@ function Box({ isNew, blocked, busy, onAsk, onStop }: { isNew: boolean; blocked:
     field.current?.focus();
   }
   const keys = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && word) { e.preventDefault(); setWord(null); }
     const first = word && field.current!.form!.querySelector<HTMLButtonElement>('.coach-options li button');
     if (e.key === 'ArrowDown' && first) { e.preventDefault(); first.focus(); }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (first) first.click(); else send(); }
@@ -149,7 +148,7 @@ function Box({ isNew, blocked, busy, onAsk, onStop }: { isNew: boolean; blocked:
   }
   return (
     <div className="coach-foot">
-      <form className="coach-box" onSubmit={send} aria-label="Ask the coach">
+      <form className="coach-box" onSubmit={send} onKeyDown={(e) => { if (e.key === 'Escape' && word) { setWord(null); field.current?.focus(); } }} aria-label="Ask the coach">
         {word && <Options q={word.q} onPick={pick} onClose={() => setWord(null)} />}
         {picks.length > 0 && <p className="coach-picks">{picks.map((p) => <button key={p.id} type="button" className="chip" aria-label={`Remove ${p.title}`} onClick={() => setPicks((had) => had.filter((x) => x.id !== p.id))}>@{p.title} <X size={14} aria-hidden /></button>)}</p>}
         <textarea ref={field} rows={2} maxLength={MAX_ASK} value={text} aria-label="Your question" placeholder="Ask about your channel. Type @ to pick a video or channel." onKeyDown={keys}
@@ -165,7 +164,7 @@ function Box({ isNew, blocked, busy, onAsk, onStop }: { isNew: boolean; blocked:
       </form>
       {blocked && <p className="hint">Say above whether it may search, or stop it.</p>}
       {isNew && <ul className="coach-starters">{STARTERS.map((s) => <li key={s.name}><button disabled={busy} onClick={() => begin(s)}><s.icon size={16} aria-hidden /><strong>{s.name}</strong><span>{s.text}</span></button></li>)}</ul>}
-      {isNew && <p className="hint">{MODE_TEXT[mode].hint} The answer comes from Claude on your laptop and what youtubeIQ looks up. It changes nothing on YouTube, and asks before it spends a search.</p>}
+      {isNew && <p className="hint">{MODE_TEXT[mode].hint} The answer comes from the AI, normally Claude on your laptop, and what youtubeIQ looks up. It changes nothing on YouTube, and asks before it spends a search.</p>}
     </div>
   );
 }
