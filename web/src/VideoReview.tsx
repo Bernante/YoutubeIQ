@@ -13,7 +13,7 @@ const AREA: Record<Area, string> = { hook: 'Hook', pacing: 'Pacing', editing: 'E
 const PART: Record<Part, string> = { hook: 'Hook', sound: 'Sound', title: 'Title', look: 'Look' };
 
 /** Which of my videos: `id` on YouTube, or of a draft. */
-type Subject = { of: 'video' | 'draft'; id: string; title: string; /** Public on YouTube. */ published: boolean; /** A thumbnail YouTube doesn't have yet. */ thumbnail: string | null };
+type Subject = { of: 'video' | 'draft'; id: string; title: string; description: string; /** Public on YouTube. */ published: boolean; /** A thumbnail YouTube doesn't have yet. */ thumbnail: string | null };
 
 /** The AI's review of one of my videos, published or planned: scores, and what to fix at which second. `hidden`: another tab is open, a question goes on. */
 export function VideoReview({ subject, hidden, phrase, onPhrase, file, onFile }: {
@@ -30,19 +30,21 @@ export function VideoReview({ subject, hidden, phrase, onPhrase, file, onFile }:
 
   const send = async (name: string, picture: string) => (await api<{ id: number }>('POST', '/api/ai/chat-files', { name, size: Math.round(picture.length * 0.75), kind: 'picture', data: picture })).id;
   async function ask() {
+    const { signal } = leave.current;
     setFailed(null);
     try {
       let measured: object | undefined;
       if (file) {
         setLooking(0);
-        const { sheets, ...look } = await lookAt(file, setLooking, leave.current.signal), sent: object[] = [];
+        const { sheets, ...look } = await lookAt(file, setLooking, signal), sent: object[] = [];
         for (const { picture, times } of sheets) sent.push({ file: await send('Frames', picture), times });
         measured = { ...look, sheets: sent, ...(subject.thumbnail ? { thumbnail: await send('Thumbnail', await smaller(subject.thumbnail)) } : {}) };
       }
       setLooking(null);
-      await ai.ask({ title: subject.title.trim(), phrase: published ? undefined : phrase.trim(), said: of === 'draft' ? said.trim() : undefined, file: measured });
+      if (signal.aborted) return; // the video was closed meanwhile
+      await ai.ask({ title: subject.title.trim(), description: subject.description.trim(), phrase: published ? undefined : phrase.trim(), said: of === 'draft' ? said.trim() : undefined, file: measured });
     } catch (err) {
-      if (!leave.current.signal.aborted) setFailed((err as Error).message);
+      if (!signal.aborted) setFailed((err as Error).message);
     } finally { setLooking(null); }
   }
   async function readSaid(chosen: File | undefined) {
@@ -66,7 +68,7 @@ export function VideoReview({ subject, hidden, phrase, onPhrase, file, onFile }:
         </label>
         {file && <span className="review-file">{file.name}</span>}
       </div>
-      <p className="hint">The file stays on your computer. Only small pictures of 36 moments, when the picture changes and how loud the sound is{of === 'draft' ? ', and the text below' : ''} are sent, and only to your own laptop's AI.</p>
+      <p className="hint">The file stays on your computer. Only small pictures of 36 moments, when the picture changes and how loud the sound is{of === 'draft' ? ', and the text below' : ''} are sent, to the AI on your own laptop. The pictures wait in youtubeIQ's database for it and are deleted after a day.</p>
       {of === 'draft' && (
         <>
           <label className="field">What is said in it (optional)
@@ -114,7 +116,7 @@ function Shown({ answer: a, madeAt, videoId }: { answer: ReviewAnswer; madeAt: s
       {a.notice && <p className="notice">{a.notice}</p>}
       <ul className="review-areas" aria-label="Scores">
         {a.areas.map((x) => (
-          <li key={x.area}><span>{AREA[x.area]}</span><meter min={0} max={x.of} value={x.points ?? 0} aria-label={AREA[x.area]} /><strong>{x.points === null ? '–' : `${x.points} of ${x.of}`}</strong><small>{x.why}</small></li>
+          <li key={x.area}><span>{AREA[x.area]}</span>{x.points === null ? <i aria-hidden /> : <meter min={0} max={x.of} value={x.points} aria-label={AREA[x.area]} />}<strong>{x.points === null ? '–' : `${x.points} of ${x.of}`}</strong><small>{x.why}</small></li>
         ))}
       </ul>
       {a.before && a.before.parts.length > 0 && (
@@ -128,7 +130,7 @@ function Shown({ answer: a, madeAt, videoId }: { answer: ReviewAnswer; madeAt: s
         </>
       )}
       <h4>What to fix, and where</h4>
-      {a.findings.length > 0 ? <Timeline answer={a} onPick={show} /> : <p className="notice">The review found no place that needs a fix.</p>}
+      {a.findings.length > 0 ? <Timeline answer={a} onPick={show} /> : <p className="notice">The review named no place that stands up to our check of its numbers. Review it again.</p>}
       <ol className="review-findings" ref={list}>
         {a.findings.map((f, i) => (
           <li key={i} tabIndex={-1}>
@@ -187,7 +189,7 @@ function Timeline({ answer: { curve, findings, seconds }, onPick }: { answer: Re
 
 /** Where the number of a finding stands: at its start, or beside the one before when they would cover each other. */
 function spread(findings: Finding[], i: number, x: (s: number) => number): number {
-  const GAP = 24, last = W - PAD.r - 11;
+  const GAP = 32, last = W - PAD.r - 11;
   let place = 0;
   for (let n = 0; n <= i; n++) place = Math.max(x(findings[n].from) , n ? place + GAP : 0);
   return Math.min(place, last - (findings.length - 1 - i) * GAP);

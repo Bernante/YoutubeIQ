@@ -26,6 +26,9 @@ export function frameTimes(seconds: number): number[][] {
   return Array.from({ length: SHEETS }, (_, i) => all.slice(i * SHEET_FRAMES, (i + 1) * SHEET_FRAMES)).map((times) => (seconds < 10 ? times : times.map(tenth)));
 }
 
+/** The time that stands on a frame: 0:01.95. */
+export const stamp = (time: number) => at(time) + String((Math.round(time * 100) % 100) / 100).slice(1);
+
 export function lookTimes(seconds: number): { every: number; times: number[] } {
   const every = Math.max(STEP, tenth(seconds / LOOKS + 0.049)); // rounded up
   return { every, times: Array.from({ length: Math.min(LOOKS, Math.ceil(seconds / every)) }, (_, i) => tenth(i * every)) };
@@ -63,7 +66,8 @@ async function readSound(file: File): Promise<Sound | undefined> {
   if (file.size > MAX_SOUND_BYTES) return undefined;
   try {
     const sound = await new OfflineAudioContext(1, 1, SOUND_RATE).decodeAudioData(await file.arrayBuffer());
-    return soundOf(sound.getChannelData(0), sound.sampleRate);
+    const channels = Array.from({ length: sound.numberOfChannels }, (_, i) => sound.getChannelData(i)), energy = (c: Float32Array) => c.reduce((sum, x) => sum + x * x, 0);
+    return soundOf(channels.reduce((best, c) => (energy(c) > energy(best) ? c : best)), sound.sampleRate); // one side may be silent
   } catch { return undefined; } // no sound in it, or one this browser can't read
 }
 
@@ -110,11 +114,12 @@ export async function lookAt(file: File, onProgress: (done: number) => void, sig
       } else {
         const { c } = drawn[sheet], x = (i % columns) * width, y = Math.floor(i / columns) * height;
         c.drawImage(video, x, y, width, height);
-        label(c, `${at(time)}${time % 1 ? '.' + String(tenth(time)).split('.')[1] : ''}`, x, y);
+        label(c, stamp(time), x, y);
       }
       onProgress((n + 1) / (all.length + 1));
     }
     const sound = await readSound(file);
+    if (signal.aborted) throw new VideoFileError('Stopped.');
     onProgress(1);
     return { seconds: tenth(seconds), sheets: drawn.map((d) => ({ picture: jpeg(d.el), times: d.times })), changes: changesIn(copies, every), ...(sound ? { sound } : {}) };
   } finally {

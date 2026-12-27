@@ -815,7 +815,7 @@ Each draft is 1 to 3 short sentences, in the language the comment is written in:
    * for one that isn't out yet.
    */
   async function videoReview(body: Body, askedBy: string | null) {
-    const phrase = text(body, 'phrase', 100), typed = text(body, 'title', MAX_DRAFT), said = text(body, 'said', MAX_SAID_GIVEN);
+    const phrase = text(body, 'phrase', 100), typed = text(body, 'title', MAX_DRAFT), described = text(body, 'description', 5000), said = text(body, 'said', MAX_SAID_GIVEN);
     if ((body.draft == null) === (body.video == null)) throw new InputError('Give a video or a draft.');
     if (body.draft != null && !Number.isSafeInteger(body.draft)) throw new InputError('draft must be the ID of a draft');
     const draft = body.draft == null ? undefined : await deps.drafts.read(body.draft as number), video = await myVideoOf(body), file = await measured(body);
@@ -838,7 +838,7 @@ Each draft is 1 to 3 short sentences, in the language the comment is written in:
     const files = [...(file?.sheets ?? []).map((s) => s.file), ...(file?.thumbnail ? [file.thumbnail] : [])], pictures: string[] = [];
     /** The number of a picture at YouTube, as the AI counts them: after my own. */
     const shown = (url: string | null | undefined) => (url && isYouTubePicture(url) ? { picture: files.length + pictures.push(url) } : undefined);
-    const about = { title, description: ((video ?? draft)!.description).slice(0, 2000) };
+    const about = { title, description: (described ?? (video ?? draft)!.description).slice(0, 2000) };
     const data: ReviewData = {
       video: video && { id: video.id, ...about, language: video.language ?? undefined }, draft: draft && { id: String(draft.id), ...about },
       type, seconds: Math.round(seconds), published, views: video?.views,
@@ -848,7 +848,7 @@ Each draft is 1 to 3 short sentences, in the language the comment is written in:
       similar: others?.similar.length ? others.similar.map((v, i) => ({ n: i + 1, title: v.title, timesUsualViews: v.outlierScore, seconds: v.durationSec, ...shown(v.thumbnail) })) : undefined,
     };
     const job = await ai.add('video-review', { instructions: reviewRules(data), data, schema: reviewSchema(data), files, pictures, ...marked }, askedBy);
-    const notices = [captions.notice, curve.notice, others?.notice, cut && 'What is said is long: the review got only its beginning.'];
+    const notices = [captions.notice, curve.notice, others?.notice, file && !file.sound && 'The sound of this file could not be measured, so it was not looked at: it has none, it is over 500 MB, or this browser can\'t read it.', cut && 'What is said is long: the review got only its beginning.'];
     return { ...job, notice: notices.filter(Boolean).join(' ') || null };
   }
 

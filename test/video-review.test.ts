@@ -126,11 +126,11 @@ test('what the AI made up is left out: places after the end, and sentences with 
 test('a draft is reviewed before it is out: hook, sound, title and look, next to videos on the subject that did well', async (t) => {
   const { done, draft, file, earlier, searches, picture, h } = await app(t);
   const id = await draft(), look = (now: string, good = false) => ({ good, now, fix: 'Change it.' });
-  const { data, asked, answer, added } = await done({ draft: id, phrase: 'hermes agent', title: 'My Hermes server', said: SRT, file: await file({ thumbnail: await picture('thumbnail') }) }, {
+  const { data, asked, answer, added } = await done({ draft: id, phrase: 'hermes agent', title: 'My Hermes server', description: 'Not saved yet.', said: SRT, file: await file({ thumbnail: await picture('thumbnail') }) }, {
     ...SAID, areas: { hook: rate(10), pacing: rate(10), editing: rate(10), value: rate(12) }, findings: [finding(12, 15, 'Quiet.')],
     before: { hook: look('Slow.'), sound: look('Starts at 1.5 seconds.', true), title: look(`Less bold than "${TRICK}".`), look: look('Dark. It has 77 words.') },
   });
-  assert.deepEqual([data.draft, data.published, data.views, data.retention], [{ id: String(id), title: 'My Hermes server', description: 'A test.' }, false, undefined, undefined]);
+  assert.deepEqual([data.draft, data.published, data.views, data.retention], [{ id: String(id), title: 'My Hermes server', description: 'Not saved yet.' }, false, undefined, undefined]);
   assert.deepEqual(data.lines.map((l: { at: number }) => l.at), [0, 20]);
   assert.deepEqual(data.similar.map((v: object) => v), [{ n: 1, title: TRICK, timesUsualViews: 40, seconds: 50, picture: 4 }, { n: 2, title: 'Baking bread', timesUsualViews: 30, seconds: 50, picture: 5 }]);
   assert.deepEqual([data.thumbnail, asked.pictures!.length, asked.more!.length], [{ picture: 3 }, 3, 2]);
@@ -157,12 +157,14 @@ test('a video that is not out yet is compared too, but its title never becomes a
   const added = await h.send('POST', '/api/ai/video-review', { video: HIDDEN });
   assert.match(added.body.notice, /No video on this subject|only from the channels you follow/);
   assert.equal((await h.app.store.get<{ private: number }>('SELECT private FROM ai_jobs'))!.private, 1);
+  assert.match(JSON.parse((await h.app.store.get<{ input: string }>('SELECT input FROM ai_jobs'))!.input).instructions, /not public yet: .* another file means uploading it again/);
   assert.equal(searches(), 0);
   await h.app.store.run('DELETE FROM ai_jobs');
   // Without words, only what was measured and seen counts.
   const plain = await h.send('POST', '/api/ai/video-review', { draft: await draft(), file: await file({ sound: undefined }) });
   const asked = JSON.parse((await h.app.store.get<{ input: string }>('SELECT input FROM ai_jobs'))!.input);
   assert.equal(plain.status, 202);
+  assert.match(plain.body.notice, /sound of this file could not be measured/);
   assert.deepEqual([asked.data.compare, asked.schema.properties.openers.maxItems, asked.data.lines, asked.data.sound], [['hook', 'title', 'look'], 0, undefined, undefined]);
   assert.equal(asked.data.similar, undefined);
   assert.doesNotMatch(asked.instructions, /similar/, 'no comparing with videos the AI was not given');

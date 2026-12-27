@@ -1404,4 +1404,4 @@ button.best-cell { cursor: pointer; }
 .review-mark text { fill: var(--ink); font: 700 12px Inter, sans-serif; }
 .review-mark.is-first circle { fill: var(--accent-2); stroke: var(--accent-2); }
 .review-mark.is-first text { fill: var(--ground); }
-@media (max-width: 480px) { .review-mark circle { r: 15px; } .review-mark text { font-size: 16px; } }
+@media (max-width: 480px) { .review-mark circle { r: 15px; } .review-mark text { font-size: 16px; } .review-answer .chart-axis { font-size: 16px; } }

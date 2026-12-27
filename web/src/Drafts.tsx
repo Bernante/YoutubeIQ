@@ -245,7 +245,7 @@ function DraftEditor({ draft, list, signal, onState, onGone }: Inside & { draft:
           </>
         )}
         {tab === 'Chapters' && <Chapters description={text.description} list={lists.chapters} onEdit={() => setTab('Description')} />}
-        {mayAsk && saved && <VideoReview key={saved.id} subject={{ of: 'draft', id: String(saved.id), title: text.title, published: false, thumbnail: picture === 'removed' ? null : picture?.url ?? pictureOf(saved) }} hidden={tab !== 'Review'} phrase={phrase} onPhrase={setPhrase} file={file} onFile={setFile} />}
+        {mayAsk && saved && <VideoReview key={saved.id} subject={{ of: 'draft', id: String(saved.id), title: text.title, description: text.description, published: false, thumbnail: picture === 'removed' ? null : picture?.url ?? pictureOf(saved) }} hidden={tab !== 'Review'} phrase={phrase} onPhrase={setPhrase} file={file} onFile={setFile} />}
         {tab === 'Review' && !saved && <><p className="notice">Save the draft first, so its review has a place.</p><div className="drawer-row"><button className="btn btn--ghost" disabled={busy} onClick={() => work(async () => { await save(); setNote('Draft saved.'); })}>Save draft</button></div></>}
         {tab === 'Time and file' && (
           <>

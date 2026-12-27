@@ -118,9 +118,9 @@ const PART = (others: boolean): Record<Part, string> => ({
 
 /** What the AI is told. The data only says which parts there are: none of its text goes in here. */
 export function reviewRules(data: ReviewData): string {
-  const { published, areas, compare, retention, frames, similar } = data;
+  const { video, published, areas, compare, retention, frames, similar } = data;
   return [
-    `You review a YouTube video for its owner, who wants to know what to fix. "type" says if it is a long video or a Short, and "seconds" how long it is. ${published ? 'It is published, so its file can\'t be replaced any more: a fix is something to cut out or blur in YouTube Studio\'s editor, to change in its title, thumbnail or description, or to do in the next video. Say which. A cut there can\'t be undone, so advise one only for a part the video is clearly better without.' : 'It is not published yet, so everything can still be changed.'}`,
+    `You review a YouTube video for its owner, who wants to know what to fix. "type" says if it is a long video or a Short, and "seconds" how long it is. ${video && !published ? 'It is on YouTube but not public yet: its title, thumbnail and description can still be changed, but another file means uploading it again before it goes out.' : published ? 'It is published, so its file can\'t be replaced any more: a fix is something to cut out or blur in YouTube Studio\'s editor, to change in its title, thumbnail or description, or to do in the next video. Say which. A cut there can\'t be undone, so advise one only for a part the video is clearly better without.' : 'It is not published yet, so everything can still be changed.'}`,
     'What you have:',
     data.lines && '- "lines" is what is said, "at" is the second when each line starts. A machine may have heard some words wrong: that is no mistake of the video.',
     data.words && '- "words" is what is said, without times. Give a time only for what you can place by the frames, or at the very start or end.',
@@ -136,7 +136,7 @@ export function reviewRules(data: ReviewData): string {
     (data.lines || data.words) && '"openers" are up to 3 other first sentences for this video, in the language that is spoken in it. Each must be true to what is said in it: no fact, number, result or feeling that it doesn\'t say.',
     compare.length > 0 && `"before" is a check before it goes out. For each part, "now" says how this video stands, "good" is true when nothing must change, and "fix" is what to change, empty when nothing.${similar ? ' Name another video by its title in quotation marks.' : ''}\n${compare.map((p) => `- ${p}: ${PART(Boolean(similar))[p]}`).join('\n')}`,
     'Numbers: write times as 0:07. Any other number only when it stands in the data, as it stands there: no calculating, no percentages of your own, no expected views, and no rules of thumb with numbers. Say nothing about what you can\'t see or read in the data. When the video is good, say so: never make up a fault.',
-    'Be specific and honest, in plain words, in English. Speak to the owner as "you". No Markdown, no emoji.',
+    'Be specific and honest, in plain words, in English. Speak to the owner as "you", who doesn\'t see this data: never write the names of its fields, such as "lines". No Markdown, no emoji.',
   ].filter(Boolean).join('\n');
 }
 

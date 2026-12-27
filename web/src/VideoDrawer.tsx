@@ -213,7 +213,7 @@ function Editor({ video, onTitle, onState }: { video: OpenVideo; onTitle: (title
             <DescriptionHelp id={video.id} hidden={tab !== 'Description'} draft={draft} canEdit={canEdit} phrase={phrase} onPhrase={setPhrase} onPick={(description) => change({ description })} />
             <TagHelp id={video.id} hidden={tab !== 'Tags'} draft={draft} canEdit={canEdit} phrase={phrase} onPhrase={setPhrase} onPick={(tags) => change({ tags })} />
             <ChapterHelp id={video.id} hidden={tab !== 'Chapters'} draft={draft} canEdit={canEdit} durationSec={video.durationSec} onPick={(description) => change({ description })} />
-            <VideoReview subject={{ of: 'video', id: video.id, title: draft.title, published: video.visibility === 'public', thumbnail: draft.picture?.url ?? null }} hidden={tab !== 'Review'} phrase={phrase} onPhrase={setPhrase} file={file} onFile={setFile} />
+            <VideoReview subject={{ of: 'video', id: video.id, title: draft.title, description: draft.description, published: video.visibility === 'public', thumbnail: draft.picture?.url ?? null }} hidden={tab !== 'Review'} phrase={phrase} onPhrase={setPhrase} file={file} onFile={setFile} />
           </>
         )}
         {tab === 'History' && <History id={video.id} canEdit={canEdit} onPutBack={(back) => { change(back); setTab('picture' in back ? 'Thumbnail' : 'Title'); }} />}

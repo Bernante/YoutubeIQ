@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changesIn, frameTimes, layout, lookTimes, soundOf } from '../web/src/video-file.ts';
+import { changesIn, frameTimes, layout, lookTimes, soundOf, stamp } from '../web/src/video-file.ts';
 
 test('the first sheet of frames is the opening, the others go evenly to the end', () => {
   const [opening, ...rest] = frameTimes(60);
@@ -9,6 +9,10 @@ test('the first sheet of frames is the opening, the others go evenly to the end'
   assert.ok(rest.flat().every((x, i, all) => !i || x > all[i - 1]));
   assert.ok(frameTimes(3).flat().every((x) => x < 3), 'none lies after the end of a very short video');
   assert.equal(frameTimes(3).flat().length, new Set(frameTimes(3).flat()).size);
+});
+
+test('the time on a frame is the one the AI gets', () => {
+  assert.deepEqual([0, 1.95, 2.03, 2.5, 59.9, 75].map(stamp), ['0:00', '0:01.95', '0:02.03', '0:02.5', '0:59.9', '1:15']);
 });
 
 test('the picture is looked at twice a second, in a long video at most 240 times', () => {
