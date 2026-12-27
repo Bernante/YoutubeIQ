@@ -12,7 +12,7 @@ export type OtherPage = (typeof PAGES)[number];
 /** An idea to fill a form with. */
 export type StartIdea = { idea: string; type: VideoType; phrase: string };
 
-export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; chat?: number; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string; kept?: 'saved' | 'templates'; remix?: string; script?: number; blueprint?: number; start?: StartIdea };
+export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; chat?: number; project?: number; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string; kept?: 'saved' | 'templates'; remix?: string; script?: number; blueprint?: number; start?: StartIdea };
 
 const MAX_START = 1_000; // characters of an idea in a link
 const OLD: Record<string, Tab> = { outliers: 'videos', keywords: 'keywords' };
@@ -63,6 +63,9 @@ export const scriptLink = (id: number) => '#/script-writer?script=' + id;
 /** One chat with the coach. */
 export const chatLink = (id: number) => '#/chat?id=' + id;
 
+/** A new chat, in a project or in none. */
+export const newChatLink = (project?: number) => '#/chat' + (project ? '?project=' + project : '');
+
 /** Create with one blueprint open. */
 export const blueprintLink = (id: number) => '#/create?blueprint=' + id;
 
@@ -107,6 +110,8 @@ export function parseRoute(hash: string): { route: Route; redirect?: string } {
   if (page === 'script-writer' && tab === undefined && /^\d{1,15}$/.test(script)) return { route: { page, script: Number(script) } };
   const chat = params.get('id') ?? '';
   if (page === 'chat' && tab === undefined && /^\d{1,15}$/.test(chat)) return { route: { page, chat: Number(chat) } };
+  const project = params.get('project') ?? '';
+  if (page === 'chat' && tab === undefined && /^\d{1,15}$/.test(project)) return { route: { page, project: Number(project) } };
   const blueprint = params.get('blueprint') ?? '';
   if (page === 'create' && tab === undefined && /^\d{1,15}$/.test(blueprint)) return { route: { page, blueprint: Number(blueprint) } };
   const idea = params.get('idea')?.trim().slice(0, MAX_START);

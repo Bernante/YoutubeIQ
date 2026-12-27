@@ -3,7 +3,10 @@ import type { AiJobs, JobView } from './ai-jobs.ts';
 import { line, list, object, text } from './ai-tools.ts';
 import type { Analytics } from './analytics.ts';
 import { InputError, type Channels } from './channels.ts';
+import type { ChatFile, CoachFiles } from './coach-files.ts';
 import { day, type CoachLookups, type Wish } from './coach-lookups.ts';
+import type { CoachShelf } from './coach-shelf.ts';
+import type { CoachSkills } from './coach-skills.ts';
 import { checked, coachRules, LIMITS, MAX_ASK, MAX_PICKS, MODES, type Answer, type Mode, type Part } from './coach-rules.ts';
 import type { Optimize } from './optimize.ts';
 import type { Searches } from './searches.ts';
@@ -11,7 +14,6 @@ import { FORGOTTEN, type Queries, type Store } from './store.ts';
 import type { Tracker } from './tracker.ts';
 import { NoAccessError } from './youtube.ts';
 
-const SHOWN = 30, MAX_SHOWN = 10_000;
 const TITLE = 80, EARLIER = 6; // characters of a chat's name; earlier questions the AI gets
 const BUSY_MS = 2 * 60_000; // longer than a request may take on Vercel: whoever worked on it is gone
 const FOUND = 8; // of each kind, in the list behind @
@@ -23,12 +25,14 @@ export type PickOption = Pick & { title: string; detail: string };
 export type TurnState = 'thinking' | 'asks' | 'done' | 'failed' | 'stopped' | 'gone';
 /** `used`: what was looked up, in the order the answer numbers it. `wants`: searches it asks for. `job`: the question the AI has now, while it thinks. */
 export type Turn = {
-  id: number; question: string; mode: Mode; picks: Pick[]; state: TurnState; askedAt: string; answer: Answer | null; error: string | null;
-  used: { n: number; title: string; page: string; ok: boolean }[]; wants: string[]; searchesLeft: number | null; job: JobView | null;
+  id: number; question: string; mode: Mode; picks: Pick[]; files: ChatFile[]; state: TurnState; askedAt: string; answer: Answer | null; error: string | null;
+  used: { n: number; title: string; /** Empty for a file. */ page: string; ok: boolean }[]; wants: string[]; searchesLeft: number | null; job: JobView | null;
 };
-export type ChatRow = { id: number; title: string; usedAt: string };
-export type Chat = ChatRow & { turns: Turn[] };
+export type ChatRow = { id: number; title: string; usedAt: string; /** null: in no project. */ projectId: number | null; shared: boolean };
+/** `share`: its public link; `newer`: how many questions were asked after it was made. `privateAnswers`: those with my Analytics in them. */
+export type Chat = Omit<ChatRow, 'shared'> & { turns: Turn[]; share: { token: string; at: string; private: boolean; newer: number } | null; privateAnswers: number };
 
+/** What was looked up. A file has the name "file" and no data here: that stays in one place, and goes after 30 days. */
 type Lookup = { wish: Wish; title: string; ok: boolean; data: unknown };
 type Row = {
   id: number; chat_id: number; question: string; mode: Mode; picks: string; state: TurnState; job_id: number | null; round: number; lookups: string; wants: string;
@@ -40,8 +44,8 @@ const CONNECT = 'This answer holds your YouTube Analytics. Connect your channel 
 const REFUSED = { notAvailable: 'The owner did not allow this YouTube search. Answer without it.' };
 
 /** Chats about my channel. Claude has no access to anything: it names lookups, our server makes them and asks again, a limited number of times. */
-export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLookups; analytics: Analytics; channels: Channels; optimize: Optimize; tracker: Tracker; searches: Searches; now: () => Date }) {
-  const { store, ai, lookups } = deps;
+export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLookups; analytics: Analytics; channels: Channels; optimize: Optimize; tracker: Tracker; searches: Searches; files: CoachFiles; skills: CoachSkills; shelf: CoachShelf; now: () => Date }) {
+  const { store, ai, lookups, files, shelf } = deps;
   const iso = () => deps.now().toISOString();
 
   /** Turns of my chats; `hidden`: they hold my Analytics, and this account has no connection now. */
@@ -66,26 +70,35 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
 
   const lookUp = (wishes: Wish[]): Promise<Lookup[]> => Promise.all(wishes.map(async (wish) => ({ wish, ...await lookups.run(wish) })));
 
+  const isFile = (w: Wish) => w.name === 'file';
+  const isMine = (w: Wish) => !isFile(w) && lookups.isMine(w);
+  /** Everything that was looked up, with what is in my files now. */
+  async function withFiles(had: Lookup[]) {
+    const { files: found, pictures } = await files.read(had.flatMap((l) => (isFile(l.wish) ? Number(l.wish.id) : [])));
+    return { full: had.map((l) => (isFile(l.wish) ? { ...l, ...found.get(Number(l.wish.id))! } : l)), pictures };
+  }
+
   /** Asks the AI with all that was looked up so far. In the last round it must answer. */
   async function ask(turn: Row, stamp: string, had: Lookup[], round: number) {
     const all = await turnsOf(turn.chat_id), { rounds, lookups: most, model } = LIMITS[turn.mode], may = round < rounds;
     const earlier = all.filter((t) => t.id < turn.id && t.state === 'done' && !t.hidden).slice(-EARLIER);
-    const isPrivate = turn.private === 1 || (had.some((l) => lookups.isMine(l.wish)) || earlier.some((t) => t.private === 1)) && (await deps.analytics.connection()).connected;
+    const isPrivate = turn.private === 1 || (had.some((l) => isMine(l.wish)) || earlier.some((t) => t.private === 1)) && (await deps.analytics.connection()).connected;
     if (!await put(turn.id, stamp, { lookups: JSON.stringify(had), wants: '[]', round, private: isPrivate ? 1 : 0, job_id: null }, true)) return;
     await forgetJob(turn.job_id);
     const shown = await deps.channels.shown(), parts = list(object({ kind: { type: 'string', enum: ['heading', 'text', 'point'] }, text: line(1_500), from: list({ type: 'integer' }, 0, 20) }), 0, 40);
+    const { full, pictures } = await withFiles(had), skills = await deps.skills.active();
     let ours = true;
     const job = await ai.add('coach', {
       instructions: coachRules({ lookups: may ? lookups.forAi : [], most }), model,
       data: {
         question: turn.question, today: day(iso()), channel: shown && { id: shown.id, title: shown.title }, picked: JSON.parse(turn.picks), ...(may ? { roundsLeft: rounds - round } : {}),
-        earlier: earlier.map((t) => ({ question: t.question, answer: plain(t) })), lookups: had.map((l, i) => ({ n: i + 1, what: l.title, data: l.data })),
+        earlier: earlier.map((t) => ({ question: t.question, answer: plain(t) })), lookups: full.map((l, i) => ({ n: i + 1, what: l.title, data: l.data })), ...(skills.length ? { skills } : {}),
       },
       schema: object(may ? {
         lookups: list(object({ name: { type: 'string', enum: lookups.names }, id: { type: 'string', maxLength: 40 }, phrase: { type: 'string', maxLength: 100 }, days: { type: 'integer' }, type: { type: 'string', enum: ['long', 'short', 'any'] } }), 0, most),
         parts,
       } : { parts }),
-      ...(isPrivate ? { private: true as const } : {}),
+      ...(isPrivate ? { private: true as const } : {}), ...(had.some((l) => isFile(l.wish)) ? { files: pictures } : {}),
     }, turn.asked_by, async (id) => { ours = await put(turn.id, stamp, { job_id: id }); });
     if (!ours) await ai.cancel(job.id);
   }
@@ -103,12 +116,19 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     if (wishes.length && turn.round < rounds) {
       const costs = await Promise.all(wishes.map(lookups.costs)), found = [...had, ...await lookUp(wishes.filter((_, i) => !costs[i]))], paid = wishes.filter((_, i) => costs[i]);
       if (!paid.length) return ask(turn, stamp, found, turn.round + 1);
-      return void await put(turn.id, stamp, { state: 'asks', lookups: JSON.stringify(found), wants: JSON.stringify(paid), private: turn.private || (found.some((l) => lookups.isMine(l.wish)) && (await deps.analytics.connection()).connected) ? 1 : 0 });
+      return void await put(turn.id, stamp, { state: 'asks', lookups: JSON.stringify(found), wants: JSON.stringify(paid), private: turn.private || (found.some((l) => isMine(l.wish)) && (await deps.analytics.connection()).connected) ? 1 : 0 });
     }
     if (answer.lookups?.length && !answer.parts.length && turn.round < rounds) return ask(turn, stamp, had, rounds); // it only wants what it has: now it must answer
     const all = await turnsOf(turn.chat_id), before = all.filter((t) => t.id <= turn.id && !t.hidden);
-    const said = [before.map((t) => [t.question, (JSON.parse(t.picks) as Pick[]).map((p) => p.title), t.id < turn.id && t.answer ? plain(t) : '']), day(iso())];
-    await put(turn.id, stamp, { state: 'done', answer: JSON.stringify(checked(answer.parts, had.map((l) => [l.title, l.data]), said)) });
+    const said = [before.map((t) => [t.question, (JSON.parse(t.picks) as Pick[]).map((p) => p.title), t.id < turn.id && t.answer ? plain(t) : '']), day(iso()), (await deps.skills.active()).map((s) => s.instructions)];
+    const { full } = await withFiles(had), seen = full.flatMap((l, i) => (isFile(l.wish) && l.ok && 'picture' in (l.data as object) ? i + 1 : []));
+    await finish(turn, stamp, { state: 'done', answer: JSON.stringify(checked(answer.parts, full.map((l) => [l.title, l.data]), said, seen)) });
+  }
+
+  /** The end of a turn. A question with the text of my files in it goes now: they are kept in one place only. */
+  async function finish(turn: Row, stamp: string, to: Partial<Row>) {
+    const drop = (JSON.parse(turn.lookups) as Lookup[]).some((l) => isFile(l.wish));
+    if (await put(turn.id, stamp, { ...to, ...(drop ? { job_id: null } : {}) }) && drop) await forgetJob(turn.job_id);
   }
 
   /** The next step of a turn that thinks, when there is one: the page asks for it every few seconds. */
@@ -123,7 +143,7 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     try {
       if (turn.job_id === null) return await begin(now, stamp);
       if (!job) return void await put(turn.id, stamp, { state: 'failed', error: 'The question to the AI is gone. Ask again.' });
-      if (job.state === 'failed') return void await put(turn.id, stamp, { state: 'failed', error: job.error ?? 'The AI could not do this.' });
+      if (job.state === 'failed') return void await finish(now, stamp, { state: 'failed', error: job.error ?? 'The AI could not do this.' });
       await use(now, stamp, job.answer as { lookups?: Wish[]; parts: Part[] });
     } catch (err) {
       await put(turn.id, stamp, {}); // the next look tries again
@@ -131,11 +151,13 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     }
   }
 
-  /** The first question to the AI, or the one that could not be put last time. What I picked with @ is looked up at once: it will be needed. */
+  /** The first question to the AI, or the one that could not be put last time. The files of the chat and what I picked with @ are there at once: they will be needed. */
   async function begin(turn: Row, stamp: string) {
     const picks: Pick[] = JSON.parse(turn.picks), had: Lookup[] = JSON.parse(turn.lookups); // had: a try that got no further
     const wishes = picks.filter((p) => p.id !== myId()).map((p): Wish => ({ ...NONE, name: p.kind === 'video' ? 'video' : 'channel-videos', id: p.id }));
-    await ask(turn, stamp, had.length ? had : await lookUp(wishes), turn.round);
+    if (had.length) return ask(turn, stamp, had, turn.round);
+    const attached = [...await files.ofChat(turn.chat_id)].filter(([id, all]) => id === turn.id || (id < turn.id && all.some((f) => f.kept))).flatMap(([, all]) => all);
+    await ask(turn, stamp, [...attached.map((f) => ({ wish: { ...NONE, name: 'file', id: String(f.id) }, title: `File: ${f.name}`, ok: f.kept, data: null })), ...await lookUp(wishes)], turn.round);
   }
 
   /** Starts a turn from nothing. When a step fails now, the page's next look tries it again. */
@@ -179,14 +201,15 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     const question = text(body, 'text', MAX_ASK), mode = MODES.find((m) => m === (body.mode ?? 'regular'));
     if (!question) throw new InputError('Type a question.');
     if (!mode) throw new InputError(`mode must be ${MODES.join(' or ')}`);
-    const channel = myChannel().id, picks = JSON.stringify(await picked(body.picks)), at = iso();
+    const channel = myChannel().id, picks = JSON.stringify(await picked(body.picks)), attached = files.given(body.files), project = chat === null ? await shelf.projectOf(body.project) : null, at = iso();
     if (chat !== null && (await turnsOf(chat)).at(-1)?.hidden) await stop(chat); // the connection ended while it worked: nobody can read that answer
     const made = await store.transaction(async (tx) => {
-      const id = chat ?? (await tx.get<{ id: number }>('INSERT INTO chats (channel_id, title, made_at, used_at) VALUES ($1, $2, $3, $3) RETURNING id', [channel, question.length > TITLE ? question.slice(0, TITLE - 1).trimEnd() + '…' : question, at]))!.id;
+      const id = chat ?? (await tx.get<{ id: number }>('INSERT INTO chats (channel_id, title, project_id, made_at, used_at) VALUES ($1, $2, $3, $4, $4) RETURNING id', [channel, question.length > TITLE ? question.slice(0, TITLE - 1).trimEnd() + '…' : question, project, at]))!.id;
       // The update holds the chat's row, so two windows can't both ask.
       if (!await tx.run('UPDATE chats SET used_at = $1 WHERE id = $2 AND channel_id = $3', [at, id, channel])) return null;
       if (await tx.get("SELECT 1 FROM chat_turns WHERE chat_id = $1 AND state IN ('thinking', 'asks')", [id])) throw new InputError('The coach still works on your last question. Wait for the answer, or stop it first.');
       const turn = await tx.get<{ id: number }>("INSERT INTO chat_turns (chat_id, question, mode, picks, state, asked_by, asked_at) VALUES ($1, $2, $3, $4, 'thinking', $5, $6) RETURNING id", [id, question, mode, picks, askedBy, at]);
+      await files.attach(tx, turn!.id, attached);
       return { chat: id, turn: turn!.id };
     });
     if (!made) return null;
@@ -195,17 +218,21 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
   }
 
   async function view(id: number): Promise<Chat | null> {
-    const chat = await store.get<ChatRow>('SELECT id, title, used_at AS "usedAt" FROM chats WHERE id = $1 AND channel_id = $2', [id, myId()]);
-    if (!chat) return null;
+    const found = await store.get<Omit<ChatRow, 'shared'> & { share_token: string | null; shared_at: string; share_private: number }>(
+      'SELECT id, title, used_at AS "usedAt", project_id AS "projectId", share_token, shared_at, share_private FROM chats WHERE id = $1 AND channel_id = $2', [id, myId()]);
+    if (!found) return null;
+    const { share_token: token, shared_at: at, share_private, ...chat } = found, attached = await files.ofChat(id);
     const rows = await turnsOf(id), jobs = await ai.several(rows.flatMap((t) => (t.state === 'thinking' && t.job_id !== null ? t.job_id : [])));
     const left = rows.some((t) => t.state === 'asks') ? (await deps.searches.limit()).left : null;
     return {
-      ...chat, turns: rows.map((t) => {
+      ...chat, privateAnswers: rows.filter((t) => t.private === 1).length,
+      share: token === null ? null : { token, at, private: share_private === 1, newer: rows.filter((t) => t.asked_at > at).length },
+      turns: rows.map((t) => {
         const shut = t.hidden, wants: Wish[] = JSON.parse(t.wants), had: Lookup[] = shut ? [] : JSON.parse(t.lookups);
         return {
-          id: t.id, question: t.question, mode: t.mode, picks: (JSON.parse(t.picks) as Pick[]).map((p) => (shut ? { ...p, title: null } : p)), state: shut && isOpen(t) ? 'done' : t.state, askedAt: t.asked_at,
+          id: t.id, question: t.question, mode: t.mode, picks: (JSON.parse(t.picks) as Pick[]).map((p) => (shut ? { ...p, title: null } : p)), files: attached.get(t.id) ?? [], state: shut && isOpen(t) ? 'done' : t.state, askedAt: t.asked_at,
           answer: shut || !t.answer ? null : JSON.parse(t.answer), error: shut && t.state !== 'gone' ? CONNECT : t.error,
-          used: had.map((l, i) => ({ n: i + 1, title: l.title, page: lookups.page(l.wish), ok: l.ok })), wants: shut ? [] : wants.map(lookups.title), searchesLeft: t.state === 'asks' ? left : null,
+          used: had.map((l, i) => ({ n: i + 1, title: l.title, page: isFile(l.wish) ? '' : lookups.page(l.wish), ok: l.ok })), wants: shut ? [] : wants.map(lookups.title), searchesLeft: t.state === 'asks' ? left : null,
           job: jobs.find((j) => j.id === t.job_id) ?? null,
         };
       }),
@@ -217,13 +244,6 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     const last = (await turnsOf(id)).at(-1);
     if (last) await advance(last);
     return view(id);
-  }
-
-  async function chats(q: URLSearchParams): Promise<{ chats: ChatRow[]; more: boolean }> {
-    const show = Number(q.get('show') ?? SHOWN);
-    if (!Number.isInteger(show) || show < 1 || show > MAX_SHOWN) throw new InputError(`show must be a whole number from 1 to ${MAX_SHOWN}`);
-    const rows = await store.all<ChatRow>('SELECT id, title, used_at AS "usedAt" FROM chats WHERE channel_id = $1 ORDER BY used_at DESC, id DESC LIMIT $2', [myId(), show + 1]);
-    return { chats: rows.slice(0, show), more: rows.length > show };
   }
 
   /** Stops the question the coach works on. */
@@ -277,7 +297,7 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
   /** Answers with my Analytics in them go with the connection; my questions stay. */
   const forgetPrivate = (tx: Queries, channelId: string) => tx.run(`UPDATE chat_turns SET ${FORGOTTEN} WHERE private = 1 AND chat_id IN (SELECT id FROM chats WHERE channel_id = $1)`, [channelId]);
 
-  return { say, read, chats, stop, again, allow, remove, find, forgetPrivate };
+  return { say, read, stop, again, allow, remove, find, forgetPrivate };
 }
 
 export type Coach = ReturnType<typeof createCoach>;

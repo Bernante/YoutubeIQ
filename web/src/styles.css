@@ -1249,6 +1249,51 @@ button.best-cell { cursor: pointer; }
 .coach-chats li a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .coach-chats li button { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .coach-chats li button:hover { color: var(--danger); }
+.coach-head { display: grid; gap: 8px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.coach-head h2 { margin: 0; font: 600 18px/27px var(--display); overflow-wrap: anywhere; }
+.coach-head-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.coach-head-tools select { max-width: 180px; }
+.coach-used span { overflow-wrap: anywhere; }
+.coach-mic { margin-left: auto; }
+.coach-mic + .coach-round--main { margin-left: 0; }
+.coach-mic[aria-pressed='true'] { border-color: var(--danger); color: var(--danger); }
+.coach-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); }
+.coach-search:focus-within { border-color: var(--accent); }
+.coach-search input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 14px Inter, sans-serif; }
+.coach-chats section { display: grid; gap: 8px; min-width: 0; margin-top: 8px; }
+.coach-chats section > * { min-width: 0; }
+.coach-chats h2 { margin: 0; }
+.coach-chats li.coach-project { display: grid; }
+.coach-chats li.coach-project:hover { background: none; }
+.coach-project > div:first-child { display: flex; align-items: center; min-width: 0; border-radius: 12px; }
+.coach-project > div:first-child:hover { background: var(--surface); }
+.coach-chats li .coach-fold { display: flex; flex: 1; align-items: center; justify-content: start; gap: 8px; width: auto; min-width: 0; padding: 0 8px; border-radius: 12px; color: var(--ink); font: 14px/21px Inter, sans-serif; text-align: left; }
+.coach-chats li .coach-fold:hover { color: var(--ink); }
+.coach-fold span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coach-fold svg { flex: none; }
+.coach-fold[aria-expanded='true'] svg { transform: rotate(90deg); }
+.coach-inside { display: grid; gap: 4px; min-width: 0; padding-left: 16px; }
+.coach-inside > * { min-width: 0; }
+.coach-inside > .link-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; text-decoration: none; }
+.coach-dialog p { margin: 0 0 12px; }
+.coach-dialog .drawer-row { flex-wrap: wrap; justify-content: flex-end; margin-top: 16px; }
+.coach-dialog .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
+.coach-dialog .notice { margin: 12px 0; }
+.coach-private p { margin: 0 0 8px; }
+.coach-private { border-color: var(--accent-2); }
+.coach-private label { display: flex; align-items: start; gap: 8px; }
+.coach-link { display: flex; gap: 8px; margin: 12px 0; }
+.coach-link input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: 14px Inter, sans-serif; }
+.coach-skills { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.coach-skills li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.coach-skills label { display: grid; place-items: center; width: 24px; height: 32px; }
+.coach-skills div { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.coach-skills small, .coach-skill small { color: var(--muted); }
+.coach-skill { display: grid; gap: 12px; }
+.coach-versions { display: grid; gap: 8px; }
+.coach-versions summary { padding: 4px 0; cursor: pointer; }
+.coach-versions details { padding-left: 16px; }
+.coach-versions pre { max-height: 240px; overflow: auto; margin: 0 0 12px; padding: 12px; border-radius: 12px; background: var(--surface); font: 14px/21px Inter, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1100px) {
   .coach { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .coach-main--new { padding: 32px 0 0; }

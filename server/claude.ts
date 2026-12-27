@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { LimitError, SleptError, type Ask, type ClaudeSize } from './ai-jobs.ts';
+import { LimitError, SleptError, type Ask, type ClaudeSize, type OwnPicture } from './ai-jobs.ts';
 import { readPicture } from './pictures.ts';
 
 const TIMEOUT_MS = 3 * 60_000; // two tries must fit in the 10 minutes after which another worker takes the job (ai-jobs.ts)
@@ -44,19 +44,19 @@ export function createClaude(deps: { env: Record<string, string | undefined>; cw
     child.stdin.end(input);
   });
 
-  /** The question with its picture, as one message. */
-  async function withPicture(user: string, url: string): Promise<string> {
-    const { type, base64 } = await readPicture(deps.fetch ?? globalThis.fetch, url);
-    const content = [{ type: 'image', source: { type: 'base64', media_type: type, data: base64 } }, { type: 'text', text: user }];
+  /** The question with its pictures, as one message. */
+  function withPictures(user: string, pictures: OwnPicture[]): string {
+    const content = [...pictures.map(({ type, base64 }) => ({ type: 'image', source: { type: 'base64', media_type: type, data: base64 } })), { type: 'text', text: user }];
     return JSON.stringify({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }) + '\n';
   }
 
-  const ask: Ask = async ({ system, user, schema, picture, model }) => {
-    const input = picture ? await withPicture(user, picture) : user;
-    const out = await run(['-p', ...(picture ? WITH_PICTURE : TEXT), ...FLAGS, '--model', model ? MODELS[model] : deps.env.CLAUDE_MODEL?.trim() || 'sonnet', '--system-prompt', system, '--json-schema', JSON.stringify(schema)], input);
+  const ask: Ask = async ({ system, user, schema, picture, pictures, model }) => {
+    const shown = picture ? [await readPicture(deps.fetch ?? globalThis.fetch, picture)] : pictures ?? [];
+    const input = shown.length ? withPictures(user, shown) : user;
+    const out = await run(['-p', ...(shown.length ? WITH_PICTURE : TEXT), ...FLAGS, '--model', model ? MODELS[model] : deps.env.CLAUDE_MODEL?.trim() || 'sonnet', '--system-prompt', system, '--json-schema', JSON.stringify(schema)], input);
     let result: Result | undefined;
     try {
-      result = picture ? out.trim().split('\n').map((text): Result => JSON.parse(text)).findLast((r) => r.type === 'result') : JSON.parse(out);
+      result = shown.length ? out.trim().split('\n').map((text): Result => JSON.parse(text)).findLast((r) => r.type === 'result') : JSON.parse(out);
     } catch { /* told below */ }
     if (!result) throw new Error("Claude's answer could not be read.");
     if (!result.is_error) return result.structured_output;

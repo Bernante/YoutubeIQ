@@ -13,7 +13,10 @@ import { createBlueprints } from './blueprints.ts';
 import { createBreakout } from './breakout.ts';
 import { createChannelAudit } from './channel-audit.ts';
 import { createCoach } from './coach.ts';
+import { createCoachFiles } from './coach-files.ts';
 import { createCoachLookups } from './coach-lookups.ts';
+import { createCoachShelf } from './coach-shelf.ts';
+import { createCoachSkills } from './coach-skills.ts';
 import { createComments } from './comments.ts';
 import { createCompetitors } from './competitors.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
@@ -26,6 +29,7 @@ import { createIdeas } from './ideas.ts';
 import { createGroq } from './groq.ts';
 import { createJobs } from './jobs.ts';
 import { createKeywords } from './keywords.ts';
+import { sendSharedChat } from './shared-page.ts';
 import { createLiveStats } from './live-stats.ts';
 import { createLife } from './life.ts';
 import { createMilestones } from './milestones.ts';
@@ -63,7 +67,7 @@ export type AppDeps = {
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -96,6 +100,7 @@ async function sendStatic(res: http.ServerResponse, webRoot: string, urlPath: st
 
 const MAX_BODY = 64 * 1024;
 const MAX_AI_BODY = 1024 * 1024; // a long video's transcript
+const MAX_FILE_BODY = 2_200_000; // a file for the coach: its text, or a small copy of a picture
 const MAX_PICTURE_BODY = 4_300_000; // a thumbnail of 3 MB as text, under Vercel's 4.5 MB
 
 class BadRequestError extends Error {}
@@ -219,7 +224,8 @@ export function createApp(deps: AppDeps) {
   const hub = createHub({ ideas, rising, tracker, myChannel, analytics, channels, forYou, blueprints, now: deps.now });
   const aiTools = createAiTools({ ai, titleRuns, scripts, ideas, blueprints, hub, forYou, youtube, channels, myChannel, outlierSearch, tracker, keywords });
   const coachLookups = createCoachLookups({ audit, optimize, myChannel, analytics, tracker, outlierSearch, channels, forYou, keywords, rising, drafts, postingTimes, milestones, now: deps.now });
-  const coach = createCoach({ store, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, now: deps.now });
+  const coachFiles = createCoachFiles({ store, now: deps.now }), coachSkills = createCoachSkills({ store, now: deps.now }), coachShelf = createCoachShelf({ store, now: deps.now, isConnected: accounts.isConnected });
+  const coach = createCoach({ store, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, files: coachFiles, skills: coachSkills, shelf: coachShelf, now: deps.now });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
     store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, telegram, now: deps.now,
@@ -288,20 +294,35 @@ export function createApp(deps: AppDeps) {
       res.writeHead(204).end();
       return;
     }
-    if (req.method === 'GET' && path === '/api/ai/chats') return sendJson(res, 200, await coach.chats(url.searchParams));
+    if (req.method === 'GET' && path === '/api/ai/chats') return sendJson(res, 200, await coachShelf.chats(url.searchParams));
     if (req.method === 'POST' && path === '/api/ai/chats') return sendJson(res, 202, await coach.say(null, await readJson(req), user.email));
     if (req.method === 'GET' && path === '/api/ai/chats/picks') return sendJson(res, 200, await coach.find(url.searchParams));
-    const chat = path.match(/^\/api\/ai\/chats\/(\d{1,15})(\/stop|\/again|\/searches)?$/);
+    const chat = path.match(/^\/api\/ai\/chats\/(\d{1,15})(\/stop|\/again|\/searches|\/details|\/share)?$/);
     if (chat) {
       const id = Number(chat[1]), route = `${req.method} ${chat[2] ?? ''}`;
-      if (route === 'DELETE ') {
-        if (!(await coach.remove(id))) return notFound(res);
-        res.writeHead(204).end();
-        return;
-      }
+      const did = route === 'DELETE ' ? await coach.remove(id) : route === 'POST /details' ? await coachShelf.change(id, await readJson(req))
+        : route === 'POST /share' ? await coachShelf.share(id, await readJson(req)) : route === 'DELETE /share' ? await coachShelf.unshare(id) : null;
+      if (did) return void res.writeHead(204).end();
       const found = route === 'GET ' ? await coach.read(id) : route === 'POST ' ? await coach.say(id, await readJson(req), user.email) : route === 'POST /stop' ? await coach.stop(id)
         : route === 'POST /again' ? await coach.again(id) : route === 'POST /searches' ? await coach.allow(id, await readJson(req)) : null;
       return found ? sendJson(res, 200, found) : notFound(res);
+    }
+    if (req.method === 'POST' && path === '/api/ai/chat-files') return sendJson(res, 201, await coachFiles.add(await readJson(req, MAX_FILE_BODY)));
+    if (path === '/api/ai/chat-projects' && req.method === 'GET') return sendJson(res, 200, await coachShelf.projects());
+    if (path === '/api/ai/chat-projects' && req.method === 'POST') return sendJson(res, 201, await coachShelf.addProject(await readJson(req)));
+    if (path === '/api/ai/chat-skills' && req.method === 'GET') return sendJson(res, 200, await coachSkills.list());
+    if (path === '/api/ai/chat-skills' && req.method === 'POST') return sendJson(res, 201, await coachSkills.add(await readJson(req)));
+    const shelf = path.match(/^\/api\/ai\/chat-(files|projects|skills)\/(\d{1,15})(\/versions)?$/);
+    if (shelf) {
+      const id = Number(shelf[2]), route = `${req.method} ${shelf[1]}${shelf[3] ?? ''}`;
+      if (route === 'GET skills/versions') return sendJson(res, 200, await coachSkills.versions(id));
+      if (route === 'POST skills') {
+        const skill = await coachSkills.change(id, await readJson(req));
+        return skill ? sendJson(res, 200, skill) : notFound(res);
+      }
+      const did = route === 'DELETE files' ? await coachFiles.remove(id) : route === 'POST projects' ? await coachShelf.renameProject(id, await readJson(req))
+        : route === 'DELETE projects' ? await coachShelf.removeProject(id) : route === 'DELETE skills' ? await coachSkills.remove(id) : false;
+      return did ? void res.writeHead(204).end() : notFound(res);
     }
     if (req.method === 'GET' && path === '/api/ai/ideas') return sendJson(res, 200, await ideas.list(url.searchParams));
     const idea = req.method === 'POST' && path.match(/^\/api\/ai\/ideas\/(\d{1,15})$/);
@@ -585,6 +606,10 @@ export function createApp(deps: AppDeps) {
         .then((handled) => { if (!handled) notFound(res); })
         .catch((err) => sendError(res, err));
     }
+    // The one page anybody may open without an account: a chat I shared (server/shared-page.ts).
+    const link = req.method === 'GET' && path.match(/^\/shared\/([\w-]{43})$/);
+    if (link) return void coachShelf.shared(link[1]).then((chat) => sendSharedChat(res, chat)).catch((err) => sendError(res, err));
+    if (path.startsWith('/shared/')) return sendSharedChat(res, null);
     if (path.startsWith('/api/')) return void api(req, res, new URL(req.url ?? '/', 'http://localhost')).catch((err) => sendError(res, err));
     const webRoot = deps.webRoot;
     if (req.method === 'GET' && webRoot) {

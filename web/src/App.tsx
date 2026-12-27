@@ -219,7 +219,7 @@ export function App() {
         <main className="content">
           {me && !me.channel && (MY_PAGES.includes(route.page) || (route.page === 'research' && route.tab === 'for-you')) ? <ConnectFirst />
             : route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} breakout={route.breakout} role={me?.role ?? null} />
-            : route.page === 'chat' ? me && <Coach chat={route.chat} mayAsk={me.role === 'owner'} />
+            : route.page === 'chat' ? me && <Coach chat={route.chat} project={route.project} mayAsk={me.role === 'owner'} />
             : route.page === 'feed' ? <Feed />
             : route.page === 'competitors' ? <Competitors add={route.add} versus={route.versus} />
             : route.page === 'most-viewed' ? <MostViewed />
