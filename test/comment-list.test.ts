@@ -43,7 +43,7 @@ test("templates for all videos and for this comment's own video are offered, not
 test('a template gets the names in one go, so a name can neither add another placeholder nor break the text', () => {
   assert.equal(fillTemplate('Hi {user-name}, {Channel Name} here. {user-name}!', { user: '@sam', channel: 'Agent Desk' }), 'Hi @sam, Agent Desk here. @sam!');
   assert.equal(fillTemplate('Hi {user-name}', { user: "$& {channel name} $'", channel: 'X' }), "Hi $& {channel name} $'");
-  assert.deepEqual(['{user-name}', '{ user name }', '{channel-name}', '{name}', 'user-name'].map(hasPlaceholder), [true, true, true, false, false]);
+  assert.deepEqual(['{user-name}', '{ user name }', '{channel-name}', '{name}', 'user-name', 'It needs [[which plan]].', 'See [0:42]'].map(hasPlaceholder), [true, true, true, false, false, true, false]);
 });
 
 test('a reply costs 51 units, more when a long thread must be read first', () => {

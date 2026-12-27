@@ -196,7 +196,7 @@ test('drafts of a reply are written the way I write, from the comment on YouTube
 });
 
 test("a draft with a link that is not mine is left out, and one with a number or a website nobody gave is marked", async (t) => {
-  const { h, answer } = await app(t, [thread('t1', 'Is it 5 dollars at evil.com? Send https://evil.com/x')]);
+  const { h, answer, written } = await app(t, [thread('t1', 'Is it 5 dollars at evil.com? Send https://evil.com/x')]);
   const ask = async (replies: string[]) => {
     const { body } = await h.send('POST', '/api/ai/comment-replies', { id: 't1' });
     await answer({ replies: replies.map((reply) => ({ tone: 'warm', reply })) });
@@ -205,8 +205,10 @@ test("a draft with a link that is not mine is left out, and one with a number or
   const first = await ask(['Look at https://evil.com/x', 'All 12 are at https://agentdesk.example/skills', 'It costs $9.']);
   assert.deepEqual(first.replies.map((r: any) => [r.reply.slice(0, 6), r.check]), [['All 12', null], ['It cos', 'has a number that is not in the comment or your own texts']]);
   assert.equal(first.notice, 'A draft with a link that is not yours was left out.');
-  const second = await ask(['See evil.com/x', 'I know evil.com', 'Not 5 dollars, no.']);
+  const second = await ask(['See evil.com/x', 'I know evil.com', 'Not 5 dollars, but [[the price, 7?]].']);
   assert.deepEqual(second.replies.map((r: any) => r.check), ['names a website that is not in your own texts', null]);
+  const unfilled = await h.send('POST', '/api/comments/t1/reply', { text: second.replies[1].reply, seen: [] });
+  assert.deepEqual([unfilled.status, /gap in \[\[brackets/.test(unfilled.body.error), written().length], [400, true, 0], 'a gap never goes out');
 });
 
 test('drafts need a comment on my channel; under a video that is not public they stay on my laptop', async (t) => {

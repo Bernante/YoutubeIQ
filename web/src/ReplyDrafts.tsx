@@ -36,7 +36,7 @@ export function ReplyDrafts({ id, text, disabled, onPick }: { id: string; text: 
               </li>
             ))}
           </ul>
-          <p className="hint">{answer.notice && answer.notice + ' '}{voiceText(answer.voice)} Click one to put it in the box, change what you like, then press Reply. The AI can get a fact wrong, so read it first.</p>
+          <p className="hint">{answer.notice && answer.notice + ' '}{voiceText(answer.voice)} Click one to put it in the box, fill in a gap in [[brackets]], change what you like, then press Reply. The AI can get a fact wrong, so read it first.</p>
         </>
       )}
       {!answer && !ai.followed && <p className="hint">{REPLIES} drafts in your own way of writing. Costs 3 units and one question to the AI.</p>}

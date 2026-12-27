@@ -37,10 +37,10 @@ Give every comment exactly one entry in "labels", in the order of "n". Leave non
 "topic" is what the comment is mostly there for. When several fit, take the first of this list that fits:
 - spam: advertising, links or channels to visit, scams, the same text again and again, or nothing but insults or hate.
 - business: an offer or request for work, sponsoring or cooperation that is meant for the owner and looks real.
-- correction: says that something in the video is wrong, missing or out of date.
+- correction: says that something in the video is wrong or out of date. Asking for what was left out is a question.
 - question: the viewer wants to know something. Not a question that is only said for effect, such as "how good is this?".
 - request: asks for a video, a topic or a change, or suggests one.
-- criticism: doesn't like something, without naming a mistake.
+- criticism: doesn't like something about the video or the channel, without naming a mistake. A bad experience with something else is other.
 - praise: likes or thanks.
 - other: anything else, such as a story of their own, a joke, a greeting or a talk among viewers.
 "ownerSays", where a comment has it, is the owner's own label: give the same one, and judge comments like it the same way.

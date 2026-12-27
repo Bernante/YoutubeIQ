@@ -13,7 +13,10 @@ export const replyUnits = (replyCount: number) => POST + 1 + (replyCount > REPLI
 const PLACEHOLDER = /\{\s*(user|channel)[ -]name\s*\}/gi;
 /** A template for one commenter. Filled in one go: a name that looks like a placeholder stays as it is. */
 export const fillTemplate = (text: string, names: { user: string; channel: string }) => text.replace(PLACEHOLDER, (_, which: string) => names[which.toLowerCase() as keyof typeof names]);
-export const hasPlaceholder = (text: string) => text.search(PLACEHOLDER) >= 0;
+/** What only I can fill in, in a draft of the AI: [[which plan]]. */
+export const GAP = /\[\[[^\]]*\]\]/g;
+/** Not ready to go out: a name or a gap is not filled in. */
+export const hasPlaceholder = (text: string) => text.search(PLACEHOLDER) >= 0 || text.search(GAP) >= 0;
 
 type Answerable = { authorChannelId: string | null; replyCount: number; replies: { authorChannelId: string | null }[] };
 /** `mine`: I answered it. `own`: I wrote it. `unknown`: YouTube sent only some of its replies, none of them mine. */

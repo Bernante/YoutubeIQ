@@ -181,7 +181,7 @@ export function createComments(deps: {
    */
   async function reply(commentId: string, body: Body): Promise<Replied> {
     const text = commentText(body.text), { seen } = body;
-    if (hasPlaceholder(text)) throw new InputError('This text still has {user-name} or {channel name} in it. Fill it in first.');
+    if (hasPlaceholder(text)) throw new InputError('This text still has {user-name}, {channel name} or a gap in [[brackets]] in it. Fill it in first.');
     if (!Array.isArray(seen)) throw new InputError('Send "seen": the replies the page shows.');
     const missing = await deps.analytics.missing();
     if (missing) throw new NoAccessError(missing);

@@ -316,7 +316,7 @@ const Author = ({ comment: c }: { comment: Pick<InboxComment, 'author' | 'author
 function TextProblem({ text, filled }: { text: string; filled?: boolean }) {
   const long = text.trim().length;
   if (long > MAX_COMMENT) return <p className="notice notice--error" role="alert">{n(long)} characters; YouTube takes {n(MAX_COMMENT)} at most.</p>;
-  return filled && hasPlaceholder(text) ? <p className="notice" role="alert">This text still has {'{user-name}'} or {'{channel name}'} in it. Type the name instead, or choose the template again.</p> : null;
+  return filled && hasPlaceholder(text) ? <p className="notice" role="alert">This text still has {'{user-name}'}, {'{channel name}'} or a gap in [[brackets]] in it. Type what belongs there, then you can reply.</p> : null;
 }
 
 function TemplatePick({ templates, onPick }: { templates: ReplyTemplate[]; onPick: (template: ReplyTemplate) => void }) {
