@@ -1,19 +1,22 @@
-import type { AiJobs, Schema, Shape } from './ai-jobs.ts';
+import { fits, type AiJobs, type Schema, type Shape } from './ai-jobs.ts';
 import { blueprintRules, KINDS, MAX_OWN as MAX_START, PRIVATE_KINDS, type Content, type Start } from './blueprint-text.ts';
 import { startKey, type Blueprints } from './blueprints.ts';
 import { InputError, type Channels } from './channels.ts';
 import { numbersIn } from './coach-rules.ts';
 import { GAP, MAX_AVOID, REPLIES, TONES } from './comment-text.ts';
 import { COMMENT_ID, NOT_SHOWN, type Comments } from './comments.ts';
+import type { CoachFiles } from './coach-files.ts';
 import type { CreateHub } from './create-hub.ts';
+import type { Drafts } from './drafts.ts';
 import type { ForYou } from './for-you.ts';
-import { ASKED_IDEAS, DAILY_IDEAS, ideaRules, ideasFrom, madeUpFigure, MAX_OWN, type IdeasAnswer, type IdeasData, type Part } from './idea-rules.ts';
+import { ASKED_IDEAS, DAILY_IDEAS, ideaRules, ideasFrom, madeUpFigure, mainWords, MAX_OWN, type IdeasAnswer, type IdeasData, type Part } from './idea-rules.ts';
 import type { Ideas, RunKind } from './ideas.ts';
 import type { Keywords } from './keywords.ts';
 import type { MyChannel, MyVideo } from './my-channel.ts';
 import type { OutlierSearch } from './outlier-search.ts';
 import { isYouTubePicture, NOT_YOUTUBES } from './pictures.ts';
 import { QuotaExceededError } from './quota.ts';
+import { cutSaid, MAX_SAID_GIVEN, MEASURED, retentionOf, REVIEW_LABEL, reviewFrom, reviewRules, reviewSchema, type Measured, type ReviewData } from './review-rules.ts';
 import { changeRules, scriptRules } from './script-rules.ts';
 import {
   CHANGES, checkedText, LENGTHS, markText, MAX_IDEA as MAX_SCRIPT_IDEA, MAX_PART, MAX_SOURCES, MAX_TRANSCRIPT as MAX_REFERENCE, WORDS_A_MINUTE, copiedIn, writeScript, type Change, type Fact,
@@ -48,6 +51,8 @@ const FOLLOWED_VIDEOS = 20, VIDEOS_A_CHANNEL = 3, SEARCHED_VIDEOS = 30, MY_VIDEO
 const MAX_PARTS = 12, MAX_PART_TEXT = 6_000, MAX_FACTS = 150; // all parts together fit MAX_SCRIPT
 
 const BLUEPRINT_TITLES = 5, BLUEPRINT_OUTLIERS = 10;
+const SIMILAR = 6; // outliers a video is compared with before it is out
+const SAME_LENGTH = 2; // seconds between YouTube's length of a video and the browser's
 
 export type VideoType = 'long' | 'short';
 
@@ -107,6 +112,7 @@ const LABELS = {
   'script-change': "youtubeIQ's own text, written by the AI.",
   ideas: "youtubeIQ's own ideas, written by the AI.",
   blueprint: "youtubeIQ's own plan, written by the AI.",
+  'video-review': REVIEW_LABEL,
 };
 
 type VideoData = { captions?: string; video?: { title: string; description: string; tags: string[] } };
@@ -276,6 +282,7 @@ export const SHAPES: Record<keyof typeof LABELS, Shape> = {
   }),
   ideas: ({ ideas }, data: IdeasData): IdeasAnswer => ({ label: LABELS.ideas, ideas: ideasFrom(ideas, data) }),
   blueprint: blueprintFrom,
+  'video-review': reviewFrom,
 };
 
 /** What the AI is told for title ideas. The arguments only say which parts the data has: none of their text goes in here. */
@@ -305,7 +312,7 @@ function titleRules(has: { count: number; video?: object; remix?: object; idea?:
 }
 
 /** The AI tools: each takes the request and puts a question in the queue. Nothing here writes to YouTube. */
-export function createAiTools(deps: { ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; ideas: Ideas; blueprints: Blueprints; hub: CreateHub; forYou: ForYou; youtube: YouTube; channels: Channels; comments: Pick<Comments, 'find' | 'voice'>; myChannel: MyChannel; outlierSearch: OutlierSearch; tracker: Tracker; keywords: Keywords }) {
+export function createAiTools(deps: { ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; ideas: Ideas; blueprints: Blueprints; hub: CreateHub; forYou: ForYou; youtube: YouTube; channels: Channels; comments: Pick<Comments, 'find' | 'voice'>; myChannel: MyChannel; outlierSearch: OutlierSearch; tracker: Tracker; keywords: Keywords; drafts: Pick<Drafts, 'read'>; files: Pick<CoachFiles, 'read'> }) {
   const { ai, youtube, tracker } = deps;
 
   /** The video the request is about (1 unit); undefined when it names none. */
@@ -366,8 +373,14 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
    * free again for 24 hours), filled up with the channels we follow when it finds few. `notice`: why the topic wasn't searched.
    */
   async function outliers(topic: string | undefined, video: VideoInfo | undefined, type: VideoType) {
+    const { notice, videos } = await examples(topic, video, type);
+    return { notice, titles: videos.map((v) => ({ title: v.title, timesUsualViews: v.outlierScore })) };
+  }
+
+  /** The videos behind `outliers`. `searched`: YouTube found it for the topic. */
+  async function examples(topic: string | undefined, video: VideoInfo | undefined, type: VideoType) {
     const kind = type === 'short' ? 'short' as const : 'video' as const;
-    type Found = { id: string; title: string; channelId: string; outlierScore: number | null; isShort: boolean };
+    type Found = { id: string; title: string; channelId: string; thumbnail: string | null; durationSec: number; outlierScore: number | null; isShort: boolean };
     let found: Found[] = [], notice: string | null = null;
     try {
       if (topic) found = (await deps.outlierSearch.search(topic, { kind }, false)).videos;
@@ -379,9 +392,9 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
     if (!topic && !video) notice = 'The examples come only from the channels you follow. Give a search phrase to get the best titles on your topic.';
     const mine = (await deps.channels.mine()).id;
     const best = (videos: Found[]) => outliersOf(videos.filter((v) => v.channelId !== mine), type);
-    const picked = best(found);
-    if (picked.length < MIN_OUTLIERS) picked.push(...best(await tracker.videos()).filter((v) => !picked.some((p) => p.id === v.id)));
-    return { notice, titles: picked.slice(0, OUTLIER_TITLES).map((v) => ({ title: v.title, timesUsualViews: v.outlierScore })) };
+    const picked = best(found).map((v) => ({ ...v, searched: true }));
+    if (picked.length < MIN_OUTLIERS) picked.push(...best(await tracker.videos()).filter((v) => !picked.some((p) => p.id === v.id)).map((v) => ({ ...v, searched: false })));
+    return { notice, videos: picked.slice(0, OUTLIER_TITLES) };
   }
 
   /** The best titles of channels I follow, as examples of a style. Free: from our own counts. */
@@ -404,10 +417,10 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
   }
 
   /** What is said in one of my videos (251 units; asking again within a day is free). `notice`: why it can't be read. */
-  async function spoken(id: string): Promise<{ captions?: string; notice: string | null }> {
+  async function spoken(id: string): Promise<{ captions?: string; lines?: Line[]; notice: string | null }> {
     try {
       const { lines, missing, ...rest } = await deps.myChannel.transcript(id);
-      if (lines) return { captions: lines.map((l) => l.text).join(' ').slice(0, MAX_SPOKEN), notice: null };
+      if (lines) return { captions: lines.map((l) => l.text).join(' ').slice(0, MAX_SPOKEN), lines, notice: null };
       return { notice: missing ?? rest.notice ?? null };
     } catch (err) {
       if (!(err instanceof YouTubeError || err instanceof QuotaExceededError)) throw err;
@@ -421,14 +434,14 @@ Then say what works (1 to 3 short points) and what to improve (1 to 3 points: wh
 
   /**
    * What may be stored of a video, looked at last, right before the question is: nothing only the connection gave when it
-   * was removed meanwhile. `private`: the question holds such data.
+   * was removed meanwhile. `numbers`: it holds my Analytics too. `private`: the question holds such data.
    */
-  async function storable(video: VideoInfo | undefined, captions?: string): Promise<{ captions?: string; private?: true }> {
+  async function storable(video: VideoInfo | undefined, captions?: string, numbers = false): Promise<{ captions?: string; private?: true }> {
     if ((await deps.myChannel.asMe(async () => null)).missing) {
       if (video?.visibility === 'private' || video?.visibility === 'scheduled') throw new VideoNotFoundError();
       return {};
     }
-    return { captions, ...(captions || (video && video.visibility !== 'public') ? { private: true as const } : {}) };
+    return { captions, ...(captions || numbers || (video && video.visibility !== 'public') ? { private: true as const } : {}) };
   }
 
   /**
@@ -766,5 +779,78 @@ Each draft is 1 to 3 short sentences, in the language the comment is written in:
     return { blueprint: id };
   }
 
-  return { ideas, blueprint, script, 'script-change': scriptChange, 'title-score': titleScore, 'thumbnail-score': thumbnailScore, titles, description, tags, chapters, 'comment-replies': commentReplies };
+  /** What the browser measured in my video's file, and the pictures it sent, checked. */
+  async function measured(body: Body): Promise<Measured | undefined> {
+    if (body.file == null) return undefined;
+    if (!fits(MEASURED, body.file)) throw new InputError('The video could not be read. Choose its file again.');
+    const file = body.file as Measured, ids = [...file.sheets.map((s) => s.file), ...(file.thumbnail ? [file.thumbnail] : [])];
+    const { pictures } = await deps.files.read(ids);
+    if (new Set(ids).size !== ids.length || pictures.length !== ids.length) throw new InputError('The pictures of your video are gone. Choose its file again.');
+    return file;
+  }
+
+  /** The retention curve of a video of mine (free). */
+  async function curveOf(video: VideoInfo) {
+    try {
+      const curve = await deps.myChannel.curve(new URLSearchParams({ video: video.id }));
+      if (!curve.connected) return { notice: null }; // the captions say it already
+      return curve.points.length ? { retention: retentionOf(curve.points, video.durationSec), notice: null } : { notice: video.visibility === 'public' && 'notice' in curve ? curve.notice! : null };
+    } catch (err) {
+      if (!(err instanceof YouTubeError)) throw err;
+      return { notice: 'YouTube did not give the retention curve just now.' };
+    }
+  }
+
+  /** Videos on the subject that did well, to compare one that isn't out yet with. Its title never becomes a search: searches are kept for everybody. */
+  async function similarTo(title: string, phrase: string | undefined, type: VideoType) {
+    const { videos, notice } = await examples(phrase, undefined, type), about = mainWords(`${title} ${phrase ?? ''}`);
+    const near = (other: string) => [...mainWords(other)].filter((w) => about.has(w)).length;
+    const similar = videos.filter((v) => v.searched || near(v.title)).sort((a, b) => near(b.title) - near(a.title)).slice(0, SIMILAR);
+    return { similar, notice: similar.length ? notice : `No video on this subject that did well was found${phrase ? '' : ' among the channels you follow'}, so title and look are judged by themselves.${phrase ? '' : ' Give a search phrase to look on YouTube.'}` };
+  }
+
+  /**
+   * A review of one of my videos (`video`), or of one I plan (`draft`). `file`: what the browser measured in its file, which is needed for a
+   * draft. `said`: what is said in a draft, with times or without. Costs 252 units for a video the first time, and 1 search with a `phrase`
+   * for one that isn't out yet.
+   */
+  async function videoReview(body: Body, askedBy: string | null) {
+    const phrase = text(body, 'phrase', 100), typed = text(body, 'title', MAX_DRAFT), said = text(body, 'said', MAX_SAID_GIVEN);
+    if ((body.draft == null) === (body.video == null)) throw new InputError('Give a video or a draft.');
+    if (body.draft != null && !Number.isSafeInteger(body.draft)) throw new InputError('draft must be the ID of a draft');
+    const draft = body.draft == null ? undefined : await deps.drafts.read(body.draft as number), video = await myVideoOf(body), file = await measured(body);
+    if (video && video.channelId !== (await deps.channels.mine()).id) throw new InputError('Only your own videos can be reviewed.');
+    if (draft && !file) throw new InputError('Choose the video file first.');
+    const seconds = video ? video.durationSec : file!.seconds;
+    if (!seconds) throw new InputError('YouTube is still working on this video. Try again when it is ready.');
+    if (video && file && Math.abs(file.seconds - seconds) > SAME_LENGTH) throw new InputError(`This file is ${clock(Math.round(file.seconds))} long, but the video on YouTube is ${clock(seconds)}. Choose the file of this video.`);
+
+    const captions = await captionsOf(video), curve = video ? await curveOf(video) : { notice: null };
+    const timed = said ? parseTranscript(said) : [];
+    if (timed.length && timed.at(-1)!.at > seconds + SAME_LENGTH) throw new InputError(`The text goes on until ${clock(timed.at(-1)!.at)}, but the video is ${clock(Math.round(seconds))} long. Give the text of this video.`);
+    const type = typeOf({}, { durationSec: Math.floor(seconds) }), published = video?.visibility === 'public', title = typed ?? (video ?? draft)!.title;
+    const others = published ? undefined : await similarTo(title, phrase, type);
+
+    const { captions: kept, ...marked } = await storable(video, captions.captions, 'retention' in curve);
+    const { cut, ...words } = cutSaid(kept ? { lines: captions.lines } : timed.length ? { lines: timed } : { words: said });
+    const retention = marked.private && 'retention' in curve ? curve.retention : undefined, spokenOf = Boolean(words.lines?.length || words.words);
+    if (!spokenOf && !file) throw new InputError(`There is nothing to look at yet: choose the video's file. ${captions.notice ?? ''}`.trim());
+    const files = [...(file?.sheets ?? []).map((s) => s.file), ...(file?.thumbnail ? [file.thumbnail] : [])], pictures: string[] = [];
+    /** The number of a picture at YouTube, as the AI counts them: after my own. */
+    const shown = (url: string | null | undefined) => (url && isYouTubePicture(url) ? { picture: files.length + pictures.push(url) } : undefined);
+    const about = { title, description: ((video ?? draft)!.description).slice(0, 2000) };
+    const data: ReviewData = {
+      video: video && { id: video.id, ...about, language: video.language ?? undefined }, draft: draft && { id: String(draft.id), ...about },
+      type, seconds: Math.round(seconds), published, views: video?.views,
+      areas: ['hook', 'pacing', ...(file ? ['editing' as const] : []), 'value'], compare: published ? [] : [...(['hook', ...(file?.sound ? ['sound' as const] : [])] as const), ...(title ? ['title' as const] : []), ...(file || video?.picture ? ['look' as const] : [])],
+      ...words, frames: file?.sheets.map((s, i) => ({ picture: i + 1, times: s.times })), thumbnail: file?.thumbnail ? { picture: files.length } : shown(video?.picture),
+      changes: file?.changes, sound: file?.sound, retention,
+      similar: others?.similar.length ? others.similar.map((v, i) => ({ n: i + 1, title: v.title, timesUsualViews: v.outlierScore, seconds: v.durationSec, ...shown(v.thumbnail) })) : undefined,
+    };
+    const job = await ai.add('video-review', { instructions: reviewRules(data), data, schema: reviewSchema(data), files, pictures, ...marked }, askedBy);
+    const notices = [captions.notice, curve.notice, others?.notice, cut && 'What is said is long: the review got only its beginning.'];
+    return { ...job, notice: notices.filter(Boolean).join(' ') || null };
+  }
+
+  return { 'video-review': videoReview, ideas, blueprint, script, 'script-change': scriptChange, 'title-score': titleScore, 'thumbnail-score': thumbnailScore, titles, description, tags, chapters, 'comment-replies': commentReplies };
 }

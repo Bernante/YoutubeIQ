@@ -50,8 +50,8 @@ export function createClaude(deps: { env: Record<string, string | undefined>; cw
     return JSON.stringify({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }) + '\n';
   }
 
-  const ask: Ask = async ({ system, user, schema, picture, pictures, model }) => {
-    const shown = picture ? [await readPicture(deps.fetch ?? globalThis.fetch, picture)] : pictures ?? [];
+  const ask: Ask = async ({ system, user, schema, picture, pictures = [], more = [], model }) => {
+    const shown = [...pictures, ...await Promise.all((picture ? [picture] : more).map((url) => readPicture(deps.fetch ?? globalThis.fetch, url)))];
     const input = shown.length ? withPictures(user, shown) : user;
     const out = await run(['-p', ...(shown.length ? WITH_PICTURE : TEXT), ...FLAGS, '--model', model ? MODELS[model] : deps.env.CLAUDE_MODEL?.trim() || 'sonnet', '--system-prompt', system, '--json-schema', JSON.stringify(schema)], input);
     let result: Result | undefined;

@@ -90,6 +90,8 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     return { drafts: rows.map(toDraft), missing: await analytics.missing(), price: PRICE };
   }
 
+  const read = async (id: number) => toDraft(await find(id));
+
   /** Texts may still be too long or empty here: a draft is for work that isn't ready. The upload checks them. Without `idea` it stays what it is. */
   async function save(id: number | null, body: Body): Promise<VideoDraft> {
     const { title, description, tags } = details(body, 'draft');
@@ -230,5 +232,6 @@ export function createDrafts(deps: { store: Store; env: Record<string, string | 
     await tx.run(`UPDATE drafts SET ${NO_UPLOAD} WHERE video_id IS NULL AND channel_id = $1`, [channelId]);
   }
 
-  return { list, save, setPicture, picture, remove, start, check, finish, stop, settle, forgetPrivate };
+  return { list, read, save, setPicture, picture, remove, start, check, finish, stop, settle, forgetPrivate };
 }
+export type Drafts = ReturnType<typeof createDrafts>;
