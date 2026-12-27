@@ -71,7 +71,7 @@ test('nobody can start the hourly job from the internet: the request is refused 
   const config = JSON.parse(readFileSync('vercel.json', 'utf8'));
   assert.deepEqual(config.functions['api/hourly.ts'].experimentalTriggers, [{ type: 'schedule/v1beta' }]);
   assert.deepEqual(config.schedules.hourly, { schedule: '0 * * * *', function: 'api/hourly' });
-  assert.deepEqual(config.routes[0], { src: '/(api|auth)/.*', dest: '/api/index' });
+  assert.deepEqual(config.routes[0], { src: '/(api|auth|shared)/.*', dest: '/api/index' });
 });
 
 test('two starts at once: one runs, the other is skipped, and every video is checked once', async (t) => {
