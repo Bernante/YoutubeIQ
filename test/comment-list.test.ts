@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fillTemplate, hasPlaceholder, replyUnits } from '../server/comment-text.ts';
-import { answerOf, isQuestion, NO_FILTER, pickComments, templatesFor, type Filter } from '../web/src/comment-list.ts';
+import { answerOf, fillTemplate, hasPlaceholder, isQuestion, replyUnits } from '../server/comment-text.ts';
+import { NO_FILTER, pickComments, templatesFor, type Filter } from '../web/src/comment-list.ts';
 import { commentsLink, parseRoute } from '../web/src/route.ts';
 
 const ME = 'UCme';
@@ -53,6 +53,8 @@ test('a reply costs 51 units, more when a long thread must be read first', () =>
 test('Comments has links for one video, the saved ones and the templates', () => {
   assert.deepEqual(parseRoute(commentsLink({})), { route: { page: 'comments' } });
   assert.deepEqual(parseRoute(commentsLink({ video: 'MzwYKfSxToU' })), { route: { page: 'comments', video: 'MzwYKfSxToU' } });
+  assert.deepEqual(parseRoute(commentsLink({ video: 'MzwYKfSxToU', unanswered: true })), { route: { page: 'comments', unanswered: true, video: 'MzwYKfSxToU' } });
+  assert.deepEqual(parseRoute(commentsLink({ kept: 'insights' })), { route: { page: 'comments', kept: 'insights' } });
   assert.deepEqual(parseRoute(commentsLink({ kept: 'saved', video: 'MzwYKfSxToU' })), { route: { page: 'comments', kept: 'saved', video: 'MzwYKfSxToU' } });
   assert.deepEqual(parseRoute('#/comments?view=nope&video=x'), { route: { page: 'comments' } });
 });

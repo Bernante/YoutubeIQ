@@ -2,6 +2,7 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp, TEST_ENV } from './harness.ts';
 import { AUTH_ENV, connectChannel, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
+import { fakeComments, type FakeThread } from './fake-comments.ts';
 import { fakeChannel, fakeKeywords, fakeVideo, fakeYouTube, type FakeChannel, type FakeKeywords, type FakeVideo } from './fake-youtube.ts';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
@@ -12,12 +13,12 @@ const mine = (): FakeChannel => ({ ...fakeChannel(1, '@agentdesk', 'Agent Desk')
 const REPORTS = 'https://youtubeanalytics.googleapis.com/v2/reports';
 const SCOPES = 'https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/youtube.force-ssl';
 /** `report` answers YouTube Analytics; `known`: channels on YouTube that I don't follow; `fails`: a request that breaks. */
-type Options = { report?: (q: URLSearchParams) => unknown; known?: FakeChannel[]; results?: FakeKeywords['results']; fails?: (url: URL) => boolean };
+type Options = { report?: (q: URLSearchParams) => unknown; known?: FakeChannel[]; results?: FakeKeywords['results']; threads?: FakeThread[]; fails?: (url: URL) => boolean };
 
 /** An app that follows `channels`; `cards(kind)`: what the Feed shows. */
 async function app(t: TestContext, channels: FakeChannel[], videos: FakeVideo[], opts: Options = {}) {
   const all = [...channels, ...(opts.known ?? [])];
-  const youtube = fakeYouTube(all, videos), search = fakeKeywords({ channels: all, results: opts.results, uploads: videos });
+  const youtube = fakeYouTube(all, videos), search = fakeKeywords({ channels: all, results: opts.results, uploads: videos }), comments = fakeComments(opts.threads ?? [], channels[0]);
   const h = await startTestApp({
     now: NOW, env: { ...TEST_ENV, YOUTUBE_OAUTH_CLIENT_ID: 'desk-client', YOUTUBE_OAUTH_CLIENT_SECRET: 'desk-secret' },
     fixtures: (url, init) => {
@@ -25,7 +26,7 @@ async function app(t: TestContext, channels: FakeChannel[], videos: FakeVideo[],
       if (url.href === 'https://oauth2.googleapis.com/token') return { access_token: 'access', refresh_token: 'refresh', expires_in: 3599, scope: SCOPES };
       if (url.origin + url.pathname === REPORTS) return opts.report?.(url.searchParams);
       if (url.pathname === '/youtube/v3/search' || url.hostname === 'suggestqueries.google.com') return search(url, init);
-      return youtube(url.searchParams.get('mine') ? new URL(url.href.replace('mine=true', 'id=' + channels[0].id)) : url, init);
+      return comments(url, init) ?? youtube(url.searchParams.get('mine') ? new URL(url.href.replace('mine=true', 'id=' + channels[0].id)) : url, init);
     },
   });
   t.after(h.close);
@@ -335,4 +336,35 @@ test('a card that fails leaves the job and the other cards alone', async (t) => 
   assert.equal(daily.status, 'ok');
   assert.match(daily.detail!, /Feed, missing details: .*broken/);
   assert.deepEqual(h.telegram.filter((m: any) => /failed/.test(m.text)), []);
+});
+
+test('comments I did not answer make one card at a time, brought up to date every day; an answer takes them off it', async (t) => {
+  const me = mine(), video = fakeVideo(me, before(5 * DAY), { id: 'mineeeeeeee', title: 'Claude Skills', tags: ['a', 'b', 'c', 'd', 'e', 'f'], description: 'x'.repeat(900) });
+  const thread = (id: string, text: string, days: number, more: object = {}): FakeThread => ({ id, text, author: '@sam', channelId: 'UCsam', video: video.id, on: me.id, replies: [], at: before(days * DAY).replace('.000Z', 'Z'), ...more });
+  const mineToo = { id: 'r', author: me.handle, channelId: me.id, text: 'Yes' };
+  const threads = [thread('new', 'Does it work on Windows?', 1), thread('done', 'How?', 1, { replies: [mineToo] }), thread('own', 'Pinned', 1, { channelId: me.id }), thread('nice', 'Nice', 2), thread('old', 'Why?', 20)];
+  const { h, cards } = await app(t, [me], [video], { threads });
+  await connectChannel(h);
+  const daily = async () => { assert.doesNotMatch((await h.app.jobs.run('daily')).detail ?? '', /unanswered/); return (await cards('comments')).map((c: any) => c.waiting.map((w: any) => w.id)); };
+  assert.deepEqual(await daily(), [['new', 'nice']]);
+  const [card] = await cards('comments');
+  assert.deepEqual([card.waiting.map((w: any) => w.asks), card.videos.map((v: any) => [v.id, v.title])], [[true, false], [[video.id, 'Claude Skills']]]);
+  assert.doesNotMatch(JSON.stringify(await h.app.store.all('SELECT data FROM feed_cards')), /Windows/, 'what viewers wrote is not kept');
+
+  h.clock.advance(DAY);
+  threads.unshift(thread('newer', 'And on a Mac?', 0));
+  assert.deepEqual(await daily(), [['newer', 'new', 'nice']], 'the same card');
+  assert.equal((await cards('comments'))[0].id, card.id);
+  assert.equal((await h.send('POST', '/api/comments/new/reply', { text: 'It does.', seen: [] })).body.posted, true);
+  assert.deepEqual((await cards('comments'))[0].waiting.map((w: any) => w.id), ['newer', 'nice']);
+
+  await h.send('POST', `/api/feed/cards/${card.id}/dismissed`, {});
+  h.clock.advance(DAY);
+  assert.deepEqual(await daily(), [], 'nothing new since');
+  threads.unshift(thread('last', 'Hello', -1));
+  h.clock.advance(DAY);
+  assert.deepEqual(await daily(), [['last']], 'only what is new');
+  threads[0].replies.push(mineToo); // answered on YouTube itself
+  h.clock.advance(DAY);
+  assert.deepEqual(await daily(), []);
 });

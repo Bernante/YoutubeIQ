@@ -1,15 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { CalendarRange, Check, Download, Flame, ListPlus, Search, TrendingUp, Trophy, Users, Waypoints, X, type LucideIcon } from 'lucide-react';
+import { CalendarRange, Check, Download, Flame, ListPlus, MessagesSquare, Search, TrendingUp, Trophy, Users, Waypoints, X, type LucideIcon } from 'lucide-react';
 import type { Card, Feed as Data } from '../../server/feed.ts';
 import type { Milestones } from '../../server/milestones.ts';
 import { api, quotaChanged, SEARCH_COST } from './api.ts';
 import { TrackButton, whyText } from './ChannelCards.tsx';
-import { place, titleOf, VERDICTS, whyLatest } from './feed-text.ts';
+import { place, titleOf, VERDICTS, waitingOn, whyLatest } from './feed-text.ts';
 import { FirstSteps } from './FirstSteps.tsx';
 import { shownPercent } from './keyword-filters.ts';
 import { moment } from './live-text.ts';
 import { Bar } from './Milestones.tsx';
-import { auditLink, competitorsLink, keywordLink, videoLink } from './route.ts';
+import { auditLink, commentsLink, competitorsLink, keywordLink, videoLink } from './route.ts';
 import { shortNumber, vphText } from './score.ts';
 import { useApi } from './use-api.ts';
 import { ago, ScoreBadge } from './video.tsx';
@@ -18,6 +18,7 @@ import { ViewsChart } from './ViewsChart.tsx';
 import { longDay, n, savePicture } from './win.ts';
 
 const FIRST = 20; // cards shown at once
+const TOP_VIDEOS = 3; // with comments that wait, on their card
 const KEPT = 'A card keeps the numbers of the moment it was made and leaves after 14 days.';
 const Out = ({ id, children }: { id: string; children: string }) => <a className="feed-name" href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">{children}</a>;
 
@@ -126,7 +127,7 @@ function Video({ thumbnail, meta, children }: { thumbnail: string | null; meta: 
   );
 }
 
-const ICONS: Record<Card['kind'], LucideIcon> = { breakout: Flame, competitors: Users, keyword: TrendingUp, details: ListPlus, terms: Search, related: Waypoints, milestone: Trophy, recap: CalendarRange };
+const ICONS: Record<Card['kind'], LucideIcon> = { breakout: Flame, competitors: Users, keyword: TrendingUp, details: ListPlus, terms: Search, related: Waypoints, milestone: Trophy, recap: CalendarRange, comments: MessagesSquare };
 
 function FeedCard({ card, dismiss }: { card: Card; dismiss: () => void }) {
   const Icon = ICONS[card.kind], title = titleOf(card);
@@ -169,6 +170,18 @@ function Body({ card }: { card: Card }) {
       </>
     );
     case 'milestone': return <Win card={card} />;
+    case 'comments': {
+      const videos = waitingOn(card), more = videos.length - TOP_VIDEOS;
+      return (
+        <>
+          <ul className="feed-list">{videos.slice(0, TOP_VIDEOS).map((v) => (
+            <li key={v.id}><Video thumbnail={v.thumbnail} meta={`${v.count} ${v.count === 1 ? 'comment' : 'comments'}${v.asks ? `, ${v.asks} with a question` : ''} · newest ${ago(v.newest)}`}><a className="feed-name" href={commentsLink({ video: v.id, unanswered: true })}>{v.title}</a></Video></li>
+          ))}</ul>
+          <p className="hint">{more > 0 && `And ${more} more ${more === 1 ? 'video' : 'videos'}. `}Comments of the last 14 days without a reply from your channel, looked at once a day.</p>
+          <p className="feed-links"><a href={commentsLink({ unanswered: true })}>Open the unanswered comments</a></p>
+        </>
+      );
+    }
     case 'recap': return (
       <>
         <div className="feed-tiles">

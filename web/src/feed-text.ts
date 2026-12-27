@@ -29,6 +29,15 @@ export function titleOf(card: Card): string {
     case 'terms': return 'Your top search terms';
     case 'related': return 'Views from related videos';
     case 'milestone': return `Milestone reached: ${n(card.at)} ${noun(card.metric, card.at)}`;
+    case 'comments': return card.waiting.length === 1 ? '1 comment waits for your answer' : `${n(card.waiting.length)} comments wait for your answer`;
     case 'recap': return `Your week, ${longDay(card.from)} to ${longDay(card.to)}`;
   }
+}
+
+/** My videos with comments that wait, those with the most first. A video YouTube doesn't show any more has no name here. */
+export function waitingOn({ waiting, videos }: Pick<Extract<Card, { kind: 'comments' }>, 'waiting' | 'videos'>) {
+  return [...Map.groupBy(waiting, (c) => c.videoId)].map(([id, list]) => ({
+    id, title: videos.find((v) => v.id === id)?.title ?? 'A video of yours', thumbnail: videos.find((v) => v.id === id)?.thumbnail ?? null,
+    count: list.length, asks: list.filter((c) => c.asks).length, newest: list.map((c) => c.on).sort().at(-1)!,
+  })).sort((a, b) => b.count - a.count || b.newest.localeCompare(a.newest));
 }

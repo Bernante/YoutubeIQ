@@ -24,6 +24,7 @@ export type Kept = { saved: SavedComment[]; templates: ReplyTemplate[] };
 export type Replied = { replies: Comment[] } & ({ posted: true } | { posted: false; why: 'same' | 'answered' });
 
 const LATE_MS = 10 * 60_000; // YouTube can show a new reply late; until then a repeat is refused rather than risked
+const VOICE_REPLIES = 12, VOICE_TEMPLATES = 5, VOICE_LENGTH = 500; // characters of each
 export const COMMENT_ID = /^[\w.-]{1,100}$/;
 const VIDEO_ID = /^[\w-]{11}$/;
 /** YouTube's words for a comment it can't show. */
@@ -104,12 +105,36 @@ export function createComments(deps: {
     };
   }
 
-  /** The saved comments as they are on YouTube now (1 unit per 50). `comment` is null for one YouTube doesn't show. */
+  /** These comments as they are on YouTube now (1 unit per 50), without those it doesn't show. */
+  async function read(ids: string[]) {
+    const { id, title } = await mine(), { got, missing } = await deps.myChannel.asMe((youtube) => readThreads(youtube, ids));
+    return { channel: { id, title }, missing, ...await withSubscribers(got) };
+  }
+
+  /** The saved comments. `comment` is null for one YouTube doesn't show. */
   async function saved() {
-    const list = (await kept()).saved, { id, title } = await mine();
-    const { got, missing } = await deps.myChannel.asMe((youtube) => readThreads(youtube, list.map((s) => s.id)));
-    const { comments, notice } = await withSubscribers(got), byId = new Map(comments.map((c) => [c.id, c]));
-    return { channel: { id, title }, saved: list.map((s) => ({ ...s, comment: (byId.get(s.id) ?? null) as InboxComment | null })), missing, notice };
+    const list = (await kept()).saved, { comments, ...rest } = await read(list.map((s) => s.id)), byId = new Map(comments.map((c) => [c.id, c]));
+    return { ...rest, saved: list.map((s) => ({ ...s, comment: (byId.get(s.id) ?? null) as InboxComment | null })) };
+  }
+
+  /** One comment on my channel, for a draft of a reply (1 unit). */
+  async function find(commentId: string): Promise<CommentThread> {
+    if (!COMMENT_ID.test(commentId)) throw new InputError('id must be a comment');
+    const { got: [thread] } = await deps.myChannel.asMe((youtube) => readThreads(youtube, [commentId]));
+    if (!thread) throw new VideoNotFoundError('YouTube does not show this comment any more.');
+    if (thread.on !== (await mine()).id) throw new InputError('This comment is not on your channel.');
+    return thread;
+  }
+
+  /** How I write: my newest public replies (1 unit) and my templates. */
+  async function voice(): Promise<{ replies: string[]; templates: string[] }> {
+    const { id } = await mine(), templates = (await kept()).templates.slice(-VOICE_TEMPLATES).map((t) => t.text.slice(0, VOICE_LENGTH));
+    const found = await deps.youtube.getComments({ channelId: id }, 'time').catch((err) => {
+      if (err instanceof YouTubeError) return { comments: [] }; // a draft is possible without them
+      throw err;
+    });
+    const own = found.comments.flatMap((c) => c.replies).filter((r) => r.authorChannelId === id).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    return { replies: [...new Set(own.map((r) => r.text.trim().slice(0, VOICE_LENGTH)))].slice(0, VOICE_REPLIES), templates };
   }
 
   async function save({ id, videoId }: Body): Promise<Kept> {
@@ -202,9 +227,9 @@ export function createComments(deps: {
     return { posted: true, replies: [...there.all, made] };
   }
 
-  return { page, replies, kept, saved, save, unsave, setTemplate, removeTemplate, reply };
+  return { page, read, find, voice, replies, kept, saved, save, unsave, setTemplate, removeTemplate, reply };
 }
 
-type Comments = ReturnType<typeof createComments>;
+export type Comments = ReturnType<typeof createComments>;
 export type Inbox = Awaited<ReturnType<Comments['page']>>;
 export type SavedList = Awaited<ReturnType<Comments['saved']>>;

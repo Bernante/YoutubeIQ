@@ -1,3 +1,4 @@
+import { answerOf, isQuestion } from '../../server/comment-text.ts';
 import type { InboxComment, ReplyTemplate } from '../../server/comments.ts';
 
 /** What the Comments page shows of the loaded comments; it never asks YouTube. `words`, `without`: phrases with commas between. */
@@ -5,20 +6,6 @@ export type Filter = { unanswered: boolean; questions: boolean; replies: 'any' |
 export const NO_FILTER: Filter = { unanswered: false, questions: false, replies: 'any', words: '', without: '', author: '', subscribers: 0 };
 
 type Row = Pick<InboxComment, 'text' | 'author' | 'authorChannelId' | 'subscribers' | 'replyCount'> & { replies: { authorChannelId: string | null }[] };
-
-/** `mine`: I answered it. `own`: I wrote it. `unknown`: YouTube sent only some of its replies, none of them mine. */
-export function answerOf(c: Pick<Row, 'authorChannelId' | 'replyCount' | 'replies'>, me: string): 'mine' | 'own' | 'unknown' | 'none' {
-  if (c.authorChannelId === me) return 'own';
-  if (c.replies.some((r) => r.authorChannelId === me)) return 'mine';
-  return c.replyCount > c.replies.length ? 'unknown' : 'none';
-}
-
-/** English sentences that ask without a question mark. */
-const ASKS = /(^|[.!,\n]\s*)((how|what|why|when|where|who|which) (do|does|did|is|are|was|were|can|could|should|would|will|much|many|long|to|about|if)|(can|could|would|will|do|does|did|should|is|are) (you|i|we|it|this|that|these|there|they|he|she|someone|anyone))\b/i;
-export function isQuestion(text: string): boolean {
-  const words = text.replace(/https?:\/\/\S+/g, '');
-  return /[?？؟]/.test(words) || ASKS.test(words);
-}
 
 const phrases = (text: string) => text.toLowerCase().split(',').map((p) => p.trim()).filter(Boolean);
 

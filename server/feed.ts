@@ -7,6 +7,7 @@ import { compare, lacks, type Audits, type Compared, type Fix } from './channel-
 import type { Channels } from './channels.ts';
 import type { Competitors } from './competitors.ts';
 import { MIN_BASE } from './compare.ts';
+import { answerOf, isQuestion } from './comment-text.ts';
 import { OVER, UNDER } from './feed-rules.ts';
 import { manilaDay, plus, type createMilestones, type Milestones } from './milestones.ts';
 import { table } from './my-channel.ts';
@@ -17,7 +18,7 @@ import { readMine, writeMine } from './settings.ts';
 import type { Queries, Store } from './store.ts';
 import { snapshotInterval, type Tracker } from './tracker.ts';
 import type { Details } from './video-text.ts';
-import type { YouTube } from './youtube.ts';
+import { YouTubeError, type YouTube } from './youtube.ts';
 
 const DAY = 24 * HOUR;
 /** How long a card shows. */
@@ -26,6 +27,7 @@ const BREAKOUTS_A_DAY = 3, BREAKOUT_DAYS = 14;
 /** Channels on one card: from this many new ones on, at most that many. */
 const NEW_CHANNELS = 3, MAX_CHANNELS = 4;
 const MIN_GROWTH = 25; // percent: a keyword growing less is no news
+const MAX_WAITING = 50; // comments on a card
 const TOP = 5; // search terms and related videos on a card
 /** Settings: the last day in Manila the once-a-day cards of the hourly job were tried, and whether with my Google connection. */
 const TRIED = 'feed_tried';
@@ -45,6 +47,8 @@ type Data = {
   terms: { days: number; terms: { term: string; views: number; minutes: number }[] };
   related: { days: number; videos: { id: string; title: string; channelTitle: string; thumbnail: string | null; views: number }[] };
   milestone: { channel: string; metric: Milestones['kinds'][number]['key']; at: number; on: string };
+  /** Comments without an answer of mine, the newest first: only their IDs, so what viewers wrote is not kept here. */
+  comments: { waiting: { id: string; videoId: string; on: string; asks: boolean }[]; videos: { id: string; title: string; thumbnail: string | null }[] };
   /** From one of our daily counts to the one 7 days later, and the same 7 days earlier. */
   recap: { from: string; to: string; views: Compared; subscribers: Compared; uploads: Compared };
 };
@@ -120,6 +124,40 @@ export function createFeed(deps: {
       if (fixes.length && await keep('details', id, { video: { id, title, thumbnail }, fixes })) return 1;
     }
     return 0;
+  }
+
+  /**
+   * Viewers' comments of the last days that I didn't answer (2 units). One card at a time, brought up to date every day; after it is
+   * gone, a new one needs a comment newer than all on it. Its event is the time of its newest comment.
+   */
+  async function comments() {
+    const id = myId(), since = ago(SHOWN_DAYS);
+    const threads = await deps.youtube.getComments({ channelId: id }, 'time').then((r) => r.comments, (err) => {
+      if (err instanceof YouTubeError && err.reason === 'commentsDisabled') return [];
+      throw err;
+    });
+    const all = threads.flatMap((c) => (c.videoId && c.publishedAt > since && answerOf(c, id) === 'none' ? [{ id: c.id, videoId: c.videoId, on: c.publishedAt, asks: isQuestion(c.text) }] : []));
+    const open = (await cards()).find((c) => c.kind === 'comments'), event = 'comments:';
+    const newestOf = (await store.all<{ id: number; event: string }>("SELECT id, event FROM feed_cards WHERE channel_id = $1 AND kind = 'comments'", [id])).map((r) => ({ id: r.id, on: r.event.slice(event.length) }));
+    const told = newestOf.filter((r) => r.id !== open?.id).map((r) => r.on).sort().at(-1) ?? ''; // up to here another card had them
+    const waiting = all.filter((c) => c.on > told).sort((a, b) => b.on.localeCompare(a.on)).slice(0, MAX_WAITING);
+    if (open && !waiting.length) await dismiss(open.id, true);
+    if (!waiting.length) return 0;
+    const videos = (await deps.youtube.getVideos([...new Set(waiting.map((c) => c.videoId))])).map(({ id, title, thumbnail }) => ({ id, title, thumbnail }));
+    if (!open) return keep('comments', waiting[0].on, { waiting, videos });
+    const newest = [waiting[0].on, newestOf.find((r) => r.id === open.id)!.on].sort()[1];
+    await store.run('UPDATE feed_cards SET data = $1, event = $2 WHERE id = $3', [JSON.stringify({ waiting, videos }), event + newest, open.id]);
+    return 0;
+  }
+
+  /** After I answered a comment here: it leaves its card, and the last one takes the card along. */
+  async function answered(commentId: string) {
+    for (const card of await cards()) {
+      if (card.kind !== 'comments' || !card.waiting.some((c) => c.id === commentId)) continue;
+      const waiting = card.waiting.filter((c) => c.id !== commentId);
+      if (waiting.length) await store.run('UPDATE feed_cards SET data = $1 WHERE id = $2', [JSON.stringify({ waiting, videos: card.videos }), card.id]);
+      else await dismiss(card.id, true);
+    }
   }
 
   /** My week, from Monday on: what my channel gained between two of our daily counts 7 days apart, against the 7 days before. */
@@ -204,7 +242,7 @@ export function createFeed(deps: {
       return [...notes, `Feed: ${reason(err)}`];
     }
   }
-  const daily = () => run({ 'suggested competitors': suggestions, 'trending keyword': keyword, 'missing details': details, 'weekly recap': recap });
+  const daily = () => run({ 'suggested competitors': suggestions, 'trending keyword': keyword, 'missing details': details, 'unanswered comments': comments, 'weekly recap': recap });
 
   async function cards(): Promise<Card[]> {
     const rows = await store.all<{ id: number; kind: Kind; madeAt: string; data: string }>(
@@ -256,7 +294,7 @@ export function createFeed(deps: {
   /** After I changed one of my videos on YouTube. */
   const changed = (id: string, now: Details) => recheck(id, lacks(now));
 
-  return { hourly, daily, read, dismiss, changed, forgetPrivate };
+  return { hourly, daily, read, dismiss, changed, answered, forgetPrivate };
 }
 
 export type FeedMaker = ReturnType<typeof createFeed>;

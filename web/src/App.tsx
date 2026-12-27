@@ -226,7 +226,7 @@ export function App() {
             : route.page === 'competitors' ? <Competitors add={route.add} versus={route.versus} />
             : route.page === 'most-viewed' ? <MostViewed />
             : route.page === 'calendar' ? <Calendar view={route.view} day={route.day} video={route.video} draft={route.draft} />
-            : route.page === 'comments' ? <Comments video={route.video} view={route.kept} />
+            : route.page === 'comments' ? me && <Comments video={route.video} view={route.kept} unanswered={route.unanswered} mayAsk={me.role === 'owner'} />
             : route.page === 'best-time' ? <BestTime />
             : route.page === 'milestones' ? <Milestones />
             : route.page === 'year' ? <Year />

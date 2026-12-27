@@ -25,7 +25,7 @@ test('the daily job updates channel stats and stores one snapshot per tracked ch
   b.views = 105_000;
   h.clock.advance(2 * HOUR);
   const run1 = await h.app.jobs.run('daily');
-  assert.deepEqual([run1.status, run1.units], ['ok', 2]); // 1 batched channels.list call for both channels, and 1 to look for topics in my own
+  assert.deepEqual([run1.status, run1.units], ['ok', 3]); // 1 batched channels.list call for both channels, 1 to look for topics in my own, and 1 for its comments
 
   // Running daily again on the same day updates that day's snapshot rather than adding a duplicate.
   a.views = 52_500;

@@ -5,10 +5,11 @@ import { api, quotaChanged } from './api.ts';
 export type VideoAi = ReturnType<typeof useVideoAi>;
 
 /**
- * The questions of one AI tool about one of my videos: earlier ones, looked for once the tab is open, and new ones. A
+ * The questions of one AI tool about one of my videos, or drafts for one comment: earlier ones, looked for once the tab is open, and new ones. A
  * question goes on while another tab is open (`hidden`) and is found again when the video is opened later.
  */
-export function useVideoAi(tool: 'titles' | 'description' | 'tags' | 'chapters', id: string, hidden: boolean) {
+export function useVideoAi(tool: 'titles' | 'description' | 'tags' | 'chapters' | 'comment-replies', id: string, hidden: boolean) {
+  const key = tool === 'comment-replies' ? 'id' : 'video';
   const [jobs, setJobs] = useState<JobView[] | null>(null);
   const [asking, setAsking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -16,7 +17,7 @@ export function useVideoAi(tool: 'titles' | 'description' | 'tags' | 'chapters',
   const at = '/api/ai/' + tool;
   useEffect(() => {
     if (hidden || jobs) return;
-    api<{ jobs: JobView[] }>('GET', `${at}?video=${id}`).then(({ jobs: found }) => setJobs(found), (err: Error) => { setJobs([]); setFailed(`Couldn't look for earlier answers: ${err.message}`); });
+    api<{ jobs: JobView[] }>('GET', `${at}?${key}=${encodeURIComponent(id)}`).then(({ jobs: found }) => setJobs(found), (err: Error) => { setJobs([]); setFailed(`Couldn't look for earlier answers: ${err.message}`); });
   }, [hidden]);
 
   async function ask(body: object) {
@@ -24,7 +25,7 @@ export function useVideoAi(tool: 'titles' | 'description' | 'tags' | 'chapters',
     setFailed(null);
     setNotice(null);
     try {
-      const { notice: said, ...job } = await api<JobView & { notice?: string | null }>('POST', at, { video: id, ...body });
+      const { notice: said, ...job } = await api<JobView & { notice?: string | null }>('POST', at, { [key]: id, ...body });
       setJobs((all) => [job, ...all ?? []]);
       setNotice(said ?? null);
     } catch (err) {
