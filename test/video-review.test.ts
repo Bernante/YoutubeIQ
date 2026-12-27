@@ -116,11 +116,11 @@ test('what the AI made up is left out: places after the end, and sentences with 
     areas: { hook: rate(16, 'Strong. Better than 90% of Shorts.'), pacing: rate(8), value: rate(12) },
     findings: [
       finding(55, 60, 'Too long at the end.'), finding(20, 24, 'Here 13 of 100 viewers leave. That costs 4,000 views.'), finding(5, 9, 'Only 41% stay here.'), finding(30, 32, 'Only 51 of 100 are left here, at 0:30.'),
-      finding(8, 12, 'You say the same twice within 4 seconds.', 'Cut it to 2 seconds. That gives 20% more views.'), finding(1, 2, 'It begins at 1:30.'),
+      finding(8, 12, 'You say the same twice within 4 seconds, from 0:08.5 to 0:12.', 'Cut it to 2 seconds. That gives 20% more views.'), finding(1, 2, 'It begins at 1:30.'),
     ],
   });
   assert.deepEqual([answer.headline, answer.works, answer.openers, answer.areas[0].why], ['Good start.', ['The price is said at 0:20.'], ['Hermes runs for five dollars.'], 'Strong.']);
-  assert.deepEqual(answer.findings.map((f) => [f.from, f.problem, f.fix]), [[8, 'You say the same twice within 4 seconds.', 'Cut it to 2 seconds.'], [20, 'Here 13 of 100 viewers leave.', 'Cut it.'], [30, 'Only 51 of 100 are left here, at 0:30.', 'Cut it.']]);
+  assert.deepEqual(answer.findings.map((f) => [f.from, f.problem, f.fix]), [[8, 'You say the same twice within 4 seconds, from 0:08.5 to 0:12.', 'Cut it to 2 seconds.'], [20, 'Here 13 of 100 viewers leave.', 'Cut it.'], [30, 'Only 51 of 100 are left here, at 0:30.', 'Cut it.']]);
 });
 
 test('a draft is reviewed before it is out: hook, sound, title and look, next to videos on the subject that did well', async (t) => {
@@ -164,6 +164,8 @@ test('a video that is not out yet is compared too, but its title never becomes a
   const asked = JSON.parse((await h.app.store.get<{ input: string }>('SELECT input FROM ai_jobs'))!.input);
   assert.equal(plain.status, 202);
   assert.deepEqual([asked.data.compare, asked.schema.properties.openers.maxItems, asked.data.lines, asked.data.sound], [['hook', 'title', 'look'], 0, undefined, undefined]);
+  assert.equal(asked.data.similar, undefined);
+  assert.doesNotMatch(asked.instructions, /similar/, 'no comparing with videos the AI was not given');
   void done;
 });
 

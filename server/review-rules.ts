@@ -109,18 +109,18 @@ const WHAT: Record<Exclude<Area, 'retention'>, string> = {
   editing: 'what is seen carries what is said: clear pictures, readable words on the screen, changes at the right moments, nothing that stands still for long',
   value: 'the viewer gets what the title promises, clearly and completely, and it was worth the time',
 };
-const PART: Record<Part, string> = {
-  hook: 'whether the opening gives a reason to stay as strong as what the titles in "similar" promise. You know only the titles of those videos, not how they open: say nothing about their openings',
+const PART = (others: boolean): Record<Part, string> => ({
+  hook: others ? 'whether the opening gives a reason to stay as strong as what the titles in "similar" promise. You know only the titles of those videos, not how they open: say nothing about their openings' : 'whether the opening gives a clear reason to stay',
   sound: 'what "sound" and the times of the words show: when it starts, quiet stretches, whether the opening is weaker than the rest. You can\'t hear it: say nothing about music, voice or quality, and nothing about the sound of other videos',
-  title: '"title" next to the titles in "similar": how they are built, what they promise, how long they are',
-  look: 'the thumbnail and the opening frames next to the pictures of "similar": one clear subject, contrast, few and big words. Without pictures of others, judge it by itself',
-};
+  title: others ? '"title" next to the titles in "similar": how they are built, what they promise, how long they are' : 'whether "title" says what the viewer gets and makes curious, by itself: there is no other video to compare it with',
+  look: `the thumbnail and the opening frames${others ? ' next to the pictures of "similar"' : ', by themselves'}: one clear subject, contrast, few and big words`,
+});
 
 /** What the AI is told. The data only says which parts there are: none of its text goes in here. */
 export function reviewRules(data: ReviewData): string {
   const { published, areas, compare, retention, frames, similar } = data;
   return [
-    `You review a YouTube video for its owner, who wants to know what to fix. "type" says if it is a long video or a Short, and "seconds" how long it is. ${published ? 'It is published, so its file can\'t be replaced any more: a fix is something to cut out or blur in YouTube Studio\'s editor, to change in its title, thumbnail or description, or to do in the next video. Say which.' : 'It is not published yet, so everything can still be changed.'}`,
+    `You review a YouTube video for its owner, who wants to know what to fix. "type" says if it is a long video or a Short, and "seconds" how long it is. ${published ? 'It is published, so its file can\'t be replaced any more: a fix is something to cut out or blur in YouTube Studio\'s editor, to change in its title, thumbnail or description, or to do in the next video. Say which. A cut there can\'t be undone, so advise one only for a part the video is clearly better without.' : 'It is not published yet, so everything can still be changed.'}`,
     'What you have:',
     data.lines && '- "lines" is what is said, "at" is the second when each line starts. A machine may have heard some words wrong: that is no mistake of the video.',
     data.words && '- "words" is what is said, without times. Give a time only for what you can place by the frames, or at the very start or end.',
@@ -134,7 +134,7 @@ export function reviewRules(data: ReviewData): string {
     `"findings": 3 to 8 places in the video that should be better, the most important first, fewer when fewer are real. "from" and "to" are whole seconds of the video, "problem" says what is said or seen just there and why it costs viewers, "fix" is one concrete thing to do, with the new words when words must change. Never a place you know nothing of.${retention ? ' Begin with the "drops": look at what is said and shown there and in the seconds before. The numbers show that people left, not why: say "may" for the cause.' : ''}`,
     '"headline" is one sentence for the owner: how good the video is, and what holds it back. "works" is what to keep, up to 3 points.',
     (data.lines || data.words) && '"openers" are up to 3 other first sentences for this video, in the language that is spoken in it. Each must be true to what is said in it: no fact, number, result or feeling that it doesn\'t say.',
-    compare.length > 0 && `"before" is a check before it goes out. For each part, "now" says how this video stands, "good" is true when nothing must change, and "fix" is what to change, empty when nothing. Name another video by its title in quotation marks.\n${compare.map((p) => `- ${p}: ${PART[p]}`).join('\n')}`,
+    compare.length > 0 && `"before" is a check before it goes out. For each part, "now" says how this video stands, "good" is true when nothing must change, and "fix" is what to change, empty when nothing.${similar ? ' Name another video by its title in quotation marks.' : ''}\n${compare.map((p) => `- ${p}: ${PART(Boolean(similar))[p]}`).join('\n')}`,
     'Numbers: write times as 0:07. Any other number only when it stands in the data, as it stands there: no calculating, no percentages of your own, no expected views, and no rules of thumb with numbers. Say nothing about what you can\'t see or read in the data. When the video is good, say so: never make up a fault.',
     'Be specific and honest, in plain words, in English. Speak to the owner as "you". No Markdown, no emoji.',
   ].filter(Boolean).join('\n');
@@ -156,7 +156,7 @@ export function reviewFrom(said: Said, data: ReviewData): ReviewAnswer {
   // The curve has nearly every percentage somewhere, so of it only what stands near a time that is named counts.
   function known(sentence: string, places: number[] = []): boolean {
     const near = [...places], inside = (all: string, at: number) => (at <= seconds ? (near.push(at), ' ') : all);
-    const rest = sentence.replace(/\b(?:(\d{1,2}):)?(\d{1,2}):(\d\d)(?!\d)/g, (all, h = 0, m, s) => inside(all, h * 3600 + m * 60 + Number(s)))
+    const rest = sentence.replace(/\b(?:(\d{1,2}):)?(\d{1,2}):(\d\d(?:\.\d+)?)(?!\d)/g, (all, h = 0, m, s) => inside(all, h * 3600 + m * 60 + Number(s)))
       .replace(/\b(\d{1,5}(?:\.\d+)?)[\s-]?(?:s|secs?|seconds?)\b/gi, (all, s) => inside(all, Number(s)));
     return numbersIn([given, retention?.points.filter((p) => near.some((x) => Math.abs(p.at - x) <= NEAR)).map((p) => p.watching)])(rest);
   }

@@ -66,7 +66,7 @@ export function VideoReview({ subject, hidden, phrase, onPhrase, file, onFile }:
         </label>
         {file && <span className="review-file">{file.name}</span>}
       </div>
-      <p className="hint">The file stays on your computer. Only small pictures of 36 moments, when the picture changes and how loud the sound is are sent, and only to your own laptop's AI.</p>
+      <p className="hint">The file stays on your computer. Only small pictures of 36 moments, when the picture changes and how loud the sound is{of === 'draft' ? ', and the text below' : ''} are sent, and only to your own laptop's AI.</p>
       {of === 'draft' && (
         <>
           <label className="field">What is said in it (optional)
@@ -140,6 +140,7 @@ function Shown({ answer: a, madeAt, videoId }: { answer: ReviewAnswer; madeAt: s
           </li>
         ))}
       </ol>
+      {a.published && a.findings.length > 0 && <p className="hint">A cut in YouTube Studio's editor can't be undone once it is saved, and a video with over 100,000 views may not take one. Look at it twice there. (YouTube's help, read on 2026-12-27.)</p>}
       {a.works.length > 0 && <><h4>What to keep</h4><ul className="checklist" aria-label="What to keep">{a.works.map((w) => <li key={w} className="ok"><Check size={16} aria-label="Good:" /><span>{w}</span></li>)}</ul></>}
       {a.openers.length > 0 && <><h4>Other first sentences</h4><ul className="review-openers">{a.openers.map((o) => <li key={o}>{o}</li>)}</ul></>}
       <p className="hint">Made {new Date(madeAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} from: {a.basedOn.join(', ')}. {a.label} The AI can be wrong: watch the place before you change it. Reviews are kept for 30 days.</p>
