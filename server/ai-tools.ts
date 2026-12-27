@@ -225,13 +225,13 @@ function blueprintFrom(answer: BlueprintParts, data: BlueprintData): Content {
   };
 }
 
-/** An address in a draft: a full one, and a bare name of a site. */
-const ADDRESS = /(?:https?:\/\/|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\/\S+/gi, SITE = /\b[\w-]+\.(?:com|net|org|io|ai|app|co|me|tv|gg|ly|xyz|link|shop|info|dev|site|online)\b/gi;
+/** An address in a draft: a full one, and a bare name of a site. Anything with a dot may be a site, but the names of files. */
+const ADDRESS = /(?:https?:\/\/|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\/\S+/gi, SITE = /\b[\w-]+(?:\.[\w-]+)*\.(?!(?:js|ts|py|json|md|txt|csv|pdf|html|css|exe|zip|mp4|png|jpg)\b)[a-z]{2,}\b/gi;
 
 /** The drafts of a reply. A comment can ask for a link in the answer, so a draft with one that isn't mine is left out; what else nobody gave is marked. */
 function repliesFrom({ replies }: { replies: { tone: string; reply: string }[] }, { comment, replies: said, video, myReplies, myTemplates }: ReplyData): RepliesAnswer {
   const mine = [video.title, video.description, ...myReplies, ...myTemplates, ...said.filter((r) => r.by === 'owner').map((r) => r.text)].filter((x) => x !== undefined), own = mine.join('\n').toLowerCase();
-  const known = numbersIn([...mine, comment.text, ...said.map((r) => r.text)]), strange = (found: RegExp, text: string) => (text.match(found) ?? []).some((x) => !own.includes(x.toLowerCase()));
+  const known = numbersIn([...mine, comment.text, ...said.map((r) => r.text)]), strange = (found: RegExp, text: string) => (text.match(found) ?? []).some((x) => !own.includes(x.toLowerCase().replace(/[^\p{L}\p{N}/]+$/u, ''))); // without the full stop of its sentence
   const kept = replies.filter((r) => !strange(ADDRESS, r.reply));
   return {
     label: LABELS['comment-replies'], voice: { replies: myReplies.length, templates: myTemplates.length },
@@ -562,12 +562,14 @@ Give 3 to 12 chapters, in order, where the subject really changes. "at" is the "
     if (!id) throw new InputError('id is missing: the comment');
     if (tone && !TONES.some((x) => x === tone)) throw new InputError(`tone must be ${TONES.join(', ')}`);
     const thread = await deps.comments.find(id), mine = (await deps.channels.mine()).id;
-    const video = thread.videoId ? await myVideoOf({ video: thread.videoId }) : undefined, { captions: _, ...marked } = await storable(video), { replies: myReplies, templates: myTemplates } = await deps.comments.voice();
+    const video = thread.videoId ? await myVideoOf({ video: thread.videoId }) : undefined;
+    const { replies: myReplies, templates: myTemplates } = await deps.comments.voice();
     const data: ReplyData = {
       comment: { id, text: thread.text, author: thread.author }, tone, // `comment.id` first: `about` in server/ai-jobs.ts finds the drafts by it
       replies: thread.replies.map((r) => ({ by: r.authorChannelId === mine ? 'owner' : 'viewer', text: r.text.slice(0, 1000) })),
       video: { title: video?.title, description: video?.description.slice(0, 2000) }, myReplies, myTemplates, avoid,
     };
+    const { captions: _, ...marked } = await storable(video);
     return ai.add('comment-replies', {
       instructions: `You draft replies of a YouTube channel's owner to one "comment" of a viewer under the "video". The owner reads the drafts and posts one by hand, or none.
 Give ${REPLIES} different drafts and name the tone of each in one word. When "tone" is given, all of them have it; else one is warm, one is helpful and one is playful.

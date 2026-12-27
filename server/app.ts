@@ -241,7 +241,7 @@ export function createApp(deps: AppDeps) {
   const coach = createCoach({ store, proposals: coachProposals, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, files: coachFiles, skills: coachSkills, shelf: coachShelf, now: deps.now });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
-    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, reports, telegram, now: deps.now,
+    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, commentInsights, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, reports, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 

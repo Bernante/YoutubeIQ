@@ -166,5 +166,6 @@ export function createCommentInsights(deps: { store: Store; ai: AiJobs; comments
       ON CONFLICT (channel_id, comment_id) DO UPDATE SET mood = excluded.mood, topic = excluded.topic, set_at = excluded.set_at`, [myId(), id, String(mood), String(topic), iso(), JSON.stringify([{ id }])]) > 0;
   }
 
-  return { start, read, correct };
+  return { start, read, correct, settle };
 }
+export type CommentInsights = ReturnType<typeof createCommentInsights>;

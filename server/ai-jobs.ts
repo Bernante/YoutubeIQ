@@ -236,7 +236,7 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
 
   /** The newest questions of a tool about one video (`data.video.id`) or comment, so a page that was closed meanwhile finds its answers again. */
   async function about(kind: string, id: string, what: 'video' | 'comment' = 'video'): Promise<JobView[]> {
-    // A quote inside a text is stored as \", so only the data's own video can match.
+    // A quote inside a text is stored as \", so only the data's own video or comment can match.
     await giveUp();
     return views(await store.all<Row>(`SELECT * FROM ai_jobs WHERE ${MINE} AND kind = $4 AND position($5 in input) > 0 ORDER BY id DESC LIMIT 20`, [...mine(), kind, `"${what}":{"id":"${id}"`]));
   }

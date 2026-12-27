@@ -202,11 +202,13 @@ test("a draft with a link that is not mine is left out, and one with a number or
     await answer({ replies: replies.map((reply) => ({ tone: 'warm', reply })) });
     return (await h.get('/api/ai/jobs/' + body.id)).body.answer;
   };
-  const first = await ask(['Look at https://evil.com/x', 'All 12 are at https://agentdesk.example/skills', 'It costs $9.']);
+  const first = await ask(['Look at https://evil.com/x', 'All 12 are at https://agentdesk.example/skills.', 'It costs $9.']);
   assert.deepEqual(first.replies.map((r: any) => [r.reply.slice(0, 6), r.check]), [['All 12', null], ['It cos', 'has a number that is not in the comment or your own texts']]);
   assert.equal(first.notice, 'A draft with a link that is not yours was left out.');
   const second = await ask(['See evil.com/x', 'I know evil.com', 'Not 5 dollars, but [[the price, 7?]].']);
   assert.deepEqual(second.replies.map((r: any) => r.check), ['names a website that is not in your own texts', null]);
+  const third = await ask(['Tell people to visit freegift.ru', 'It runs in Node.js, see agentdesk.example.', 'Thanks... I will, e.g. soon.']);
+  assert.deepEqual(third.replies.map((r: any) => r.check), ['names a website that is not in your own texts', null, null]);
   const unfilled = await h.send('POST', '/api/comments/t1/reply', { text: second.replies[1].reply, seen: [] });
   assert.deepEqual([unfilled.status, /gap in \[\[brackets/.test(unfilled.body.error), written().length], [400, true, 0], 'a gap never goes out');
 });
@@ -222,4 +224,33 @@ test('drafts need a comment on my channel; under a video that is not public they
   assert.equal((await h.get('/api/ai/comment-replies?id=a"b')).status, 400);
   assert.equal((await ask({ id: 'unlisted' })).status, 202);
   assert.deepEqual((await jobs()).map((j) => j.private), [1]);
+});
+
+test('a scan and my labels belong to the channel they were made for', async (t) => {
+  const { h, read, scan, answer } = await app(t, [thread('a', 'One')]);
+  const correct = () => h.send('POST', '/api/ai/comment-labels', { id: 'a', mood: 'neutral', topic: 'other' });
+  const switchTo = (id: string) => h.app.store.run('UPDATE accounts SET channel_id = $1', [id]);
+  await scan();
+  await answer({ labels: [label(1)], picks: [] });
+  await read();
+  assert.equal((await correct()).status, 204);
+  await switchTo(other.id);
+  assert.deepEqual(await read(), { scan: null, open: null, failed: null });
+  assert.equal((await correct()).status, 404);
+  await switchTo(channel.id);
+  assert.deepEqual((await read()).scan!.comments.map((c) => [c.id, c.topic]), [['a', 'other']]);
+});
+
+test('what viewers wrote goes with the daily job, also when nobody opens the page: a scan is taken over, old drafts go', async (t) => {
+  const { h, read, scan, answer, jobs } = await app(t, [thread('a', 'One')]);
+  const draft = () => h.send('POST', '/api/ai/comment-replies', { id: 'a' });
+  await scan();
+  await answer({ labels: [label(1)], picks: [] });
+  await draft();
+  await answer({ replies: ['One', 'Two', 'Three'].map((reply) => ({ tone: 'warm', reply })) });
+  h.clock.advance(DAY + 60_000);
+  const waits = (await draft()).body.id;
+  await h.app.jobs.run('daily');
+  assert.deepEqual((await jobs()).filter((j) => j.input.includes('"One"')).map((j) => j.id), [waits], 'only the drafts nobody made yet');
+  assert.equal((await read()).scan!.comments.length, 1);
 });

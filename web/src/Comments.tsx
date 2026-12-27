@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Bookmark, BookmarkCheck, ExternalLink, MessagesSquare, Pencil, Plus, RefreshCw, Reply, Trash2, X } from 'lucide-react';
 import { answerOf, fillTemplate, hasPlaceholder, MAX_COMMENT, replyUnits } from '../../server/comment-text.ts';
 import type { Inbox, InboxComment, Kept, Replied, ReplyTemplate, SavedList } from '../../server/comments.ts';
@@ -134,10 +134,10 @@ function Saved(props: Shared) {
 
 type ListProps = Shared & {
   channel: Channel; canReply: boolean; comments: InboxComment[]; busy: boolean; onReplies: (id: string, replies: InboxComment['replies']) => void;
-  empty: string; about: string; cost: string; tools?: ReactNode; children?: ReactNode; /** The filters it opens with. */ start?: Filter; /** More about a comment, under its text. */ extra?: (id: string) => ReactNode;
+  empty: string; about: string; cost: string; tools?: ReactNode; children?: ReactNode; /** The filters it opens with. */ start?: Filter; /** More about a comment, under its text. */ extra?: (id: string) => ReactNode; /** Gets the comments with a reply half written. */ writingTo?: RefObject<string[]>;
 };
 
-export function CommentList({ channel, canReply, comments, busy, onReplies, empty, about, cost, tools, children, start = NO_FILTER, extra, ...shared }: ListProps) {
+export function CommentList({ channel, canReply, comments, busy, onReplies, empty, about, cost, tools, children, start = NO_FILTER, extra, writingTo, ...shared }: ListProps) {
   const [filter, setFilter] = useState(start);
   const [texts, setTexts] = useState<Record<string, string>>({}); // here, so a reply half written survives a filter
   const [open, setOpen] = useState<string[]>([]); // comments with their reply box open
@@ -145,6 +145,7 @@ export function CommentList({ channel, canReply, comments, busy, onReplies, empt
   const [bulk, setBulk] = useState(false);
   const [done, setDone] = useState<string[]>([]); // answered just now: they stay in the list, with the word that it worked
   const writing = Object.values(texts).some((t) => t.trim());
+  useEffect(() => { if (writingTo) writingTo.current = Object.keys(texts).filter((id) => texts[id].trim()); }, [texts]);
   const [bulkState, setBulkState] = useState<BulkState>('clean');
   useStay(writing || bulkState !== 'clean', bulkState === 'posting' ? 'Stop here? What was posted stays on YouTube, and the rest is not posted.' : 'Leave this page? The reply you are writing is lost.');
 

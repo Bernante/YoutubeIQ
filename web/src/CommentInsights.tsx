@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RefreshCw, ScanText, Sparkles } from 'lucide-react';
 import type { Insights, InsightsPage, LabelledComment } from '../../server/comment-insights.ts';
 import { MOODS, SCAN_SIZES, TOPICS, type Mood, type Topic } from '../../server/comment-text.ts';
@@ -27,6 +27,8 @@ export function CommentInsights(props: Shared) {
 
   const all = videos.find((v) => v.id === video)?.comments ?? null; // YouTube's count, with the replies
   const reads = all !== null && all < most ? all : most, open = page?.open;
+  // The comments, the videos they are under, and for the result the comments again and who wrote them.
+  const fifties = Math.ceil(reads / 50), units = Math.ceil(reads / 100) + 2 * fifties + (video ? 2 : fifties);
   async function scan() {
     setAsking(true);
     setFailed(null);
@@ -47,7 +49,7 @@ export function CommentInsights(props: Shared) {
           </label>
         </div>
         <p className="hint">
-          Reads the newest {n(reads)} public comments {video ? 'under this video' : 'on your channel'} at most, without replies and your own ones: about {most > 100 ? 4 : 3} YouTube units and one question to the AI. {all === 0 ? 'This video has no comments yet.' : 'Nothing starts by itself, and nothing is posted.'}
+          Reads the newest {n(reads)} public comments {video ? 'under this video' : 'on your channel'} at most, without replies and your own ones: up to {units} YouTube units with showing the result, and one question to the AI. {all === 0 ? 'This video has no comments yet.' : 'Nothing starts by itself, and nothing is posted.'}
         </p>
         {failed && <p className="notice notice--error" role="alert">{failed}</p>}
         {page?.failed && <p className="notice notice--error" role="alert">The last scan failed: {page.failed}</p>}
@@ -67,8 +69,13 @@ function Result({ scan, reload, ...shared }: Shared & { scan: Insights; reload: 
   // What was behind the label at the click: a comment I answer or correct doesn't jump away under my hands.
   const [shown, setShown] = useState<{ pick: Pick; ids: string[] }>({ pick: first, ids: behind(scan.comments, first, me).map((c) => c.id) });
   const [failed, setFailed] = useState<string | null>(null);
-  // Refresh or a new scan: the list below stays open, so a reply half written isn't lost.
-  useEffect(() => { setList(scan.comments); setShown(({ pick }) => ({ pick, ids: behind(scan.comments, pick, me).map((c) => c.id) })); }, [scan]);
+  const writing = useRef<string[]>([]);
+  // Refresh or a new scan: the list below stays open, and so does a comment I am writing to, even when the new scan doesn't have it.
+  useEffect(() => {
+    const kept = list.filter((c) => writing.current.includes(c.id)), next = [...scan.comments, ...kept.filter((c) => !scan.comments.some((x) => x.id === c.id))];
+    setList(next);
+    setShown(({ pick }) => ({ pick, ids: [...new Set([...behind(next, pick, me).map((c) => c.id), ...kept.map((c) => c.id)])] }));
+  }, [scan]);
   const open = (pick: Pick) => setShown({ pick, ids: behind(list, pick, me).map((c) => c.id) });
   const change = (id: string, to: Partial<LabelledComment>) => setList((all) => all.map((c) => (c.id === id ? { ...c, ...to } : c)));
 
@@ -77,7 +84,7 @@ function Result({ scan, reload, ...shared }: Shared & { scan: Insights; reload: 
     setFailed(null);
     change(c.id, { ...label, mine: true, ...(label.topic === 'spam' ? { pick: null, why: '' } : {}) });
     try { await api('POST', '/api/ai/comment-labels', { id: c.id, ...label }); } catch (err) {
-      change(c.id, c);
+      change(c.id, { mood: c.mood, topic: c.topic, pick: c.pick, why: c.why, mine: c.mine }); // not all of it: a reply may be there by now
       setFailed(`Your label was not saved: ${(err as Error).message}`);
     }
   }
@@ -113,7 +120,7 @@ function Result({ scan, reload, ...shared }: Shared & { scan: Insights; reload: 
           {scan.missing && <Missing text={scan.missing} />}
           {scan.notice && <p className="notice">{scan.notice}</p>}
           {failed && <p className="notice notice--error" role="alert">{failed}</p>}
-          <CommentList {...shared} channel={scan.channel} canReply={!scan.missing} comments={shown.ids.flatMap((id) => byId.get(id) ?? [])} busy={false}
+          <CommentList {...shared} channel={scan.channel} canReply={!scan.missing} comments={shown.ids.flatMap((id) => byId.get(id) ?? [])} busy={false} writingTo={writing}
             onReplies={(id, replies) => setList((all) => withReplies(all, id, replies))} about={`of ${comments(shown.ids.length)} match`} cost="Opening the insights costs 1 YouTube unit for every 50 comments and 1 for up to 50 new commenters."
             empty={shown.pick.kind === 'questions' ? 'No unanswered questions among the scanned comments.' : shown.pick.kind === 'picks' ? 'No top picks: nothing scanned stands out, or you answered them all.' : 'No comments here.'}
             tools={<button className="btn btn--ghost" onClick={() => void reload()}><RefreshCw size={16} aria-hidden /> Refresh</button>}

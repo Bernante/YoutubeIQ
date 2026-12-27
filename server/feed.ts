@@ -138,15 +138,16 @@ export function createFeed(deps: {
     });
     const all = threads.flatMap((c) => (c.videoId && c.publishedAt > since && answerOf(c, id) === 'none' ? [{ id: c.id, videoId: c.videoId, on: c.publishedAt, asks: isQuestion(c.text) }] : []));
     const open = (await cards()).find((c) => c.kind === 'comments'), event = 'comments:';
-    const newestOf = (await store.all<{ id: number; event: string }>("SELECT id, event FROM feed_cards WHERE channel_id = $1 AND kind = 'comments'", [id])).map((r) => ({ id: r.id, on: r.event.slice(event.length) }));
-    const told = newestOf.filter((r) => r.id !== open?.id).map((r) => r.on).sort().at(-1) ?? ''; // up to here another card had them
+    // Each card's event holds the time of its newest comment. Up to the newest of the other cards, the comments were on one of those.
+    const newest = (await store.all<{ id: number; event: string }>("SELECT id, event FROM feed_cards WHERE channel_id = $1 AND kind = 'comments'", [id])).map((r) => ({ id: r.id, on: r.event.slice(event.length) }));
+    const told = newest.filter((r) => r.id !== open?.id).map((r) => r.on).sort().at(-1) ?? '';
     const waiting = all.filter((c) => c.on > told).sort((a, b) => b.on.localeCompare(a.on)).slice(0, MAX_WAITING);
     if (open && !waiting.length) await dismiss(open.id, true);
     if (!waiting.length) return 0;
     const videos = (await deps.youtube.getVideos([...new Set(waiting.map((c) => c.videoId))])).map(({ id, title, thumbnail }) => ({ id, title, thumbnail }));
     if (!open) return keep('comments', waiting[0].on, { waiting, videos });
-    const newest = [waiting[0].on, newestOf.find((r) => r.id === open.id)!.on].sort()[1];
-    await store.run('UPDATE feed_cards SET data = $1, event = $2 WHERE id = $3', [JSON.stringify({ waiting, videos }), event + newest, open.id]);
+    const before = newest.find((r) => r.id === open.id)!.on, latest = waiting[0].on > before ? waiting[0].on : before; // the newest may be answered by now
+    await store.run('UPDATE feed_cards SET data = $1, event = $2 WHERE id = $3', [JSON.stringify({ waiting, videos }), event + latest, open.id]);
     return 0;
   }
 
