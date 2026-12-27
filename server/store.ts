@@ -300,6 +300,11 @@ export function pruneYouTubeData(store: Store, now: Date) {
     await tx.run('DELETE FROM blueprints WHERE made_at < $1 AND content IS NULL', [cutoff]);
     // Of a chat with the coach my questions stay; the answers and what was looked up hold YouTube's numbers.
     await tx.run(`UPDATE chat_turns SET ${FORGOTTEN} WHERE asked_at < $1 AND state <> 'gone'`, [cutoff]);
+    // My files: of one I asked with only the name stays; one I never asked with goes the next day.
+    await tx.run('UPDATE chat_files SET data = NULL WHERE made_at < $1 AND data IS NOT NULL', [cutoff]);
+    await tx.run(`DELETE FROM ai_jobs WHERE picture LIKE 'files:%' AND id IN (SELECT t.job_id FROM chat_turns t JOIN chat_turns o ON o.chat_id = t.chat_id JOIN chat_files f ON f.turn_id = o.id
+      WHERE f.data IS NULL)`); // a question nobody read the answer of has the text of the file too
+    await tx.run('DELETE FROM chat_files WHERE turn_id IS NULL AND made_at < $1', [new Date(now.getTime() - 86_400_000).toISOString()]);
     await tx.run('DELETE FROM channel_searches WHERE searched_at < $1', [cutoff]);
     await tx.run('DELETE FROM for_you_ideas WHERE updated_at < $1', [cutoff]);
     await tx.run('DELETE FROM rising_views WHERE day < $1', [pacificDay(new Date(cutoff))]);

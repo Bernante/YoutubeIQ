@@ -185,6 +185,9 @@ test('nobody can read, change or upload to the channel of somebody else, also wh
   await h.app.store.run("INSERT INTO blueprints (id, channel_id, job_id, kind, about, type, content, version, made_at) VALUES (73, $1, 0, 'own', 'Secret garden plan', 'long', '{}', 1, $2)", [garden.id, NOW]);
   await h.app.store.run("INSERT INTO chats (id, channel_id, title, made_at, used_at) VALUES (74, $1, 'Secret garden chat', $2, $2)", [garden.id, NOW]);
   await h.app.store.run("INSERT INTO chat_turns (chat_id, question, mode, picks, state, asked_at) VALUES (74, 'Secret garden question', 'regular', '[]', 'asks', $1)", [NOW]);
+  await h.app.store.run("INSERT INTO chat_projects (id, channel_id, name, made_at) VALUES (75, $1, 'Secret garden project', $2)", [garden.id, NOW]);
+  await h.app.store.run("INSERT INTO chat_files (id, channel_id, name, kind, data, cut, made_at) VALUES (76, $1, 'Secret garden file', 'text', 'x', 0, $2)", [garden.id, NOW]);
+  await h.app.store.run("INSERT INTO coach_skills (id, channel_id, name, description, instructions, is_on, version, changed_at) VALUES (77, $1, 'Secret garden skill', 'x', 'x', 0, 1, $2)", [garden.id, NOW]);
   const card = (await ada.get('/api/feed')).cards.find((c: any) => c.kind === 'milestone').id, version = (await ada.get('/api/optimize/videos/gardenhidde/history'));
   assert.match(JSON.stringify(version), /Old secret title/);
 
@@ -198,6 +201,8 @@ test('nobody can read, change or upload to the channel of somebody else, also wh
     ['POST', '/api/optimize/videos/gardenhidde/schedule', { opened: before(0), at: before(-DAY) }], ['GET', `/api/ai/jobs/${job}`], ['POST', '/api/ai/ideas/72', { state: 'dismissed' }], ['POST', '/api/ai/ideas', { like: 72 }],
     ['GET', '/api/ai/blueprints/73'], ['DELETE', '/api/ai/blueprints/73'], ['POST', '/api/ai/blueprints/73', { seen: 1, content: { title: '', titles: [], hook: '', outline: '', description: '', tags: [], thumbnail: '' } }], ['POST', '/api/ai/blueprint', { kind: 'idea', id: '72' }],
     ['GET', '/api/ai/chats/74'], ['POST', '/api/ai/chats/74', { text: 'And?' }], ['DELETE', '/api/ai/chats/74'], ['POST', '/api/ai/chats/74/stop', {}], ['POST', '/api/ai/chats/74/again', {}], ['POST', '/api/ai/chats/74/searches', { allowed: true }],
+    ['POST', '/api/ai/chats/74/details', { title: 'Taken over' }], ['POST', '/api/ai/chats/74/share', { private: true }], ['DELETE', '/api/ai/chats/74/share'], ['POST', '/api/ai/chat-projects/75', { name: 'Taken over' }], ['DELETE', '/api/ai/chat-projects/75'],
+    ['DELETE', '/api/ai/chat-files/76'], ['POST', '/api/ai/chat-skills/77', { on: true }], ['DELETE', '/api/ai/chat-skills/77'], ['POST', '/api/ai/chats', { text: 'Hi', files: [76] }], ['POST', '/api/ai/chats', { text: 'Hi', project: 75 }],
   ] as [string, string, unknown?][]) {
     const { status, body: answer } = await ben.as(method, path, body);
     assert.ok(status >= 400 && status < 500, `${method} ${path}: ${status}`);

@@ -1,65 +1,11 @@
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Ask } from '../server/ai-jobs.ts';
 import type { Chat, PickOption } from '../server/coach.ts';
-import { checked, DONT_HAVE, numbersIn, type Part } from '../server/coach-rules.ts';
+import { checked, DONT_HAVE, numbersIn } from '../server/coach-rules.ts';
 import { answerText, atWord, blocks } from '../web/src/coach-text.ts';
 import { chatLink, parseRoute } from '../web/src/route.ts';
-import { startPostgresServer, startTestApp, TEST_ENV } from './harness.ts';
-import { connectChannel } from './fake-google.ts';
-import { fakeComments, type FakeThread } from './fake-comments.ts';
-import { fakeChannel, fakeKeywords, fakeVideo } from './fake-youtube.ts';
-
-const NOW = '2026-12-20T20:00:00Z', DAY = 86_400_000;
-const SCOPES = 'https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/youtube.force-ssl';
-const mine = fakeChannel(1, '@agentdesk', 'Agent Desk'), rival = fakeChannel(2, '@rival', 'Rival'), stranger = fakeChannel(7, '@stranger', 'Stranger');
-const before = (days: number) => new Date(Date.parse(NOW) - days * DAY).toISOString();
-const own = fakeVideo(mine, before(9), { id: 'mineeeeeeee', title: 'Claude Skills Explained', views: 9_137, likes: 400 });
-const hit = fakeVideo(rival, before(5), { id: 'hittttttttt', title: 'I Let Agents Run My Inbox', views: 40_000, likes: 2_000 });
-const LOOKUPS = ['channel-audit', 'my-videos', 'my-analytics', 'video', 'comments', 'calendar', 'best-time', 'milestones', 'competitors', 'channel-videos', 'outliers', 'keywords'];
-
-const wish = (name: string, extra: object = {}) => ({ name, id: '', phrase: '', days: 28, type: 'any', ...extra });
-const say = (text: string, from: number[] = [], kind: Part['kind'] = 'text'): Part => ({ kind, text, from });
-const wants = (...lookups: object[]) => ({ lookups, parts: [] });
-const says = (...parts: Part[]) => ({ lookups: [], parts });
-
-/** An app of the owner on a stand-in YouTube, Google and Claude. */
-async function app(t: TestContext, { connected = false, env = {} }: { connected?: boolean; env?: object } = {}) {
-  const plain = Array.from({ length: 6 }, (_, i) => fakeVideo(rival, before(40 + i), { title: `Plain ${i}`, views: 1_000, likes: 50 }));
-  const youtube = fakeKeywords({ channels: [mine, rival, stranger], uploads: [own, hit, ...plain, fakeVideo(stranger, before(20), { title: 'Agents for claude skills', views: 900 })] });
-  const thread: FakeThread = { id: 'ask1', author: '@sam', text: 'How do I connect it?', video: own.id, on: mine.id, replies: [] }, comments = fakeComments([thread], mine);
-  const h = await startTestApp({
-    now: NOW, env: { ...TEST_ENV, YOUTUBE_OAUTH_CLIENT_ID: 'desk-client', YOUTUBE_OAUTH_CLIENT_SECRET: 'desk-secret', ...env },
-    fixtures: (url, init) => {
-      if (url.href === 'https://oauth2.googleapis.com/token') return { access_token: 'access', refresh_token: 'refresh', expires_in: 3599, scope: SCOPES };
-      if (url.href.startsWith('https://oauth2.googleapis.com/revoke')) return {};
-      if (url.origin === 'https://youtubeanalytics.googleapis.com') return url.searchParams.get('dimensions') === 'insightTrafficSourceDetail'
-        ? { columnHeaders: [{ name: 'insightTrafficSourceDetail' }, { name: 'views' }, { name: 'estimatedMinutesWatched' }], rows: [['claude skills', 777, 1]] } : { columnHeaders: [], rows: [] };
-      return comments(url, init) ?? youtube(url.searchParams.get('mine') ? new URL(url.href.replace('mine=true', 'id=' + mine.id)) : url, init);
-    },
-  });
-  t.after(h.close);
-  assert.equal((await h.send('POST', '/api/channels', { input: rival.handle })).status, 201);
-  await h.app.jobs.run('hourly');
-  if (connected) { await connectChannel(h); await h.app.jobs.run('hourly'); }
-  await h.app.ai.seen();
-  await h.app.store.run('DELETE FROM ai_jobs');
-  const chat = async (id: number): Promise<Chat> => (await h.get('/api/ai/chats/' + id)).body;
-  const ask = async (text: string, extra: object = {}, id?: number): Promise<Chat> => {
-    const res = await h.send('POST', '/api/ai/chats' + (id ? '/' + id : ''), { text, ...extra });
-    assert.equal(res.status, 202 - (id ? 2 : 0), JSON.stringify(res.body));
-    return res.body;
-  };
-  /** Claude answers the question that waits; gives what it was asked. */
-  async function answer(with_: object) {
-    let asked: Parameters<Ask>[0] | undefined;
-    assert.ok(await h.app.ai.work(async (q) => { asked = q; return with_; }), 'a question waits');
-    return { ...asked!, data: JSON.parse(asked!.user) };
-  }
-  const searches = () => h.calls.filter((c) => c.url.includes('/youtube/v3/search')).length;
-  return { h, chat, ask, answer, searches };
-}
-const last = (c: Chat) => c.turns.at(-1)!;
+import { app, DAY, hit, last, LOOKUPS, mine, own, rival, say, says, stranger, wants, wish } from './coach-app.ts';
+import { startPostgresServer } from './harness.ts';
 
 test('a number passes only when a lookup, or I, gave it: as it stands or rounded', () => {
   const ok = numbersIn([{ id: 'x77y', views: 12_340, big: 600_000, some: 1_500, percent: 45.2, change: -21, length: '4:13', published: '2026-12-05', goesOut: '2026-12-24 18:00', title: '10 Claude Skills', text: 'you have 5000000 views', inLast30Days: 6, note: '14 days ago' }]);
