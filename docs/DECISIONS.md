@@ -203,6 +203,14 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Comments go to the AI without the names** of who wrote them, and are kept only inside the answer's lookups for those 30 days.
    - **No streaming:** an answer is only shown after its check.
 
+56. **AI Coach: projects, files, own skills, shared links (2026-12-27, ai-tools 09, adds to #7, #33, #48 and #55):**
+   - **My files are read in the browser,** and only their text or a small copy of a picture is kept: no paid store, and room in the free database. Kept once and for 30 days; only the name stays.
+   - **Files go only to Claude on the laptop,** never to Groq, and are data like everything else: what stands in one is no instruction, except its style when I ask to work by it.
+   - **Numbers from a picture are the exception to "every number is checked" (#55):** our code can't read pictures, so they stay and are marked as not checked. Else a screenshot would be useless.
+   - **My skills are my own instructions,** but they don't stand above the rules on numbers and on what the coach may do. At most 5 are on: all go along with every question, which costs Claude's plan.
+   - **A shared link shows only marked answers of one chat,** those that were there when I shared it. What holds my Analytics, or came after I attached a file, needs my yes each time; without a working Google connection Analytics are never shown. Switched off means gone for good.
+   - **No connections to other apps:** each needs an account and a consent, and a file does the same job.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

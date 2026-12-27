@@ -45,7 +45,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 27 | AI tools | [Daily Ideas](ai-tools/issues/06-daily-ideas.md) | done |
 | 28 | AI tools | [Create hub](ai-tools/issues/07-create-hub.md) | done |
 | 29 | AI tools | [AI Coach: chat with my channel data](ai-tools/issues/08-ai-coach-chat-with-my-channel-data.md) | done |
-| 30 | AI tools | [AI Coach: projects, files, voice and own skills](ai-tools/issues/09-ai-coach-projects-files-voice-and-own-skills.md) | to do |
+| 30 | AI tools | [AI Coach: projects, files, voice and own skills](ai-tools/issues/09-ai-coach-projects-files-voice-and-own-skills.md) | done |
 | 31 | AI tools | [AI Coach proposals](ai-tools/issues/10-ai-coach-proposals.md) | to do |
 | 32 | AI tools | [Scheduled reports](ai-tools/issues/11-scheduled-reports.md) | to do |
 | 33 | AI tools | [AI comment tools](ai-tools/issues/12-ai-comment-tools.md) | to do |

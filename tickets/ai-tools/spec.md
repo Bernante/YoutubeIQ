@@ -66,7 +66,7 @@ Each ticket's acceptance list adds the details.
 | 06 | Daily Ideas | 01 (AI foundation) | done |
 | 07 | Create hub | 06 (Daily Ideas), your-channel 13 (Comments inbox) | done |
 | 08 | AI Coach: chat with my channel data | 01 (AI foundation), your-channel 06 (Channel audit) | done |
-| 09 | AI Coach: projects, files, voice and own skills | 08 (AI Coach) | ready-for-agent |
+| 09 | AI Coach: projects, files, voice and own skills | 08 (AI Coach) | done |
 | 10 | AI Coach proposals | 08 (AI Coach), your-channel 03 (Video details) | ready-for-agent |
 | 11 | Scheduled reports | 08 (AI Coach) | ready-for-agent |
 | 12 | AI comment tools | 01 (AI foundation), your-channel 13 (Comments inbox) | ready-for-agent |
