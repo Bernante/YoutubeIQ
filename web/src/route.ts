@@ -6,13 +6,13 @@ import { VIEWS, type View } from './calendar.ts';
 export const TABS = ['for-you', 'keywords', 'videos', 'shorts', 'channels', 'thumbnails'] as const;
 export type Tab = (typeof TABS)[number];
 
-export const PAGES = ['chat', 'feed', 'optimize', 'comments', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'create', 'ideas', 'title-generator', 'script-writer', 'settings', 'channel-settings'] as const;
+export const PAGES = ['chat', 'feed', 'optimize', 'comments', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'create', 'ideas', 'title-generator', 'script-writer', 'reports', 'settings', 'channel-settings'] as const;
 export type OtherPage = (typeof PAGES)[number];
 
 /** An idea to fill a form with. */
 export type StartIdea = { idea: string; type: VideoType; phrase: string };
 
-export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; chat?: number; project?: number; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string; kept?: 'saved' | 'templates'; remix?: string; script?: number; blueprint?: number; start?: StartIdea };
+export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; chat?: number; project?: number; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string; kept?: 'saved' | 'templates'; remix?: string; script?: number; blueprint?: number; report?: number; start?: StartIdea };
 
 const MAX_START = 1_000; // characters of an idea in a link
 const OLD: Record<string, Tab> = { outliers: 'videos', keywords: 'keywords' };
@@ -69,6 +69,9 @@ export const newChatLink = (project?: number) => '#/chat' + (project ? '?project
 /** Create with one blueprint open. */
 export const blueprintLink = (id: number) => '#/create?blueprint=' + id;
 
+/** One scheduled report with its results. */
+export const reportLink = (id: number) => '#/reports?report=' + id;
+
 /** The Title Generator or the Script Writer with an idea filled in. Opening it asks nothing. */
 export const ideaLink = (page: 'title-generator' | 'script-writer', { idea, type, phrase }: StartIdea) => `#/${page}?idea=${encodeURIComponent(idea)}&type=${type}` + (phrase ? '&phrase=' + encodeURIComponent(phrase) : '');
 
@@ -114,6 +117,8 @@ export function parseRoute(hash: string): { route: Route; redirect?: string } {
   if (page === 'chat' && tab === undefined && /^\d{1,15}$/.test(project)) return { route: { page, project: Number(project) } };
   const blueprint = params.get('blueprint') ?? '';
   if (page === 'create' && tab === undefined && /^\d{1,15}$/.test(blueprint)) return { route: { page, blueprint: Number(blueprint) } };
+  const report = params.get('report') ?? '';
+  if (page === 'reports' && tab === undefined && /^\d{1,15}$/.test(report)) return { route: { page, report: Number(report) } };
   const idea = params.get('idea')?.trim().slice(0, MAX_START);
   if ((page === 'title-generator' || page === 'script-writer') && tab === undefined && idea) return { route: { page, start: { idea, type: params.get('type') === 'short' ? 'short' : 'long', phrase: (params.get('phrase') ?? '').trim().slice(0, 100) } } };
   if (page === 'optimize' && tab === undefined && /^[\w-]{11}$/.test(video)) return { route: { page, video } };

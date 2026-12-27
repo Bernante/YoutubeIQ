@@ -41,6 +41,7 @@ import { createOptimize } from './optimize.ts';
 import { listOutliers, parseFilters } from './outliers.ts';
 import { createOutlierSearch } from './outlier-search.ts';
 import { createPostingTimes } from './posting-times.ts';
+import { createReports } from './reports.ts';
 import { createRising, parseRisingQuery } from './rising.ts';
 import { createQuotaLedger, QuotaExceededError } from './quota.ts';
 import { createScripts } from './scripts.ts';
@@ -53,6 +54,7 @@ import { createVideoEditor } from './video-editor.ts';
 import { createVideoHistory } from './video-history.ts';
 import { createVideoLooks } from './video-looks.ts';
 import { createYouTube, NoAccessError, YouTubeError, type Picture } from './youtube.ts';
+import { createYouTubeNews } from './youtube-news.ts';
 
 export type AppDeps = {
   env: Record<string, string | undefined>;
@@ -224,7 +226,8 @@ export function createApp(deps: AppDeps) {
   const blueprints = createBlueprints({ store, ai, now: deps.now });
   const hub = createHub({ ideas, rising, tracker, myChannel, analytics, channels, forYou, blueprints, now: deps.now });
   const aiTools = createAiTools({ ai, titleRuns, scripts, ideas, blueprints, hub, forYou, youtube, channels, myChannel, outlierSearch, tracker, keywords });
-  const coachLookups = createCoachLookups({ audit, optimize, myChannel, analytics, tracker, outlierSearch, channels, forYou, competitors, keywords, rising, drafts, postingTimes, milestones, now: deps.now });
+  const coachLookups = createCoachLookups({ audit, optimize, myChannel, analytics, tracker, outlierSearch, channels, forYou, competitors, keywords, rising, drafts, postingTimes, milestones, news: createYouTubeNews({ fetch: deps.fetch, now: deps.now }), now: deps.now });
+  const reports = createReports({ store, ai, lookups: coachLookups, analytics, channels, telegram, publicUrl, now: deps.now });
   const coachFiles = createCoachFiles({ store, now: deps.now }), coachSkills = createCoachSkills({ store, now: deps.now }), coachShelf = createCoachShelf({ store, now: deps.now, isConnected: accounts.isConnected });
   /** The one way a video's texts change on YouTube: from its own page, or from a proposal I accepted. */
   async function publish(id: string, body: Record<string, unknown>) {
@@ -236,7 +239,7 @@ export function createApp(deps: AppDeps) {
   const coach = createCoach({ store, proposals: coachProposals, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, files: coachFiles, skills: coachSkills, shelf: coachShelf, now: deps.now });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
-    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, telegram, now: deps.now,
+    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, reports, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -252,7 +255,7 @@ export function createApp(deps: AppDeps) {
   const beforeForget = async () => { await drafts.settle(); await blueprints.settle(); };
   /** What only a channel's connection gave goes with it. */
   async function forgetPrivate(tx: Queries, channelId: string) {
-    for (const part of [ai, coach, blueprints, videoEditor, drafts, feed]) await part.forgetPrivate(tx, channelId);
+    for (const part of [ai, coach, reports, blueprints, videoEditor, drafts, feed]) await part.forgetPrivate(tx, channelId);
   }
   /** A channel somebody just connected has something to show at once: its videos and their counts, then its topics and ideas. */
   const connected = (who: Account) => actAs(who, async () => {
@@ -339,6 +342,16 @@ export function createApp(deps: AppDeps) {
       if (!(await ideas.mark(Number(idea[1]), await readJson(req)))) return notFound(res);
       res.writeHead(204).end();
       return;
+    }
+    if (req.method === 'GET' && path === '/api/ai/reports') return sendJson(res, 200, await reports.all());
+    if (req.method === 'POST' && path === '/api/ai/reports') return sendJson(res, 201, await reports.add(await readJson(req), user.email));
+    const report = path.match(/^\/api\/ai\/reports\/(\d{1,15})(\/run|\/pause)?$/);
+    if (report) {
+      const id = Number(report[1]), route = `${req.method} ${report[2] ?? ''}`;
+      if (route === 'DELETE ' && await reports.remove(id)) return void res.writeHead(204).end();
+      const found = route === 'GET ' ? await reports.read(id, url.searchParams) : route === 'POST ' ? await reports.change(id, await readJson(req))
+        : route === 'POST /run' ? await reports.runNow(id, user.email) : route === 'POST /pause' ? await reports.pause(id, await readJson(req)) : null;
+      return found ? sendJson(res, 200, found) : notFound(res);
     }
     if (req.method === 'GET' && path === '/api/ai/create') return sendJson(res, 200, await hub.read());
     if (req.method === 'GET' && path === '/api/ai/blueprints') return sendJson(res, 200, await blueprints.list(url.searchParams));
@@ -643,6 +656,8 @@ export function createApp(deps: AppDeps) {
     ai,
     jobs,
     liveStats,
+    /** Every 15 minutes: my videos' views, and reports the AI has finished. */
+    live: async () => { await jobs.settleReports(); return liveStats.check(); },
     store,
     settled,
     close: () => new Promise<void>((resolve) => server.close(() => resolve(settled().then(() => store.close())))),

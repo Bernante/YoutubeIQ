@@ -36,8 +36,8 @@ function createScheduledHandler(name: string, deps: Omit<AppDeps, 'dataDir'>, wo
 
 /** The hourly job. */
 export const createHourlyHandler = (deps: Omit<AppDeps, 'dataDir'>) => createScheduledHandler('hourly', deps, (app) => app.jobs.startHourly());
-/** The 15-minute check of my videos' views. */
-export const createLiveHandler = (deps: Omit<AppDeps, 'dataDir'>) => createScheduledHandler('live', deps, (app) => app.liveStats.check());
+/** The 15-minute check of my videos' views, and of finished reports. */
+export const createLiveHandler = (deps: Omit<AppDeps, 'dataDir'>) => createScheduledHandler('live', deps, (app) => app.live());
 
 /** Asks Vercel to run the function until `work` is done, also after its answer is sent (what waitUntil of @vercel/functions does). */
 function keepAwake(work: Promise<void>): Promise<void> {

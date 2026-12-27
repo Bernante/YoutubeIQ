@@ -1319,3 +1319,20 @@ button.best-cell { cursor: pointer; }
   .coach-modes button { padding: 0 8px; }
   .coach-modes svg { display: none; }
 }
+
+/* Scheduled reports */
+.report-templates { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.report-templates button { display: grid; align-content: start; gap: 6px; width: 100%; height: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
+.report-templates button:hover:not(:disabled) { border-color: var(--accent); }
+.report-templates button:disabled { opacity: .5; cursor: default; }
+.report-templates span, .report-templates small { color: var(--muted); }
+.report-wish { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.titles-form .report-acts { justify-content: flex-start; }
+.report-sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.report-sources legend { padding: 0 0 4px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.report-sources label, .report-telegram { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.report-when { display: flex; flex-wrap: wrap; gap: 12px; }
+.report-when .field { flex: 1 1 150px; }
+.report-result { display: grid; gap: 12px; min-width: 0; }
+.ideas-earlier .report-result { margin-top: 12px; }
+.report-links { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; line-height: 20px; }

@@ -10,7 +10,7 @@ const TABLES = [
   'chart_channels', 'for_you_ideas', 'rising_keywords', 'rising_views', 'ai_jobs', 'video_versions', 'drafts', 'live_checks', 'feed_cards',
   'competitors', 'channel_searches', 'channel_keywords',
   'saved_comments', 'reply_templates', 'sent_replies', 'title_runs', 'style_profiles', 'scripts', 'script_versions', 'idea_runs', 'video_ideas', 'blueprints', 'chat_projects', 'chats', 'chat_turns',
-  'chat_files', 'coach_skills', 'coach_skill_versions',
+  'chat_files', 'coach_skills', 'coach_skill_versions', 'reports', 'report_runs',
 ];
 /**
  * Not copied: which account has which channel with its Google connection (encrypted with a laptop key: connect again online), sign-in
@@ -19,7 +19,7 @@ const TABLES = [
  */
 const SKIPPED = ['accounts', 'analytics_connection', 'sessions', 'password_accounts', 'email_links', 'job_locks', 'schema_migrations', 'vidiq_connection', 'vidiq_cache', 'vidiq_spend'];
 /** Auto-numbered columns: after copying ids in, the next new row must be numbered past them. */
-const IDENTITY: Record<string, string> = { job_runs: 'id', saved_keywords: 'added', channel_keywords: 'added', ai_jobs: 'id', video_versions: 'id', drafts: 'id', feed_cards: 'id', reply_templates: 'id', title_runs: 'id', style_profiles: 'id', scripts: 'id', idea_runs: 'id', video_ideas: 'id', blueprints: 'id', chats: 'id', chat_turns: 'id', chat_projects: 'id', chat_files: 'id', coach_skills: 'id' };
+const IDENTITY: Record<string, string> = { job_runs: 'id', saved_keywords: 'added', channel_keywords: 'added', ai_jobs: 'id', video_versions: 'id', drafts: 'id', feed_cards: 'id', reply_templates: 'id', title_runs: 'id', style_profiles: 'id', scripts: 'id', idea_runs: 'id', video_ideas: 'id', blueprints: 'id', chats: 'id', chat_turns: 'id', chat_projects: 'id', chat_files: 'id', coach_skills: 'id', reports: 'id', report_runs: 'id' };
 const MAX_VALUES = 10_000; // Postgres takes at most 65,535 values per statement
 
 export type CopyCount = { table: string; source: number; copied: number; target: number };

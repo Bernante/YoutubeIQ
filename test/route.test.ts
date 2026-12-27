@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { auditLink, blueprintLink, calendarLink, competitorsLink, draftLink, channelsLink, keywordsLink, parseRoute, remixLink, ideaLink, scriptLink, videoLink } from '../web/src/route.ts';
+import { auditLink, blueprintLink, calendarLink, competitorsLink, draftLink, channelsLink, keywordsLink, parseRoute, remixLink, reportLink, ideaLink, scriptLink, videoLink } from '../web/src/route.ts';
 
 test('old Outliers and Keywords links redirect to their Research tabs', () => {
   assert.deepEqual(parseRoute('#/outliers'), { route: { page: 'research', tab: 'videos' }, redirect: '#/research/videos' });
@@ -26,7 +26,7 @@ test('each Research tab has its own link', () => {
 });
 
 test('the other pages open by their own link, with no redirect', () => {
-  for (const page of ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'ideas', 'title-generator', 'script-writer', 'settings', 'channel-settings']) {
+  for (const page of ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'ideas', 'title-generator', 'script-writer', 'reports', 'settings', 'channel-settings']) {
     assert.deepEqual(parseRoute('#/' + page), { route: { page } }, page);
   }
 });
@@ -121,6 +121,11 @@ test('a Calendar link keeps the view and the day, also with a video or draft ope
     assert.deepEqual(parseRoute(calendarLink(to)), { route: { page: 'calendar', ...to } });
   }
   assert.deepEqual(parseRoute('#/calendar?view=year&day=2026-02-31&draft=x'), { route: { page: 'calendar' } });
+});
+
+test('each scheduled report has an address', () => {
+  assert.deepEqual(parseRoute(reportLink(7)), { route: { page: 'reports', report: 7 } });
+  assert.deepEqual(parseRoute('#/reports?report=x'), { route: { page: 'reports' } });
 });
 
 test('Create has an address, and so has each blueprint', () => {
