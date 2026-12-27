@@ -41,7 +41,7 @@ export function CommentInsights(props: Shared) {
     <div className="insights">
       <section className="card insights-scan" aria-label="Scan">
         <div className="drawer-row">
-          <button className="btn btn--primary" disabled={!page || asking || Boolean(open) || all === 0} onClick={() => void scan()}><Sparkles size={16} aria-hidden /> {asking ? 'Reading…' : open ? 'Scan is on its way' : `${page?.scan ? 'Scan again' : 'Scan'}: up to ${comments(reads)}`}</button>
+          <button className="btn btn--primary" disabled={!page || asking || Boolean(open) || all === 0} onClick={() => void scan()}><Sparkles size={16} aria-hidden /> {asking ? 'Reading…' : open ? 'Scan is on its way' : `Scan up to ${comments(reads)}`}</button>
           <label className="chip chip--outline">Newest:
             <select value={most} onChange={(e) => setMost(Number(e.target.value))} aria-label="How many comments a scan reads">{SCAN_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}</select>
           </label>

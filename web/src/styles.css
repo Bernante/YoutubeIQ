@@ -1340,6 +1340,7 @@ button.best-cell { cursor: pointer; }
 /* Comment insights and drafts of a reply (ai-tools 12) */
 .insights { display: grid; gap: 16px; }
 .insights > * { min-width: 0; }
+.insights .card { max-width: none; margin: 0; }
 .insights-scan { display: grid; gap: 8px; }
 .insights-scan p, .insights-about { margin: 0; }
 .insights-scan .drawer-row, .reply-drafts .drawer-row { justify-content: flex-start; }

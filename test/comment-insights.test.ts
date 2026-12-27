@@ -99,10 +99,10 @@ test('one video of mine can be scanned by itself, also without a connection; a v
 test('a scan reads at most the number that was chosen, 1 unit per 100', async (t) => {
   const { read, scan, answer, cost } = await app(t, Array.from({ length: 230 }, (_, i) => thread('c' + i, `Comment ${i}`)));
   assert.equal((await cost(() => scan({ most: 200 })))[1], 3);
-  const { data } = await answer({ labels: [label(1), label(200)], picks: [] });
+  const { data } = await answer({ labels: Array.from({ length: 198 }, (_, i) => label(i + 1)), picks: [] });
   assert.deepEqual([data.comments.length, data.comments.at(-1).text], [200, 'Comment 199']);
   const { scan: got } = await read();
-  assert.deepEqual([got!.read, got!.unlabelled, got!.comments.map((c) => c.id)], [200, 198, ['c0', 'c199']]);
+  assert.deepEqual([got!.read, got!.unlabelled, got!.gone, got!.comments.length, got!.comments.at(-1)!.id], [200, 2, 0, 198, 'c197']);
   await scan({ most: 50 });
   assert.equal((await answer({ labels: [label(1)], picks: [] })).data.comments.length, 50);
   assert.equal((await read()).scan!.read, 50, 'the new scan takes the place of the old one');
