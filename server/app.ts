@@ -18,7 +18,8 @@ import { createCoachLookups } from './coach-lookups.ts';
 import { createCoachProposals } from './coach-proposals.ts';
 import { createCoachShelf } from './coach-shelf.ts';
 import { createCoachSkills } from './coach-skills.ts';
-import { createComments } from './comments.ts';
+import { createCommentInsights } from './comment-insights.ts';
+import { COMMENT_ID, createComments } from './comments.ts';
 import { createCompetitors } from './competitors.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
 import { createHub } from './create-hub.ts';
@@ -225,7 +226,8 @@ export function createApp(deps: AppDeps) {
   const rising = createRising({ store, youtube, now: deps.now });
   const blueprints = createBlueprints({ store, ai, now: deps.now });
   const hub = createHub({ ideas, rising, tracker, myChannel, analytics, channels, forYou, blueprints, now: deps.now });
-  const aiTools = createAiTools({ ai, titleRuns, scripts, ideas, blueprints, hub, forYou, youtube, channels, myChannel, outlierSearch, tracker, keywords });
+  const aiTools = createAiTools({ ai, titleRuns, scripts, ideas, blueprints, hub, forYou, youtube, channels, comments, myChannel, outlierSearch, tracker, keywords });
+  const commentInsights = createCommentInsights({ store, ai, comments, youtube, channels, now: deps.now });
   const coachLookups = createCoachLookups({ audit, optimize, myChannel, analytics, tracker, outlierSearch, channels, forYou, competitors, keywords, rising, drafts, postingTimes, milestones, news: createYouTubeNews({ fetch: deps.fetch, now: deps.now }), now: deps.now });
   const reports = createReports({ store, ai, lookups: coachLookups, analytics, channels, telegram, publicUrl, now: deps.now });
   const coachFiles = createCoachFiles({ store, now: deps.now }), coachSkills = createCoachSkills({ store, now: deps.now }), coachShelf = createCoachShelf({ store, now: deps.now, isConnected: accounts.isConnected });
@@ -239,7 +241,7 @@ export function createApp(deps: AppDeps) {
   const coach = createCoach({ store, proposals: coachProposals, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, files: coachFiles, skills: coachSkills, shelf: coachShelf, now: deps.now });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
-    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, reports, telegram, now: deps.now,
+    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, commentInsights, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, reports, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -298,6 +300,14 @@ export function createApp(deps: AppDeps) {
     }
     const askedAbout = req.method === 'GET' && path.match(/^\/api\/ai\/(titles|description|tags|chapters)$/)?.[1];
     if (askedAbout) return sendJson(res, 200, { jobs: await ai.about(askedAbout, parseVideoInput(url.searchParams.get('video') ?? '')) });
+    if (req.method === 'GET' && path === '/api/ai/comment-replies') {
+      const id = url.searchParams.get('id') ?? '';
+      if (!COMMENT_ID.test(id)) throw new BadRequestError('id must be a comment');
+      return sendJson(res, 200, { jobs: await ai.about('comment-replies', id, 'comment') });
+    }
+    if (req.method === 'GET' && path === '/api/ai/comment-scans') return sendJson(res, 200, await commentInsights.read(url.searchParams));
+    if (req.method === 'POST' && path === '/api/ai/comment-scans') return sendJson(res, 202, await commentInsights.start(await readJson(req), user.email));
+    if (req.method === 'POST' && path === '/api/ai/comment-labels') return await commentInsights.correct(await readJson(req)) ? void res.writeHead(204).end() : notFound(res);
     if (req.method === 'GET' && path === '/api/ai/title-runs') return sendJson(res, 200, await titleRuns.list(url.searchParams));
     const titleRun = req.method === 'POST' && path.match(/^\/api\/ai\/title-runs\/(\d{1,15})\/favourites$/);
     if (titleRun) {
@@ -492,7 +502,11 @@ export function createApp(deps: AppDeps) {
     if (template?.[1] && req.method === 'DELETE') return sendJson(res, 200, await comments.removeTemplate(Number(template[1])));
     const oneComment = path.match(/^\/api\/comments\/([\w.-]{1,100})\/(replies|reply)$/);
     if (oneComment?.[2] === 'replies' && req.method === 'GET') return sendJson(res, 200, await comments.replies(oneComment[1]));
-    if (oneComment?.[2] === 'reply' && req.method === 'POST') return sendJson(res, 200, await comments.reply(oneComment[1], await readJson(req)));
+    if (oneComment?.[2] === 'reply' && req.method === 'POST') {
+      const answer = await comments.reply(oneComment[1], await readJson(req));
+      await feed.answered(oneComment[1]).catch((err) => console.error(err)); // it is on YouTube all the same
+      return sendJson(res, 200, answer);
+    }
     if (req.method === 'GET' && path === '/api/drafts') return sendJson(res, 200, await drafts.list());
     if (req.method === 'POST' && path === '/api/drafts') return sendJson(res, 201, await drafts.save(null, await readJson(req)));
     const draft = path.match(/^\/api\/drafts\/(\d{1,15})(\/picture|\/upload|\/upload\/check|\/upload\/finish|\/upload\/stop)?$/);

@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Bookmark, BookmarkCheck, ExternalLink, MessagesSquare, Pencil, Plus, RefreshCw, Reply, Trash2, X } from 'lucide-react';
-import { fillTemplate, hasPlaceholder, MAX_COMMENT, replyUnits } from '../../server/comment-text.ts';
+import { answerOf, fillTemplate, hasPlaceholder, MAX_COMMENT, replyUnits } from '../../server/comment-text.ts';
 import type { Inbox, InboxComment, Kept, Replied, ReplyTemplate, SavedList } from '../../server/comments.ts';
 import type { MyVideos } from '../../server/optimize.ts';
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import { api, quotaChanged } from './api.ts';
-import { answerOf, NO_FILTER, pickComments, templatesFor, type Filter } from './comment-list.ts';
-import { commentsLink, leaving } from './route.ts';
+import { CommentInsights } from './CommentInsights.tsx';
+import { NO_FILTER, pickComments, templatesFor, type Filter } from './comment-list.ts';
+import { ReplyDrafts } from './ReplyDrafts.tsx';
+import { commentsLink, leaving, type CommentsView } from './route.ts';
 import { shortNumber } from './score.ts';
 import { useApi } from './use-api.ts';
 import { ago, Skeletons } from './video.tsx';
@@ -15,23 +17,22 @@ import { n, Review, when } from './VideoDrawer.tsx';
 const AT = '/api/comments';
 const AT_ONCE = 50; // replies in one go: about a quarter of a day's units
 type Channel = Inbox['channel'];
-type View = 'saved' | 'templates';
 type Video = MyVideos['videos'][number];
-/** What every part of the page needs. `canReply`: the connection allows it. */
-type Shared = { kept: Kept; onKept: (kept: Kept) => void; videos: Video[]; video?: string };
+/** What every part of the page needs. `mayAsk`: the AI is the owner's own Claude plan. */
+export type Shared = { kept: Kept; onKept: (kept: Kept) => void; videos: Video[]; video?: string; mayAsk: boolean };
 
 const titleOf = (videos: Video[], id: string | null) => videos.find((v) => v.id === id)?.title ?? 'a video not in your list';
 
-/** What viewers wrote under my videos, and my answers. `video`: only that one's. `view`: the saved comments or my templates instead. */
-export function Comments({ video, view }: { video?: string; view?: View }) {
+/** What viewers wrote under my videos, and my answers. `video`: only that one's. `view`: the saved comments, my templates or the AI's insights instead. `unanswered`: with that filter on. */
+export function Comments({ video, view, unanswered, mayAsk }: { video?: string; view?: CommentsView; unanswered?: true; mayAsk: boolean }) {
   const first = useApi<Kept>(AT + '/kept'), list = useApi<MyVideos>('/api/optimize/videos');
   const [changed, setChanged] = useState<Kept | null>(null);
   const kept = changed ?? first.data, videos = list.data?.videos ?? [];
   useEffect(() => { if (list.data) quotaChanged(); }, [list.data]);
 
   const count = (saved: Kept['saved'] | ReplyTemplate[] | undefined) => (saved ? ` ${saved.filter((s) => !video || s.videoId === video || s.videoId === null).length}` : '');
-  const tabs: [View | undefined, string][] = [[undefined, 'Inbox'], ['saved', 'Saved' + count(kept?.saved)], ['templates', 'Templates' + count(kept?.templates)]];
-  const shared = kept && { kept, onKept: setChanged, videos, video };
+  const tabs: [CommentsView | undefined, string][] = [[undefined, 'Inbox'], ['insights', 'Insights'], ['saved', 'Saved' + count(kept?.saved)], ['templates', 'Templates' + count(kept?.templates)]];
+  const shared = kept && { kept, onKept: setChanged, videos, video, mayAsk };
   return (
     <div className="optimize comments">
       <div className="optimize-bar">
@@ -50,18 +51,19 @@ export function Comments({ video, view }: { video?: string; view?: View }) {
         : !shared ? <Loading />
         : view === 'templates' ? <Templates key={video} {...shared} />
         : view === 'saved' ? <Saved key={video} {...shared} />
-        : <InboxView key={video} {...shared} />}
+        : view === 'insights' ? <CommentInsights key={video} {...shared} />
+        : <InboxView key={`${video} ${unanswered}`} {...shared} unanswered={unanswered} />}
     </div>
   );
 }
 
-const Loading = () => <ul className="comment-list" aria-busy><Skeletons count={4} className="comment-skeleton" li /></ul>;
+export const Loading = () => <ul className="comment-list" aria-busy><Skeletons count={4} className="comment-skeleton" li /></ul>;
 
-function Missing({ text }: { text: string }) {
+export function Missing({ text }: { text: string }) {
   return <p className="notice"><strong>You can't reply yet.</strong> {text} Until then only public comments show here. <a href="#/channel-settings">Connect your channel</a></p>;
 }
 
-function InboxView(props: Shared) {
+function InboxView({ unanswered, ...props }: Shared & { unanswered?: true }) {
   const [inbox, setInbox] = useState<Inbox | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -89,7 +91,7 @@ function InboxView(props: Shared) {
       {inbox?.missing && <Missing text={inbox.missing} />}
       {inbox?.notice && <p className="notice">{inbox.notice}</p>}
       {!inbox ? !failed && <Loading /> : (
-        <CommentList {...props} channel={inbox.channel} canReply={!inbox.missing} comments={inbox.comments} busy={busy}
+        <CommentList {...props} start={unanswered ? { ...NO_FILTER, unanswered } : NO_FILTER} channel={inbox.channel} canReply={!inbox.missing} comments={inbox.comments} busy={busy}
           onReplies={(id, replies) => setInbox((i) => i && { ...i, comments: withReplies(i.comments, id, replies) })}
           empty={inbox.notice ?? (props.video ? 'No comments under this video yet.' : 'No comments on your channel yet.')}
           about={`of the ${n(loaded)} ${inbox.nextPageToken ? 'newest' : ''} comments match`}
@@ -102,7 +104,7 @@ function InboxView(props: Shared) {
   );
 }
 
-const withReplies = <T extends InboxComment>(comments: T[], id: string, replies: InboxComment['replies']) => comments.map((c) => (c.id === id ? { ...c, replies, replyCount: replies.length } : c));
+export const withReplies = <T extends InboxComment>(comments: T[], id: string, replies: InboxComment['replies']) => comments.map((c) => (c.id === id ? { ...c, replies, replyCount: replies.length } : c));
 
 function Saved(props: Shared) {
   const { data, error } = useApi<SavedList>(AT + '/saved');
@@ -132,17 +134,18 @@ function Saved(props: Shared) {
 
 type ListProps = Shared & {
   channel: Channel; canReply: boolean; comments: InboxComment[]; busy: boolean; onReplies: (id: string, replies: InboxComment['replies']) => void;
-  empty: string; about: string; cost: string; tools?: ReactNode; children?: ReactNode;
+  empty: string; about: string; cost: string; tools?: ReactNode; children?: ReactNode; /** The filters it opens with. */ start?: Filter; /** More about a comment, under its text. */ extra?: (id: string) => ReactNode; /** Gets the comments with a reply half written. */ writingTo?: RefObject<string[]>;
 };
 
-function CommentList({ channel, canReply, comments, busy, onReplies, empty, about, cost, tools, children, ...shared }: ListProps) {
-  const [filter, setFilter] = useState(NO_FILTER);
+export function CommentList({ channel, canReply, comments, busy, onReplies, empty, about, cost, tools, children, start = NO_FILTER, extra, writingTo, ...shared }: ListProps) {
+  const [filter, setFilter] = useState(start);
   const [texts, setTexts] = useState<Record<string, string>>({}); // here, so a reply half written survives a filter
   const [open, setOpen] = useState<string[]>([]); // comments with their reply box open
   const [chosen, setChosen] = useState<string[]>([]);
   const [bulk, setBulk] = useState(false);
   const [done, setDone] = useState<string[]>([]); // answered just now: they stay in the list, with the word that it worked
   const writing = Object.values(texts).some((t) => t.trim());
+  useEffect(() => { if (writingTo) writingTo.current = Object.keys(texts).filter((id) => texts[id].trim()); }, [texts]);
   const [bulkState, setBulkState] = useState<BulkState>('clean');
   useStay(writing || bulkState !== 'clean', bulkState === 'posting' ? 'Stop here? What was posted stays on YouTube, and the rest is not posted.' : 'Leave this page? The reply you are writing is lost.');
 
@@ -201,7 +204,7 @@ function CommentList({ channel, canReply, comments, busy, onReplies, empty, abou
           {shown.map((c) => (
             <CommentItem key={c.id} {...shared} comment={c} channel={channel} send={send} onReplies={onReplies} text={texts[c.id] ?? ''} onText={(text) => setTexts((t) => ({ ...t, [c.id]: text }))}
               canReply={free(c)} isOpen={open.includes(c.id)} onOpen={(on) => setOpen((ids) => (on ? [...ids, c.id] : ids.filter((x) => x !== c.id)))}
-              onDone={() => setDone((ids) => [...ids, c.id])} chosen={chosen.includes(c.id)} onChoose={(on) => pick(c.id, on)} />
+              onDone={() => setDone((ids) => [...ids, c.id])} extra={extra?.(c.id)} chosen={chosen.includes(c.id)} onChoose={(on) => pick(c.id, on)} />
           ))}
         </ul>
       )}
@@ -227,10 +230,10 @@ const subscribersText = (s: InboxComment['subscribers']) => (typeof s === 'numbe
 
 type ItemProps = Shared & {
   comment: InboxComment; channel: Channel; canReply: boolean; send: (comment: InboxComment, text: string) => Promise<Replied>; onReplies: ListProps['onReplies'];
-  text: string; onText: (text: string) => void; isOpen: boolean; onOpen: (on: boolean) => void; onDone: () => void; chosen: boolean; onChoose: (on: boolean) => void;
+  text: string; onText: (text: string) => void; isOpen: boolean; onOpen: (on: boolean) => void; onDone: () => void; extra?: ReactNode; chosen: boolean; onChoose: (on: boolean) => void;
 };
 
-function CommentItem({ comment: c, channel, canReply, send, onReplies, text, onText, isOpen, onOpen, onDone, chosen, onChoose, ...shared }: ItemProps) {
+function CommentItem({ comment: c, channel, canReply, send, onReplies, text, onText, isOpen, onOpen, onDone, extra, chosen, onChoose, ...shared }: ItemProps) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -265,6 +268,7 @@ function CommentItem({ comment: c, channel, canReply, send, onReplies, text, onT
           <span className="hint" title={when(c.publishedAt)}>{ago(c.publishedAt)}{c.edited && ', edited'}{c.likes > 0 && ` · ${n(c.likes)} like${c.likes === 1 ? '' : 's'}`}</span>
         </p>
         <p className="comment-text">{c.text}</p>
+        {extra}
         {!shared.video && c.videoId && <p className="hint">Under <a href={commentsLink({ video: c.videoId })}>{titleOf(shared.videos, c.videoId)}</a></p>}
         {c.replies.length > 0 && (
           <ul className="comment-replies" aria-label="Replies">
@@ -294,6 +298,7 @@ function CommentItem({ comment: c, channel, canReply, send, onReplies, text, onT
               <button className="btn btn--ghost" disabled={busy} onClick={() => { onText(''); onOpen(false); }}>Cancel</button>
             </div>
             <TextProblem text={text} filled />
+            {shared.mayAsk && <ReplyDrafts id={c.id} text={text} disabled={busy} onPick={onText} />}
             <p className="hint">Goes out in public on YouTube as {channel.title} as soon as you press Reply. Costs {units} of today's {n(DAILY_LIMIT)} YouTube units: 50 to post it, {units - 50} to look first whether you answered already.{answer === 'mine' && ' You already answered this comment.'}</p>
           </div>
         )}
@@ -312,7 +317,7 @@ const Author = ({ comment: c }: { comment: Pick<InboxComment, 'author' | 'author
 function TextProblem({ text, filled }: { text: string; filled?: boolean }) {
   const long = text.trim().length;
   if (long > MAX_COMMENT) return <p className="notice notice--error" role="alert">{n(long)} characters; YouTube takes {n(MAX_COMMENT)} at most.</p>;
-  return filled && hasPlaceholder(text) ? <p className="notice" role="alert">This text still has {'{user-name}'} or {'{channel name}'} in it. Type the name instead, or choose the template again.</p> : null;
+  return filled && hasPlaceholder(text) ? <p className="notice" role="alert">This text still has {'{user-name}'}, {'{channel name}'} or a gap in [[brackets]] in it. Type what belongs there, then you can reply.</p> : null;
 }
 
 function TemplatePick({ templates, onPick }: { templates: ReplyTemplate[]; onPick: (template: ReplyTemplate) => void }) {

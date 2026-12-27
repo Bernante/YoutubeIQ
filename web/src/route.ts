@@ -12,7 +12,8 @@ export type OtherPage = (typeof PAGES)[number];
 /** An idea to fill a form with. */
 export type StartIdea = { idea: string; type: VideoType; phrase: string };
 
-export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; chat?: number; project?: number; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string; kept?: 'saved' | 'templates'; remix?: string; script?: number; blueprint?: number; report?: number; start?: StartIdea };
+export type CommentsView = 'saved' | 'templates' | 'insights';
+export type Route = { page: 'research'; tab: Tab; q?: string; terms?: string[]; similar?: string; breakout?: true } | { page: OtherPage; chat?: number; project?: number; video?: string; drafts?: true; draft?: number | 'new'; view?: View; day?: string; channel?: string; add?: string; versus?: string; kept?: CommentsView; unanswered?: true; remix?: string; script?: number; blueprint?: number; report?: number; start?: StartIdea };
 
 const MAX_START = 1_000; // characters of an idea in a link
 const OLD: Record<string, Tab> = { outliers: 'videos', keywords: 'keywords' };
@@ -48,9 +49,9 @@ export const auditLink = ({ channel, video }: { channel?: string; video?: string
 /** Competitors: `add` (link, @handle or ID) asks whether to track that channel, `versus` compares mine with a tracked one. */
 export const competitorsLink = ({ add, versus }: { add?: string; versus?: string }) => '#/competitors' + (add ? '?add=' + encodeURIComponent(add) : versus ? '?versus=' + versus : '');
 
-/** The comments under all my videos or one, the ones I saved, or my templates. */
-export function commentsLink({ kept, video }: { kept?: 'saved' | 'templates'; video?: string }): string {
-  const query = [kept && 'view=' + kept, video && 'video=' + video].filter(Boolean).join('&');
+/** The comments under all my videos or one, the ones I saved, my templates, or what the AI makes of them. `unanswered`: with that filter on. */
+export function commentsLink({ kept, video, unanswered }: { kept?: CommentsView; video?: string; unanswered?: true }): string {
+  const query = [kept && 'view=' + kept, video && 'video=' + video, unanswered && 'unanswered=1'].filter(Boolean).join('&');
   return '#/comments' + (query && '?' + query);
 }
 
@@ -96,8 +97,8 @@ export function parseRoute(hash: string): { route: Route; redirect?: string } {
     } };
   }
   if (page === 'comments' && tab === undefined) {
-    const kept = (['saved', 'templates'] as const).find((k) => k === params.get('view'));
-    return { route: { page, ...(kept ? { kept } : {}), ...(/^[\w-]{11}$/.test(video) ? { video } : {}) } };
+    const kept = (['saved', 'templates', 'insights'] as const).find((k) => k === params.get('view'));
+    return { route: { page, ...(kept ? { kept } : params.get('unanswered') === '1' ? { unanswered: true as const } : {}), ...(/^[\w-]{11}$/.test(video) ? { video } : {}) } };
   }
   if (page === 'audit' && tab === undefined) {
     const channel = params.get('channel')?.trim();

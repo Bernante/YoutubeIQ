@@ -283,6 +283,7 @@ export function pruneYouTubeData(store: Store, now: Date) {
     await tx.run('DELETE FROM alerts WHERE at < $1', [cutoff]);
     await tx.run('DELETE FROM keyword_cache WHERE fetched_at < $1', [cutoff]);
     await tx.run('DELETE FROM ai_jobs WHERE created_at < $1', [cutoff]); // titles and comments are YouTube data
+    await tx.run("DELETE FROM ai_jobs WHERE kind = 'comment-replies' AND finished_at < $1", [new Date(now.getTime() - 86_400_000).toISOString()]); // what viewers wrote isn't kept (DECISIONS #59)
     // The titles made for me stay (createTitleRuns.settle keeps them first); a run without any has lost its question now.
     await tx.run('UPDATE title_runs SET remix_title = NULL WHERE made_at < $1 AND remix_title IS NOT NULL', [cutoff]);
     await tx.run('DELETE FROM title_runs WHERE made_at < $1 AND titles IS NULL', [cutoff]);
@@ -306,6 +307,7 @@ export function pruneYouTubeData(store: Store, now: Date) {
       WHERE f.data IS NULL)`); // a question nobody read the answer of has the text of the file too
     await tx.run('DELETE FROM chat_files WHERE turn_id IS NULL AND made_at < $1', [new Date(now.getTime() - 86_400_000).toISOString()]);
     await tx.run('DELETE FROM report_runs WHERE started_at < $1', [cutoff]);
+    await tx.run('DELETE FROM comment_scans WHERE made_at < $1', [cutoff]); // labels I corrected stay
     await tx.run('DELETE FROM channel_searches WHERE searched_at < $1', [cutoff]);
     await tx.run('DELETE FROM for_you_ideas WHERE updated_at < $1', [cutoff]);
     await tx.run('DELETE FROM rising_views WHERE day < $1', [pacificDay(new Date(cutoff))]);

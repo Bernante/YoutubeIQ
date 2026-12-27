@@ -25,7 +25,7 @@ export function fakeComments(threads: FakeThread[], me: FakeChannel): Responder 
       if (ids && ids.length > 50) return refuse(400, 'invalidFilters');
       if (ids?.some((id) => !seen.some((t) => t.id === id))) return refuse(404, 'commentThreadNotFound'); // one missing fails all
       const found = seen.filter((t) => (ids ? ids.includes(t.id) : q.has('videoId') ? t.video === q.get('videoId') : t.on === q.get('allThreadsRelatedToChannelId')));
-      const from = Number(q.get('pageToken') ?? 0), next = from + Number(q.get('maxResults') ?? 20);
+      const from = Number(q.get('pageToken') ?? 0), next = from + (ids ? 50 : Number(q.get('maxResults') ?? 20)); // by ID all come at once (checked with YouTube, 2026-12-27)
       return { ...(next < found.length ? { nextPageToken: String(next) } : {}), items: found.slice(from, next).map((t) => ({ id: t.id, snippet: {
         channelId: t.on, videoId: t.video, canReply: signedIn && !t.locked, totalReplyCount: t.replies.length, topLevelComment: comment(t, t.video, signedIn),
       }, ...(t.replies.length ? { replies: { comments: t.replies.slice(0, 5).map((r) => comment(r, t.video, signedIn)) } } : {}) })) };
