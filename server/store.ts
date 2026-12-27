@@ -271,6 +271,10 @@ export async function databaseBytes(store: Store): Promise<number> {
   return Number(row?.bytes ?? 0);
 }
 
+/** SQL: what is left of a question to the coach without its answer, its lookups and the titles picked for it. */
+export const FORGOTTEN = `state = 'gone', job_id = NULL, lookups = '[]', wants = '[]', answer = NULL, error = NULL, private = 0, busy_at = NULL,
+  picks = coalesce((SELECT jsonb_agg(p || '{"title":null}' ORDER BY n) FROM jsonb_array_elements(picks::jsonb) WITH ORDINALITY AS x(p, n)), '[]')::text`;
+
 /** Prune fetched stats and the alert log. Keep the IDs needed to avoid notifying twice. */
 export function pruneYouTubeData(store: Store, now: Date) {
   const cutoff = new Date(now.getTime() - 30 * 86_400_000).toISOString();
@@ -294,6 +298,8 @@ export function pruneYouTubeData(store: Store, now: Date) {
     // Blueprints (createBlueprints.settle) stay, without the titles, comments and search terms they were made from.
     await tx.run(`UPDATE blueprints SET about = NULL WHERE made_at < $1 AND about IS NOT NULL AND kind IN (${LENT_KINDS.map((k) => `'${k}'`).join()})`, [cutoff]);
     await tx.run('DELETE FROM blueprints WHERE made_at < $1 AND content IS NULL', [cutoff]);
+    // Of a chat with the coach my questions stay; the answers and what was looked up hold YouTube's numbers.
+    await tx.run(`UPDATE chat_turns SET ${FORGOTTEN} WHERE asked_at < $1 AND state <> 'gone'`, [cutoff]);
     await tx.run('DELETE FROM channel_searches WHERE searched_at < $1', [cutoff]);
     await tx.run('DELETE FROM for_you_ideas WHERE updated_at < $1', [cutoff]);
     await tx.run('DELETE FROM rising_views WHERE day < $1', [pacificDay(new Date(cutoff))]);

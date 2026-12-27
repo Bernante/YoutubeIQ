@@ -132,7 +132,10 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
     return new Map(videos.filter((v) => !unread.has(v.channelId)).map((v) => [v.id, v.outlierScore ? v.views / v.outlierScore : null]));
   }
 
-  return { search, similar, recent, usualViews };
+  /** Whether this search was made in the last 24 hours, so it is free. */
+  const isFree = async (raw: string, kind: Kind) => (await searches.cached(`outliers:${kind}:${normalize(raw)}`)) !== null;
+
+  return { search, isFree, similar, recent, usualViews };
 }
 
 export type OutlierSearch = ReturnType<typeof createOutlierSearch>;

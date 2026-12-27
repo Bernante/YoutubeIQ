@@ -11,6 +11,7 @@ import { ChannelSettings, ConnectFirst } from './ChannelSettings.tsx';
 import { Comments } from './Comments.tsx';
 import { Competitors } from './Competitors.tsx';
 import { Drafts } from './Drafts.tsx';
+import { Coach } from './Coach.tsx';
 import { CreateHub } from './CreateHub.tsx';
 import { DailyIdeas } from './DailyIdeas.tsx';
 import { Feed } from './Feed.tsx';
@@ -24,13 +25,12 @@ import { leaving, parseRoute, type Route, type Tab } from './route.ts';
 import { ScriptWriter } from './ScriptWriter.tsx';
 import { TitleGenerator } from './TitleGenerator.tsx';
 import { useDismiss } from './use-dismiss.ts';
-import { ComingSoon } from './video.tsx';
 import { Year } from './Year.tsx';
 
-type NavItem = { page: Route['page']; label: string; icon: LucideIcon; soon?: string };
+type NavItem = { page: Route['page']; label: string; icon: LucideIcon };
 
 const NAV: NavItem[] = [
-  { page: 'chat', label: 'New Chat', icon: MessageSquarePlus, soon: 'The AI coach (A6) comes in a later ticket.' },
+  { page: 'chat', label: 'New Chat', icon: MessageSquarePlus },
   { page: 'feed', label: 'Feed', icon: Rss },
   { page: 'optimize', label: 'Optimize', icon: Sparkles },
   { page: 'research', label: 'Research', icon: Telescope },
@@ -54,7 +54,7 @@ const SETTINGS: NavItem = { page: 'settings', label: 'Account Settings', icon: S
 const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Settings', icon: Settings2 };
 
 /** Pages about my own channel: without one they show how to connect it. */
-const MY_PAGES: Route['page'][] = ['feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'year', 'competitors', 'create', 'ideas', 'title-generator', 'script-writer'];
+const MY_PAGES: Route['page'][] = ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'year', 'competitors', 'create', 'ideas', 'title-generator', 'script-writer'];
 
 /** Who is signed in, their role and channel; null until the server answers. */
 function useMe(): Me | null {
@@ -219,6 +219,7 @@ export function App() {
         <main className="content">
           {me && !me.channel && (MY_PAGES.includes(route.page) || (route.page === 'research' && route.tab === 'for-you')) ? <ConnectFirst />
             : route.page === 'research' ? <Research tab={route.tab} q={route.q} terms={route.terms} similar={route.similar} breakout={route.breakout} role={me?.role ?? null} />
+            : route.page === 'chat' ? me && <Coach chat={route.chat} mayAsk={me.role === 'owner'} />
             : route.page === 'feed' ? <Feed />
             : route.page === 'competitors' ? <Competitors add={route.add} versus={route.versus} />
             : route.page === 'most-viewed' ? <MostViewed />
@@ -235,8 +236,7 @@ export function App() {
             : route.page === 'title-generator' ? me && <TitleGenerator key={route.remix ?? route.start?.idea} remix={route.remix} start={route.start} mayAsk={me.role === 'owner'} />
             : route.page === 'script-writer' ? me && <ScriptWriter script={route.script} start={route.start} mayAsk={me.role === 'owner'} />
             : route.page === 'settings' ? <AccountSettings me={me} />
-            : route.page === 'channel-settings' ? <ChannelSettings />
-            : <ComingSoon icon={item.icon} title={`${item.label}: coming soon`} text={item.soon!} />}
+            : <ChannelSettings />}
         </main>
       </div>
     </div>

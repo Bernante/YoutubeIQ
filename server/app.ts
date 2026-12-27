@@ -12,6 +12,8 @@ import { createAuth, type User } from './auth.ts';
 import { createBlueprints } from './blueprints.ts';
 import { createBreakout } from './breakout.ts';
 import { createChannelAudit } from './channel-audit.ts';
+import { createCoach } from './coach.ts';
+import { createCoachLookups } from './coach-lookups.ts';
 import { createComments } from './comments.ts';
 import { createCompetitors } from './competitors.ts';
 import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, serverSettings } from './config.ts';
@@ -216,6 +218,8 @@ export function createApp(deps: AppDeps) {
   const blueprints = createBlueprints({ store, ai, now: deps.now });
   const hub = createHub({ ideas, rising, tracker, myChannel, analytics, channels, forYou, blueprints, now: deps.now });
   const aiTools = createAiTools({ ai, titleRuns, scripts, ideas, blueprints, hub, forYou, youtube, channels, myChannel, outlierSearch, tracker, keywords });
+  const coachLookups = createCoachLookups({ audit, optimize, myChannel, analytics, tracker, outlierSearch, channels, forYou, keywords, rising, drafts, postingTimes, milestones, now: deps.now });
+  const coach = createCoach({ store, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, now: deps.now });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
     store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, telegram, now: deps.now,
@@ -234,7 +238,7 @@ export function createApp(deps: AppDeps) {
   const beforeForget = async () => { await drafts.settle(); await blueprints.settle(); };
   /** What only a channel's connection gave goes with it. */
   async function forgetPrivate(tx: Queries, channelId: string) {
-    for (const part of [ai, blueprints, videoEditor, drafts, feed]) await part.forgetPrivate(tx, channelId);
+    for (const part of [ai, coach, blueprints, videoEditor, drafts, feed]) await part.forgetPrivate(tx, channelId);
   }
   /** A channel somebody just connected has something to show at once: its videos and their counts, then its topics and ideas. */
   const connected = (who: Account) => actAs(who, async () => {
@@ -283,6 +287,21 @@ export function createApp(deps: AppDeps) {
       if (!(await titleRuns.favour(Number(titleRun[1]), await readJson(req)))) return notFound(res);
       res.writeHead(204).end();
       return;
+    }
+    if (req.method === 'GET' && path === '/api/ai/chats') return sendJson(res, 200, await coach.chats(url.searchParams));
+    if (req.method === 'POST' && path === '/api/ai/chats') return sendJson(res, 202, await coach.say(null, await readJson(req), user.email));
+    if (req.method === 'GET' && path === '/api/ai/chats/picks') return sendJson(res, 200, await coach.find(url.searchParams));
+    const chat = path.match(/^\/api\/ai\/chats\/(\d{1,15})(\/stop|\/again|\/searches)?$/);
+    if (chat) {
+      const id = Number(chat[1]), route = `${req.method} ${chat[2] ?? ''}`;
+      if (route === 'DELETE ') {
+        if (!(await coach.remove(id))) return notFound(res);
+        res.writeHead(204).end();
+        return;
+      }
+      const found = route === 'GET ' ? await coach.read(id) : route === 'POST ' ? await coach.say(id, await readJson(req), user.email) : route === 'POST /stop' ? await coach.stop(id)
+        : route === 'POST /again' ? await coach.again(id) : route === 'POST /searches' ? await coach.allow(id, await readJson(req)) : null;
+      return found ? sendJson(res, 200, found) : notFound(res);
     }
     if (req.method === 'GET' && path === '/api/ai/ideas') return sendJson(res, 200, await ideas.list(url.searchParams));
     const idea = req.method === 'POST' && path.match(/^\/api\/ai\/ideas\/(\d{1,15})$/);

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { LimitError, SleptError, type Ask } from './ai-jobs.ts';
+import { LimitError, SleptError, type Ask, type ClaudeSize } from './ai-jobs.ts';
 import { readPicture } from './pictures.ts';
 
 const TIMEOUT_MS = 3 * 60_000; // two tries must fit in the 10 minutes after which another worker takes the job (ai-jobs.ts)
@@ -11,6 +11,8 @@ const ENV = ['PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'COMSPEC', 'WINDIR'
 const FLAGS = ['--safe-mode', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--setting-sources', '', '--no-session-persistence'];
 /** Text goes in as it is. A picture needs Claude Code's message form, which it only takes together with a line of output for every step. */
 const TEXT = ['--output-format', 'json'], WITH_PICTURE = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
+/** Names Claude Code knows for the newest model of each size (code.claude.com/docs/en/model-config). Opus uses the plan up faster. */
+const MODELS: Record<ClaudeSize, string> = { small: 'haiku', large: 'opus' };
 const SIGN_IN = 'Claude on the laptop is not signed in with a Claude plan. Open a terminal, run "claude" and sign in with /login.';
 
 type Result = { type?: string; is_error?: boolean; result?: string; api_error_status?: number | null; structured_output?: unknown };
@@ -49,9 +51,9 @@ export function createClaude(deps: { env: Record<string, string | undefined>; cw
     return JSON.stringify({ type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }) + '\n';
   }
 
-  const ask: Ask = async ({ system, user, schema, picture }) => {
+  const ask: Ask = async ({ system, user, schema, picture, model }) => {
     const input = picture ? await withPicture(user, picture) : user;
-    const out = await run(['-p', ...(picture ? WITH_PICTURE : TEXT), ...FLAGS, '--model', deps.env.CLAUDE_MODEL?.trim() || 'sonnet', '--system-prompt', system, '--json-schema', JSON.stringify(schema)], input);
+    const out = await run(['-p', ...(picture ? WITH_PICTURE : TEXT), ...FLAGS, '--model', model ? MODELS[model] : deps.env.CLAUDE_MODEL?.trim() || 'sonnet', '--system-prompt', system, '--json-schema', JSON.stringify(schema)], input);
     let result: Result | undefined;
     try {
       result = picture ? out.trim().split('\n').map((text): Result => JSON.parse(text)).findLast((r) => r.type === 'result') : JSON.parse(out);

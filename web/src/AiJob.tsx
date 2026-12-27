@@ -5,7 +5,10 @@ import { api } from './api.ts';
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 export const isOpen = (job: JobView | null) => job?.state === 'waiting' || job?.state === 'working';
 
-function text(job: JobView): string {
+/** Nothing will happen soon: the laptop is off, or the plan's limit is reached. */
+export const isSlow = (job: JobView | null) => job?.state === 'waiting' && (!job.worker.on || job.limitUntil !== null);
+
+export function aiText(job: JobView): string {
   if (job.state === 'failed') return job.error ?? 'The AI could not do this.';
   if (job.state === 'working') return 'The AI is working on it…';
   if (!job.worker.on) return "Your laptop's AI is off. This waits until it is on again.";
@@ -21,7 +24,7 @@ export function AiJobStatus({ job: first, onEnd }: { job: JobView; onEnd: (job: 
   useEffect(() => { setJob(first); }, [first]);
   useEffect(() => {
     if (!isOpen(job)) return onEnd(job);
-    const slow = lost || (job.state === 'waiting' && (!job.worker.on || job.limitUntil !== null)); // nothing will happen soon
+    const slow = lost || isSlow(job);
     const timer = setTimeout(() => {
       api<JobView>('GET', '/api/ai/jobs/' + job.id)
         .then((next) => { setLost(false); setJob(next); }, () => setLost(true))
@@ -30,5 +33,5 @@ export function AiJobStatus({ job: first, onEnd }: { job: JobView; onEnd: (job: 
     return () => clearTimeout(timer);
   }, [job.id, job.state, checks]);
   if (job.state === 'done') return null;
-  return <p className={'notice kw-status' + (job.state === 'failed' ? ' notice--error' : '')} role="status">{lost ? "Can't reach youtubeIQ. Trying again…" : text(job)}</p>;
+  return <p className={'notice kw-status' + (job.state === 'failed' ? ' notice--error' : '')} role="status">{lost ? "Can't reach youtubeIQ. Trying again…" : aiText(job)}</p>;
 }
