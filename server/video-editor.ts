@@ -8,11 +8,11 @@ import type { Optimize } from './optimize.ts';
 import { readPicture } from './pictures.ts';
 import type { Queries, Store } from './store.ts';
 import { VideoNotFoundError } from './tags.ts';
-import { changedFields, problems, toPublish, type Details, type Field } from './video-text.ts';
+import { changedFields, problems, PUBLISH_UNITS, toPublish, type Details, type Field } from './video-text.ts';
 import { NoAccessError, YouTubeError, type Picture, type VideoInfo, type YouTube } from './youtube.ts';
 
-/** YouTube units of one publish: 1 to read the video first, 50 to change it. */
-const UNITS = { details: 51, thumbnail: 51 };
+/** YouTube units of one publish. */
+const UNITS = { details: PUBLISH_UNITS, thumbnail: 51 };
 /** YouTube publishes a video at once when its time has passed, so a time must be this far ahead when it is set. */
 const AHEAD_MS = 5 * 60_000;
 const CATCH_UP_MS = 10 * 60_000; // YouTube's picture servers can show the old thumbnail for some minutes after a change

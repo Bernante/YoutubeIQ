@@ -78,7 +78,7 @@ test('a picture is shown to Claude, and numbers read from it stay, marked as not
   const a = await app(t), one = await attach(a, { name: 'a.png', kind: 'picture', data: JPG }), two = await attach(a);
   const { id } = await a.ask('What does it show?', { files: [one.id, two.id] });
   let asked: Parameters<Ask>[0] | undefined;
-  await a.h.app.ai.work(async (q) => { asked = q; return says(say('It shows 5,432 views.', [1]), say('Another 5,432 views.', [2])); });
+  await a.h.app.ai.work(async (q) => { asked = q; return { ...says(say('It shows 5,432 views.', [1]), say('Another 5,432 views.', [2])), proposals: [], scripts: [] }; });
   assert.deepEqual([asked!.pictures, asked!.picture], [[{ type: 'image/jpeg', base64: JPG }], undefined]);
   assert.deepEqual(JSON.parse(asked!.user).lookups[0].data, { picture: 1 });
   assert.deepEqual(last(await a.chat(id)).answer, { parts: [say('It shows 5,432 views.', [1])], left: 1, seen: 1 });

@@ -6,6 +6,7 @@ import { aiText, isSlow } from './AiJob.tsx';
 import { api, quotaChanged } from './api.ts';
 import { answerText, blocks, stepText } from './coach-text.ts';
 import { Box } from './CoachBox.tsx';
+import { Proposals, type Decide } from './CoachProposals.tsx';
 import { ChatHead, Chats } from './CoachChats.tsx';
 import { chatLink } from './route.ts';
 
@@ -41,21 +42,21 @@ function Conversation({ id, project, changes, onChange }: { id?: number; project
   }, [open, looks, last?.id, last?.askedAt]);
   useEffect(() => { lastTurn.current?.scrollIntoView({ block: 'start' }); }, [last?.id, last?.state]); // a long answer is read from its beginning
 
-  /** Changes the chat on the server and shows what came of it. True: it worked. */
-  async function send(to: string, body: object): Promise<boolean> {
-    if (busy) return false;
+  /** Changes the chat on the server and shows what came of it. Null: it didn't work. */
+  async function send(to: string, body: object): Promise<Chat | null> {
+    if (busy) return null;
     setBusy(true);
     setError(null);
     try {
       const next = await api<Chat>('POST', to, body);
       if (id) setChat(next); else location.hash = chatLink(next.id);
-      return true;
+      return next;
     } catch (e) {
       setError((e as Error).message);
-      return false;
+      return null;
     } finally { setBusy(false); }
   }
-  const ask = (text: string, mode: Mode, picks: Pick[], files: number[]) => send(id ? path : '/api/ai/chats', { text, mode, picks: picks.map((p) => ({ kind: p.kind, id: p.id })), files, ...(id ? {} : { project }) });
+  const ask = (text: string, mode: Mode, picks: Pick[], files: number[]) => send(id ? path : '/api/ai/chats', { text, mode, picks: picks.map((p) => ({ kind: p.kind, id: p.id })), files, ...(id ? {} : { project }) }).then(Boolean);
   const turns = chat?.turns ?? [];
   return (
     <section className={'coach-main' + (id ? '' : ' coach-main--new')} aria-label="Chat">
@@ -64,7 +65,8 @@ function Conversation({ id, project, changes, onChange }: { id?: number; project
       {turns.length > 0 && <div className="coach-turns" role="log" aria-label="Questions and answers">{turns.map((t, i) => (
         <div key={t.id} ref={i === turns.length - 1 ? lastTurn : undefined}>
           <TurnView turn={t} last={i === turns.length - 1} busy={busy} lost={lost}
-            onAgain={() => void send(path + '/again', {})} onSearch={(allowed) => void send(path + '/searches', { allowed }).then(quotaChanged)} />
+            onAgain={() => void send(path + '/again', {})} onDecide={(ids, what) => send(path + '/proposals', { turn: t.id, ids, what }).finally(quotaChanged)}
+            onSearch={(allowed) => void send(path + '/searches', { allowed }).then(quotaChanged)} />
         </div>
       ))}</div>}
       {!id && <h2 className="coach-start">Where should we start?</h2>}
@@ -74,7 +76,7 @@ function Conversation({ id, project, changes, onChange }: { id?: number; project
   );
 }
 
-function TurnView({ turn: t, last, busy, lost, onAgain, onSearch }: { turn: Turn; last: boolean; busy: boolean; lost: boolean; onAgain: () => void; onSearch: (allowed: boolean) => void }) {
+function TurnView({ turn: t, last, busy, lost, onAgain, onDecide, onSearch }: { turn: Turn; last: boolean; busy: boolean; lost: boolean; onAgain: () => void; onDecide: Decide; onSearch: (allowed: boolean) => void }) {
   const [copied, setCopied] = useState(false);
   const copy = () => navigator.clipboard.writeText(answerText(t.answer!)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2_000); });
   const finished = t.state !== 'thinking' && t.state !== 'asks';
@@ -90,6 +92,7 @@ function TurnView({ turn: t, last, busy, lost, onAgain, onSearch }: { turn: Turn
         : b.kind === 'heading' ? <h3 key={i}>{b.text}</h3> : <p key={i}>{b.text}<Sources from={b.from} turn={t} /></p>))}</div>}
       {t.answer && t.answer.left > 0 && <p className="hint">{t.answer.left === 1 ? 'One sentence was' : `${t.answer.left} sentences were`} left out: a number in it was in nothing the coach looked up.</p>}
       {t.answer?.seen && <p className="hint">{t.answer.seen === 1 ? 'One sentence has a number' : `${t.answer.seen} sentences have numbers`} the coach read from your picture. youtubeIQ can't check those: look at the picture yourself.</p>}
+      <Proposals proposed={t.proposed} busy={busy} onDecide={onDecide} />
       {t.state === 'failed' && <p className="notice notice--error" role="alert">{t.error}</p>}
       {t.state === 'stopped' && <p className="hint">Stopped.</p>}
       {t.state === 'gone' && <p className="hint">This answer is gone: YouTube's numbers are kept for 30 days, and those of your Analytics only as long as your channel is connected.{last && ' Ask again for today\'s.'}</p>}

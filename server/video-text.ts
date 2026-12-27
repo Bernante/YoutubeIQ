@@ -10,6 +10,8 @@ export type Chapter = { at: number; title: string };
 
 /** YouTube's own limits, in characters. */
 export const LIMITS: Record<Field, number> = { title: 100, description: 5000, tags: 500 };
+/** YouTube units of one change of a video's texts: 1 to read the video first, 50 to change it. */
+export const PUBLISH_UNITS = 51;
 /** Longer titles are cut off in most places. */
 export const LONG_TITLE = 70;
 const LONG_TAG = 100;
@@ -77,6 +79,9 @@ const LAST_HASHTAGS = /(?:^|\n)\s*(?:#[\p{L}\p{M}\p{N}_]+\s*)+$/u;
 const A_HASHTAG = /(^|\s)#[\p{L}\p{M}\p{N}_]+/gu;
 /** A web address, also without https, or an email address. */
 const HAS_LINK = /https?:\/\/|www\.|\S@\S+\.\p{L}|[\p{L}\p{N}-]\.\p{L}{2,}\/\S|[\p{L}\p{N}-]\.(?:com|net|org|io|app|dev|ai|co|me|ph|gg|tv|shop)(?![\p{L}\p{N}])/iu;
+
+/** The lines of a text that have a web or email address in them. */
+export const linesWithLink = (text: string) => text.split('\n').map((l) => l.trim()).filter((l) => HAS_LINK.test(l));
 
 /** `description` with these chapters (one "0:00 Intro" a line) in place of its own; without its own, before the hashtags at the end. */
 export function putChapters(description: string, chapters: string): string {

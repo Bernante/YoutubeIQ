@@ -19,6 +19,7 @@ const TABS = ['Title', 'Thumbnail', 'Description', 'Tags', 'Chapters', 'History'
 type Tab = (typeof TABS)[number];
 const NAMES: Record<Field | 'thumbnail', string> = { title: 'Title', thumbnail: 'Thumbnail', description: 'Description', tags: 'Tags' };
 const MAX_MB = 3;
+export const NO_LANGUAGE = 'This video has no spoken language set. With any change to its text, YouTube sets it to English. If it is in another language, set that in YouTube Studio first (Details, Show more, Video language).';
 
 /** Whole numbers: near a limit, and for the own video, every one counts. */
 export const n = (x: number) => x.toLocaleString('en-US');
@@ -151,7 +152,7 @@ function Editor({ video, onTitle, onState }: { video: OpenVideo; onTitle: (title
           ? <Compare key={c} name={NAMES[c]} left={['Now', picture.url && <img src={picture.url} alt="The thumbnail it has now" onLoad={(e) => setSmall(e.currentTarget.naturalWidth < 1280)} />]} right={['New', <img src={draft.picture!.url} alt="The new thumbnail" />]} />
           : <Compare key={c} name={NAMES[c]} left={['Now', shown(opened, c)]} right={['New', shown(draft, c)]} />))}
         {draft.picture && small && <p className="notice">YouTube gives only a small copy of the thumbnail it has now, so History can't put it back in full size. Keep your own file of it.</p>}
-        {!video.language && changed.some((c) => c !== 'thumbnail') && <p className="notice">This video has no spoken language set. With any change to its text, YouTube sets it to English. If it is in another language, set that in YouTube Studio first (Details, Show more, Video language).</p>}
+        {!video.language && changed.some((c) => c !== 'thumbnail') && <p className="notice">{NO_LANGUAGE}</p>}
         <p className="hint">Costs {units} of today's {n(DAILY_LIMIT)} YouTube units: 50 for the {units > video.units.details ? 'text, 50 for the thumbnail and 1 before each' : 'change and 1'} to look at the video first. The old version stays in History.</p>
         {failed && <p className="notice notice--error" role="alert">{failed}</p>}
       </Review>
@@ -242,10 +243,10 @@ export function Review({ title, actions, children }: { title: string; actions: R
 }
 
 /** Old and new next to each other. */
-function Compare({ name, left, right }: { name: string; left: [string, ReactNode]; right: [string, ReactNode] }) {
+export function Compare({ name, left, right }: { name?: string; left: [string, ReactNode]; right: [string, ReactNode] }) {
   return (
     <section className="compare-text" aria-label={name}>
-      <h4>{name}</h4>
+      {name && <h4>{name}</h4>}
       {[left, right].map(([label, text]) => <div key={label}><small>{label}</small><div className="compare-value">{text}</div></div>)}
     </section>
   );

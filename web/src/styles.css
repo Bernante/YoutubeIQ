@@ -1210,6 +1210,17 @@ button.best-cell { cursor: pointer; }
 .coach-used a:hover { color: var(--ink); }
 .coach-ask { display: grid; gap: 12px; padding: 16px; }
 .coach-ask .drawer-row { justify-content: flex-end; }
+.coach-proposals { display: grid; gap: 12px; min-width: 0; }
+.coach-proposals > p, .coach-proposal p { margin: 0; }
+.coach-proposal { display: grid; gap: 12px; min-width: 0; padding: 16px; }
+.coach-proposal h4 { margin: 0; overflow-wrap: anywhere; }
+.coach-proposal .compare-value { max-height: 240px; }
+.coach-proposal .drawer-row { justify-content: flex-end; }
+.coach-proposal .drawer-row > :first-child { margin-right: auto; }
+.coach-proposal .drawer-row > a:not(.btn), .coach-proposal .drawer-row > .link-btn { display: inline-flex; align-items: center; min-height: 36px; }
+.coach-dialog.dialog--proposals { width: 760px; }
+.dialog--proposals .compare-text { margin-bottom: 16px; }
+.dialog--proposals label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 600; overflow-wrap: anywhere; }
 .coach-tools { display: flex; gap: 16px; }
 .coach-tools .link-btn, .coach-chats-head .link-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; text-decoration: none; }
 .coach-foot { position: sticky; bottom: -32px; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: auto; padding: 8px 0 32px; background: var(--ground); }
