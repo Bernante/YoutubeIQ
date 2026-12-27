@@ -29,7 +29,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Latest Video (launch window) card | Same | built (your-channel 10): against the usual views of my earlier videos at the same age, from 24 hours on and with 5 or more to compare with |
 | Suggested Competitors card | Own data | built in the channel picker on Competitors (your-channel 11, `/api/channels/suggested`): channels seen at least twice in my searches of the last 30 days, with the reason, Track and dismiss; card on the Feed (your-channel 10) |
 | Trending Keyword card | Own data | data: keyword-extras 03 (`/api/keywords/trending`): the followed keyword whose views per hour grew most in 7 days, with score, growth and line; card on the Feed (your-channel 10) |
-| Other feed card types | Own data | built (your-channel 10): competitor breakout, missing tags or short description, top search terms, views from related videos, weekly recap |
+| Other feed card types | Own data | built (your-channel 10): competitor breakout, missing tags or short description, top search terms, views from related videos, weekly recap, unanswered comments (ai-tools 12) |
 | Race to 4K | Own data (progress bar yes; the contest is theirs) | built as page Milestones (your-channel 09): both steps of YouTube's Partner Program with YouTube's own limits, those from 1 February 2027 too, and a date at the pace of the last 28 days; no contest, leaderboard or prizes |
 | 2026 Wrapped | Own data (from your own Analytics) | built as page Year in Review (your-channel 12, `/api/year`): slides for views, watch time, subscribers, best video, best month and uploads, each to save as a picture; no share page and no "made with vidIQ" slides |
 | YouTube Journey | Same | built (your-channel 12) on Year in Review: first video, first 100, 1,000 and 10,000 views, best days; vidIQ itself has only the address, no page |
@@ -121,7 +121,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Instagram onboarding and insights | Dropped | own-data 02: no Instagram connection |
 | Instagram Daily Reels (AI Coach) | Own data | other-sites 04, waits for the owner |
 | Idea validation | Own data | built (ai-tools 06): up to 6 directions for an idea or niche I type, on Daily Ideas |
-| AI comment replies (comment responder) | Own data | 3 drafts, never posted: own-data 05 (`/api/ai/comment-replies`); page: ai-tools 12 |
+| AI comment replies (comment responder) | Own data | built (ai-tools 12, `/api/ai/comment-replies`): 3 drafts in the way I write in the reply box on Comments, 5 tones, other drafts on a click; never posted by itself |
 | Shorts pre-publish forecast | Own data | ai-tools 13 |
 | Video packages (title + thumbnail sets) | Own data | thumbnails-video 05 |
 | Channel insights via the extension (YouTube Studio data) | Own data | extension-studio 05 |
@@ -237,10 +237,10 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-64 Remix button + watch dropdown | Own data | extension-youtube 12 |
 | YT-66 Advanced Embed generator | Same | extension-youtube 09 |
 | YT-67 Analyze dropdown (watch owner row) | Same | extension-youtube 12 |
-| YT-68 Comment insights (watch page) | Own data | one video's: ai-tools 12; no niche-wide insights |
+| YT-68 Comment insights (watch page) | Own data | built (ai-tools 12, `/api/ai/comment-scans`): one of my videos', on our own page; not other people's videos, no niche-wide insights |
 | YT-69 Comments filter tool (watch page) | Own data | built on the Comments page (your-channel 13): unanswered, questions, replies, words, left-out words, author, least subscribers, all together; no profanity filter; on YouTube's own page: extension-youtube 11 |
 | YT-70 Commenter subscriber count badge (watch) | Same | built on the Comments page (your-channel 13), with "hidden" when YouTube hides it; on YouTube's own page: extension-youtube 11 |
-| YT-71 Comment reply tools (templates + AI Generate Reply) | Own data | extension-youtube 11 |
+| YT-71 Comment reply tools (templates + AI Generate Reply) | Own data | built on the Comments page (templates: your-channel 13, drafts: ai-tools 12); on YouTube's own page: extension-youtube 11 |
 | YT-72 Comment action toolbar (save comment) | Same | extension-youtube 11 |
 | YT-73 Saved comments & templates panel (watch) | Same | built on the Comments page (your-channel 13), with replying to one or several; on YouTube's own page: extension-youtube 11 |
 | YT-74 GIF comments (Tenor) | Same | extension-youtube 11 |
@@ -338,7 +338,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | ST-66 Engaged views in Studio (columns, metrics, realtime toggle) | Own data | extension-studio 07 |
 | ST-67 Video actions menu in Content list (Advanced Embed) | Same | extension-youtube 12 |
 | ST-68 Saved comments/drafts counters | Same | built (your-channel 13): on the Comments page per video and in a video's Overview on Optimize; in Studio: extension-studio 08 |
-| ST-69 Comment insights panel (Studio) | Own data | ai-tools 12 |
+| ST-69 Comment insights panel (Studio) | Own data | built (ai-tools 12) on Comments > Insights, for one video or the whole channel: mood, topics, top picks, notable commenters, unanswered questions, labels to correct |
 | ST-70 Studio comment filter (studioCommentFilter page-world helper) | Same | extension-studio 08 |
 | ST-71 Per-comment insight tags + Keep | Own data | extension-studio 08 |
 | ST-72 Commenter subscriber count (Studio) | Same | extension-studio 08 |

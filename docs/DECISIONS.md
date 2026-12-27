@@ -229,6 +229,17 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **YouTube changes come from YouTube's own pages only.** Its words there count as facts; titles and comments of others still count only as quotes.
    - **No Feed card and no email:** the page and Telegram are enough.
 
+59. **AI comment tools (2026-12-27, ai-tools 12, adds to #7, #31, #33, #44 and #47):**
+   - **A scan starts only on my click,** and reads at most 200 of the newest public comments. The AI gets no names, and nothing of a video that isn't public.
+   - **What viewers wrote is not kept** (#47): a scan keeps the IDs of the comments and their labels, for 30 days (#7). The question goes once it is answered and taken over, by the daily job at the latest; reply drafts go with the first daily job after they are a day old.
+   - **My own labels stay for good,** win over the AI's, and are an example for later scans.
+   - **One topic for each comment,** the first that fits of a fixed order: spam, business, correction, question, request, criticism, praise, other.
+   - **Notable** is counted by our code, not by the AI: 1,000 subscribers, or 3 comments in the scan.
+   - **A draft never goes out by itself, and never guesses.** What only I know is a gap, `[[...]]`, that can't be posted. Links that aren't mine are left out; an unknown website or number is marked.
+   - **One Feed card for all unanswered comments,** not one for each. It holds IDs only.
+   - **Only the owner scans and drafts,** because it uses the owner's Claude plan (#48). Members see a notice; the Feed card is for everybody.
+   - **Not built:** other people's videos, a label of its own for hate, reading only what is new since the last scan.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

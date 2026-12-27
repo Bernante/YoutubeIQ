@@ -48,7 +48,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 30 | AI tools | [AI Coach: projects, files, voice and own skills](ai-tools/issues/09-ai-coach-projects-files-voice-and-own-skills.md) | done |
 | 31 | AI tools | [AI Coach proposals](ai-tools/issues/10-ai-coach-proposals.md) | done |
 | 32 | AI tools | [Scheduled reports](ai-tools/issues/11-scheduled-reports.md) | done |
-| 33 | AI tools | [AI comment tools](ai-tools/issues/12-ai-comment-tools.md) | to do |
+| 33 | AI tools | [AI comment tools](ai-tools/issues/12-ai-comment-tools.md) | done |
 | 34 | AI tools | [AI video review and forecast](ai-tools/issues/13-ai-video-review-and-forecast.md) | to do |
 | 35 | AI tools | [Reviews with notes on frames](ai-tools/issues/14-reviews-with-notes-on-frames.md) | to do |
 | 36 | AI tools | [youtubeIQ inside Claude and ChatGPT](ai-tools/issues/15-youtubeiq-inside-claude-and-chatgpt.md) | to do |
