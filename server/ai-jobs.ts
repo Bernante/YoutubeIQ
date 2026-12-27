@@ -27,9 +27,12 @@ export type Question = {
   schema: Schema;
   /** The address of a YouTube picture the AI must see. Only the laptop's worker reads it. */
   picture?: string;
+  /** Which Claude answers: small is quick, large thinks longer. Without it the usual one. */
+  model?: ClaudeSize;
   /** Holds data only my Google connection gives: only the laptop answers it, and it is deleted with the connection. */
   private?: true;
 };
+export type ClaudeSize = 'small' | 'large';
 /** The part of JSON Schema the tools use; `fits` checks these and nothing else. */
 export type Schema = {
   type: 'object' | 'array' | 'string' | 'integer' | 'number' | 'boolean';
@@ -42,7 +45,7 @@ export type Schema = {
 /** What the page gets of a tool's answer: `data` is what the question was about. */
 export type Shape = (answer: any, data: any) => unknown;
 
-export type Ask = (q: { system: string; user: string; schema: Schema; picture?: string }) => Promise<unknown>;
+export type Ask = (q: { system: string; user: string; schema: Schema; picture?: string; model?: ClaudeSize }) => Promise<unknown>;
 /** The AI's plan or free limit is used up for now: the job waits. */
 export class LimitError extends Error {}
 /** The laptop slept while the AI was working: the job is tried once more. */
@@ -93,7 +96,7 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
   const iso = () => deps.now().toISOString();
   const ago = (ms: number) => new Date(deps.now().getTime() - ms).toISOString();
 
-  const askGroq: Ask = ({ schema, ...q }) => groq!.ask({ ...q, name: 'answer', schema: shapeOnly(schema) });
+  const askGroq: Ask = ({ schema, model, ...q }) => groq!.ask({ ...q, name: 'answer', schema: shapeOnly(schema) });
 
   /** The worker is there. */
   const seen = () => writeSetting(store, SEEN, iso());
@@ -123,11 +126,11 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
       .catch((err) => console.error(`Telegram message not sent: ${reason(err)}`));
   }
 
-  /** The next waiting job `ai` can answer (Groq can't see pictures or read a long transcript, and gets nothing private), now ours, or one a stopped worker left. One statement, so two workers never get the same one. */
+  /** The next waiting job `ai` can answer (Groq can't see pictures, read a long transcript or stand in for the large model, and gets nothing private), now ours, or one a stopped worker left. One statement, so two workers never get the same one. */
   async function take(ai: AiName): Promise<Row | undefined> {
     await giveUp();
     return store.get<Row>(`UPDATE ai_jobs SET state = 'working', started_at = $1, takes = takes + 1
-      WHERE id = (SELECT id FROM ai_jobs WHERE (state = 'waiting' OR (state = 'working' AND started_at < $2))${ai === 'groq' ? ` AND picture IS NULL AND private = 0 AND length(input) < ${GROQ_MAX_INPUT}` : ''} ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+      WHERE id = (SELECT id FROM ai_jobs WHERE (state = 'waiting' OR (state = 'working' AND started_at < $2))${ai === 'groq' ? ` AND picture IS NULL AND private = 0 AND position('"model":"large"' in input) = 0 AND length(input) < ${GROQ_MAX_INPUT}` : ''} ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
       RETURNING *`, [iso(), ago(STALE_MS)]);
   }
 
@@ -138,7 +141,7 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
   /** Asks again once when the answer doesn't fit; throws when that one doesn't fit either. */
   async function answerTo(question: Question, picture: string | null, ask: Ask): Promise<unknown> {
     for (let i = 0; i < TRIES; i++) {
-      const answer = await ask({ system: `${question.instructions}\n\n${RULE}`, user: JSON.stringify(question.data), schema: question.schema, ...(picture ? { picture } : {}) });
+      const answer = await ask({ system: `${question.instructions}\n\n${RULE}`, user: JSON.stringify(question.data), schema: question.schema, ...(question.model ? { model: question.model } : {}), ...(picture ? { picture } : {}) });
       if (fits(question.schema, answer)) return answer;
     }
     throw new Error("The AI's answer did not have the right form, also on the second try. Try again.");
@@ -242,10 +245,13 @@ export function createAiJobs(deps: { store: Store; now: () => Date; telegram: Te
     return (await read(id))!;
   }
 
+  /** Nobody waits for this answer any more: it is not asked, and an answer on its way is thrown away. */
+  const cancel = (id: number) => store.run("UPDATE ai_jobs SET state = 'failed', error = 'Stopped.', finished_at = $1 WHERE id = $2 AND state IN ('waiting', 'working')", [iso(), id]);
+
   /** Deletes the questions, with their answers, that hold data of the channel's Google connection. */
   const forgetPrivate = (tx: Queries, channelId: string) => tx.run('DELETE FROM ai_jobs WHERE private = 1 AND channel_id = $1', [channelId]);
 
-  return { about, add, forgetPrivate, look, read, several, work, seen, worker, isSetUp, helpOut };
+  return { about, add, cancel, forgetPrivate, look, read, several, work, seen, worker, isSetUp, helpOut };
 }
 
 export type AiJobs = ReturnType<typeof createAiJobs>;

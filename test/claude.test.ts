@@ -34,6 +34,11 @@ test('Claude gets the question on standard input, no tools, no project files, an
   assert.doesNotMatch(cwd, /youtubeiq$/i);
 });
 
+test('a question says which size of Claude answers; an older one gets the usual model', async (t) => {
+  const claude = claudeThat(t, "say({ is_error: false, structured_output: args[args.indexOf('--model') + 1] })", { env: { CLAUDE_MODEL: '' } });
+  assert.deepEqual([await claude.ask({ ...QUESTION, model: 'small' }), await claude.ask({ ...QUESTION, model: 'large' }), await claude.ask(QUESTION)], ['haiku', 'opus', 'sonnet']);
+});
+
 const PICTURE = 'https://i.ytimg.com/vi/aaaaaaaaaaa/maxresdefault.jpg';
 /** Answers as Claude Code does with --output-format stream-json: a line for every step, the result among them. */
 const STREAM = `const result = (r) => { say({ type: 'system' }); say({ type: 'result', ...r }); say({ type: 'later' }); };`;

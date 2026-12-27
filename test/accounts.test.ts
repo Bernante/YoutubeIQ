@@ -183,6 +183,8 @@ test('nobody can read, change or upload to the channel of somebody else, also wh
   await h.app.store.run("INSERT INTO idea_runs (id, channel_id, job_id, kind, made_at, settled) VALUES (71, $1, 0, 'daily', $2, 1)", [garden.id, NOW]);
   await h.app.store.run("INSERT INTO video_ideas (id, run_id, channel_id, title, angle, why, phrase, type, sources) VALUES (72, 71, $1, 'Secret garden idea', '', '', '', 'long', '[]')", [garden.id]);
   await h.app.store.run("INSERT INTO blueprints (id, channel_id, job_id, kind, about, type, content, version, made_at) VALUES (73, $1, 0, 'own', 'Secret garden plan', 'long', '{}', 1, $2)", [garden.id, NOW]);
+  await h.app.store.run("INSERT INTO chats (id, channel_id, title, made_at, used_at) VALUES (74, $1, 'Secret garden chat', $2, $2)", [garden.id, NOW]);
+  await h.app.store.run("INSERT INTO chat_turns (chat_id, question, mode, picks, state, asked_at) VALUES (74, 'Secret garden question', 'regular', '[]', 'asks', $1)", [NOW]);
   const card = (await ada.get('/api/feed')).cards.find((c: any) => c.kind === 'milestone').id, version = (await ada.get('/api/optimize/videos/gardenhidde/history'));
   assert.match(JSON.stringify(version), /Old secret title/);
 
@@ -195,6 +197,7 @@ test('nobody can read, change or upload to the channel of somebody else, also wh
     ['GET', '/api/optimize/videos/gardenhidde'], ['GET', '/api/optimize/videos/gardenhidde/history/1/picture'], ['POST', '/api/optimize/videos/gardenhidde/publish', { opened: now, wanted: { ...now, title: 'New' } }],
     ['POST', '/api/optimize/videos/gardenhidde/schedule', { opened: before(0), at: before(-DAY) }], ['GET', `/api/ai/jobs/${job}`], ['POST', '/api/ai/ideas/72', { state: 'dismissed' }], ['POST', '/api/ai/ideas', { like: 72 }],
     ['GET', '/api/ai/blueprints/73'], ['DELETE', '/api/ai/blueprints/73'], ['POST', '/api/ai/blueprints/73', { seen: 1, content: { title: '', titles: [], hook: '', outline: '', description: '', tags: [], thumbnail: '' } }], ['POST', '/api/ai/blueprint', { kind: 'idea', id: '72' }],
+    ['GET', '/api/ai/chats/74'], ['POST', '/api/ai/chats/74', { text: 'And?' }], ['DELETE', '/api/ai/chats/74'], ['POST', '/api/ai/chats/74/stop', {}], ['POST', '/api/ai/chats/74/again', {}], ['POST', '/api/ai/chats/74/searches', { allowed: true }],
   ] as [string, string, unknown?][]) {
     const { status, body: answer } = await ben.as(method, path, body);
     assert.ok(status >= 400 && status < 500, `${method} ${path}: ${status}`);
@@ -202,6 +205,7 @@ test('nobody can read, change or upload to the channel of somebody else, also wh
   }
   assert.deepEqual((await ben.as('GET', '/api/optimize/videos/gardenhidde/history')).body?.versions ?? [], []);
   assert.equal(writes(), written, 'nothing was sent to YouTube');
+  assert.deepEqual(await h.app.store.all('SELECT state FROM chat_turns'), [{ state: 'asks' }]);
   const mine = (await ada.get('/api/drafts')).drafts;
   assert.deepEqual([titles(mine), titles((await ada.get('/api/channels')).channels), (await ada.get('/api/comments/kept')).templates.length], [['Mine alone'], ['Garden Days', 'Rake and Hoe'], 1]);
 

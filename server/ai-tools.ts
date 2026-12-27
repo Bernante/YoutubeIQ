@@ -74,10 +74,10 @@ function typeOf(body: Body, video?: { durationSec: number }): VideoType {
   return video && isShort(video.durationSec) ? 'short' : 'long';
 }
 
-const line = (maxLength: number): Schema => ({ type: 'string', minLength: 1, maxLength });
-const list = (items: Schema, minItems: number, maxItems: number): Schema => ({ type: 'array', minItems, maxItems, items });
+export const line = (maxLength: number): Schema => ({ type: 'string', minLength: 1, maxLength });
+export const list = (items: Schema, minItems: number, maxItems: number): Schema => ({ type: 'array', minItems, maxItems, items });
 /** Every field is required and nothing else is allowed. */
-const object = (properties: Record<string, Schema>): Schema => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+export const object = (properties: Record<string, Schema>): Schema => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
 const ADVICE = { works: list(line(200), 1, 3), improve: list(object({ what: line(200), how: line(300) }), 1, 3) };
 
 const HONEST = `Be specific and honest, in plain words. Never give numbers of your own, such as expected views, click rates or percentages: you can't know them. Keep every reason and point under 150 characters.`;
