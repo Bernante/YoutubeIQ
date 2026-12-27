@@ -1400,7 +1400,7 @@ button.best-cell { cursor: pointer; }
 .review-span { fill: var(--muted); opacity: 0.16; pointer-events: none; }
 .review-span.is-first { fill: var(--accent-2); opacity: 0.28; }
 .review-mark { cursor: pointer; outline-offset: 2px; }
-.review-mark circle { fill: var(--surface-3); stroke: var(--muted); }
+.review-mark circle { fill: var(--ground); stroke: var(--muted); }
 .review-mark text { fill: var(--ink); font: 700 12px Inter, sans-serif; }
 .review-mark.is-first circle { fill: var(--accent-2); stroke: var(--accent-2); }
 .review-mark.is-first text { fill: var(--ground); }
