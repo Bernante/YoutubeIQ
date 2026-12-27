@@ -1,7 +1,7 @@
 import { myId } from './accounts.ts';
 import type { Analytics } from './analytics.ts';
 import type { Audits } from './channel-audit.ts';
-import { InputError, type Channels } from './channels.ts';
+import { ChannelNotFoundError, InputError, type Channels } from './channels.ts';
 import type { Competitors } from './competitors.ts';
 import type { createDrafts } from './drafts.ts';
 import type { ForYou } from './for-you.ts';
@@ -24,7 +24,9 @@ const DAY = 86_400_000;
 const ROWS = 25, BEST = 10; // videos of a list: the newest, and the most viewed
 const FIRST_COUNT = 50; // videos read when a channel is added (server/tracker.ts)
 const HITS_FROM = 2, HITS_DAYS = 90; // times the usual views, and how new
-const COMMENTS = 40, COMMENT_LENGTH = 300, DESCRIPTION = 5_000;
+const COMMENTS = 40, COMMENT_LENGTH = 300;
+/** Characters of a description the AI gets: all of it, so it can write it again without losing its end. */
+export const DESCRIPTION = 5_000;
 const CURVE_POINTS = 10;
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const NOT_CONNECTED = 'The channel is not connected to Google, which gives this: Channel Settings.';
@@ -45,6 +47,9 @@ export const day = (iso: string | null) => at(iso)?.slice(0, 10) ?? null;
 const daysOf = ({ days }: Wish) => (days === 7 || days === 90 ? days : 28);
 const kindOf = ({ type }: Wish) => (type === 'short' ? 'short' as const : 'video' as const);
 const mid = (views: number[]) => (views.length ? Math.round(median(views)) : null);
+
+/** An error whose words are meant for me; any other belongs in the server's log. */
+export const isPlain = (err: unknown): err is Error => [InputError, NoAccessError, VideoNotFoundError, ChannelNotFoundError, SearchLimitError, QuotaExceededError, YouTubeError].some((kind) => err instanceof kind);
 
 /** The fixed list of what the coach can look up. Our server runs it; the AI only names it (DECISIONS #55). */
 export function createCoachLookups(deps: {
@@ -228,8 +233,7 @@ export function createCoachLookups(deps: {
       const data = await run(w);
       return { title: named?.(data) ?? title(w), ok: true, data };
     } catch (err) {
-      if (err instanceof NoAccessError) return no(err.message || NOT_CONNECTED);
-      if (err instanceof InputError || err instanceof VideoNotFoundError || err instanceof SearchLimitError || err instanceof QuotaExceededError || err instanceof YouTubeError) return no(err.message);
+      if (isPlain(err)) return no(err.message || NOT_CONNECTED);
       console.error(`Coach, ${w.name}: ${err instanceof Error ? err.message : err}`);
       return no('It could not be read just now.');
     }

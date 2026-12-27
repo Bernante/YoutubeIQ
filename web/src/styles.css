@@ -1215,6 +1215,7 @@ button.best-cell { cursor: pointer; }
 .coach-proposal { display: grid; gap: 12px; min-width: 0; padding: 16px; }
 .coach-proposal h4 { margin: 0; overflow-wrap: anywhere; }
 .coach-proposal .compare-value { max-height: 240px; }
+.coach-proposals .notice { overflow-wrap: anywhere; }
 .coach-proposal .drawer-row { justify-content: flex-end; }
 .coach-proposal .drawer-row > :first-child { margin-right: auto; }
 .coach-proposal .drawer-row > a:not(.btn), .coach-proposal .drawer-row > .link-btn { display: inline-flex; align-items: center; min-height: 36px; }

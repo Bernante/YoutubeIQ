@@ -135,9 +135,10 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     }
     if (answer.lookups?.length && !answer.parts.length && turn.round < rounds) return ask(turn, stamp, had, rounds); // it only wants what it has: now it must answer
     const all = await turnsOf(turn.chat_id), before = all.filter((t) => t.id <= turn.id && !t.hidden);
-    const said = [before.map((t) => [t.question, (JSON.parse(t.picks) as Pick[]).map((p) => p.title), t.id < turn.id && t.answer ? plain(t) : '']), day(iso()), (await deps.skills.active()).map((s) => s.instructions)];
+    const skills = (await deps.skills.active()).map((s) => s.instructions), own = [before.map((t) => t.question), skills];
+    const said = [before.map((t) => [t.question, (JSON.parse(t.picks) as Pick[]).map((p) => p.title), t.id < turn.id && t.answer ? plain(t) : '']), day(iso()), skills];
     const { full } = await withFiles(had), seen = full.flatMap((l, i) => (isFile(l.wish) && l.ok && 'picture' in (l.data as object) ? i + 1 : []));
-    const material = full.map((l) => [l.title, l.data]), proposed = await deps.proposals.make(answer.proposals ?? [], answer.scripts ?? [], { lookups: full, material, said, isMine });
+    const material = full.map((l) => [l.title, l.data]), proposed = await deps.proposals.make(answer.proposals ?? [], answer.scripts ?? [], { lookups: full, earlier: before.flatMap((t) => JSON.parse(t.lookups) as Lookup[]), material, said, own, isMine });
     const parts: Part[] = answer.parts.length || !proposed.list.length ? answer.parts : [{ kind: 'text', text: 'This is what I propose.', from: [] }];
     await finish(turn, stamp, {
       state: 'done', answer: JSON.stringify(checked(parts, material, said, seen)), proposals: JSON.stringify(proposed),
@@ -283,8 +284,9 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
   async function again(id: number): Promise<Chat | null> {
     const last = (await turnsOf(id)).at(-1);
     if (!last) return null;
+    if (deps.proposals.isBusy(last.proposals)) throw new InputError('A change you accepted is being made just now. Wait until it is done.');
     const fresh = await store.run(`UPDATE chat_turns SET state = 'thinking', job_id = NULL, round = 0, lookups = '[]', wants = '[]', proposals = $3, answer = NULL, error = NULL, private = 0, shown = 0, busy_at = NULL, asked_at = $1
-      WHERE id = $2 AND state NOT IN ('thinking', 'asks')`, [iso(), last.id, JSON.stringify(NO_PROPOSALS)]);
+      WHERE id = $2 AND state NOT IN ('thinking', 'asks') AND proposals = $4`, [iso(), last.id, JSON.stringify(NO_PROPOSALS), last.proposals]);
     if (fresh) {
       await forgetJob(last.job_id);
       await store.run('UPDATE chats SET used_at = $1 WHERE id = $2', [iso(), id]);

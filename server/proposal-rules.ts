@@ -26,9 +26,12 @@ export const isVideo = (p: Proposal): p is Proposal & VideoChange => 'video' in 
 export const unitsOf = (list: Proposal[]) => new Set(list.filter(isVideo).map((p) => p.video)).size * PUBLISH_UNITS
   + list.filter((p) => p.kind === 'competitor').length * TRACK_UNITS;
 
-/** What a new description no longer has of the old one, which nobody but the owner can bring back. Null: nothing. */
-export function lost(before: string, after: string): string | null {
-  const links = linesWithLink(before).filter((l) => !after.includes(l)).length, chapters = chaptersIn(before).length > 0 && !chaptersIn(after).length;
-  const what = [links && (links === 1 ? 'a line with a link' : `${links} lines with links`), chapters && 'the chapters'].filter(Boolean);
-  return what.length ? `The new description no longer has ${what.join(' and ')} of the old one.` : null;
+/** What is easily overlooked in a new description: links it adds, which may come from a stranger's text the AI has read, and links or chapters it drops. */
+export function warnings(before: string, after: string): string[] {
+  const added = linesWithLink(after).filter((l) => !before.includes(l)), gone = linesWithLink(before).filter((l) => !after.includes(l));
+  const list = (lines: string[]) => lines.map((l) => `“${l}”`).join(', ');
+  return [
+    added.length ? `New, with a link or address in it: ${list(added)}. Check that it is yours.` : '', gone.length ? `No longer there: ${list(gone)}.` : '',
+    chaptersIn(before).length && !chaptersIn(after).length ? 'The chapters are no longer there.' : '',
+  ].filter(Boolean);
 }

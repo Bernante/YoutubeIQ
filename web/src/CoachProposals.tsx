@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { Chat } from '../../server/coach.ts';
-import { isVideo, lost, unitsOf, type Proposal, type Proposed } from '../../server/proposal-rules.ts';
+import { isVideo, unitsOf, warnings, type Proposal, type Proposed } from '../../server/proposal-rules.ts';
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import type { Field } from '../../server/video-text.ts';
 import { whenText } from './calendar.ts';
@@ -22,10 +22,10 @@ function nameOf(p: Proposal): string {
 function BeforeAfter({ p }: { p: Proposal }) {
   if (p.kind === 'script') return <div className="compare-value" tabIndex={0} aria-label="The script">{p.to.text}</div>;
   const [now, next]: [ReactNode, ReactNode] = isVideo(p) ? [shown(p.before, p.kind as Field), shown({ ...p.before, ...p.to }, p.kind as Field)]
-    : p.kind === 'calendar' ? [<em>Not planned</em>, [`${p.to.title}`, whenText(p.to.plannedAt), p.to.description].filter(Boolean).join('\n')]
+    : p.kind === 'calendar' ? [<em>Not planned</em>, [p.to.title, whenText(p.to.plannedAt), p.to.description].filter(Boolean).join('\n')]
     : [<em>Not tracked</em>, `${p.channel.title}${p.channel.subscribers === null ? '' : `, ${shortNumber(p.channel.subscribers)} subscribers`}. Its views, subscribers and videos are counted every day.`];
-  const gone = isVideo(p) && p.to.description !== undefined ? lost(p.before.description, p.to.description) : null;
-  return <><Compare left={['Now', now]} right={['New', next]} />{gone && <p className="notice">{gone}</p>}</>;
+  const look = isVideo(p) && p.to.description !== undefined ? warnings(p.before.description, p.to.description) : [];
+  return <><Compare left={['Now', now]} right={['New', next]} />{look.map((text) => <p key={text} className="notice">{text}</p>)}</>;
 }
 
 /** What the coach proposes with an answer. Accept opens the list of changes; only the click there makes them. */
@@ -52,7 +52,7 @@ export function Proposals({ proposed: { list, leftOut }, busy, onDecide }: { pro
             {p.state === 'open' && <><span className="hint">{p.kind === 'script' ? 'It is kept in your scripts then' : cost(unitsOf([p]))}</span>
               {p.kind === 'script' ? <button className="btn btn--primary" disabled={busy} onClick={() => void openScript(p)}>Open in Script Writer</button>
                 : <><button className="btn btn--ghost" disabled={busy} onClick={() => void onDecide([p.id], 'reject')}>Reject</button><button className="btn btn--primary" disabled={busy} onClick={() => setAsking([p])}>Accept…</button></>}</>}
-            {p.state === 'busy' && <span className="hint" role="status">Another window is doing this…</span>}
+            {p.state === 'busy' && <span className="hint" role="status">Another window is doing this. Load the page again to see how it went.</span>}
             {p.state === 'rejected' && <><span className="hint">Rejected</span><button className="link-btn" disabled={busy} onClick={() => void onDecide([p.id], 'reopen')}>Take back</button></>}
             {p.state === 'accepted' && done(p)}
           </div>

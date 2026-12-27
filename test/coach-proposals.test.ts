@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Chat } from '../server/coach.ts';
-import { unitsOf } from '../server/proposal-rules.ts';
+import { unitsOf, warnings } from '../server/proposal-rules.ts';
 import { pruneYouTubeData } from '../server/store.ts';
 import { app, DAY, hit, last, own, rival, say, says, stranger, wants, wish } from './coach-app.ts';
 import type { FakeVideo } from './fake-youtube.ts';
@@ -118,6 +118,45 @@ test('what could not be done, or should not, is left out with the reason', async
   assert.deepEqual(last(c).proposed.list, []);
   const reasons = last(c).proposed.leftOut;
   for (const [i, why] of [/1 character over/, /can't have < or >/, /exactly that already/, /not on your channel/, /somebody else's title/, /never told/, /over already/, /does not exist/, /date/, /track Rival already/].entries()) assert.match(reasons[i], why);
+});
+
+test('what changed on YouTube after the coach read it leaves its proposal out', async (t) => {
+  const video = live(t), a = await app(t, { connected: true }), { id } = await a.ask('Improve my video');
+  await a.answer(wants(wish('video', { id: own.id })));
+  await a.chat(id);
+  video.description += '\nThanks to our sponsor';
+  await a.answer(proposes([p('description', { id: own.id, text: 'All new' }), p('tags', { id: own.id, tags: ['new'] })]));
+  const { list, leftOut } = last(await a.chat(id)).proposed;
+  assert.deepEqual(list.map((x) => x.kind), ['tags']);
+  assert.match(leftOut[0], /changed on YouTube while the coach worked/);
+});
+
+test("somebody else's title stays theirs when I picked the video or the coach named it before", async (t) => {
+  live(t);
+  const a = await app(t, { connected: true }), copy = proposes([p('title', { id: own.id, title: hit.title })]);
+  const c = await a.ask('A title like this one', { picks: [{ kind: 'video', id: hit.id }] });
+  await a.answer({ ...copy, parts: [say(`Take “${hit.title}”.`)] });
+  assert.match(last(await a.chat(c.id)).proposed.leftOut[0], /somebody else's title/);
+  await a.ask('Yes, that one', {}, c.id);
+  await a.answer(copy);
+  assert.match(last(await a.chat(c.id)).proposed.leftOut[0], /somebody else's title/);
+});
+
+test('links that come or go are pointed out', () => {
+  assert.deepEqual(warnings('Hi\nMy guide: https://a.example/x\n0:00 Intro\n1:00 Next', 'Hi\nhttps://evil.example/y'), ['New, with a link or address in it: “https://evil.example/y”. Check that it is yours.', 'No longer there: “My guide: https://a.example/x”.', 'The chapters are no longer there.']);
+  assert.deepEqual(warnings('Hi\nhttps://a.example/x', 'Hello\nhttps://a.example/x'), []);
+});
+
+test('while a change is made the answer can not be asked again; an interrupted one says so', async (t) => {
+  live(t);
+  const a = await app(t), c = await proposed(a, [p('calendar', { title: 'Agents for beginners', date: '2026-12-24 18:00' })]);
+  await a.h.app.store.run("UPDATE chat_turns SET proposals = replace(replace(proposals, '\"state\":\"open\"', '\"state\":\"busy\"'), '\"at\":null', $1)", [`"at":"${a.h.clock.now().toISOString()}#x"`]);
+  assert.equal((await a.h.send('POST', `/api/ai/chats/${c.id}/again`, {})).status, 400);
+  assert.equal((await decide(a, c, 'accept'))[0].state, 'busy');
+  a.h.clock.advance(3 * 60_000);
+  const [x] = last(await a.chat(c.id)).proposed.list;
+  assert.deepEqual([x.state, /interrupted/.test(x.note!)], ['open', true]);
+  assert.equal((await decide(a, c, 'accept'))[0].state, 'accepted');
 });
 
 test('a new description needs a look at the old one first', async (t) => {

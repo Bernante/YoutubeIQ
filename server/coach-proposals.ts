@@ -1,31 +1,32 @@
-import { asTime } from './video-editor.ts';
 import { plainTags, type VideoType } from './ai-tools.ts';
-import { CHANNEL_ID, ChannelNotFoundError, InputError, type Channels } from './channels.ts';
-import type { Wish } from './coach-lookups.ts';
+import { MANILA } from './best-time.ts';
+import { CHANNEL_ID, InputError, type Channels } from './channels.ts';
+import { DESCRIPTION, isPlain, type Wish } from './coach-lookups.ts';
 import { checked, DONT_HAVE } from './coach-rules.ts';
 import type { createDrafts } from './drafts.ts';
 import { madeUpFigure } from './idea-rules.ts';
 import type { MyChannel } from './my-channel.ts';
 import { isVideo, type Change, type Proposal, type Proposed } from './proposal-rules.ts';
-import { QuotaExceededError } from './quota.ts';
 import { MAX_SCRIPT, writeScript, type Fact } from './script-text.ts';
 import type { Scripts } from './scripts.ts';
 import type { Store } from './store.ts';
-import { VideoNotFoundError } from './tags.ts';
 import { copying } from './title-score.ts';
+import { asTime, type Published } from './video-editor.ts';
 import { changedFields, problems, sameField, toPublish, type Details, type Field } from './video-text.ts';
-import type { Published } from './video-editor.ts';
-import { NoAccessError, YouTubeError } from './youtube.ts';
 
 /** What the AI proposes, before our code has looked at it. */
 export type Raw = { kind: Exclude<Change['kind'], 'script'>; id: string; title: string; text: string; tags: string[]; date: string; why: string; from: number[] };
 export type RawScript = { title: string; type: VideoType; parts: { name: string; text: string }[]; facts: Fact[] };
 type Found = { wish: Wish; ok: boolean; data: unknown };
-/** `material`: the lookups as the answer numbers them. `said`: what I wrote in this chat, and what was answered. */
-type Context = { lookups: Found[]; material: unknown[]; said: unknown; isMine: (w: Wish) => boolean };
+/**
+ * `material`: the lookups as the answer numbers them. `said`: all that was said in this chat. `own`: only my own words. `earlier`: the
+ * lookups of the whole chat, whose titles of others may not be copied.
+ */
+type Context = { lookups: Found[]; earlier: Found[]; material: unknown[]; said: unknown; own: unknown; isMine: (w: Wish) => boolean };
 
 const NAMES: Record<Change['kind'], string> = { title: 'A new title', description: 'A new description', tags: 'New tags', calendar: 'A calendar entry', competitor: 'A channel to track', script: 'A script' };
 const BUSY_MS = 2 * 60_000; // longer than a request may take on Vercel: whoever worked on it is gone
+const INTERRUPTED = 'This was interrupted. Look whether it is done already before you accept it again.';
 const EARLIER = 300; // characters of a proposal from further back that the AI gets again
 
 /** All titles in the data of a lookup. */
@@ -36,7 +37,7 @@ function titlesIn(data: unknown): string[] {
 
 /** What I may read of an error; the rest goes to the server's log. */
 function reason(err: unknown): string {
-  if (err instanceof InputError || err instanceof NoAccessError || err instanceof VideoNotFoundError || err instanceof ChannelNotFoundError || err instanceof QuotaExceededError || err instanceof YouTubeError) return err.message || 'The Google connection of your channel is needed: see Channel Settings.';
+  if (isPlain(err)) return err.message || 'The Google connection of your channel is needed: see Channel Settings.';
   console.error(err);
   return 'This did not work just now. Try again.';
 }
@@ -49,11 +50,11 @@ export function createCoachProposals(deps: {
   const iso = () => deps.now().toISOString();
 
   /** What the AI proposed as I see it: with what is there now, and without what could not be done or should not. */
-  async function make(raw: Raw[], scripts: RawScript[], { lookups, material, said, isMine }: Context): Promise<Proposed> {
+  async function make(raw: Raw[], scripts: RawScript[], { lookups, earlier, material, said, own, isMine }: Context): Promise<Proposed> {
     const list: Proposal[] = [], leftOut: string[] = [], opened = new Map<string, Promise<{ before: Details; noLanguage: boolean }>>();
-    const mine = JSON.stringify([said, lookups.filter((l) => l.wish.name === 'file').map((l) => l.data)]).replace(/\\[nrt]/g, ' ').replaceAll('\\"', '"');
+    const mine = JSON.stringify([own, lookups.filter((l) => l.wish.name === 'file').map((l) => l.data)]).replace(/\\[nrt]/g, ' ').replaceAll('\\"', '"');
     // A video lookup names the channel only when it is somebody else's.
-    const others = lookups.filter((l) => l.ok && l.wish.name !== 'file' && (!isMine(l.wish) || (l.wish.name === 'video' && 'channel' in (l.data as object)))).flatMap((l) => titlesIn(l.data));
+    const others = earlier.filter((l) => l.ok && l.wish.name !== 'file' && (!isMine(l.wish) || (l.wish.name === 'video' && 'channel' in (l.data as object)))).flatMap((l) => titlesIn(l.data));
     /** What the video has now (1 unit, once for all its proposals). */
     const open = (id: string) => {
       const now = opened.get(id) ?? deps.myChannel.forEdit(id).then(({ snippet: { title, description, tags, defaultAudioLanguage } }) => ({ before: { title, description, tags }, noLanguage: !defaultAudioLanguage }));
@@ -63,18 +64,19 @@ export function createCoachProposals(deps: {
     const add = (change: Change, why = '') => list.push({ ...change, id: crypto.randomUUID(), why, state: 'open', at: null, note: null, made: null });
 
     /** Throws an InputError with the reason when a text says something it can't. */
-    function check(text: string, own: string) {
-      if (copying(others, [mine, own])(text)) throw new InputError("it had somebody else's title in it.");
-      if (madeUpFigure(mine + '\n' + own)(text)) throw new InputError('it had a result, an amount or a percentage you never told the coach.');
+    function check(text: string, now: string) {
+      if (copying(others, [mine, now])(text)) throw new InputError("it had somebody else's title in it.");
+      if (madeUpFigure(mine + '\n' + now)(text)) throw new InputError('it had a result, an amount or a percentage you never told the coach.');
     }
 
-    async function read(p: Raw): Promise<Change> {
+    /** One proposal as our code allows it; an InputError says why not. */
+    async function allowed(p: Raw): Promise<Change> {
       if (p.kind === 'calendar') {
         const to = { title: p.title.trim(), description: p.text.trim() }, [problem] = problems({ ...to, tags: [] });
         if (problem) throw new InputError(problem.text);
         check(`${to.title}\n${to.description}`, '');
         const time = p.date.trim().replace(' ', 'T'), plannedAt = asTime(time + '+08:00', 'Its date'); // days and times are those of Manila (#38)
-        if (new Date(Date.parse(plannedAt) + 8 * 3_600_000).toISOString().slice(0, 16) !== time.slice(0, 16)) throw new InputError('its date does not exist.');
+        if (new Date(Date.parse(plannedAt) + MANILA).toISOString().slice(0, 16) !== time.slice(0, 16)) throw new InputError('its date does not exist.');
         if (plannedAt <= iso()) throw new InputError('its time is over already.');
         return { kind: 'calendar', to: { ...to, plannedAt } };
       }
@@ -88,8 +90,11 @@ export function createCoachProposals(deps: {
       const field: Field = p.kind;
       if (!/^[\w-]{11}$/.test(p.id)) throw new InputError('the coach did not say for which video.');
       if (list.some((x) => x.kind === field && x.video === p.id)) throw new InputError('there was one for this video already.');
-      if (field !== 'title' && !lookups.some((l) => l.ok && l.wish.name === 'video' && l.wish.id === p.id)) throw new InputError('the coach had not read what the video has now. Ask it to look at the video first.');
+      const had = lookups.find((l) => l.ok && l.wish.name === 'video' && l.wish.id === p.id)?.data as Details | undefined;
+      if (field !== 'title' && !had) throw new InputError('the coach had not read what the video has now. Ask it to look at the video first.');
       const { before, noLanguage } = await open(p.id);
+      // The AI wrote from what it had read, which can be hours ago: what somebody added since would go without a word.
+      if (had && !sameField({ ...before, description: before.description.slice(0, DESCRIPTION) }, had, field)) throw new InputError('the video was changed on YouTube while the coach worked. Ask again.');
       const value = { title: p.title, description: p.text.trimEnd(), tags: plainTags(p.tags) }[field];
       const wanted = toPublish(before, { ...before, [field]: value }), [problem] = problems(wanted);
       if (problem) throw new InputError(problem.text);
@@ -102,7 +107,7 @@ export function createCoachProposals(deps: {
     for (const p of raw) {
       try {
         const [why] = checked([{ kind: 'text', text: p.why, from: p.from }], material, said).parts;
-        add(await read(p), why.text === DONT_HAVE ? '' : why.text);
+        add(await allowed(p), why.text === DONT_HAVE ? '' : why.text);
       } catch (err) { leftOut.push(`${NAMES[p.kind]} was left out: ${reason(err)}`); }
     }
     for (const { title, type, parts, facts } of scripts) {
@@ -117,7 +122,7 @@ export function createCoachProposals(deps: {
   const isOpen = (p: Proposal) => p.state === 'open' || (p.state === 'busy' && p.at! < stale());
   const read = (json: string): Proposed => {
     const { list, leftOut } = JSON.parse(json) as Proposed;
-    return { list: list.map((p) => (isOpen(p) ? { ...p, state: 'open', at: null } : p)), leftOut };
+    return { list: list.map((p) => (p.state === 'busy' && isOpen(p) ? { ...p, state: 'open', at: null, note: INTERRUPTED } : p)), leftOut };
   };
 
   /** Changes proposals of an answer; two windows at once can't undo each other's. An answer that is gone changes nothing. */
@@ -181,16 +186,22 @@ export function createCoachProposals(deps: {
     }
   }
 
+  /** Whether something I accepted is being done just now. */
+  const isBusy = (json: string) => read(json).list.some((p) => p.state === 'busy');
+
   /** Earlier proposals for the AI, so I can ask for another try: whole from the last answer, else their beginning. */
   function forAi(json: string, whole: boolean) {
     const { list } = read(json), cut = (text: string) => (whole ? text : text.slice(0, EARLIER));
-    return list.length ? { proposals: list.map((p) => ({
-      kind: p.kind, owner: p.state === 'open' ? 'has not decided' : p.state,
-      ...(isVideo(p) ? { video: { id: p.video, title: p.before.title }, new: cut(String(Object.values(p.to)[0])) } : p.kind === 'competitor' ? { channel: p.channel.title } : { title: p.to.title, new: cut('text' in p.to ? p.to.text : p.to.description) }),
-    })) } : {};
+    if (!list.length) return {};
+    return { proposals: list.map((p) => {
+      const about = { kind: p.kind, owner: p.state === 'open' ? 'has not decided' : p.state };
+      if (isVideo(p)) return { ...about, video: { id: p.video, title: p.before.title }, new: cut(String(Object.values(p.to)[0])) };
+      if (p.kind === 'competitor') return { ...about, channel: p.channel.title };
+      return { ...about, title: p.to.title, new: cut(p.kind === 'script' ? p.to.text : p.to.description) };
+    }) };
   }
 
-  return { make, read, decide, forAi };
+  return { make, read, isBusy, decide, forAi };
 }
 
 export type CoachProposals = ReturnType<typeof createCoachProposals>;
