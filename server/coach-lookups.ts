@@ -3,6 +3,7 @@ import type { Analytics } from './analytics.ts';
 import type { Audits } from './channel-audit.ts';
 import { ChannelNotFoundError, InputError, type Channels } from './channels.ts';
 import type { Competitors } from './competitors.ts';
+import { contentGaps, GAP_CHANNELS, GAP_DAYS } from './content-gaps.ts';
 import type { createDrafts } from './drafts.ts';
 import type { ForYou } from './for-you.ts';
 import type { Keywords } from './keywords.ts';
@@ -18,6 +19,7 @@ import type { Rising } from './rising.ts';
 import { SearchLimitError } from './searches.ts';
 import { VideoNotFoundError } from './tags.ts';
 import type { Tracker } from './tracker.ts';
+import type { createYouTubeNews } from './youtube-news.ts';
 import { NoAccessError, YouTubeError } from './youtube.ts';
 
 const DAY = 86_400_000;
@@ -54,7 +56,7 @@ export const isPlain = (err: unknown): err is Error => [InputError, NoAccessErro
 /** The fixed list of what the coach can look up. Our server runs it; the AI only names it (DECISIONS #55). */
 export function createCoachLookups(deps: {
   audit: Audits; optimize: Optimize; myChannel: MyChannel; analytics: Analytics; tracker: Tracker; outlierSearch: OutlierSearch; channels: Channels; forYou: ForYou; competitors: Competitors;
-  keywords: Keywords; rising: Rising; drafts: ReturnType<typeof createDrafts>; postingTimes: ReturnType<typeof createPostingTimes>; milestones: ReturnType<typeof createMilestones>; now: () => Date;
+  keywords: Keywords; rising: Rising; drafts: ReturnType<typeof createDrafts>; postingTimes: ReturnType<typeof createPostingTimes>; milestones: ReturnType<typeof createMilestones>; news: ReturnType<typeof createYouTubeNews>; now: () => Date;
 }) {
   const { tracker, myChannel } = deps;
   type Counted = Awaited<ReturnType<Tracker['videos']>>[number];
@@ -140,6 +142,17 @@ export function createCoachLookups(deps: {
     return { lastDays: HITS_DAYS, atLeastTimesUsualViews: HITS_FROM, found: hits.length, videos: hits.sort((a, b) => b.outlierScore! - a.outlierScore!).slice(0, ROWS).map((v) => ({ channel: v.channelTitle, ...row(v) })) };
   }
 
+  const uploadDays = ({ days }: Wish) => Math.min(90, days > 0 ? days : 7);
+  async function newUploads(w: Wish) {
+    const found = newest((await tracker.videos()).filter((v) => v.channelId !== myId() && v.publishedAt >= since(uploadDays(w))));
+    return { lastDays: uploadDays(w), found: found.length, videos: found.slice(0, 2 * ROWS).map((v) => ({ channel: v.channelTitle, ...row(v) })) };
+  }
+
+  async function gaps() {
+    const found = contentGaps(await tracker.withTags(await tracker.videos()), myId(), deps.now()).slice(0, BEST);
+    return { lastDays: GAP_DAYS, atLeastChannels: GAP_CHANNELS, topics: found.map((g) => ({ topic: g.topic, channels: g.channels, videos: g.videos.slice(0, 5).map((v) => ({ id: v.id, title: v.title, timesUsualViews: v.score })) })) };
+  }
+
   async function searchVideos(w: Wish) {
     const { videos } = await deps.outlierSearch.search(w.phrase, { kind: kindOf(w) }, false);
     return { searchedFor: w.phrase, found: videos.length, videos: videos.sort((a, b) => (b.outlierScore ?? 0) - (a.outlierScore ?? 0)).slice(0, ROWS).map((v) => ({ id: v.id, title: v.title, channelId: v.channelId, channel: v.channelTitle, channelSubscribers: v.channelSubscribers, published: day(v.publishedAt), views: v.views, timesUsualViews: v.outlierScore })) };
@@ -192,7 +205,7 @@ export function createCoachLookups(deps: {
     const titles = new Map((await deps.optimize.list()).videos.map((v) => [v.id, v.title]));
     if (w.id && !titles.has(w.id)) throw new InputError('This is no video of the channel.');
     const got = await myChannel.comments(new URLSearchParams(w.id ? { video: w.id } : {})), theirs = got.comments.filter((c) => c.authorChannelId !== myId());
-    return { newest: theirs.slice(0, COMMENTS).map((c) => ({ text: c.text.slice(0, COMMENT_LENGTH), under: c.videoId && (titles.get(c.videoId) ?? null), on: day(c.publishedAt), likes: c.likes, replies: c.replyCount })), note: got.notice };
+    return { newest: theirs.slice(0, COMMENTS).map((c) => ({ text: c.text.slice(0, COMMENT_LENGTH), videoId: c.videoId, under: c.videoId && (titles.get(c.videoId) ?? null), on: day(c.publishedAt), likes: c.likes, replies: c.replyCount })), note: got.notice };
   }
 
   async function bestTime() {
@@ -213,6 +226,9 @@ export function createCoachLookups(deps: {
     'channel-videos': { what: 'the newest and most viewed videos of one followed channel ("id")', page: '#/competitors', title: () => 'Videos of one channel', named: (c) => `Videos of ${c.channel.title}`, run: channelVideos },
     'suggested-channels': { what: 'channels the owner does not follow yet and may want to track', page: '#/competitors', title: () => 'Suggested competitors', run: suggested },
     outliers: { what: `videos of followed channels from the last ${HITS_DAYS} days with at least ${HITS_FROM} times the usual views of their channel ("type")`, page: '#/research/videos', title: () => 'Outliers of my competitors', run: outliers },
+    'new-uploads': { what: 'what followed channels published in the last "days"', page: '#/competitors', title: (w) => `New uploads of competitors, last ${uploadDays(w) === 1 ? 'day' : `${uploadDays(w)} days`}`, run: newUploads },
+    'content-gaps': { what: `topics in titles of at least ${GAP_CHANNELS} followed channels in the last ${GAP_DAYS} days that stand in no title or tag of the channel`, page: '#/create', title: () => 'Content gaps', run: gaps },
+    'youtube-changes': { what: "what YouTube itself announced lately, read from its policy page, its blog and its channel for creators; a date is a day, or a month where the page gives no more", page: 'https://support.google.com/youtube/answer/10008196', title: () => "YouTube's official news", run: deps.news },
     keywords: { what: 'topics, keyword ideas and saved keywords with the scores we know, and which are growing', page: '#/research/for-you', title: () => 'My keywords', run: knownKeywords },
     'search-videos': { what: 'videos on all of YouTube for a "phrase" ("type"), with their views against the usual of their channel. It costs one of the few YouTube searches of the day and the owner is asked first: only when the free lookups can\'t answer', page: '#/research/videos', title: (w) => `YouTube search: “${w.phrase}”${w.type === 'short' ? ', Shorts' : ''}`, free: (w) => deps.outlierSearch.isFree(w.phrase, kindOf(w)), run: searchVideos },
     'score-keyword': { what: 'the score of one keyword ("phrase"). It costs one YouTube search like search-videos', page: '#/research/keywords', title: (w) => `Keyword score: “${w.phrase}”`, free: async (w) => (await deps.keywords.bulk([w.phrase])).rows[0].free, run: async (w) => { const { keyword } = await deps.keywords.search(w.phrase); return { keyword: keyword.keyword, ...scoreOf(keyword), note: "youtubeIQ's own estimate, no search volume of YouTube." }; } },

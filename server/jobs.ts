@@ -8,6 +8,7 @@ import type { FeedMaker } from './feed.ts';
 import type { ForYou } from './for-you.ts';
 import type { MostViewed } from './most-viewed.ts';
 import type { Optimize } from './optimize.ts';
+import type { Reports } from './reports.ts';
 import type { Rising } from './rising.ts';
 import type { Scripts } from './scripts.ts';
 import { pruneYouTubeData, type Store } from './store.ts';
@@ -35,7 +36,7 @@ const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, 
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; everyChannel: () => Promise<Account[]>; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; blueprints: Blueprints; dailyIdeas: () => Promise<{ notes: string[] }>; alerts: Alerts; analytics: Analytics; feed: FeedMaker; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; everyChannel: () => Promise<Account[]>; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; blueprints: Blueprints; dailyIdeas: () => Promise<{ notes: string[] }>; alerts: Alerts; analytics: Analytics; feed: FeedMaker; reports: Reports; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -80,7 +81,8 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
         ['AI: ', deps.ai.helpOut], // before For you, which may wait for an answer
         ['For you: ', () => everyChannel('For you: ', () => oneForYou(async () => ({ errors: await deps.forYou.retry() })))],
         ['Quota warning: ', deps.alerts.sendQuotaWarning],
-        ['Feed: ', () => everyChannel('', async () => ({ notes: await deps.feed.hourly() }), notes)], // last, so it holds up nothing
+        ['Feed: ', () => everyChannel('', async () => ({ notes: await deps.feed.hourly() }), notes)], // late, so it holds up nothing
+        ['Reports: ', () => everyChannel('Reports: ', deps.reports.runDue, notes)], // last: they read what the steps before brought
       ]);
       return { errors, notes };
     },
@@ -209,6 +211,9 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
     return run('hourly');
   }
 
+  /** Between two hourly runs: finished reports go out. What goes wrong here waits for the hourly run. */
+  const settleReports = async () => { for (const problem of await everyChannel('Reports: ', async () => { await deps.reports.settle(); return {}; })) console.error(problem); };
+
   function recentRuns(limit = 50) {
     type Run = { id: number; name: string; startedAt: string; finishedAt: string | null; status: string; units: number; detail: string | null };
     return store.all<Run>(`
@@ -216,5 +221,5 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
       FROM job_runs ORDER BY id DESC LIMIT $1`, [limit]);
   }
 
-  return { run, startHourly, recentRuns };
+  return { run, startHourly, settleReports, recentRuns };
 }
