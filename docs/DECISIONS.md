@@ -268,6 +268,15 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Tokens are stored as hashes, end by themselves, and end at once with Remove** or a new password.
    - **The data goes to the company behind the app.** The page says so before I connect one.
    - **Not built:** Slack (Telegram covers it) and API keys.
+63. **Channel analysis (2026-12-28, ai-tools 16, adds to #7, #31, #48, #49 and #55):**
+   - **The AI sorts and words, our code counts.** The AI names the videos and facts behind each line by number. A line that names too few, or holds a number nobody gave, is left out. "Works better than usual" is counted by us: the median views of the named videos against my usual for the same type.
+   - **Too little data says so.** Under 5 public videos no question is asked. A format gets a verdict only with 3 settled videos (7 days old or more) and a usual made from at least 5; the audience numbers need 100 views in 90 days.
+   - **My words are never overwritten.** Running it again replaces only the lines the AI wrote. What I corrected or removed is not said again, and a removed line can be put back.
+   - **The first run starts by itself when the owner's channel is connected,** and only there (#48): it costs about 3 YouTube units and one AI question. Later runs start on my click.
+   - **What rests on YouTube Analytics stays private:** those lines are written only by the laptop, and go with the Google connection. The numbers behind any line go after 30 days (#7); the words stay.
+   - **Daily Ideas get all of my version, the coach the public part.** With private lines in it, the question for ideas is private too, so only the laptop answers it. The coach reads the rest when it needs it, as its other private data (#55).
+   - **The welcome question "How did you discover vidIQ?" is left out:** it tells a company where its customers come from. youtubeIQ has one owner and the people the owner invites, and nothing here would use the answer.
+   - **Not built:** a schedule for new runs. The page says how old the analysis is.
 
 ## Order of work from 2026-12-18
 
