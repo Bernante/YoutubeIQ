@@ -14,6 +14,7 @@
   },
   "routes": [
     { "src": "/(api|auth|shared)/.*", "dest": "/api/index" },
+    { "src": "/(mcp|oauth/.*|\\.well-known/oauth-.*)", "dest": "/api/index" },
     { "src": "/(index\\.html)?", "dest": "/api/index" },
     { "handle": "filesystem" }
   ]

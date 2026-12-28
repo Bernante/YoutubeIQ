@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { api, SEARCH_COST, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
+import { AppsPage } from './Apps.tsx';
 import { BestTime } from './BestTime.tsx';
 import { Calendar } from './Calendar.tsx';
 import { ChannelAudit } from './ChannelAudit.tsx';
@@ -56,6 +57,7 @@ const MORE: NavItem[] = [
 /** Opened from the account block at the bottom of the sidebar. */
 const SETTINGS: NavItem = { page: 'settings', label: 'Account Settings', icon: SettingsIcon };
 const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Settings', icon: Settings2 };
+const APPS: NavItem = { page: 'apps', label: 'Claude & ChatGPT', icon: Bot };
 
 /** Pages about my own channel: without one they show how to connect it. */
 const MY_PAGES: Route['page'][] = ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'year', 'competitors', 'create', 'ideas', 'title-generator', 'script-writer', 'reports', 'reviews'];
@@ -148,7 +150,7 @@ function AccountRow({ me }: { me: Me | null }) {
       </button>
       {open && (
         <div className="account-menu" role="menu">
-          {[SETTINGS, CHANNEL_SETTINGS].map((i) => <a key={i.page} role="menuitem" href={'#/' + i.page} onClick={close}><i.icon size={16} aria-hidden /><p>{i.label}</p></a>)}
+          {[SETTINGS, CHANNEL_SETTINGS, APPS].map((i) => <a key={i.page} role="menuitem" href={'#/' + i.page} onClick={close}><i.icon size={16} aria-hidden /><p>{i.label}</p></a>)}
           {me?.email && <button role="menuitem" onClick={signOut}><LogOut size={16} aria-hidden /><p>Log out</p></button>}
           {mine && (
             <a role="menuitem" className="menu-channel" href="#/channel-settings" onClick={close} title={mine.handle}>
@@ -193,7 +195,7 @@ export function App() {
   const route = useRoute();
   const me = useMe();
   const [moreOpen, setMoreOpen] = useState(true);
-  const item = [...NAV, ...MORE, SETTINGS, CHANNEL_SETTINGS].find((i) => i.page === route.page)!;
+  const item = [...NAV, ...MORE, SETTINGS, CHANNEL_SETTINGS, APPS].find((i) => i.page === route.page)!;
 
   return (
     <div className="shell">
@@ -204,7 +206,7 @@ export function App() {
       <nav className="sidebar" aria-label="Main">
         {NAV.map((i) => <NavLink key={i.page} item={i} route={route} />)}
         <button className="pill-btn" disabled title="Coming in Week 3"><Puzzle size={16} aria-hidden /> Install extension</button>
-        <button className="pill-btn" disabled title="Coming in Week 3"><Bot size={16} aria-hidden /> Use youtubeIQ in Claude</button>
+        <a className="pill-btn" href="#/apps" aria-current={route.page === 'apps' ? 'page' : undefined}><Bot size={16} aria-hidden /> Use youtubeIQ in Claude</a>
         <button className={'nav-group' + (moreOpen ? ' open' : '')} aria-expanded={moreOpen} aria-label="More tools"
           onClick={() => setMoreOpen(!moreOpen)}>
           <span>More tools</span> <ChevronDown size={16} aria-hidden />
@@ -242,6 +244,7 @@ export function App() {
             : route.page === 'reports' ? me && <Reports report={route.report} mayAsk={me.role === 'owner'} />
             : route.page === 'reviews' ? <FrameNotes review={route.review} />
             : route.page === 'settings' ? <AccountSettings me={me} />
+            : route.page === 'apps' ? <AppsPage />
             : <ChannelSettings />}
         </main>
       </div>

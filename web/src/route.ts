@@ -6,7 +6,7 @@ import { VIEWS, type View } from './calendar.ts';
 export const TABS = ['for-you', 'keywords', 'videos', 'shorts', 'channels', 'thumbnails'] as const;
 export type Tab = (typeof TABS)[number];
 
-export const PAGES = ['chat', 'feed', 'optimize', 'comments', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'create', 'ideas', 'title-generator', 'script-writer', 'reports', 'reviews', 'settings', 'channel-settings'] as const;
+export const PAGES = ['chat', 'feed', 'optimize', 'comments', 'milestones', 'calendar', 'best-time', 'audit', 'year', 'competitors', 'most-viewed', 'create', 'ideas', 'title-generator', 'script-writer', 'reports', 'reviews', 'settings', 'channel-settings', 'apps'] as const;
 export type OtherPage = (typeof PAGES)[number];
 
 /** An idea to fill a form with. */

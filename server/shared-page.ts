@@ -38,8 +38,8 @@ ${left ? `<p class="muted">${left === 1 ? 'One question of this chat is' : `${le
 <footer class="muted">The answers were written by an AI and can be wrong. This page shows only this chat, and its owner can switch it off at any time.</footer>`;
 }
 
-/** One page of ours without an account. `more`: what its security policy allows on top of our own fonts and styles. */
-function sendPage(res: http.ServerResponse, status: number, title: string, main: string, { css = '', more = '', form = "'none'", referrer = 'no-referrer', script = '' } = {}) {
+/** One page of ours outside the app. `more`: what its security policy allows on top of our own fonts and styles. */
+export function sendPage(res: http.ServerResponse, status: number, title: string, main: string, { css = '', more = '', form = "'none'", referrer = 'no-referrer', script = '' } = {}) {
   res.writeHead(status, {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow, noarchive', 'referrer-policy': referrer, 'x-content-type-options': 'nosniff',
     'content-security-policy': `default-src 'none'; ${more}style-src 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action ${form}; frame-ancestors 'none'`,

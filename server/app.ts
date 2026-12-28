@@ -7,8 +7,10 @@ import { createAiTools, SHAPES } from './ai-tools.ts';
 import { ChannelNotFoundError, createChannels, InputError } from './channels.ts';
 import { createAlerts, createTelegram } from './alerts.ts';
 import { createAnalytics } from './analytics.ts';
+import { createAppAccess } from './app-access.ts';
+import { createAppSignIn } from './app-sign-in.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
-import { createAuth, type User } from './auth.ts';
+import { createAuth, type Someone } from './auth.ts';
 import { createBlueprints } from './blueprints.ts';
 import { createBreakout } from './breakout.ts';
 import { createChannelAudit } from './channel-audit.ts';
@@ -35,6 +37,8 @@ import { createFrameNotes, TooManyNotesError } from './frame-notes.ts';
 import { sendSharedChat, sendSharedReview } from './shared-page.ts';
 import { createLiveStats } from './live-stats.ts';
 import { createLife } from './life.ts';
+import { createMcp } from './mcp.ts';
+import { createMcpTools } from './mcp-tools.ts';
 import { createMilestones } from './milestones.ts';
 import { createYearInReview } from './year.ts';
 import { createMyChannel } from './my-channel.ts';
@@ -129,14 +133,17 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
  * preflight (and we never answer preflights).
  */
 function guardApi(req: http.IncomingMessage, allowedHosts: string[]) {
-  const host = (req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
-  if (!allowedHosts.includes(host)) throw new ForbiddenError('Forbidden host');
+  guardHost(req, allowedHosts);
   const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
   if (req.method === 'POST' && type !== 'application/json') throw new UnsupportedMediaError('Send JSON (content-type: application/json)');
 }
 
-/** Reads a JSON object body (`max` bytes at most); anything else is a 400. */
-async function readJson(req: http.IncomingMessage, max = MAX_BODY): Promise<Record<string, unknown>> {
+function guardHost(req: http.IncomingMessage, allowedHosts: string[]) {
+  const host = (req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
+  if (!allowedHosts.includes(host)) throw new ForbiddenError('Forbidden host');
+}
+
+async function readText(req: http.IncomingMessage, max = MAX_BODY): Promise<string> {
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
@@ -144,8 +151,14 @@ async function readJson(req: http.IncomingMessage, max = MAX_BODY): Promise<Reco
     if (size > max) throw new BadRequestError('Request body too large');
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/** Reads a JSON object body (`max` bytes at most); anything else is a 400. */
+async function readJson(req: http.IncomingMessage, max = MAX_BODY): Promise<Record<string, unknown>> {
+  const text = await readText(req, max);
   let body: unknown;
-  try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new BadRequestError('Body must be JSON'); }
+  try { body = JSON.parse(text); } catch { throw new BadRequestError('Body must be JSON'); }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new BadRequestError('Body must be a JSON object');
   return body as Record<string, unknown>;
 }
@@ -242,6 +255,12 @@ export function createApp(deps: AppDeps) {
   }
   const coachProposals = createCoachProposals({ store, myChannel, channels, drafts, scripts, publish, now: deps.now });
   const coach = createCoach({ store, proposals: coachProposals, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, files: coachFiles, skills: coachSkills, shelf: coachShelf, now: deps.now });
+  const appAccess = createAppAccess({ store, now: deps.now, mayUse: (email) => auth.userOf(email) !== null });
+  const appSignIn = createAppSignIn({ publicUrl, access: appAccess, who });
+  const mcp = createMcp({
+    signIn: appSignIn, tools: createMcpTools({ lookups: coachLookups, competitors, channels, ideas }),
+    account: async (token) => { const email = await appAccess.emailOf(token), user = email === null ? null : auth.userOf(email); return user && accountOf(user); },
+  });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
     store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, commentInsights, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, reports, telegram, now: deps.now,
@@ -279,17 +298,28 @@ export function createApp(deps: AppDeps) {
     return { topics, ...(query ? await channels.searchByName(query) : { channels: [], searchesLeft: (await searches.limit()).left }) };
   }
 
+  /** Who is signed in. On the laptop (no public address) there is no sign-in: the one person at the keyboard is the owner. */
+  async function who(req: http.IncomingMessage, res: http.ServerResponse) {
+    return auth.enabled ? auth.user(req, res) : { email: null, role: 'owner' as const };
+  }
+  const accountOf = (user: Someone) => (user.email === null ? accounts.here() : accounts.of(user.email, user.role === 'owner'));
+
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req, allowedHosts);
-    // On the laptop (no public address) there is no sign-in: the one person at the keyboard is the owner.
-    const user = auth.enabled ? await auth.user(req, res) : { email: null, role: 'owner' as const };
+    const user = await who(req, res);
     if (!user) throw new UnauthorizedError('Sign in first.');
-    const account = user.email === null ? await accounts.here() : await accounts.of(user.email, user.role === 'owner');
-    return actAs(account, () => route(req, res, url, user));
+    return actAs(await accountOf(user), () => route(req, res, url, user));
+  }
+
+  /** Apps such as Claude and ChatGPT: signing in, and reading. */
+  async function forApps(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
+    guardHost(req, allowedHosts);
+    if (url.pathname === '/mcp') return mcp(req, res, () => readText(req));
+    if (!await appSignIn.handle(req, res, url, () => readText(req))) notFound(res);
   }
 
   /** One request to the API, for the account in `me()`: all it reads and changes is of that account's channel, or shared. */
-  async function route(req: http.IncomingMessage, res: http.ServerResponse, url: URL, user: User | { email: null; role: 'owner' }) {
+  async function route(req: http.IncomingMessage, res: http.ServerResponse, url: URL, user: Someone) {
     const path = url.pathname;
     if (user.role !== 'owner' && OWNER_ONLY.some(([method, route]) => method === req.method && route.test(path))) {
       throw new ForbiddenError('Only the owner can do this.');
@@ -434,6 +464,9 @@ export function createApp(deps: AppDeps) {
         : route === 'POST share' ? await frameNotes.share(id, await readJson(req)) : route === 'DELETE share' ? await frameNotes.unshare(id) : null;
       return found ? sendJson(res, 200, found) : notFound(res);
     }
+    if (req.method === 'GET' && path === '/api/apps') return sendJson(res, 200, { address: appSignIn.resource, apps: await appAccess.list(user.email ?? '') });
+    const app = req.method === 'DELETE' && path.match(/^\/api\/apps\/(\d{1,15})$/);
+    if (app) return await appAccess.remove(user.email ?? '', Number(app[1])) ? void res.writeHead(204).end() : notFound(res);
     if (req.method === 'POST' && path === '/api/logout') {
       await auth.logout(req, res);
       res.writeHead(204).end();
@@ -683,6 +716,7 @@ export function createApp(deps: AppDeps) {
     if (link) return void coachShelf.shared(link[1]).then((chat) => sendSharedChat(res, chat)).catch((err) => sendError(res, err));
     if (path.startsWith('/shared/review/')) return void sharedReview(req, res, path).catch((err) => sendError(res, err));
     if (path.startsWith('/shared/')) return sendSharedChat(res, null);
+    if (path === '/mcp' || path.startsWith('/oauth/') || path.startsWith('/.well-known/oauth-')) return void forApps(req, res, new URL(req.url ?? '/', 'http://localhost')).catch((err) => sendError(res, err));
     if (path.startsWith('/api/')) return void api(req, res, new URL(req.url ?? '/', 'http://localhost')).catch((err) => sendError(res, err));
     const webRoot = deps.webRoot;
     if (req.method === 'GET' && webRoot) {
@@ -691,6 +725,7 @@ export function createApp(deps: AppDeps) {
         if (auth.enabled && !/^\/fonts\/[\w-]+\.ttf$/.test(path)) {
           const user = await auth.user(req, res), isPage = path === '/' || path === '/index.html';
           if (!user) return isPage ? auth.signInPage(res) : sendJson(res, 401, { error: 'Sign in first.' });
+          if (isPage && appSignIn.goOn(req, res)) return;
           // The first visit of an account without a channel goes straight on to Google's permission page.
           const isOwner = user.role === 'owner';
           if (isPage && !analytics.blocked() && await accounts.firstTime(user.email, isOwner)) {

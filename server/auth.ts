@@ -8,6 +8,8 @@ import { hashToken, randomToken } from './sign-in-tools.ts';
 import { sendForgotPassword, sendPage, sendResetPassword, sendSignIn } from './sign-in-page.ts';
 
 export type User = { email: string; role: 'owner' | 'member' };
+/** Whoever a request is for; without a sign-in (the laptop, a preview) there is one person, the owner. */
+export type Someone = User | { email: null; role: 'owner' };
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
@@ -150,6 +152,10 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
 
   const roleOf = (email: string): User['role'] => (owners.includes(email) ? 'owner' : 'member');
 
+  /** Who an app may read for, by the email its access was given with ('' without a sign-in); null: nobody who may use this server. */
+  const userOf = (email: string): Someone | null =>
+    enabled ? (allowed.has(email) ? { email, role: roleOf(email) } : null) : email === '' ? { email: null, role: 'owner' } : null;
+
   /**
    * The signed-in user for this request, or null. The allowlist is checked every time, so removing an email ends
    * access. A visit pushes the session (and the browser cookie, via `res`) to 30 days from now, at most once a day.
@@ -241,6 +247,6 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
   /** Who may sign in, for the owner's Account Settings. */
   const team = { owners, members: [...allowed].filter((email) => !owners.includes(email)) };
 
-  return { enabled, user, handle, logout, signInPage, team, mayUse };
+  return { enabled, user, userOf, handle, logout, signInPage, team, mayUse };
 }
 export type Auth = ReturnType<typeof createAuth>;
