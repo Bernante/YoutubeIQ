@@ -61,12 +61,13 @@ ol{list-style:none;display:grid;gap:16px;margin:0;padding:0}li{display:grid;gap:
 
 /** Plain browser JavaScript. Everything anybody wrote is set as text, never as HTML. */
 const REVIEW_SCRIPT = `const $=(id)=>document.getElementById(id),review=JSON.parse($('review').textContent),here=location.pathname;
-let version=review.versions.at(-1),player=null,ready=false,shown=null;
+let version=review.versions.at(-1),player=null,ready=false,shown=null,wanted=null;
 // The same as secondText in frame-note-rules.ts: its own source can't be sent, because the build may rewrite it.
 const secondText=(at)=>{const t=Math.round(at*10),s=Math.floor(t/10),h=Math.floor(s/3600),two=(x)=>String(x).padStart(2,'0');return(h?h+':'+two(Math.floor(s%3600/60)):Math.floor(s/60))+':'+two(s%60)+(t%10?'.'+t%10:'');};
-const now=()=>ready?Math.min(player.getCurrentTime()||0,43200):0;
+const now=()=>ready?Math.min(wanted??(player.getCurrentTime()||0),43200):0;
 const add=(parent,tag,set)=>parent.appendChild(Object.assign(document.createElement(tag),set));
-function go(at){if(!ready)return;player.seekTo(at,true);player.pauseVideo();$('screen').scrollIntoView({block:'nearest'});}
+// As in web/src/YouTubePlayer.tsx: a video that never played has no picture yet, so it starts without sound and stops there.
+function go(at){if(!ready)return;if([-1,5].includes(player.getPlayerState())){wanted=at;player.mute();player.seekTo(at,true);player.playVideo();}else{player.seekTo(at,true);player.pauseVideo();}$('screen').scrollIntoView({block:'nearest'});}
 function draw(){
   for(const b of $('tabs').children)b.setAttribute('aria-pressed',String(Number(b.dataset.id)===version.id));
   const notes=review.notes.filter((n)=>n.version===version.id).sort((a,b)=>a.at-b.at||a.id-b.id);
@@ -78,14 +79,15 @@ function draw(){
     if(n.picture)add(li,'img',{src:here+'/pictures/'+n.id,alt:'Drawing on the picture at '+secondText(n.at),loading:'lazy'});
     add(li,'p',{className:'muted',textContent:(n.author??'The owner')+(n.done?' · done':'')});
   }
-  if(ready&&shown!==version.videoId){shown=version.videoId;$('failed').hidden=true;player.cueVideoById(shown);}
+  if(ready&&shown!==version.videoId){shown=version.videoId;wanted=null;$('failed').hidden=true;player.cueVideoById(shown);}
 }
 for(const v of review.versions){const b=add($('tabs'),'button',{type:'button',textContent:'Version '+v.number,onclick:()=>{version=v;draw();}});b.dataset.id=v.id;}
 $('tabs').hidden=review.versions.length<2;
 draw();
 setInterval(()=>{$('at').textContent=secondText(now());},250);
 window.onYouTubeIframeAPIReady=()=>{shown=version.videoId;player=new YT.Player('player',{host:'https://www.youtube-nocookie.com',videoId:shown,playerVars:{playsinline:1,rel:0,origin:location.origin},events:{
-  onReady:()=>{ready=true;draw();},onError:()=>{$('failed').hidden=false;}}});};
+  onReady:()=>{ready=true;draw();},onStateChange:({data})=>{if(data!==1||wanted===null)return;player.pauseVideo();player.seekTo(wanted,true);wanted=null;player.unMute();},onError:()=>{$('failed').hidden=false;}}});};
+$('write').elements.text.onfocus=()=>{if(ready&&wanted===null)player.pauseVideo();};
 $('write').onsubmit=async(e)=>{
   e.preventDefault();const f=e.target,button=f.querySelector('[type=submit]');button.disabled=true;$('said').textContent='Sending…';
   try{
