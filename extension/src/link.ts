@@ -42,13 +42,21 @@ export function createLink(deps: { local: Area; session: Area; fetch: typeof fet
     }
   }
 
+  let turn: Promise<unknown> = Promise.resolve();
+  /** Changes to the key, one after the other, so that two never mix. Never waits for a request in there. */
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const mine = turn.then(work);
+    turn = mine.catch(() => {});
+    return mine;
+  }
+
   /** Writes down what a request showed, unless the key changed while it ran. */
-  async function note(key: string, known: Known): Promise<Known> {
+  const note = (key: string, known: Known): Promise<Known> => inTurn(async () => {
     if (await keyNow() !== key) return last();
     if (known.state === 'signed-out') await local.remove('key');
     await local.set({ known });
     return known;
-  }
+  });
 
   /** Asks our server with the key. A key it refuses is forgotten. */
   async function ask(method: string, path: string): Promise<Answer | null> {
@@ -60,7 +68,7 @@ export function createLink(deps: { local: Area; session: Area; fetch: typeof fet
     return answer;
   }
 
-  let checking: Promise<Known> | null = null;
+  let checking: Promise<Known> | null = null, disconnects = 0;
   async function checkNow(): Promise<Known> {
     const key = await keyNow();
     if (!key) return { state: 'signed-out', at: now() };
@@ -92,24 +100,32 @@ export function createLink(deps: { local: Area; session: Area; fetch: typeof fet
     },
     /** Second half: swaps the code and the secret for a key. False: it didn't work, and whatever was connected before still is. */
     async finish(code: string): Promise<boolean> {
-      const begun = await stored<{ verifier: string; at: number }>(session, 'begun');
+      const before = disconnects, begun = await stored<{ verifier: string; at: number }>(session, 'begun');
       await session.remove('begun');
       if (!begun || now() - begun.at > BEGUN_LIFE) return false;
       await closed;
       const answer = await send('POST', '/api/extension/key', { body: { code, verifier: begun.verifier } });
       const key = (answer?.body as { key?: unknown } | null)?.key;
       if (answer?.status !== 201 || typeof key !== 'string') return false;
-      const before = await keyNow();
-      await local.set({ key, known: { state: 'ok', at: 0 } satisfies Known });
-      if (before) await send('DELETE', '/api/extension/key', { key: before }); // else the page would list this browser twice
-      await check();
-      return true;
+      // The key that is over now: the one from before, else the page would list this browser twice; or this one, when I clicked Disconnect meanwhile.
+      const over = await inTurn(async () => {
+        if (disconnects !== before) return key;
+        const old = await keyNow();
+        await local.set({ key, known: { state: 'ok', at: 0 } satisfies Known });
+        return old;
+      });
+      await Promise.all([over && send('DELETE', '/api/extension/key', { key: over }), over !== key && checkNow()]);
+      return over !== key;
     },
 
     /** Forgets the key here and ends it on our server. False: the server wasn't reached, so it still lists this browser. */
     async disconnect(): Promise<boolean> {
-      const key = await keyNow();
-      await local.remove(['key', 'known']);
+      disconnects++;
+      const key = await inTurn(async () => {
+        const old = await keyNow();
+        await local.remove(['key', 'known']);
+        return old;
+      });
       const answer = key ? await send('DELETE', '/api/extension/key', { key }) : null;
       return !key || answer?.status === 204 || answer?.status === 401;
     },

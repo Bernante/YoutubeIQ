@@ -34,7 +34,7 @@ export function createMessages({ link, id, site = SITE }: { link: Link; /** The 
       if (sender.origin !== site || sender.frameId !== 0 || !sender.url || new URL(sender.url).pathname !== '/') return undefined;
       const type = typeOf(message);
       if (type === 'hello') {
-        const { state, email = null } = await link.check();
+        const { state, email } = await link.check();
         return { version: VERSION, state, email } satisfies SiteAsks['hello'];
       }
       if (type === 'begin') return link.begin();

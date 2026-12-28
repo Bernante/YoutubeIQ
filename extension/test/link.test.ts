@@ -16,10 +16,10 @@ async function extension(t: TestContext) {
   const h = await startTestApp({ env: AUTH_ENV, fixtures: fakeGoogle({ email: 'owner@gmail.com' }) });
   t.after(h.close);
   const cookie = sessionCookie(await signIn(h))!, json = { cookie, 'content-type': 'application/json' };
-  const local = fakeStorage(), session = fakeStorage(), net = { down: false, asked: [] as { url: string; init: RequestInit }[], answer: null as null | (() => Response), wait: null as null | Promise<void> };
+  const local = fakeStorage(), session = fakeStorage(), net = { down: false, asked: [] as { url: string; init: RequestInit }[], answer: null as null | (() => Response), wait: null as null | Promise<void>, only: null as string | null };
   const fetch = async (url: string, init: RequestInit) => {
     net.asked.push({ url, init });
-    if (net.down) throw new TypeError('Failed to fetch');
+    if (net.down || (net.only && !url.endsWith(net.only))) throw new TypeError('Failed to fetch');
     if (net.answer) return net.answer();
     await net.wait;
     return globalThis.fetch(url.replace(SITE, h.url), init);
@@ -156,6 +156,45 @@ test('Disconnect ends the key on the server too, and says when it could not', as
   assert.equal(local.kept.has('key'), false);
   net.down = false;
   assert.equal((await keys()).length, 1);
+});
+
+test('connected, but the first question failed: it says what it knows, and nothing it does not', async (t) => {
+  const { connect, fromPage, ask, net } = await extension(t);
+  net.only = '/api/extension/key';
+  assert.equal(await connect(), true);
+  const { state, email } = await fromPage({ type: 'hello' });
+  assert.deepEqual([state, email], ['unreachable', undefined]);
+  net.only = null;
+  assert.equal((await ask('check')).email, 'owner@gmail.com');
+});
+
+test('connecting while an old question is still open: the new key stays and is asked about', async (t) => {
+  const { connect, removeOnSite, ask, net, local } = await extension(t);
+  await connect();
+  await removeOnSite();
+  const { promise, resolve } = Promise.withResolvers<void>(), before = net.asked.length;
+  net.wait = promise;
+  const late = ask('check');
+  while (net.asked.length === before) await new Promise((r) => setTimeout(r, 1));
+  net.wait = null;
+  await connect();
+  assert.equal((await ask('last')).email, 'owner@gmail.com');
+  resolve();
+  assert.equal((await late).state, 'ok');
+  assert.ok(local.kept.has('key'));
+});
+
+test('Disconnect while it is connecting wins: no key stays, here or on the server', async (t) => {
+  const { connect, ask, keys, net, local } = await extension(t);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  net.wait = promise;
+  const connecting = connect();
+  while (!net.asked.length) await new Promise((r) => setTimeout(r, 1));
+  net.wait = null;
+  await ask('disconnect');
+  resolve();
+  assert.equal(await connecting, false);
+  assert.deepEqual([local.kept.has('key'), await keys()], [false, []]);
 });
 
 test('an answer that comes after I disconnected brings nothing back', async (t) => {

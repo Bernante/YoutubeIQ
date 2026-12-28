@@ -63,7 +63,7 @@ function ThisBrowser() {
 
   if (!here) return <p className="hint">Looking for the extension…</p>;
   if (here === 'none') return <p className="notice">The extension isn't in this browser yet. Install it with the steps below. Did you just install it? <button className="link-btn" onClick={() => location.reload()}>Reload this page</button></p>;
-  const connected = here.state !== 'signed-out', other = connected && me && here.email !== me.email;
+  const connected = here.state !== 'signed-out', other = connected && me && here.email !== undefined && here.email !== me.email;
   return (
     <>
       <div className="setting-line">

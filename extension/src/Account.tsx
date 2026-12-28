@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
-import { SITE, VERSION } from './about.ts';
+import { CONNECT_PAGE, VERSION } from './about.ts';
 import { ask } from './ask.ts';
 import type { Known } from './link.ts';
-
-const CONNECT = SITE + '/#/extension';
 
 /** What we know of the connection, then what our server says now. */
 export function useKnown() {
@@ -38,19 +36,19 @@ export function Account({ known, busy, check, setKnown }: ReturnType<typeof useK
       {known.state === 'signed-out' ? (
         <div className="connect">
           <p>{said || 'Connect the extension to your youtubeIQ. If a sign-in page opens, sign in, then click Connect here once more.'}</p>
-          <a className="btn btn--primary" href={CONNECT} target="_blank" rel="noreferrer">Connect</a>
+          <a className="btn btn--primary" href={CONNECT_PAGE} target="_blank" rel="noreferrer">Connect</a>
         </div>
       ) : (
         <div className="account">
           <span>
-            <strong>{known.channel?.title ?? 'No channel connected yet'}</strong>
-            <small>{known.email ?? 'No sign-in needed here'}</small>
+            <strong>{known.channel?.title ?? (known.email === undefined ? 'Connected' : 'No channel connected yet')}</strong>
+            <small>{known.email === null ? 'No sign-in needed here' : known.email}</small>
           </span>
           <button className="btn" onClick={disconnect}>Disconnect</button>
         </div>
       )}
       {known.version && known.version !== VERSION && (
-        <p className="notice">Version {known.version} of this extension is ready. You have {VERSION}. <a href={CONNECT} target="_blank" rel="noreferrer">How to update</a></p>
+        <p className="notice">Version {known.version} of this extension is ready. You have {VERSION}. <a href={CONNECT_PAGE} target="_blank" rel="noreferrer">How to update</a></p>
       )}
     </>
   );

@@ -1,4 +1,4 @@
-import { SITE, type State } from './about.ts';
+import { CONNECT_PAGE, type State } from './about.ts';
 
 const WORDS: Record<Exclude<State, 'ok'>, string> = { 'signed-out': "youtubeIQ isn't connected", unreachable: "youtubeIQ can't be reached" };
 
@@ -19,7 +19,7 @@ export function makeNotice(doc: Document, state: Exclude<State, 'ok'>, close: ()
   if (state === 'signed-out') {
     words.className = 'wide'; // on a narrow window the link says enough
     const link = doc.createElement('a');
-    link.href = SITE + '/#/extension';
+    link.href = CONNECT_PAGE;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     link.textContent = 'Connect';

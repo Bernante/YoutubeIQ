@@ -97,6 +97,15 @@ test('no website can use these addresses: the browser gets no permission for ano
   assert.equal((await h.raw('/api/extension/key', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' })).status, 415);
 });
 
+test('each account gets its own channel, and an account keeps at most 20 keys', async (t) => {
+  const { h, as, connect, me, list } = await site(t), owner = await as('owner@gmail.com'), member = await as('member@gmail.com');
+  await h.app.store.run('UPDATE accounts SET channel_id = $1, handle = $2 WHERE email = $3', ['UC' + 'm'.repeat(22), '@member', 'member@gmail.com']);
+  const mine = await connect(owner), theirs = await connect(member);
+  assert.deepEqual([(await me(mine)).body.channel.handle, (await me(theirs)).body.channel.handle], ['@agentdesk', '@member']);
+  for (let i = 0; i < 20; i++) await connect(member);
+  assert.deepEqual([(await list(member)).keys.length, (await me(theirs)).status, (await me(mine)).status], [20, 401, 200]);
+});
+
 test('the extension can sign itself out', async (t) => {
   const { ask, as, connect, me, list } = await site(t), owner = await as('owner@gmail.com');
   const key = await connect(owner), second = await connect(owner);

@@ -6,6 +6,9 @@ declare const __SITE__: string | undefined;
 /** Our own address: the only one the extension talks to. */
 export const SITE = typeof __SITE__ === 'undefined' ? 'https://youtube-iq-azure.vercel.app' : __SITE__;
 
+/** Our page that installs and connects the extension. */
+export const CONNECT_PAGE = SITE + '/#/extension';
+
 /** Where our script runs. A new one also needs Chrome's permission, which I am asked for at the next update. */
 export const PAGES = ['https://www.youtube.com'];
 
@@ -21,7 +24,7 @@ export type State = 'ok' | 'signed-out' | 'unreachable';
 
 /** What our own page asks the extension, and what it says. */
 export type SiteAsks = {
-  hello: { version: string; state: State; email: string | null };
+  hello: { version: string; state: State; /** Left out: not known yet. */ email?: string | null };
   begin: string;
   finish: boolean;
 };

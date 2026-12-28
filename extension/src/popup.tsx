@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ChartLine, House, LayoutDashboard, Lightbulb, ListVideo, MessageSquarePlus, MessagesSquare, Rss, Sparkles, SquarePlay, Telescope, Upload, Users, type LucideIcon } from 'lucide-react';
-import { SITE } from './about.ts';
+import { CONNECT_PAGE, SITE } from './about.ts';
 import { Account, useKnown } from './Account.tsx';
 import { onSettings, readSettings, type Settings } from './settings.ts';
 
@@ -56,7 +56,7 @@ function Popup() {
       {settings?.['site-links'] && <Links title="youtubeIQ shortcuts" links={SITE_LINKS} />}
       <footer>
         <a href="settings.html" target="_blank">Settings</a>
-        <a href={SITE + '/#/extension'} target="_blank" rel="noreferrer">Help</a>
+        <a href={CONNECT_PAGE} target="_blank" rel="noreferrer">Help</a>
         <a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">YouTube Terms</a>
         <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google Privacy Policy</a>
       </footer>

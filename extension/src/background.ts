@@ -1,4 +1,4 @@
-import { SITE } from './about.ts';
+import { CONNECT_PAGE } from './about.ts';
 import { createLink } from './link.ts';
 import { createMessages } from './messages.ts';
 
@@ -14,5 +14,5 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => answer(messages
 chrome.runtime.onMessageExternal.addListener((message, sender, reply) => answer(messages.outside(message, sender), reply));
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
-  if (reason === 'install') void chrome.tabs.create({ url: SITE + '/#/extension' }); // on to Connect
+  if (reason === 'install') void chrome.tabs.create({ url: CONNECT_PAGE }); // on to Connect
 });
