@@ -73,6 +73,6 @@ Each ticket's acceptance list adds the details.
 | 13 | AI video review and forecast | 02 (AI titles), your-channel 04 (Drafts) | done |
 | 14 | Reviews with notes on frames | 09 (AI Coach: projects, files) | done |
 | 15 | youtubeIQ inside Claude and ChatGPT | vercel-supabase 12 (Setup and switch-over) | done |
-| 16 | Channel analysis on first run | 06 (Daily Ideas), your-channel 06 (Channel audit) | ready-for-agent |
+| 16 | Channel analysis on first run | 06 (Daily Ideas), your-channel 06 (Channel audit) | done |
 
 When a ticket is done, its rows in `docs/PARITY.md` are updated.

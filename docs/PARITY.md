@@ -117,7 +117,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Boost page | Dropped | own-data 02: old links open Research > For you |
 | Dashboard (legacy) | Dropped | own-data 02: old links open Research > For you |
 | Onboarding flow (legacy) | Dropped | own-data 02: old links open Research > For you; our own first run: ai-tools 16 |
-| Onboarding v2 AI channel analysis | Own data | ai-tools 16 |
+| Onboarding v2 AI channel analysis | Own data | ai-tools 16 (done 2026-12-28): **Channel Analysis** under More tools, from my 50 newest videos and YouTube Analytics; every line says what it rests on and can be changed. The welcome question at `/survey` is left out (DECISIONS #63) |
 | Instagram onboarding and insights | Dropped | own-data 02: no Instagram connection |
 | Instagram Daily Reels (AI Coach) | Own data | other-sites 04, waits for the owner |
 | Idea validation | Own data | built (ai-tools 06): up to 6 directions for an idea or niche I type, on Daily Ideas |
