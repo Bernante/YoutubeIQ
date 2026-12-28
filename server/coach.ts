@@ -3,6 +3,7 @@ import type { AiJobs, JobView } from './ai-jobs.ts';
 import { line, list, object, text } from './ai-tools.ts';
 import type { Analytics } from './analytics.ts';
 import { InputError, type Channels } from './channels.ts';
+import type { ChannelAnalysis } from './channel-analysis.ts';
 import type { ChatFile, CoachFiles } from './coach-files.ts';
 import { day, type CoachLookups, type Wish } from './coach-lookups.ts';
 import { PERSONAL, type CoachShelf } from './coach-shelf.ts';
@@ -58,7 +59,7 @@ type AiAnswer = { lookups?: Wish[]; parts: Part[]; proposals?: Raw[]; scripts?: 
 const REFUSED = { notAvailable: 'The owner did not allow this YouTube search. Answer without it.' };
 
 /** Chats about my channel. Claude has no access to anything: it names lookups, our server makes them and asks again, a limited number of times. */
-export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLookups; analytics: Analytics; channels: Channels; optimize: Optimize; tracker: Tracker; searches: Searches; files: CoachFiles; skills: CoachSkills; shelf: CoachShelf; proposals: CoachProposals; now: () => Date }) {
+export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLookups; analytics: Analytics; channels: Channels; optimize: Optimize; tracker: Tracker; searches: Searches; files: CoachFiles; skills: CoachSkills; shelf: CoachShelf; analysis: { about: ChannelAnalysis['about'] }; proposals: CoachProposals; now: () => Date }) {
   const { store, ai, lookups, files, shelf } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -100,13 +101,13 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     if (!await put(turn.id, stamp, { lookups: JSON.stringify(had), wants: '[]', round, private: isPrivate ? 1 : 0, job_id: null }, true)) return;
     await forgetJob(turn.job_id);
     const shown = await deps.channels.shown(), parts = list(object({ kind: { type: 'string', enum: ['heading', 'text', 'point'] }, text: line(1_500), from: list({ type: 'integer' }, 0, 20) }), 0, 40);
-    const { full, pictures } = await withFiles(had), skills = await deps.skills.active();
+    const { full, pictures } = await withFiles(had), skills = await deps.skills.active(), { about } = await deps.analysis.about({ publicOnly: true });
     let ours = true;
     const final = { parts, proposals: list(PROPOSAL, 0, MAX_PROPOSALS), scripts: list(SCRIPT, 0, 1) };
     const job = await ai.add('coach', {
       instructions: coachRules({ lookups: may ? lookups.forAi : [], most }), model,
       data: {
-        question: turn.question, today: day(iso()), channel: shown && { id: shown.id, title: shown.title }, picked: JSON.parse(turn.picks), ...(may ? { roundsLeft: rounds - round } : {}),
+        question: turn.question, today: day(iso()), channel: shown && { id: shown.id, title: shown.title }, ...(about ? { about } : {}), picked: JSON.parse(turn.picks), ...(may ? { roundsLeft: rounds - round } : {}),
         earlier: earlier.map((t, i) => ({ question: t.question, answer: plain(t), ...deps.proposals.forAi(t.proposals, i === earlier.length - 1) })), lookups: full.map((l, i) => ({ n: i + 1, what: l.title, data: l.data })), ...(skills.length ? { skills } : {}),
       },
       schema: object(may ? {
@@ -136,7 +137,7 @@ export function createCoach(deps: { store: Store; ai: AiJobs; lookups: CoachLook
     if (answer.lookups?.length && !answer.parts.length && turn.round < rounds) return ask(turn, stamp, had, rounds); // it only wants what it has: now it must answer
     const all = await turnsOf(turn.chat_id), before = all.filter((t) => t.id <= turn.id && !t.hidden);
     const skills = (await deps.skills.active()).map((s) => s.instructions), own = [before.map((t) => t.question), skills];
-    const said = [before.map((t) => [t.question, (JSON.parse(t.picks) as Pick[]).map((p) => p.title), t.id < turn.id && t.answer ? plain(t) : '']), day(iso()), skills];
+    const said = [before.map((t) => [t.question, (JSON.parse(t.picks) as Pick[]).map((p) => p.title), t.id < turn.id && t.answer ? plain(t) : '']), day(iso()), skills, (await deps.analysis.about({ publicOnly: true })).about];
     const { full } = await withFiles(had), seen = full.flatMap((l, i) => (isFile(l.wish) && l.ok && 'picture' in (l.data as object) ? i + 1 : []));
     const material = full.map((l) => [l.title, l.data]), proposed = await deps.proposals.make(answer.proposals ?? [], answer.scripts ?? [], { lookups: full, earlier: before.flatMap((t) => JSON.parse(t.lookups) as Lookup[]), material, said, own, isMine });
     const parts: Part[] = answer.parts.length || !proposed.list.length ? answer.parts : [{ kind: 'text', text: 'This is what I propose.', from: [] }];

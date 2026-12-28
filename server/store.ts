@@ -299,6 +299,9 @@ export function pruneYouTubeData(store: Store, now: Date) {
     // Blueprints (createBlueprints.settle) stay, without the titles, comments and search terms they were made from.
     await tx.run(`UPDATE blueprints SET about = NULL WHERE made_at < $1 AND about IS NOT NULL AND kind IN (${LENT_KINDS.map((k) => `'${k}'`).join()})`, [cutoff]);
     await tx.run('DELETE FROM blueprints WHERE made_at < $1 AND content IS NULL', [cutoff]);
+    // The channel analysis (createChannelAnalysis.settle) stays in words, without the numbers behind it.
+    await tx.run('UPDATE channel_lines SET basis = NULL WHERE made_at < $1 AND basis IS NOT NULL', [cutoff]);
+    await tx.run('DELETE FROM channel_analyses WHERE made_at < $1 AND settled = 0', [cutoff]);
     // Of a chat with the coach my questions stay; the answers and what was looked up hold YouTube's numbers.
     await tx.run(`UPDATE chat_turns SET ${FORGOTTEN} WHERE asked_at < $1 AND state <> 'gone'`, [cutoff]);
     // My files: of one I asked with only the name stays; one I never asked with goes the next day.

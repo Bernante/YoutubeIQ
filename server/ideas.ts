@@ -72,7 +72,8 @@ export function createIdeas(deps: { store: Store; ai: AiJobs; tracker: Tracker; 
     const total = new Map((await store.all<{ id: number; n: number }>('SELECT run_id AS id, count(*)::int AS n FROM video_ideas WHERE channel_id = $1 GROUP BY run_id', [myId()])).map((r) => [r.id, r.n]));
     const daily = runs.filter((r) => r.kind === 'daily'), latest = (daily.find((r) => r.settled) ?? daily[0])?.id ?? 0;
     return {
-      runs: runs.map((r) => ({ id: r.id, kind: r.kind, about: r.about, madeAt: r.made_at, found: total.get(r.id) ?? 0, earlier: r.id < latest, ideas: ideas.filter((i) => i.run_id === r.id).map(toIdea), job: r.settled ? null : jobs.find((j) => j.id === r.job_id) ?? null }))
+      // A question that went with the Google connection leaves nothing to show.
+      runs: runs.filter((r) => r.settled || jobs.some((j) => j.id === r.job_id)).map((r) => ({ id: r.id, kind: r.kind, about: r.about, madeAt: r.made_at, found: total.get(r.id) ?? 0, earlier: r.id < latest, ideas: ideas.filter((i) => i.run_id === r.id).map(toIdea), job: r.settled ? null : jobs.find((j) => j.id === r.job_id) ?? null }))
         // Of the daily questions that failed only the last one is news.
         .filter((r) => r.ideas.length || (r.job && r.job.state !== 'failed') || (!r.earlier && (r.kind !== 'daily' || r.job?.state !== 'failed' || r.id === daily[0].id))),
       ideas: [], more: false, ...rest,
@@ -121,7 +122,7 @@ export function createIdeas(deps: { store: Store; ai: AiJobs; tracker: Tracker; 
     }
   }
 
-  return { keep, list, openRun, known, find, mark, nightly };
+  return { keep, settle, list, openRun, known, find, mark, nightly };
 }
 
 export type Ideas = ReturnType<typeof createIdeas>;

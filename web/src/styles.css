@@ -760,6 +760,11 @@ a.comment-author:hover { text-decoration: underline; }
 .ideas-prediction--very-high, .ideas-prediction--high { color: var(--accent); }
 .ideas-run .idea-list .drawer-row, .titles-page .idea-list .drawer-row { gap: 4px 16px; }
 .idea-list a.titles-like { min-height: 32px; font-weight: 600; text-decoration: none; }
+/* Channel Analysis (ai-tools 16) */
+.analysis-form { display: grid; gap: 12px; }
+.analysis-form .field textarea { width: 100%; font-size: 16px; line-height: 24px; }
+.titles-page .analysis-form .drawer-row { justify-content: flex-start; }
+.ideas-rule > .idea-list { margin-top: 12px; }
 /* Script Writer (ai-tools 05) */
 .script-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .titles-form .field select { background: var(--ground); }
@@ -1086,6 +1091,7 @@ button.best-cell { cursor: pointer; }
 /* First steps of a new user. */
 .first ol { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 16px 0 0; padding: 0; list-style-position: inside; }
 .first h3 { display: inline; font: 600 14px/21px Inter, sans-serif; }
+.first li > p { margin: 8px 0 0; }
 .first form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 8px; }
 .first .field { align-self: stretch; }
 .first .notice { margin-top: 12px; }

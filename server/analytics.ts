@@ -64,8 +64,8 @@ export type ChannelChange = {
   prepare: () => Promise<unknown>;
   /** Nobody is connected to `channelId` any more: what only its connection gave goes. */
   forget: (tx: Queries, channelId: string) => Promise<unknown>;
-  /** `who` connected a channel it didn't have before. */
-  connected: (who: Account) => Promise<unknown>;
+  /** `who` connected a channel. `isNew`: one it didn't have before. */
+  connected: (who: Account, isNew: boolean) => Promise<unknown>;
 };
 
 type ClientKind = 'desktop' | 'web';
@@ -219,7 +219,7 @@ export function createAnalytics(deps: {
       if (before && switched) await forgetUnlessConnected(tx, before, others.forget);
     });
     remember(saved, body);
-    if (switched) await others.connected({ key, owner: who.owner, channel: { id: channel.id, handle: channel.handle } });
+    await others.connected({ key, owner: who.owner, channel: { id: channel.id, handle: channel.handle } }, switched);
     redirect(res, before ? BACK : '/', [clearState]);
   }
 

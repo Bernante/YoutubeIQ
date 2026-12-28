@@ -75,6 +75,7 @@ export function FirstSteps() {
             <button className="btn btn--primary" disabled={busy || !text.channels.trim()}>Track channels</button>
           </form>
         ))}
+        {setup.analysis && step('What youtubeIQ thinks of it', '', <p><a href="#/analysis">Check the channel analysis</a> and correct it: ideas and the AI Coach go by your version.</p>)}
       </ol>
     </section>
   );

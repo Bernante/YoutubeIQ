@@ -3,6 +3,7 @@ import type { AiJobs } from './ai-jobs.ts';
 import { reason, type Alerts, type Telegram } from './alerts.ts';
 import type { Analytics } from './analytics.ts';
 import type { Blueprints } from './blueprints.ts';
+import type { ChannelAnalysis } from './channel-analysis.ts';
 import type { CommentInsights } from './comment-insights.ts';
 import type { Channels } from './channels.ts';
 import type { FeedMaker } from './feed.ts';
@@ -37,7 +38,7 @@ const NOT_FINISHED = 'Run did not finish (stopped for taking too long, crashed, 
 
 export type JobResult = { status: 'ok' | 'error' | 'skipped'; units: number; detail: string | null };
 
-export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; everyChannel: () => Promise<Account[]>; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; blueprints: Blueprints; commentInsights: CommentInsights; dailyIdeas: () => Promise<{ notes: string[] }>; alerts: Alerts; analytics: Analytics; feed: FeedMaker; reports: Reports; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
+export function createJobs(deps: { store: Store; unitsSpent: () => number; channels: Channels; everyChannel: () => Promise<Account[]>; tracker: Tracker; mostViewed: MostViewed; forYou: ForYou; rising: Rising; optimize: Optimize; ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; blueprints: Blueprints; analysis: Pick<ChannelAnalysis, 'settle'>; commentInsights: CommentInsights; dailyIdeas: () => Promise<{ notes: string[] }>; alerts: Alerts; analytics: Analytics; feed: FeedMaker; reports: Reports; telegram: Telegram; databaseBytes: () => Promise<number>; now: () => Date }) {
   const { store } = deps;
   const iso = () => deps.now().toISOString();
 
@@ -92,7 +93,7 @@ export function createJobs(deps: { store: Store; unitsSpent: () => number; chann
       const errors = await runSteps([
         ['Channel stats: ', deps.channels.snapshotDaily],
         ['Comment insights: ', () => everyChannel('', async () => { await deps.commentInsights.settle(); return {}; })], // the question holds what viewers wrote
-        ['Cleanup: ', async () => { await deps.titleRuns.settle(); await deps.scripts.settle(); await deps.blueprints.settle(); await pruneYouTubeData(store, deps.now()); }],
+        ['Cleanup: ', async () => { await deps.titleRuns.settle(); await deps.scripts.settle(); await deps.blueprints.settle(); await deps.analysis.settle(); await pruneYouTubeData(store, deps.now()); }],
         ['Reconnect reminder: ', deps.analytics.remindReconnect],
         ['My videos: ', () => everyChannel('My videos: ', async () => { await deps.optimize.refreshDaily(); return {}; })],
         ['For you: ', () => everyChannel('For you: ', () => oneForYou(() => deps.forYou.run()), notes)],

@@ -195,11 +195,11 @@ test('the first steps know what is there already, and stay away once skipped', a
   t.after(h.close);
   const steps = async () => (await h.get('/api/setup')).body;
   await track(mine); // my own channel is no competitor
-  assert.deepEqual(await steps(), { competitors: 0, topics: 0, skipped: false });
+  assert.deepEqual(await steps(), { competitors: 0, topics: 0, skipped: false, analysis: true });
   await h.send('POST', '/api/settings/topics', { topics: ['AI agents', 'Claude Code'] });
   await track(rival);
-  assert.deepEqual(await steps(), { competitors: 1, topics: 2, skipped: false });
-  assert.deepEqual((await h.send('POST', '/api/settings/setup', { skipped: true })).body, { competitors: 1, topics: 2, skipped: true });
+  assert.deepEqual(await steps(), { competitors: 1, topics: 2, skipped: false, analysis: true });
+  assert.deepEqual((await h.send('POST', '/api/settings/setup', { skipped: true })).body, { competitors: 1, topics: 2, skipped: true, analysis: true });
   assert.equal((await steps()).skipped, true);
   assert.equal((await h.send('POST', '/api/settings/setup', { skipped: 'yes' })).status, 400);
 });

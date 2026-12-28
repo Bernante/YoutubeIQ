@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { RefreshCw, Search } from 'lucide-react';
+import { TRAFFIC } from '../../server/analysis-rules.ts';
 import type { ChannelAudit as Audit, Compared } from '../../server/channel-audit.ts';
 import { DAILY_LIMIT } from '../../server/quota.ts';
 import { api, quotaChanged } from './api.ts';
@@ -9,14 +10,6 @@ import { n, VideoDrawer } from './VideoDrawer.tsx';
 
 const FIRST = 10; // videos to improve shown at once
 const day = (iso: string) => new Date(iso + 'T00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
-
-/** YouTube's names of traffic sources, in words. */
-const SOURCES: Record<string, string> = {
-  ADVERTISING: 'Ads', ANNOTATION: 'Annotations', CAMPAIGN_CARD: 'Campaign cards', END_SCREEN: 'End screens', EXT_URL: 'Other websites and apps', HASHTAGS: 'Hashtag pages', LIVE_REDIRECT: 'Live redirects',
-  NO_LINK_EMBEDDED: 'Embedded on other websites', NO_LINK_OTHER: 'Direct or unknown', NOTIFICATION: 'Notifications', PLAYLIST: 'Playlists', PRODUCT_PAGE: 'Product pages', PROMOTED: 'YouTube promotions',
-  RELATED_VIDEO: 'Suggested videos', SHORTS: 'Shorts feed', SHORTS_CONTENT_LINKS: 'Links in Shorts', SOUND_PAGE: 'Sound pages', SUBSCRIBER: 'Home page and subscriptions', VIDEO_REMIXES: 'Remixes',
-  WATCH_WITH: 'Watch With', YT_CHANNEL: 'Channel pages', YT_OTHER_PAGE: 'Other YouTube pages', YT_SEARCH: 'YouTube search',
-};
 
 /** Channel Audit: my channel's score, quick wins, the last 28 days and what to improve; or the public part of any `channel`. */
 export function ChannelAudit({ channel, video }: { channel?: string; video?: string }) {
@@ -185,7 +178,7 @@ function Last28({ last28 }: { last28: NonNullable<Audit['last28']> }) {
         { name: 'Retention: average part watched', value: numbers.averageViewPercentage, show: (x) => `${x}%`, points: true }, { name: 'Retention: average time watched', value: numbers.averageViewDuration, show: seconds },
       ]} />}
       {'error' in traffic ? <Failed what="traffic sources" error={traffic.error} />
-        : traffic.rows.length > 0 && <Table title="Views by traffic source" rows={traffic.rows.map((r) => ({ name: SOURCES[r.name] ?? r.name, value: r }))} />}
+        : traffic.rows.length > 0 && <Table title="Views by traffic source" rows={traffic.rows.map((r) => ({ name: TRAFFIC[r.name] ?? r.name, value: r }))} />}
       {'error' in searches ? <Failed what="search terms" error={searches.error} />
         : searches.rows.length === 0 ? <p>Top search terms: YouTube names none in these 56 days.</p>
         : <><Table title="Views by search term" none="Not listed" rows={searches.rows.slice(0, 10).map((r) => ({ name: r.name, value: r }))} /><p className="hint">YouTube lists the 25 strongest terms of each period, and leaves out rare ones.</p></>}
