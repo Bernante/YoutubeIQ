@@ -46,7 +46,7 @@ export function YouTubePlayer({ videoId, title, muted, controls }: { videoId: st
           onReady: () => {
             if (gone) return;
             if (muted) made.mute();
-            controls.current = { time: () => wanted ?? (made.getCurrentTime() || 0), play: () => { wanted = null; made.playVideo(); }, pause: () => { if (wanted === null) made.pauseVideo(); }, go };
+            controls.current = { time: () => wanted ?? (made.getCurrentTime() || 0), play: () => { if (wanted !== null && !muted) made.unMute(); wanted = null; made.playVideo(); }, pause: () => { if (wanted === null) made.pauseVideo(); }, go };
           },
           onStateChange: ({ data }: { data: number }) => {
             if (data !== PLAYING || wanted === null) return;

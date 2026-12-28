@@ -1,7 +1,7 @@
 import { myChannel, myId } from './accounts.ts';
 import { text } from './ai-tools.ts';
 import { InputError } from './channels.ts';
-import { MAX_AUTHOR, MAX_NAME, MAX_NOTE, MAX_NOTE_PICTURE, MAX_NOTES, MAX_REVIEWS, MAX_SECOND, MAX_VERSIONS, SHARE_DAYS } from './frame-note-rules.ts';
+import { MAX_AUTHOR, MAX_NAME, MAX_NOTE, MAX_NOTE_PICTURE, MAX_NOTES, MAX_REVIEWS, MAX_SECOND, MAX_VERSIONS, MAX_VISITOR_NOTES, SHARE_DAYS } from './frame-note-rules.ts';
 import { randomToken } from './sign-in-tools.ts';
 import type { Queries, Store } from './store.ts';
 import { parseVideoInput, VideoNotFoundError } from './tags.ts';
@@ -107,7 +107,7 @@ export function createFrameNotes({ store, youtube, now }: { store: Store; youtub
     if (typeof at !== 'number' || !(at >= 0 && at <= MAX_SECOND)) throw new InputError(`at must be a second of the video, from 0 to ${MAX_SECOND}`);
     if (!Number.isSafeInteger(version) || !await tx.get('SELECT 1 FROM review_versions WHERE id = $1 AND review_id = $2', [version as number, review.id])) throw new InputError('This version is gone. Load the page again.');
     const { n } = (await tx.get<{ n: number }>('SELECT count(*)::int AS n FROM review_notes n JOIN review_versions v ON v.id = n.version_id WHERE v.review_id = $1', [review.id]))!;
-    if (n >= MAX_NOTES) throw new InputError(`A review can have ${MAX_NOTES} notes, and this one is full.`);
+    if (n >= (author === null ? MAX_NOTES : MAX_VISITOR_NOTES)) throw new InputError(author === null ? `A review can have ${MAX_NOTES} notes. Delete some first.` : 'This review has no room for more notes.');
     const picture = author === null && body.picture !== undefined ? await drawing(tx, body.picture) : null;
     return (await tx.get<{ id: number }>('INSERT INTO review_notes (version_id, at_second, text, author, picture, made_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
       [version as number, Math.round(at * 10) / 10, words, author, picture, iso()]))!.id;

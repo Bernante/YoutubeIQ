@@ -4,8 +4,9 @@ import { MAX_NAME, MAX_NOTE, MAX_REVIEWS, MAX_VERSIONS, secondText, SHARE_DAYS }
 import type { FrameNote, FrameReview, FrameReviewRow } from '../../server/frame-notes.ts';
 import type { MyVideos } from '../../server/optimize.ts';
 import { api, quotaChanged } from './api.ts';
+import { useStay } from './Comments.tsx';
 import { FrameDrawing } from './FrameDrawing.tsx';
-import { DRAFTS_LINK, leaving, reviewLink } from './route.ts';
+import { DRAFTS_LINK, leaving, mayLeave, reviewLink } from './route.ts';
 import { Switch } from './TitleGenerator.tsx';
 import { useApi } from './use-api.ts';
 import { ago } from './video.tsx';
@@ -95,7 +96,7 @@ function OneReview({ id }: { id: number }) {
 
   const { versions } = review, a = versions.find((v) => v.id === left) ?? versions.at(-1)!, b = right === null ? null : versions.find((v) => v.id === right) ?? null;
   const toggle = (what: typeof open) => setOpen(open === what ? null : what);
-  const pick = (value: number, set: (v: number) => void, label: string) => <label className="field">{label}<select value={value} onChange={(e) => set(Number(e.target.value))}>{versions.map((v) => <option key={v.id} value={v.id}>Version {v.number}, added {day(v.madeAt)}</option>)}</select></label>;
+  const pick = (value: number, set: (v: number) => void, label: string) => <label className="field">{label}<select value={value} onChange={(e) => { if (mayLeave()) set(Number(e.target.value)); }}>{versions.map((v) => <option key={v.id} value={v.id}>Version {v.number}, added {day(v.madeAt)}</option>)}</select></label>;
   const notes = (version: number, controls: RefObject<Controls | null>) => <Notes key={'notes-' + version} review={review} version={version} controls={controls} busy={busy} act={act} />;
   return (
     <div className={'titles-page' + (b ? ' note-wide' : '')}>
@@ -105,16 +106,16 @@ function OneReview({ id }: { id: number }) {
         <div className="note-tools">
           <button className="btn btn--ghost" aria-expanded={open === 'share'} onClick={() => toggle('share')}>{review.share ? 'Shared' : 'Share'}</button>
           <button className="btn btn--ghost" aria-expanded={open === 'version'} disabled={versions.length >= MAX_VERSIONS} onClick={() => toggle('version')}><Plus size={16} aria-hidden /> New version</button>
-          {versions.length > 1 && <button className="btn btn--ghost" aria-pressed={b !== null} onClick={() => { if (b) return setRight(null); setLeft(versions.filter((v) => v.id !== a.id).at(-1)!.id); setRight(a.id); }}><Columns2 size={16} aria-hidden /> {b ? 'One version' : 'Side by side'}</button>}
+          {versions.length > 1 && <button className="btn btn--ghost" aria-pressed={b !== null} onClick={() => { if (b) return setRight(null); if (!mayLeave()) return; setLeft(versions.filter((v) => v.id !== a.id).at(-1)!.id); setRight(a.id); }}><Columns2 size={16} aria-hidden /> {b ? 'One version' : 'Side by side'}</button>}
           <button className="btn btn--ghost" aria-expanded={open === 'name'} onClick={() => toggle('name')}><Pencil size={16} aria-hidden /> Rename</button>
           <button className="btn btn--ghost btn--danger" aria-expanded={open === 'delete'} onClick={() => toggle('delete')}><Trash2 size={16} aria-hidden /> Delete</button>
         </div>
         {open === 'share' && <Share review={review} busy={busy} act={act} />}
-        {open === 'version' && <NewVersion busy={busy} onAdd={async (video) => { const did = await act('POST', '/versions', { video }); quotaChanged(); if (did) { setLeft(null); setRight(null); setOpen(null); } }} />}
+        {open === 'version' && <NewVersion busy={busy} onAdd={async (video) => { const did = await act('POST', '/versions', { video }); quotaChanged(); if (did) { setLeft(leaving.allowed ? a.id : null); setRight(null); setOpen(null); } }} />}
         {open === 'name' && <Rename name={review.name} busy={busy} onSave={async (name) => { if (await act('POST', '', { name })) setOpen(null); }} />}
         {open === 'delete' && <p className="notice" role="alert">Delete this review with its notes and drawings? The video stays on YouTube.{' '}
           <button className="link-btn" disabled={busy} onClick={() => { setBusy(true); api('DELETE', path).then(() => { location.hash = '#/reviews'; }, (e: Error) => { setFailed(e.message); setBusy(false); }); }}>Yes, delete the review</button>{' '}
-          {versions.length > 1 && <button className="link-btn" disabled={busy} onClick={() => void act('DELETE', '/versions/' + a.id).then((did) => { if (did) { setLeft(null); setRight(null); setOpen(null); } })}>Only version {a.number}</button>}{' '}
+          {versions.length > 1 && <button className="link-btn" disabled={busy} onClick={() => mayLeave() && void act('DELETE', '/versions/' + a.id).then((did) => { if (did) { setLeft(null); setRight(null); setOpen(null); } })}>Only version {a.number}</button>}{' '}
           <button className="link-btn" onClick={() => setOpen(null)}>Keep it</button></p>}
       </section>
       {failed && <p className="notice notice--error" role="alert">{failed}</p>}
@@ -148,12 +149,7 @@ function NewNote({ version, controls, busy, act }: { version: number; controls: 
   const [at, setAt] = useState(0), [text, setText] = useState(''), [drawn, setDrawn] = useState<{ picture: string; at: number } | null>(null);
   const [drawing, setDrawing] = useState(false), [file, setFile] = useState<File | null>(null);
   useEffect(() => { const timer = setInterval(() => setAt(controls.current?.time() ?? 0), 250); return () => clearInterval(timer); }, []);
-  useEffect(() => {
-    if (!text.trim() && !drawn) return;
-    const stay = () => confirm('Leave without the note you are writing?');
-    leaving.allowed = stay;
-    return () => { if (leaving.allowed === stay) leaving.allowed = null; };
-  }, [text, drawn]);
+  useStay(text.trim() !== '' || drawn !== null, 'Leave without the note you are writing?');
   const time = drawn?.at ?? at;
   async function add(e: FormEvent) {
     e.preventDefault();

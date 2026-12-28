@@ -77,7 +77,7 @@ function draw(){
     add(li,'button',{type:'button',textContent:secondText(n.at),onclick:()=>go(n.at)}).setAttribute('aria-label','Go to '+secondText(n.at));
     add(li,'p',{textContent:n.text});
     if(n.picture)add(li,'img',{src:here+'/pictures/'+n.id,alt:'Drawing on the picture at '+secondText(n.at),loading:'lazy'});
-    add(li,'p',{className:'muted',textContent:(n.author??'The owner')+(n.done?' · done':'')});
+    add(li,'p',{className:'muted',textContent:(n.author===null?'The owner':n.author+', with the link')+(n.done?' · done':'')});
   }
   if(ready&&shown!==version.videoId){shown=version.videoId;wanted=null;$('failed').hidden=true;player.cueVideoById(shown);}
 }

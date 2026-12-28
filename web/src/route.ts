@@ -81,6 +81,8 @@ export const ideaLink = (page: 'title-generator' | 'script-writer', { idea, type
 
 /** Asked before another address opens; false stays where we are. Set while something there would be lost. */
 export const leaving: { allowed: (() => boolean) | null } = { allowed: null };
+/** For a change on the page itself that would lose it too. */
+export const mayLeave = () => !leaving.allowed || leaving.allowed();
 
 export function parseRoute(hash: string): { route: Route; redirect?: string } {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');

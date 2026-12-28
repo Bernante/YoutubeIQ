@@ -56,7 +56,7 @@ export function FrameDrawing({ at: start, file, onFile, onSave, onClose }: { at:
     setLines((all) => [...all.slice(0, -1), { ...all.at(-1)!, points: [...all.at(-1)!.points, p] }]);
   }
   const up = () => { drawing.current = false; };
-  const step = (by: number) => setAt(Math.max(0, Math.round((at + by) * 10) / 10));
+  const step = (by: number) => { setFrame(null); setAt(Math.max(0, Math.round((at + by) * 10) / 10)); }; // nothing to draw on before the new picture is there
 
   return (
     <Dialog title={`Draw on the picture at ${secondText(at)}`} className="note-drawing" mayClose={() => !lines.length || confirm('Close without keeping the drawing?')} onClose={onClose}>
@@ -64,7 +64,7 @@ export function FrameDrawing({ at: start, file, onFile, onSave, onClose }: { at:
         <>
           <div className="note-tools">
             <label className="btn btn--ghost file-btn"><ImagePlus size={16} aria-hidden /> {file ? 'Choose another file' : 'Choose the video file or a screenshot'}
-              <input type="file" accept="video/*,image/*" onChange={(e) => { const chosen = e.target.files?.[0]; if (chosen) { setLines([]); setFrame(null); onFile(chosen); } e.target.value = ''; }} />
+              <input type="file" accept="video/*,image/*" onChange={(e) => { const chosen = e.target.files?.[0]; if (chosen && (!lines.length || confirm('Choose another file without keeping the drawing?'))) { setLines([]); setFrame(null); onFile(chosen); } e.target.value = ''; }} />
             </label>
             {frame && !isPicture && <>
               <button className="btn btn--ghost" disabled={lines.length > 0 || at === 0} onClick={() => step(-STEP)}>0.1 s back</button>

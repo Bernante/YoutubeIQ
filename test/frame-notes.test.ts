@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_NOTES, secondText } from '../server/frame-note-rules.ts';
+import { MAX_NOTES, MAX_VISITOR_NOTES, secondText } from '../server/frame-note-rules.ts';
 import type { FrameReview } from '../server/frame-notes.ts';
 import { startTestApp } from './harness.ts';
 import { fakeChannel, fakeKeywords, fakeVideo } from './fake-youtube.ts';
@@ -162,7 +162,9 @@ test('visitors cannot flood a review: 20 notes in 10 minutes, and never more tha
   assert.equal((await does('POST', at + '/notes', { version: v1, at: 1, text: 'I still can' }, 201)).notes.length, 21);
   h.clock.advance(11 * 60_000);
   assert.equal((await writes(a, link, note)).status, 201);
-  await h.app.store.run("INSERT INTO review_notes (version_id, at_second, text, author, made_at) SELECT $1, 1, 'x', 'Sam', $2 FROM generate_series(1, $3::int)", [v1, NOW, MAX_NOTES - 22]);
+  await h.app.store.run("INSERT INTO review_notes (version_id, at_second, text, author, made_at) SELECT $1, 1, 'x', 'Sam', $2 FROM generate_series(1, $3::int)", [v1, NOW, MAX_VISITOR_NOTES - 22]);
   assert.equal((await writes(a, link, note)).status, 400);
+  await does('POST', at + '/notes', { version: v1, at: 1, text: 'There is room left for mine' }, 201);
+  await h.app.store.run("INSERT INTO review_notes (version_id, at_second, text, made_at) SELECT $1, 1, 'x', $2 FROM generate_series(1, $3::int)", [v1, NOW, MAX_NOTES - MAX_VISITOR_NOTES - 1]);
   await refused(a, 'POST', at + '/notes', { version: v1, at: 1, text: 'x' }, /500 notes/);
 });
