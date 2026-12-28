@@ -1,4 +1,4 @@
-# Every push: typecheck, test and build, then bring the branch's database up to date (main: the live Supabase
+# Every push: typecheck, test and build (the Chrome extension in extension/ too), then bring the branch's database up to date (main: the live Supabase
 # project; any other branch: the preview project). Once ticket 12 switches it on, Vercel waits for this check before
 # a main deploy goes live (Vercel: Settings > Build and Deployment > Deployment Checks, check "check"). Renaming the
 # job breaks that link.
@@ -32,7 +32,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+      - run: npm run build # the site, then the Chrome extension with the zip the site offers
+      - run: unzip -tq dist/youtubeiq-extension.zip
 
       - name: Bring the database up to date
         env:

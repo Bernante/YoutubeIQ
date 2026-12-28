@@ -7,11 +7,12 @@
   },
   "scripts": {
     "start": "npm run build && node server/main.ts",
-    "build": "vite build",
+    "build": "vite build && npm run build:extension",
+    "build:extension": "node extension/build.ts",
     "dev:web": "vite",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test --disable-warning=ExperimentalWarning \"test/**/*.test.ts\"",
-    "test:postgres": "node --env-file=test/postgres.env --test --disable-warning=ExperimentalWarning \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p extension",
+    "test": "node --test --disable-warning=ExperimentalWarning \"test/**/*.test.ts\" \"extension/test/**/*.test.ts\"",
+    "test:postgres": "node --env-file=test/postgres.env --test --disable-warning=ExperimentalWarning \"test/**/*.test.ts\" \"extension/test/**/*.test.ts\"",
     "job:hourly": "node --disable-warning=ExperimentalWarning server/job.ts hourly",
     "job:daily": "node --disable-warning=ExperimentalWarning server/job.ts daily",
     "ai-worker": "node --disable-warning=ExperimentalWarning server/ai-worker.ts",
@@ -33,10 +34,13 @@
   },
   "devDependencies": {
     "@electric-sql/pglite-socket": "^0.3.3",
+    "@types/chrome": "^0.3.10",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
   }

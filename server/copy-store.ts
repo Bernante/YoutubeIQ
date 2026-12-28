@@ -15,10 +15,10 @@ const TABLES = [
 ];
 /**
  * Not copied: which account has which channel with its Google connection (encrypted with a laptop key: connect again online), sign-in
- * sessions, email sign-in accounts and the access of apps (the laptop has no sign-in), job locks (a copied lock would hold up the next run),
+ * sessions, email sign-in accounts, the access of apps and the extension's keys (the laptop has no sign-in), job locks (a copied lock would hold up the next run),
  * the migration list, and the unused tables of the old vidIQ connection (DECISIONS #31).
  */
-const SKIPPED = ['accounts', 'analytics_connection', 'sessions', 'password_accounts', 'email_links', 'app_access', 'app_tokens', 'job_locks', 'schema_migrations', 'vidiq_connection', 'vidiq_cache', 'vidiq_spend'];
+const SKIPPED = ['accounts', 'analytics_connection', 'sessions', 'password_accounts', 'email_links', 'app_access', 'app_tokens', 'extension_keys', 'job_locks', 'schema_migrations', 'vidiq_connection', 'vidiq_cache', 'vidiq_spend'];
 /** Auto-numbered columns: after copying ids in, the next new row must be numbered past them. */
 const IDENTITY: Record<string, string> = { job_runs: 'id', saved_keywords: 'added', channel_keywords: 'added', ai_jobs: 'id', video_versions: 'id', drafts: 'id', feed_cards: 'id', reply_templates: 'id', title_runs: 'id', style_profiles: 'id', scripts: 'id', idea_runs: 'id', video_ideas: 'id', blueprints: 'id', chats: 'id', chat_turns: 'id', chat_projects: 'id', chat_files: 'id', coach_skills: 'id', reports: 'id', report_runs: 'id', comment_scans: 'id', reviews: 'id', review_versions: 'id', review_notes: 'id', channel_analyses: 'id', channel_lines: 'id' };
 const MAX_VALUES = 10_000; // Postgres takes at most 65,535 values per statement

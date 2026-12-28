@@ -1,0 +1,93 @@
+/** Places on YouTube's pages. The first that is on the page and not hidden counts, so an older name can stand behind a newer one. */
+export const PLACES = {
+  /** The right end of the bar at the top, on every page. */
+  topBar: ['ytd-masthead #end', '#masthead-container #end'],
+};
+
+export type Kept = {
+  place: readonly string[];
+  /** Where in that place, as in `insertAdjacentElement`. */
+  where: InsertPosition;
+  /** Makes what goes there; null: nothing just now. */
+  make: () => Element | null;
+};
+
+/**
+ * Puts things of ours into YouTube's page and keeps them there while YouTube builds and rebuilds it. YouTube changes pages without loading
+ * them again, so after each change we look for the places anew, for a few seconds. What isn't found by then is left out without a word:
+ * YouTube must never break or slow down because of us.
+ */
+export function createPage(doc: Document, { giveUpAfter = 10_000, pause = 200 } = {}) {
+  const view = doc.defaultView!, kept = new Map<Kept, Element | null>(), moved = new Set<() => void>();
+  let timer: ReturnType<typeof setTimeout> | undefined, end: ReturnType<typeof setTimeout> | undefined, address = view.location.href;
+
+  /** YouTube keeps pages I left in the document, hidden. */
+  const find = (names: readonly string[]) => names.flatMap((name) => [...doc.querySelectorAll(name)]).find((el) => !el.closest('[hidden]'));
+
+  function put() {
+    for (const [thing, element] of kept) {
+      if (element?.isConnected && !element.closest('[hidden]')) continue;
+      try {
+        const place = find(thing.place);
+        if (!place) continue;
+        const made = element ?? thing.make();
+        if (made) place.insertAdjacentElement(thing.where, made);
+        kept.set(thing, made);
+      } catch {
+        kept.delete(thing); // a fault of ours: without it from now on
+      }
+    }
+  }
+  const observer = new view.MutationObserver(() => { timer ??= setTimeout(() => { timer = undefined; put(); }, pause); });
+
+  function rest() {
+    observer.disconnect();
+    clearTimeout(timer);
+    clearTimeout(end);
+    timer = undefined;
+  }
+  /** Looks for the places now, and whenever the page changes in the next seconds. */
+  function look() {
+    rest();
+    put();
+    if (!kept.size) return;
+    observer.observe(doc.documentElement, { childList: true, subtree: true });
+    end = setTimeout(rest, giveUpAfter);
+  }
+
+  function onMove() {
+    if (view.location.href !== address) {
+      address = view.location.href;
+      for (const then of moved) then();
+    }
+    look();
+  }
+  // Chrome's own word for a new address, and YouTube's for a page that is ready.
+  const navigation = (view as { navigation?: EventTarget }).navigation;
+  navigation?.addEventListener('currententrychange', onMove);
+  doc.addEventListener('yt-navigate-finish', onMove);
+
+  return {
+    /** Returns how to take it away again. */
+    keep(thing: Kept): () => void {
+      kept.set(thing, null);
+      look();
+      return () => {
+        kept.get(thing)?.remove();
+        kept.delete(thing);
+      };
+    },
+    /** Calls `then` when YouTube shows another page. */
+    onMove(then: () => void) { moved.add(then); },
+    /** Takes everything away and listens to nothing any more. */
+    stop() {
+      rest();
+      navigation?.removeEventListener('currententrychange', onMove);
+      doc.removeEventListener('yt-navigate-finish', onMove);
+      for (const element of kept.values()) element?.remove();
+      kept.clear();
+      moved.clear();
+    },
+  };
+}
+export type Page = ReturnType<typeof createPage>;

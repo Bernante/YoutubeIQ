@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { findSettings, onSettings, readSettings, saveSetting, SETTINGS } from '../src/settings.ts';
+import { fakeStorage } from './fake-chrome.ts';
+
+test('a switch is saved in the storage Chrome syncs, and tells everybody who listens', async () => {
+  const store = fakeStorage('sync');
+  let told = 0;
+  const stop = onSettings(() => { told++; }, store);
+  assert.deepEqual(await readSettings(store), { notice: true, 'youtube-links': true, 'site-links': true });
+  await saveSetting('site-links', false, store);
+  assert.deepEqual(await readSettings(store), { notice: true, 'youtube-links': true, 'site-links': false });
+  assert.equal(told, 1);
+  await store.area.set({ other: 1 });
+  assert.equal(told, 1, 'only for settings');
+  stop();
+  await saveSetting('site-links', true, store);
+  assert.equal(told, 1);
+});
+
+test('what is no yes or no counts as never touched', async () => {
+  const store = fakeStorage('sync');
+  await store.area.set({ 'on:notice': 'no', 'on:site-links': null, 'on:youtube-links': false });
+  assert.deepEqual(await readSettings(store), { notice: true, 'youtube-links': false, 'site-links': true });
+});
+
+test('the search finds settings by every word in their name, text or category', () => {
+  const found = (typed: string) => findSettings(typed).flatMap(({ title, ids }) => ids.map((id) => `${title}: ${SETTINGS[id].label}`));
+  assert.deepEqual(found(''), ['On YouTube: Connection notice', 'In the popup: YouTube shortcuts', 'In the popup: youtubeIQ shortcuts']);
+  assert.deepEqual(found('  Studio LINKS '), ['In the popup: YouTube shortcuts']);
+  assert.deepEqual(found('popup'), ['In the popup: YouTube shortcuts', 'In the popup: youtubeIQ shortcuts']);
+  assert.deepEqual(found('score'), []);
+});

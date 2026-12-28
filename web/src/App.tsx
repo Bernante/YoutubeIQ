@@ -16,6 +16,7 @@ import { Drafts } from './Drafts.tsx';
 import { Coach } from './Coach.tsx';
 import { CreateHub } from './CreateHub.tsx';
 import { DailyIdeas } from './DailyIdeas.tsx';
+import { ExtensionPage } from './Extension.tsx';
 import { Feed } from './Feed.tsx';
 import { KeywordBox } from './KeywordBox.tsx';
 import { LiveStats } from './LiveStats.tsx';
@@ -60,6 +61,7 @@ const MORE: NavItem[] = [
 const SETTINGS: NavItem = { page: 'settings', label: 'Account Settings', icon: SettingsIcon };
 const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Settings', icon: Settings2 };
 const APPS: NavItem = { page: 'apps', label: 'Claude & ChatGPT', icon: Bot };
+const EXTENSION: NavItem = { page: 'extension', label: 'Chrome extension', icon: Puzzle };
 
 /** Pages about my own channel: without one they show how to connect it. */
 const MY_PAGES: Route['page'][] = ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'analysis', 'year', 'competitors', 'create', 'ideas', 'title-generator', 'script-writer', 'reports', 'reviews'];
@@ -152,7 +154,7 @@ function AccountRow({ me }: { me: Me | null }) {
       </button>
       {open && (
         <div className="account-menu" role="menu">
-          {[SETTINGS, CHANNEL_SETTINGS, APPS].map((i) => <a key={i.page} role="menuitem" href={'#/' + i.page} onClick={close}><i.icon size={16} aria-hidden /><p>{i.label}</p></a>)}
+          {[SETTINGS, CHANNEL_SETTINGS, APPS, EXTENSION].map((i) => <a key={i.page} role="menuitem" href={'#/' + i.page} onClick={close}><i.icon size={16} aria-hidden /><p>{i.label}</p></a>)}
           {me?.email && <button role="menuitem" onClick={signOut}><LogOut size={16} aria-hidden /><p>Log out</p></button>}
           {mine && (
             <a role="menuitem" className="menu-channel" href="#/channel-settings" onClick={close} title={mine.handle}>
@@ -197,7 +199,7 @@ export function App() {
   const route = useRoute();
   const me = useMe();
   const [moreOpen, setMoreOpen] = useState(true);
-  const item = [...NAV, ...MORE, SETTINGS, CHANNEL_SETTINGS, APPS].find((i) => i.page === route.page)!;
+  const item = [...NAV, ...MORE, SETTINGS, CHANNEL_SETTINGS, APPS, EXTENSION].find((i) => i.page === route.page)!;
 
   return (
     <div className="shell">
@@ -207,7 +209,7 @@ export function App() {
       </div>
       <nav className="sidebar" aria-label="Main">
         {NAV.map((i) => <NavLink key={i.page} item={i} route={route} />)}
-        <button className="pill-btn" disabled title="Coming in Week 3"><Puzzle size={16} aria-hidden /> Install extension</button>
+        <a className="pill-btn" href="#/extension" aria-current={route.page === 'extension' ? 'page' : undefined}><Puzzle size={16} aria-hidden /> Install extension</a>
         <a className="pill-btn" href="#/apps" aria-current={route.page === 'apps' ? 'page' : undefined}><Bot size={16} aria-hidden /> Use youtubeIQ in Claude</a>
         <button className={'nav-group' + (moreOpen ? ' open' : '')} aria-expanded={moreOpen} aria-label="More tools"
           onClick={() => setMoreOpen(!moreOpen)}>
@@ -248,6 +250,7 @@ export function App() {
             : route.page === 'reviews' ? <FrameNotes review={route.review} />
             : route.page === 'settings' ? <AccountSettings me={me} />
             : route.page === 'apps' ? <AppsPage />
+            : route.page === 'extension' ? <ExtensionPage />
             : <ChannelSettings />}
         </main>
       </div>

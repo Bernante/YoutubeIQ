@@ -1,0 +1,64 @@
+/* The popup and the settings page. Colours and fonts are those of web/src/styles.css. */
+@font-face { font-family: 'Space Grotesk'; src: url('/fonts/SpaceGrotesk-wght.ttf') format('truetype'); font-weight: 300 700; }
+@font-face { font-family: 'Inter'; src: url('/fonts/Inter-wght.ttf') format('truetype'); font-weight: 100 900; }
+
+:root {
+  --ground: #0b0f14;
+  --surface: #151b23;
+  --surface-2: #1c2430;
+  --surface-3: #252f3d;
+  --line: #232c38;
+  --ink: #f2f5f8;
+  --muted: #99a3b1;
+  --accent: #2fe0a0;
+  --accent-2: #ffb547;
+  --danger: #ff6b6b;
+  --display: 'Space Grotesk', Inter, sans-serif;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 14px/21px Inter, system-ui, sans-serif; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+a { color: var(--accent); }
+button { font: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.mark { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--accent); color: var(--ground); font: 700 14px var(--display); text-decoration: none; }
+.hint { color: var(--muted); font-size: 12px; line-height: 18px; }
+.notice { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink); font-weight: 600; text-decoration: none; cursor: pointer; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn--primary { border-color: var(--accent); background: var(--accent); color: var(--ground); }
+
+.account { display: flex; align-items: center; gap: 12px; }
+.account > :first-child { flex: 1; min-width: 0; }
+.account strong, .account small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account small { color: var(--muted); font-size: 12px; line-height: 18px; }
+.connect { display: grid; gap: 12px; justify-items: start; }
+
+.popup { width: 360px; }
+.popup #root { display: grid; gap: 16px; padding: 16px; }
+.popup header { display: flex; align-items: center; gap: 12px; }
+.popup h1 { font: 600 18px/27px var(--display); }
+.popup h2 { margin-bottom: 4px; color: var(--muted); font-size: 12px; line-height: 18px; font-weight: 600; }
+.popup nav ul { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; list-style: none; }
+.popup nav a { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 9px; border-radius: 8px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.popup nav a:hover { background: var(--surface-2); }
+.popup nav svg { flex: none; color: var(--muted); }
+.popup footer { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; line-height: 18px; }
+.popup footer a { color: var(--muted); }
+
+.page { display: grid; gap: 24px; max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+.page > header { display: flex; align-items: center; gap: 12px; }
+.page h1 { font: 600 24px/36px var(--display); }
+.page h2 { font: 600 18px/27px var(--display); }
+.card { display: grid; gap: 16px; padding: 24px; border-radius: 16px; background: var(--surface); }
+.search { width: 100%; height: 46px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: 400 16px/24px Inter, sans-serif; }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+.switch span span { display: block; color: var(--muted); font-size: 12px; line-height: 18px; }
+.switch input { appearance: none; flex: none; position: relative; width: 40px; height: 24px; margin: 0; border: 1px solid var(--muted); border-radius: 999px; background: var(--surface-3); cursor: pointer; }
+.switch input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); transition: transform 0.15s; }
+.switch input:checked { border-color: var(--accent); background: var(--accent); }
+.switch input:checked::after { background: var(--ground); transform: translateX(16px); }
+@media (prefers-reduced-motion: reduce) { .switch input::after { transition: none; } }
