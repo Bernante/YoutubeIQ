@@ -104,7 +104,7 @@ export function AppsPage() {
   };
 
   return (
-    <div className="settings">
+    <div className="settings apps">
       <section className="card">
         <div className="card-head"><h2>Ask about your channel where you already chat</h2></div>
         <p className="hint">Claude, ChatGPT and others can read what youtubeIQ knows about your channel: videos, analytics, calendar, competitors, outliers, keywords and ideas. They can't change, post or delete anything.</p>

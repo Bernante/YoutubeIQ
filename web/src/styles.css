@@ -1431,6 +1431,7 @@ button.best-cell { cursor: pointer; }
 
 /* Claude & ChatGPT (ai-tools 15) */
 a.pill-btn { text-decoration: none; }
+.apps .hint + .hint { margin-top: 8px; }
 .apps-pick { flex-wrap: wrap; margin-bottom: 12px; }
 .apps-pick button { cursor: pointer; }
 .apps-steps { display: grid; gap: 12px; margin: 16px 0; padding-left: 20px; font-size: 14px; line-height: 21px; }
