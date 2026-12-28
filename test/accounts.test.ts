@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { startPostgresServer, startTestApp, tempDir } from './harness.ts';
+import { appClient } from './mcp-client.ts';
 import { AUTH_ENV, connectChannel, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
 import { fakeChannel, fakeVideo, fakeYouTube, type FakeChannel, type FakeVideo } from './fake-youtube.ts';
 
@@ -42,7 +43,7 @@ function world() {
       return { access_token: 'open-' + channel, refresh_token: 'keep-' + channel, expires_in: 3599, scope: SCOPES };
     }
     if (url.href === 'https://oauth2.googleapis.com/revoke') return {};
-    if (url.origin === 'https://youtubeanalytics.googleapis.com') return url.searchParams.get('dimensions') !== 'insightTrafficSourceDetail' ? {} : { columnHeaders: [{ name: 'insightTrafficSourceDetail' }, { name: 'views' }, { name: 'estimatedMinutesWatched' }], rows: [[`only ${opens}`, 9, 5]] };
+    if (url.origin === 'https://youtubeanalytics.googleapis.com') return url.searchParams.get('dimensions') !== 'insightTrafficSourceDetail' ? { columnHeaders: [], rows: [] } : { columnHeaders: [{ name: 'insightTrafficSourceDetail' }, { name: 'views' }, { name: 'estimatedMinutesWatched' }], rows: [[`only ${opens}`, 9, 5]] };
     if (url.hostname === 'suggestqueries.google.com') { const q = url.searchParams.get('q')!; return [q, Array.from({ length: 10 }, (_, i) => (i ? `${q} idea ${i}` : q)), [], {}]; }
     if (url.pathname === '/youtube/v3/search') {
       const found = /tomato/.test(url.searchParams.get('q')!) ? rake : rook;
@@ -384,4 +385,28 @@ test('without sign-in there is the channel connected last here, and none before 
     await h.app.settled();
     assert.equal((await h.get('/api/me')).body.channel.title, channel.title);
   }
+});
+
+test('an app reads for the account that allowed it: its own channel, and with the rights it has on the site', async (t) => {
+  const { h, w, ada, ben } = await both(t);
+  await h.app.store.run("INSERT INTO idea_runs (id, channel_id, job_id, kind, made_at, settled) VALUES (71, $1, 0, 'daily', $2, 1), (72, $3, 0, 'daily', $2, 1)", [garden.id, NOW, chess.id]);
+  await h.app.store.run("INSERT INTO video_ideas (run_id, channel_id, title, angle, why, phrase, type, sources) VALUES (71, $1, 'Secret garden idea', '', '', '', 'long', '[]'), (72, $2, 'Secret chess idea', '', '', '', 'long', '[]')", [garden.id, chess.id]);
+  await ada.as('POST', '/api/drafts', { draft: { title: 'Secret garden draft', description: '', tags: [] }, plannedAt: null });
+  const cleo = await person(h, w, CLEO); // signed in, without a channel
+  const connect = async (cookie: string) => { const app = appClient(h, { cookie }), { access } = await app.connect(); return { names: async () => (await app.rpc(access, 'tools/list')).result.tools.map((x: { name: string }) => x.name) as string[], tool: (name: string, args?: object) => app.tool(access, name, args) }; };
+  const [owner, member, none] = [await connect(ada.cookie), await connect(ben.cookie), await connect(cleo.cookie)];
+
+  assert.match(JSON.stringify([await owner.tool('my_videos'), await owner.tool('calendar'), await owner.tool('daily_ideas')]), /Secret garden"[\s\S]*Secret garden draft[\s\S]*Secret garden idea/);
+  const own = JSON.stringify([await member.tool('my_videos'), await member.tool('my_analytics'), await member.tool('calendar'), await member.tool('competitors'), await member.tool('channel_audit')]);
+  assert.match(own, /Secret gambit/);
+  assert.match(own, new RegExp('only ' + chess.id));
+  assert.doesNotMatch(own, new RegExp('garden|' + garden.id, 'i'));
+  assert.deepEqual(await member.tool('video', { id: 'gardenhidde' }), { failed: true, data: { notAvailable: 'This is no video of the channel or of a channel it follows.' } });
+
+  // Daily Ideas are the owner's on the site: for a member there is no such tool.
+  assert.ok((await owner.names()).includes('daily_ideas'));
+  assert.ok(!(await member.names()).includes('daily_ideas'));
+  assert.equal((await member.tool('daily_ideas')).error!.code, -32602);
+
+  for (const name of ['my_videos', 'outliers', 'competitor_growth']) assert.match((await none.tool(name)).data.notAvailable, /No YouTube channel is connected/);
 });

@@ -150,6 +150,10 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
 
   const roleOf = (email: string): User['role'] => (owners.includes(email) ? 'owner' : 'member');
 
+  /** Who an app may read for, by the email its access was given with ('' without a sign-in); null: nobody who may use this server. */
+  const userOf = (email: string): User | { email: null; role: 'owner' } | null =>
+    enabled ? (allowed.has(email) ? { email, role: roleOf(email) } : null) : email === '' ? { email: null, role: 'owner' } : null;
+
   /**
    * The signed-in user for this request, or null. The allowlist is checked every time, so removing an email ends
    * access. A visit pushes the session (and the browser cookie, via `res`) to 30 days from now, at most once a day.
@@ -241,6 +245,6 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
   /** Who may sign in, for the owner's Account Settings. */
   const team = { owners, members: [...allowed].filter((email) => !owners.includes(email)) };
 
-  return { enabled, user, handle, logout, signInPage, team, mayUse };
+  return { enabled, user, userOf, handle, logout, signInPage, team, mayUse };
 }
 export type Auth = ReturnType<typeof createAuth>;

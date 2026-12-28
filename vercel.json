@@ -13,7 +13,7 @@
     "live": { "schedule": "*/15 * * * *", "function": "api/live" }
   },
   "routes": [
-    { "src": "/(api|auth|shared)/.*", "dest": "/api/index" },
+    { "src": "/((api|auth|shared|oauth)/.*|mcp|\\.well-known/oauth-.*)", "dest": "/api/index" },
     { "src": "/(index\\.html)?", "dest": "/api/index" },
     { "handle": "filesystem" }
   ]
