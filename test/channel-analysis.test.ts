@@ -98,9 +98,9 @@ test('what stands on nothing, or has a number nobody gave, is left out and count
   const from = (answer: object) => analysisFrom({ positioning: [], audience: [], formats: [], ...answer }, data);
   const line = (text: string, videos: number[], facts: number[] = []) => ({ text, videos, facts });
   assert.deepEqual(from({ positioning: [line('Two videos', [1, 2, 2]), line('Unknown ones', [77, 78, 79]), line('A fact alone', [], [2])] }), { lines: [], left: 3 });
-  assert.deepEqual(from({ audience: [line('70% are men', [1, 2, 3], [2]), line('Teachers, three times the usual views', [2, 3, 4])] }), { lines: [], left: 2 });
-  assert.deepEqual(from({ positioning: [line('Lists of 5 tools for teachers', [2, 3, 4])] }).lines.map((l) => [l.text, l.private]), [['Lists of 5 tools for teachers', false]], 'a number from my own titles is no statistic');
-  assert.deepEqual(from({ audience: [line('Mostly from one country', [], [2])] }).lines.map((l) => l.private), [true]);
+  assert.deepEqual(from({ audience: [line('70% are men', [1, 2, 3], [2]), line('Teachers, three times the usual views', [2, 3, 4]), line('5 in 10 are teachers', [2, 3, 4]), line('Only 8 long ones', [], [1])] }), { lines: [], left: 4 });
+  assert.deepEqual(from({ positioning: [line('Lists of 5 tools for teachers', [2, 3, 4]), line('Tools for countries', [2, 3, 4])] }).lines.map((l) => [l.text, l.private]), [['Lists of 5 tools for teachers', false], ['Tools for countries', true]], 'a number from my own titles is no statistic');
+  assert.deepEqual(from({ audience: [line('Mostly from one country', [], [2]), line('Men abroad', [2, 3, 4])] }).lines.map((l) => l.private), [true, true], 'also when the AI does not say that it has it from my Analytics');
   assert.deepEqual(from({ positioning: [line('Tools for teachers', [2, 3, 4], [1, 2])] }).lines.map((l) => [l.private, l.basis.facts]), [[false, ['8 long']]], 'who watches is no reason for what the channel is');
   const [few] = from({ formats: [{ text: 'Lists', type: 'long', videos: [2, 3, 4, 9] }] }).lines;
   assert.deepEqual([few.basis.count, few.basis.result, verdictOf(few.basis.result)], [3, { type: 'long', settled: 2, views: null, usual: 100 }, 'unknown'], 'a Short is no long video');
@@ -153,10 +153,10 @@ test('I can change, add and take away every line; running it again keeps all of 
 
   h.clock.advance(DAY);
   assert.equal((await ask()).status, 202);
-  const { data } = await answer((n, d) => ({ ...good(n, d), positioning: [{ text: 'Claude for teachers and nothing else', videos: [1, 2, 3], facts: [] }, { text: 'New line about agents at work', videos: [1, 2, 3], facts: [] }] }));
-  assert.deepEqual([data.owner, data.removed], [[{ section: 'positioning', text: MINE }, { section: 'audience', text: 'Teachers in small schools' }], [TESTS]]);
+  const { data } = await answer((n, d) => ({ ...good(n, d), positioning: [{ text: 'Claude for teachers and nothing else', videos: [1, 2, 3], facts: [] }, { text: 'New line about agents at work', videos: [1, 2, 3], facts: [] }, { text: ABOUT, videos: [1, 2, 3], facts: [] }] }));
+  assert.deepEqual([data.owner, data.removed], [[{ section: 'positioning', text: MINE }, { section: 'audience', text: 'Teachers in small schools' }], [ABOUT, TESTS]]);
   const now = await read();
-  assert.deepEqual(texts(now), [MINE, 'New line about agents at work', 'Teachers in small schools', 'Made for people who never wrote code.', TUTORIALS], 'mine first; no repeat of mine, none I took away');
+  assert.deepEqual(texts(now), [MINE, 'New line about agents at work', 'Teachers in small schools', 'Made for people who never wrote code.', TUTORIALS], 'mine first; no repeat of mine, none I took away, and not what I corrected');
   assert.deepEqual((await change(tests.id, { removed: false })).body.removed, []);
   assert.ok(texts(await read()).includes(TESTS));
 });
@@ -202,7 +202,7 @@ test('Daily Ideas and the coach get my version', async (t) => {
 
   await h.send('POST', `${LINES}/${tests.id}`, { removed: true });
   const said = await asked('/api/ai/chats', { text: 'What is my channel about?' }, 'question');
-  assert.deepEqual(said.data.about, { positioning: ['Claude for teachers.'], audience: ['Made for people who never wrote code.'], formats: [{ what: TUTORIALS, result: 'about as usual' }] }, 'without what only the connection gives: for that there is a lookup');
+  assert.deepEqual(said.data.about, { positioning: ['Claude for teachers.'], audience: [], formats: [{ what: TUTORIALS, result: 'about as usual' }] }, 'without what only the connection gives: for that there is a lookup');
   assert.match(said.system, /"about" is/);
   assert.equal((await questions('coach'))[0].private, 0);
 });
@@ -255,12 +255,25 @@ test('what rests on my Analytics goes with the connection; my own words stay', a
   await h.send('POST', `${LINES}/${line.id}`, { text: 'Filipinos who learn AI', was: line.text });
   await h.app.store.run("UPDATE accounts SET status = 'revoked'");
   const ended = await read();
-  assert.deepEqual([ended.hidden, ended.lines.filter((l) => l.section === 'audience').map((l) => [l.text, l.basis?.facts.length ?? null])], [1, [['Made for people who never wrote code.', 0], ['Filipinos who learn AI', null]]]);
+  assert.deepEqual([ended.hidden, ended.lines.filter((l) => l.section === 'audience').map((l) => [l.text, l.basis?.facts.length ?? null])], [2, [['Filipinos who learn AI', null]]]);
   await h.app.store.run("UPDATE accounts SET status = 'ok'");
   assert.equal((await h.send('DELETE', '/api/analytics/connection')).status, 204);
   const gone = await read();
-  assert.deepEqual([gone.hidden, gone.lines.length, (await questions()).length], [0, 5, 0]);
+  assert.deepEqual([gone.hidden, gone.lines.length, (await questions()).length], [0, 4, 0]);
   assert.doesNotMatch(JSON.stringify(await h.app.store.all('SELECT * FROM channel_lines')), /Philippines|searches/);
+});
+
+test('a run without the Google connection leaves the lines that rest on my Analytics', async (t) => {
+  const { h, read, ask, answer } = await app(t, { connected: true });
+  await ask();
+  await answer(good);
+  await h.app.store.run("UPDATE accounts SET status = 'revoked'");
+  await ask();
+  await answer((n, d) => ({ ...good(n, d), audience: [] }));
+  assert.equal((await read()).hidden, 2);
+  await h.app.store.run("UPDATE accounts SET status = 'ok'");
+  const now = await read();
+  assert.deepEqual([now.hidden, texts(now).filter((x) => x === ABOUT).length, texts(now).includes('Most viewers live in the Philippines.')], [0, 1, true]);
 });
 
 test('after 30 days the lines stay without their numbers', async (t) => {
@@ -268,10 +281,11 @@ test('after 30 days the lines stay without their numbers', async (t) => {
   t.after(pg.close);
   const { h, read, ask, answer } = await app(t, { env: { DATABASE_URL: pg.url } });
   await ask();
+  h.clock.advance(20 * DAY); // the laptop was off
   await answer(good); // nobody opens the page: the daily job keeps it
-  h.clock.advance(DAY);
   assert.equal((await h.app.jobs.run('daily')).status, 'ok');
-  h.clock.advance(31 * DAY);
+  assert.ok((await read()).lines.every((l) => l.basis));
+  h.clock.advance(11 * DAY); // 31 days after the numbers were read
   await h.app.jobs.run('daily');
   const { lines } = await read();
   assert.deepEqual([lines.length, lines.every((l) => l.basis === null)], [4, true]);

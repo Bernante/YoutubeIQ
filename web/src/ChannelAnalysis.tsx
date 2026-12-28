@@ -36,6 +36,8 @@ function Page() {
     return api<Analysis>('GET', ANALYSIS).then((a) => { if (read === reads.current) { setData(a); setLost(null); } }, (e: Error) => { if (read === reads.current) setLost(e.message); });
   };
   useEffect(() => { void load(); }, []);
+  // A new answer took the place of the line I am changing: what I typed becomes a line of its own.
+  useEffect(() => { setDraft((d) => (d && d.id !== null && data && !data.lines.some((l) => l.id === d.id) ? { ...d, id: null, was: '' } : d)); }, [data]);
 
   /** Sends a change; the answer is the whole page again. True: it worked. */
   async function send(path: string, body: object): Promise<boolean> {
@@ -83,13 +85,13 @@ function Page() {
         <h2>{first ? 'Let the AI read your channel, then correct it' : 'What youtubeIQ thinks of your channel'}</h2>
         <p>Correct every line that is wrong. <a href="#/ideas">Daily Ideas</a> and the <a href="#/chat">AI Coach</a> work with your version.</p>
         {job && <AiJobStatus job={job} onEnd={(ended) => { if (ended.state === 'done') void load(); else setData((d) => d && { ...d, job: ended }); }} />}
-        {open && <p className="hint">{madeFrom ? 'Your lines stay as they are until then.' : 'The lines appear here once the AI has answered. You can leave this page; the question is kept.'}</p>}
+        {open && <p className="hint">{madeFrom ? 'The new lines appear here once the AI has answered. What you changed or wrote stays.' : 'The lines appear here once the AI has answered. You can leave this page; the question is kept.'}</p>}
         {madeFrom && <p className="hint">Made from your {madeFrom.videos} newest public videos, {ago(madeFrom.at)}.{data.left > 0 && ` ${data.left} ${data.left === 1 ? 'line was' : 'lines were'} left out: too few videos behind it, or a number nobody gave.`}</p>}
         {madeFrom && data.found === 0 && <p className="notice">The AI found nothing new that enough of your videos show, so nothing was changed.</p>}
         {notes.map((note) => <p key={note} className="notice">{note}</p>)}
         {data.hidden > 0 && <p className="notice">{data.hidden === 1 ? 'One line rests' : `${data.hidden} lines rest`} on your YouTube Analytics. Connect your channel in <a href="#/channel-settings">Channel Settings</a> to see {data.hidden === 1 ? 'it' : 'them'}.</p>}
         {!open && <button className="btn btn--primary" disabled={locked} onClick={run}><Sparkles size={16} aria-hidden /> {madeFrom || job ? 'Run it again' : 'Analyse my channel'}</button>}
-        <p className="hint">Reads your {NEWEST} newest public videos (about 3 YouTube units, no search) and is written by the AI, normally Claude on your laptop.{madeFrom && ' Running it again replaces only the lines of the AI: those you changed or wrote stay, and those you removed do not come back.'}</p>
+        <p className="hint">Reads your {NEWEST} newest public videos (about 3 YouTube units, no search) and is written by the AI, normally Claude on your laptop.{madeFrom && ' Running it again replaces only the lines of the AI: those you changed or wrote stay, and the AI is told to leave out what you removed.'}</p>
         <details className="ideas-rule">
           <summary>How this is counted</summary>
           {COUNTING.map((text) => <p key={text} className="hint">{text}</p>)}

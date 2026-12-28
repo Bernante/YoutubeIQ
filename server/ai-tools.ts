@@ -692,17 +692,17 @@ Each draft is 1 to 3 short sentences, in the language the comment is written in:
         .map((v) => ({ kind: 'my-video' as const, id: v.id, title: v.title, type: v.type, timesUsualViews: scores.get(v.id) ?? null })),
       ...keywords.map((text) => ({ kind: 'keyword' as const, text })), ...forYou.topics.map((text) => ({ kind: 'topic' as const, text })),
     ];
-    const count = kind === 'daily' ? Math.min(DAILY_IDEAS, good) : ASKED_IDEAS, { about: channel, private: isPrivate } = await deps.analysis.about();
+    const count = kind === 'daily' ? Math.min(DAILY_IDEAS, good) : ASKED_IDEAS, described = await deps.analysis.about();
     const job = await ai.add('ideas', {
-      instructions: ideaRules({ count, from: kind, about: channel !== null }),
+      instructions: ideaRules({ count, from: kind, about: described.about !== null }),
       data: {
-        count, type, ...(channel ? { about: channel } : {}), makes: { long: videos.filter((v) => v.type === 'long').length, short: videos.filter((v) => v.type === 'short').length },
+        count, type, ...(described.about ? { about: described.about } : {}), makes: { long: videos.filter((v) => v.type === 'long').length, short: videos.filter((v) => v.type === 'short').length },
         sources: sources.map((s, i) => ({ n: i + 1, ...s })), myVideos: videos.slice(0, MADE_TITLES).map((v) => v.title), ...await deps.ideas.known(),
       } satisfies IdeasData & { makes: object },
       schema: object({ ideas: list(object({
         title: line(IDEA_LENGTH), angle: line(300), why: line(200), phrase: line(60), type: { type: 'string', enum: ['long', 'short'] }, sources: list({ type: 'integer', minimum: 1 }, 0, 6), // one without any is left out, not the whole answer
       }), 0, count + SPARE_IDEAS) }),
-      ...(isPrivate ? { private: true as const } : {}),
+      ...(described.private ? { private: true as const } : {}),
     }, askedBy, (id) => deps.ideas.keep(id, kind, about, type ?? null));
     return { ...job, notice };
   }

@@ -19,6 +19,7 @@ CREATE TABLE channel_lines (
   channel_id TEXT NOT NULL,
   section    TEXT NOT NULL,              -- positioning | audience | formats
   text       TEXT NOT NULL,
+  ai_text    TEXT,                       -- the AI's words that I changed: no later run says them again
   basis      TEXT,                       -- JSON: what the AI's words rest on; NULL after 30 days, and for a line I wrote
   private    INTEGER NOT NULL DEFAULT 0, -- 1: rests on what only the Google connection gives
   mine       INTEGER NOT NULL DEFAULT 0, -- 1: my own words: no later run changes them

@@ -2,7 +2,8 @@
 import type { VideoType } from './ai-tools.ts';
 import { numbersIn } from './coach-rules.ts';
 import { OVER, UNDER } from './feed-rules.ts';
-import { madeUpFigure, middle as median } from './idea-rules.ts';
+import { madeUpFigure, mainWords, middle as median } from './idea-rules.ts';
+import { words } from './title-score.ts';
 
 /** YouTube's names of traffic sources, in words. */
 export const TRAFFIC: Record<string, string> = {
@@ -25,7 +26,7 @@ export const ANALYTICS_DAYS = 90, MIN_ANALYTICS_VIEWS = 100;
 export type AnalysedVideo = { n: number; id: string; title: string; type: VideoType; length: string; views: number; daysOld: number; timesUsual: number | null; tags: string[]; description: string };
 /** `private`: from YouTube Analytics, which only my connection gives. */
 export type Fact = { n: number; text: string; private: boolean };
-export type AnalysisData = { channel: string; videos: AnalysedVideo[]; /** The usual views of each kind. */ usual: Record<VideoType, number | null>; facts: Fact[]; /** My own lines, and those I took away. */ owner: { section: Section; text: string }[]; removed: string[] };
+export type AnalysisData = { channel: string; videos: AnalysedVideo[]; /** The usual views of each kind. */ usual: Record<VideoType, number | null>; facts: Fact[]; /** My own lines, and the AI's that I took away or changed. */ owner: { section: Section; text: string }[]; removed: string[] };
 type Said = { text: string; videos: number[]; facts: number[] };
 export type AnalysisAnswer = { positioning: Said[]; audience: Said[]; formats: { text: string; type: VideoType; videos: number[] }[] };
 
@@ -86,17 +87,24 @@ export const COUNTING = [
 
 /** The AI's lines that stand on something we gave it, the best kind of video first. `left`: how many didn't. */
 export function analysisFrom(answer: AnalysisAnswer, data: AnalysisData): { lines: LineDraft[]; left: number } {
-  const titles = data.videos.map((v) => v.title), mine = numbersIn(titles), none = numbersIn([]), figure = madeUpFigure('');
-  /** Its numbers are from my own titles ("5 tools") and count no views, times or percent: those belong into what we counted. */
-  const known = (text: string) => mine(text) && !figure(text) && none(text.replace(/\d/g, ''));
+  const titles = data.videos.map((v) => words(v.title)), none = numbersIn([]), figure = madeUpFigure('');
+  /** Each number stands in one of my titles next to the same word ("5 tools"), and counts no views, times or percent: those belong into what we counted. */
+  function known(text: string): boolean {
+    const all = words(text).trim().split(' '), stands = (pair: string[]) => pair.length === 2 && titles.some((t) => t.includes(` ${pair.join(' ')} `));
+    return !figure(text) && none(text.replace(/\d/g, '')) && all.every((w, i) => !/^\d[\d.]*[kmb]?$/.test(w) || stands(all.slice(i, i + 2)) || (i > 0 && stands(all.slice(i - 1, i + 1))));
+  }
+  const lent = data.facts.filter((f) => f.private), open = mainWords(data.videos.flatMap((v) => [v.title, v.description, ...v.tags]).join(' '));
+  const theirs = [...mainWords(lent.map((f) => f.text).join(' '))].filter((w) => !open.has(w));
+  /** The AI saw my Analytics, and need not say where it has something from: all it says of viewers counts as private, and elsewhere a line with a word only they have. */
+  const isPrivate = (section: Section, text: string) => lent.length > 0 && (section === 'audience' || theirs.some((w) => mainWords(text).has(w)));
   const pick = <T extends { n: number }>(all: T[], named: number[]) => all.filter((x) => named.includes(x.n));
   const draft = (section: Section, said: { text: string }, videos: AnalysedVideo[], facts: Fact[], result: Result | null): LineDraft => ({
-    section, text: said.text.replace(/\s+/g, ' ').trim(), private: facts.some((f) => f.private),
+    section, text: said.text.replace(/\s+/g, ' ').trim(), private: isPrivate(section, said.text),
     basis: { videos: videos.slice(0, MIN_NAMED).map(({ id, title }) => ({ id, title })), count: videos.length, of: data.videos.length, facts: facts.map((f) => f.text), result },
   });
   const carried = (section: Section, said: Said) => {
-    // Who watches says nothing about what the channel is; and with such a fact the line would go with the Google connection.
-    const videos = pick(data.videos, said.videos), facts = pick(section === 'audience' ? data.facts : data.facts.filter((f) => !f.private), said.facts);
+    // Only Analytics know who watches, and they say nothing about what the channel is.
+    const videos = pick(data.videos, said.videos), facts = pick(data.facts.filter((f) => f.private === (section === 'audience')), said.facts);
     return videos.length >= MIN_NAMED || (section === 'audience' && facts.length) ? [draft(section, said, videos, facts, null)] : [];
   };
   const formats = answer.formats.flatMap((said) => {
@@ -115,6 +123,6 @@ export const ANALYSIS_RULES = [
   `"audience": up to 4 lines on who the videos are made for and what these people want or know already, from how the videos speak, naming only the videos that show it; and in lines of their own who really watches, naming only the "facts" about viewers they come from. Without such facts say nothing about who really watches.`,
   `"formats": 2 to 6 kinds of videos the channel makes again and again: how a video is built or told, such as a test, a list, a step by step guide or a news update, never only its topic. For each give the "type" and all videos of that kind and type, at least ${MIN_NAMED}, and put each video in one kind only. Don't say which does best: our code counts that from the videos you name.`,
   'A line is one or two short, plain sentences. Write no numbers, percentages or times in it, and none in words: they are shown next to your line. Say only what the videos you name or the facts show. When something is unclear or only a few videos show it, leave it out: fewer lines are better than a guess. Never name age, gender, country or income unless a fact says it.',
-  '"owner" are lines the owner wrote or corrected. They are true: build on them, never repeat or contradict them. "removed" are lines the owner took away: never say them again in other words.',
+  '"owner" are lines the owner wrote or corrected. They are true: build on them, never repeat or contradict them. "removed" are lines the owner took away or changed because they were wrong: never say them again, also not in other words.',
   'Write in the language of the titles. No emoji, no praise.',
 ].join('\n');

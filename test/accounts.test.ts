@@ -375,6 +375,19 @@ test('a member manages the own channel like the owner; who may sign in and the A
   for (const [method, path] of [['GET', '/api/team'], ['POST', '/api/ai/topics'], ['GET', '/api/ai/worker'], ['GET', '/api/ai/title-runs'], ['GET', '/api/ai/scripts'], ['DELETE', '/api/ai/scripts/1'], ['DELETE', '/api/ai/styles/1'], ['GET', '/api/ai/comment-scans'], ['POST', '/api/ai/comment-scans'], ['POST', '/api/ai/comment-labels'], ['GET', '/api/ai/comment-replies']]) assert.equal((await ben.as(method, path)).status, 403, path);
 });
 
+test('the channel analysis belongs to the channel, and to the owner only', async (t) => {
+  const { w, ada, ben } = await both(t), of = async () => (await ada.get('/api/ai/analysis')).lines.map((l: { text: string }) => l.text);
+  assert.equal((await ada.as('POST', '/api/ai/analysis/lines', { section: 'positioning', text: 'Tomatoes on small balconies' })).status, 201);
+  const [line] = (await ada.get('/api/ai/analysis')).lines;
+  for (const [method, path] of [['GET', ''], ['POST', ''], ['POST', '/lines'], ['POST', '/lines/' + line.id]] as const) assert.equal((await ben.as(method, '/api/ai/analysis' + path, { removed: true })).status, 403, path);
+  w.picks[ADA] = chess;
+  await ada.connect();
+  assert.deepEqual([await of(), (await ada.as('POST', '/api/ai/analysis/lines/' + line.id, { removed: true })).status], [[], 404]);
+  w.picks[ADA] = garden;
+  await ada.connect();
+  assert.deepEqual(await of(), ['Tomatoes on small balconies']);
+});
+
 test('without sign-in there is the channel connected last here, and none before that', async (t) => {
   const w = world();
   const { h } = await start(t, w, { env: { ...ENV, PUBLIC_URL: undefined, OWNER_EMAIL: undefined, YOUTUBE_OAUTH_CLIENT_ID: 'desk', YOUTUBE_OAUTH_CLIENT_SECRET: 'secret' } });

@@ -18,7 +18,6 @@ const DAY = 86_400_000;
 const TAGS = 8, DESCRIPTION = 150; // of each video, for the AI
 const TOP = 3, TERMS = 5; // countries and sources, and searches, of a fact
 const MAX_REMOVED = 30; // lines I took away that the AI gets
-const LINE = 'SELECT id, section, text, basis, private, mine, removed';
 
 /** `basis`: null for a line I wrote, and once its numbers are 30 days old. */
 export type AnalysisLine = { id: number; section: Section; text: string; mine: boolean; basis: Basis | null };
@@ -29,7 +28,7 @@ export type Analysis = {
   /** What the newest answer was made from; null: there is none yet. */ madeFrom: { videos: number; at: string } | null;
   /** What it had too little data for. */ notes: string[]; /** How many lines it gave, and how many were left out. */ found: number; left: number;
 };
-type Row = { id: number; section: Section; text: string; basis: string | null; private: number; mine: number; removed: number; hidden: boolean };
+type Row = { id: number; section: Section; text: string; ai_text: string | null; basis: string | null; private: number; mine: number; removed: number; hidden: boolean };
 type Run = { id: number; job_id: number; videos: number; notes: string; settled: number; found: number | null; left_out: number | null; made_at: string };
 
 /** What my channel is about, who watches it and which videos do best: read by the AI, counted by our code, corrected by me. */
@@ -38,24 +37,30 @@ export function createChannelAnalysis(deps: { store: Store; ai: AiJobs; channels
   const iso = () => deps.now().toISOString();
 
   /** All lines of my channel, also those I took away; `hidden`: they rest on my Analytics, and this account has no connection now. */
-  const rows = () => store.all<Row>(`${LINE}, (private = 1 AND NOT ${connectedSql('$2', '$1')}) AS hidden FROM channel_lines WHERE channel_id = $1 ORDER BY id`, [myId(), me().key]);
+  async function rows(): Promise<Row[]> {
+    const all = await store.all<Row>(`SELECT *, (private = 1 AND NOT ${connectedSql('$2', '$1')}) AS hidden FROM channel_lines WHERE channel_id = $1 ORDER BY id`, [myId(), me().key]);
+    // A connection this server can't use counts as none: the questions of the other tools go by it.
+    const works = !all.some((r) => r.private && !r.hidden) || (await deps.analytics.connection()).connected;
+    return works ? all : all.map((r) => ({ ...r, hidden: r.private === 1 }));
+  }
   const newest = () => store.get<Run>('SELECT * FROM channel_analyses WHERE channel_id = $1 ORDER BY id DESC LIMIT 1', [myId()]);
   const jobOf = async (run: Run | undefined) => (run && !run.settled ? ai.look(run.job_id) : null);
 
   /** Takes over what the AI has answered, for every channel. Its lines replace its old ones; mine, and those I took away, stay as they are. */
   async function settle() {
-    const answered = await store.all<{ id: number; channel_id: string; input: string; answer: string }>(
-      "SELECT r.id, r.channel_id, j.input, j.answer FROM channel_analyses r JOIN ai_jobs j ON j.id = r.job_id WHERE r.settled = 0 AND j.state = 'done' ORDER BY r.id");
-    for (const { id, channel_id: channel, input, answer } of answered) {
+    const answered = await store.all<{ id: number; channel_id: string; made_at: string; private: number; input: string; answer: string }>(
+      "SELECT r.id, r.channel_id, r.made_at, r.private, j.input, j.answer FROM channel_analyses r JOIN ai_jobs j ON j.id = r.job_id WHERE r.settled = 0 AND j.state = 'done' ORDER BY r.id");
+    for (const { id, channel_id: channel, made_at: counted, private: lent, input, answer } of answered) {
       const { lines, left } = analysisFrom(JSON.parse(answer) as AnalysisAnswer, (JSON.parse(input) as Question).data as AnalysisData);
       await store.transaction(async (tx) => {
         if (!await tx.run('UPDATE channel_analyses SET settled = 1 WHERE id = $1 AND settled = 0', [id])) return; // another request was faster
-        const kept = await tx.all<{ text: string }>('SELECT text FROM channel_lines WHERE channel_id = $1 AND (mine = 1 OR removed = 1)', [channel]);
-        const fresh = lines.filter((l) => !kept.some((k) => sameIdea(k.text, l.text)));
+        // A run without my Analytics has nothing to put in the place of the lines that rest on them, so they stay too.
+        const kept = await tx.all<{ text: string; ai_text: string | null }>('SELECT text, ai_text FROM channel_lines WHERE channel_id = $1 AND (mine = 1 OR removed = 1 OR private > $2)', [channel, lent]);
+        const fresh = lines.filter((l) => !kept.some((k) => sameIdea(k.text, l.text) || (k.ai_text !== null && sameIdea(k.ai_text, l.text))));
         await tx.run('UPDATE channel_analyses SET found = $1, left_out = $2 WHERE id = $3', [fresh.length, left, id]);
         if (!fresh.length) return; // an answer without anything takes nothing away
-        await tx.run('DELETE FROM channel_lines WHERE channel_id = $1 AND mine = 0 AND removed = 0', [channel]);
-        for (const l of fresh) await tx.run('INSERT INTO channel_lines (channel_id, section, text, basis, private, made_at) VALUES ($1, $2, $3, $4, $5, $6)', [channel, l.section, l.text, JSON.stringify(l.basis), l.private ? 1 : 0, iso()]);
+        await tx.run('DELETE FROM channel_lines WHERE channel_id = $1 AND mine = 0 AND removed = 0 AND private <= $2', [channel, lent]);
+        for (const l of fresh) await tx.run('INSERT INTO channel_lines (channel_id, section, text, basis, private, made_at) VALUES ($1, $2, $3, $4, $5, $6)', [channel, l.section, l.text, JSON.stringify(l.basis), l.private ? 1 : 0, counted]); // the 30 days of its numbers began when they were read
       });
     }
   }
@@ -131,10 +136,10 @@ export function createChannelAnalysis(deps: { store: Store; ai: AiJobs; channels
     }));
     const title = (await deps.channels.mine()).title;
     // Looked at last: nothing only the connection gave is stored when it was removed meanwhile.
-    const connected = watched !== null && (await deps.analytics.connection()).connected, own = (await rows()).filter((r) => !r.hidden && (connected || r.private === 0 || r.mine === 1));
+    const connected = watched !== null && (await deps.analytics.connection()).connected, own = await rows(), seen = own.filter((r) => !r.private || (connected && !r.hidden));
     const facts = [...factsOf(counted).map((text) => ({ text, private: false })), ...(connected ? watched.facts : []).map((text) => ({ text, private: true }))].map((f, i) => ({ n: i + 1, ...f }));
-    const data: AnalysisData = { channel: title, videos, usual, facts, owner: own.filter((r) => r.mine && !r.removed).map(({ section, text }) => ({ section, text })), removed: own.filter((r) => r.removed).slice(-MAX_REMOVED).map((r) => r.text) };
-    const isPrivate = facts.some((f) => f.private) || own.some((r) => r.removed && r.private && !r.mine);
+    const data: AnalysisData = { channel: title, videos, usual, facts, owner: own.filter((r) => r.mine && !r.removed).map(({ section, text }) => ({ section, text })), removed: seen.flatMap((r) => (r.mine && r.ai_text ? r.ai_text : r.removed ? r.text : [])).slice(-MAX_REMOVED) };
+    const isPrivate = facts.some((f) => f.private) || seen.some((r) => r.private && (r.removed || r.mine));
     const notes = connected ? watched.notes : ['Your channel is not connected to Google, so nothing here says who really watches: connect it in Channel Settings and run the analysis again.'];
     const named = list({ type: 'integer' }, 0, NEWEST), said = list(object({ text: line(MAX_LINE), videos: named, facts: named }), 0, 4);
     await ai.add('channel-analysis', {
@@ -176,7 +181,7 @@ export function createChannelAnalysis(deps: { store: Store; ai: AiJobs; channels
     const text = words(body);
     if (typeof body.was !== 'string') throw new InputError('Send "was": the text the page has.');
     if (!row) return null;
-    if (text !== row.text && !await store.run('UPDATE channel_lines SET text = $1, mine = 1 WHERE id = $2 AND channel_id = $3 AND text = $4', [text, id, myId(), body.was])) throw new InputError('This line was changed in another window. Copy your text, then load the page again.');
+    if (text !== row.text && !await store.run('UPDATE channel_lines SET text = $1, ai_text = CASE WHEN mine = 0 THEN text ELSE ai_text END, mine = 1 WHERE id = $2 AND channel_id = $3 AND text = $4', [text, id, myId(), body.was])) throw new InputError('This line was changed in another window. Copy your text, then load the page again.');
     return read();
   }
 
@@ -209,8 +214,9 @@ export function createChannelAnalysis(deps: { store: Store; ai: AiJobs; channels
   /** What only a channel's connection gave goes with it (`settle` first); my own words stay. */
   async function forgetPrivate(tx: Queries, channelId: string) {
     await tx.run('DELETE FROM channel_lines WHERE channel_id = $1 AND private = 1 AND mine = 0', [channelId]);
-    await tx.run('UPDATE channel_lines SET basis = NULL, private = 0 WHERE channel_id = $1 AND private = 1', [channelId]);
+    await tx.run('UPDATE channel_lines SET basis = NULL, ai_text = NULL, private = 0 WHERE channel_id = $1 AND private = 1', [channelId]);
     await tx.run('DELETE FROM channel_analyses WHERE channel_id = $1 AND private = 1 AND settled = 0', [channelId]);
+    await tx.run("UPDATE channel_analyses SET notes = '[]' WHERE channel_id = $1", [channelId]);
   }
 
   return { read, start, first, add, change, about, forCoach, settle, forgetPrivate };
