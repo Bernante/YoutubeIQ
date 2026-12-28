@@ -6,7 +6,7 @@ import { normalize } from './keyword-list.ts';
 import { mineKey, readMine, writeMine } from './settings.ts';
 import type { Store } from './store.ts';
 
-const MAX_COMPARED = 50;
+export const MAX_COMPARED = 50;
 const SUGGESTED = 10;
 /** Name in the settings table: the channel IDs I don't want suggested. */
 const DISMISSED = 'suggestions_dismissed';

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { appClient } from './mcp-client.ts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startTestApp, tempDir, type FetchCall, SHOWN } from './harness.ts';
@@ -134,6 +135,8 @@ test('forgot password: a reset link for an existing account sets a new password 
   const h = await startTestApp({ env: EMAIL_ENV, fixtures: fakeResend });
   t.after(h.close);
   const oldCookie = await confirmedAccount(h);
+  const app = appClient(h, { cookie: oldCookie }), { access } = await app.connect();
+  assert.equal((await app.rpc(access, 'ping')).status, 200);
   const sent = emails(h.calls).length;
 
   const unknown = await post(h, '/auth/forgot-password', { email: 'second@gmail.com' });
@@ -153,6 +156,7 @@ test('forgot password: a reset link for an existing account sets a new password 
   assert.equal(reset.status, 200);
   assert.ok(sessionCookie(reset));
   assert.equal((await h.raw('/api/channels', { headers: { cookie: oldCookie } })).status, 401, 'old sessions end');
+  assert.equal((await app.rpc(access, 'ping')).status, 401, 'and what apps could read');
   assert.equal((await post(h, '/auth/password-login', { email: 'member@gmail.com', password: 'correct horse' })).status, 401);
   assert.equal((await post(h, '/auth/password-login', { email: 'member@gmail.com', password: 'brand new pass' })).status, 200);
   assert.equal((await post(h, '/auth/reset-password', { token, password: 'third pass!' })).status, 400, 'a reset link works once');

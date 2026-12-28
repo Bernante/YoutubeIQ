@@ -1,6 +1,6 @@
 import type http from 'node:http';
 import { ACCESS_SECONDS, InvalidGrantError, makeClient, mayGoTo, readClient, receiver, SCOPE, type AppAccess, type Client, type Tokens } from './app-access.ts';
-import { cookie, readCookies, type User } from './auth.ts';
+import { cookie, readCookies, type Someone } from './auth.ts';
 import { sendPage } from './shared-page.ts';
 import { escapeHtml } from './sign-in-tools.ts';
 
@@ -14,8 +14,6 @@ const WAITING = 'yiq_app'; // what to go on with once the person has signed in
 const WAITING_SECONDS = 600, MAX_WAITING = 3_500; // a browser keeps cookies up to 4 KB
 /** Kept from the app's request until the person said yes. */
 const FIELDS = ['response_type', 'client_id', 'redirect_uri', 'state', 'scope', 'code_challenge', 'code_challenge_method', 'resource'];
-
-type Someone = User | { email: null; role: 'owner' };
 
 export function json(res: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
@@ -94,7 +92,7 @@ export function createAppSignIn(deps: { publicUrl: string; access: AppAccess; wh
 <div><dt>It can't</dt><dd>Change, post or delete anything.</dd></div>
 <div><dt>The answer goes to</dt><dd>${escapeHtml(new URL(request.to).host)}${web ? '' : ', a program on this computer'}</dd></div>
 <div><dt>How long</dt><dd>Until you remove it in youtubeIQ (Claude &amp; ChatGPT), or 30 days after it was last used.</dd></div></dl>
-${web ? '' : `<p class="warn">Only allow this if you started it yourself just now, in a program on this computer. It calls itself “${escapeHtml(name)}”, and youtubeIQ can't check that.</p>`}
+<p class="warn">Only allow this if you started it yourself just now${web ? ` in ${name}. If somebody sent you a link to this page, click Cancel.` : `, in a program on this computer. It calls itself “${escapeHtml(name)}”, and youtubeIQ can't check that.`}</p>
 <form method="post" action="/oauth/authorize">${[...keep(params), ['account', user.email ?? '']].map(([key, value]) => `<input type="hidden" name="${key}" value="${escapeHtml(value)}">`).join('')}
 <button name="answer" value="yes">Allow</button><button name="answer" value="no">Cancel</button></form>`, { css: CSS, form: '*', referrer: 'same-origin' }); // form '*': browsers apply it to the way back to the app too
   }

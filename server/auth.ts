@@ -8,6 +8,8 @@ import { hashToken, randomToken } from './sign-in-tools.ts';
 import { sendForgotPassword, sendPage, sendResetPassword, sendSignIn } from './sign-in-page.ts';
 
 export type User = { email: string; role: 'owner' | 'member' };
+/** Whoever a request is for; without a sign-in (the laptop, a preview) there is one person, the owner. */
+export type Someone = User | { email: null; role: 'owner' };
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
@@ -151,7 +153,7 @@ export function createAuth(deps: { store: Store; env: Record<string, string | un
   const roleOf = (email: string): User['role'] => (owners.includes(email) ? 'owner' : 'member');
 
   /** Who an app may read for, by the email its access was given with ('' without a sign-in); null: nobody who may use this server. */
-  const userOf = (email: string): User | { email: null; role: 'owner' } | null =>
+  const userOf = (email: string): Someone | null =>
     enabled ? (allowed.has(email) ? { email, role: roleOf(email) } : null) : email === '' ? { email: null, role: 'owner' } : null;
 
   /**

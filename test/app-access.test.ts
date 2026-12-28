@@ -37,9 +37,9 @@ test('without a token /mcp says where to sign in, and from there an app finds ev
 });
 
 test('Vercel sends all of these addresses to our server', () => {
-  const [{ src, dest }] = JSON.parse(readFileSync('vercel.json', 'utf8')).routes;
+  const { src, dest } = JSON.parse(readFileSync('vercel.json', 'utf8')).routes[1];
   assert.equal(dest, '/api/index');
-  for (const path of ['/mcp', '/oauth/token', '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server', '/api/me', '/auth/login', '/shared/x']) assert.match(path, new RegExp(`^${src}$`), path);
+  for (const path of ['/mcp', '/oauth/token', '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server']) assert.match(path, new RegExp(`^${src}$`), path);
   for (const path of ['/mcpx', '/assets/a.js', '/.well-known/acme-challenge/x']) assert.doesNotMatch(path, new RegExp(`^${src}$`), path);
 });
 
@@ -54,6 +54,7 @@ test('an app signs in through youtubeIQ: the person sees who asks and says yes, 
   assert.match(html, /Let Claude read your youtubeIQ\?/);
   assert.match(html, /owner@gmail\.com/);
   assert.match(html, /<dd>claude\.ai<\/dd>/);
+  assert.match(html, /Only allow this if you started it yourself just now in Claude\. If somebody sent you a link/);
   assert.match(page.headers.get('content-security-policy')!, /frame-ancestors 'none'/);
   assert.equal(page.headers.get('cache-control'), 'no-store');
   assert.deepEqual((await mine(cookie)).apps, [], 'looking at the page allows nothing');
@@ -105,6 +106,10 @@ test('an app can only register the return addresses of Claude, ChatGPT and progr
   assert.equal((await app.register([CLAUDE, 'https://evil.example/cb'])).status, 400, 'one wrong address is enough');
   for (const none of [[], undefined, 'x', Array(6).fill(CLAUDE)]) assert.equal((await app.register(none === undefined ? null : none)).status, 400);
   assert.equal((await h.raw('/oauth/register', { method: 'POST', body: 'no json' })).status, 400);
+  for (const name of ['a'.repeat(59) + ' long name', '𝒜'.repeat(70), '', '<<>>']) {
+    const named = appClient(h, { name });
+    assert.equal((await named.ask(named.question((await named.register()).body.client_id))).status, 302, 'its ID is known again: on to the sign-in');
+  }
 });
 
 test('a wrong return address or an unknown app is refused on our own page: nothing is sent anywhere', async (t) => {

@@ -10,7 +10,7 @@ import { createAnalytics } from './analytics.ts';
 import { createAppAccess } from './app-access.ts';
 import { createAppSignIn } from './app-sign-in.ts';
 import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
-import { createAuth, type User } from './auth.ts';
+import { createAuth, type Someone } from './auth.ts';
 import { createBlueprints } from './blueprints.ts';
 import { createBreakout } from './breakout.ts';
 import { createChannelAudit } from './channel-audit.ts';
@@ -302,7 +302,7 @@ export function createApp(deps: AppDeps) {
   async function who(req: http.IncomingMessage, res: http.ServerResponse) {
     return auth.enabled ? auth.user(req, res) : { email: null, role: 'owner' as const };
   }
-  const accountOf = (user: User | { email: null; role: 'owner' }) => (user.email === null ? accounts.here() : accounts.of(user.email, user.role === 'owner'));
+  const accountOf = (user: Someone) => (user.email === null ? accounts.here() : accounts.of(user.email, user.role === 'owner'));
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req, allowedHosts);
@@ -319,7 +319,7 @@ export function createApp(deps: AppDeps) {
   }
 
   /** One request to the API, for the account in `me()`: all it reads and changes is of that account's channel, or shared. */
-  async function route(req: http.IncomingMessage, res: http.ServerResponse, url: URL, user: User | { email: null; role: 'owner' }) {
+  async function route(req: http.IncomingMessage, res: http.ServerResponse, url: URL, user: Someone) {
     const path = url.pathname;
     if (user.role !== 'owner' && OWNER_ONLY.some(([method, route]) => method === req.method && route.test(path))) {
       throw new ForbiddenError('Only the owner can do this.');

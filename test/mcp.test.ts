@@ -48,7 +48,9 @@ test('the tools give the data of the pages, and none of the free ones costs a se
   assert.equal(got.competitor_videos.channel.title, rival.title);
   assert.deepEqual(got.my_analytics.searchTerms, [{ term: 'claude skills', views: 777 }]);
   assert.equal(got.calendar.planned[0].title, 'My next video');
-  assert.deepEqual(got.competitor_growth.channels.map((c: any) => [c.id, c.isMyChannel, typeof c.last7days.views.gained, c.last30days.subscribers.growthPercent]), [[mine.id, true, 'number', null], [rival.id, false, 'number', null]]);
+  assert.deepEqual(got.competitor_growth.channels.map((c: any) => [c.id, c.isTheOwners, c.last7days.views]), [[mine.id, true, null], [rival.id, false, null]], 'one day counted: no made-up 0');
+  await h.app.store.run("INSERT INTO channel_snapshots (channel_id, day, taken_at, subscribers, views, video_count) SELECT channel_id, '2026-12-14', '2026-12-14T00:00:00Z', subscribers, views - 700, video_count FROM channel_snapshots WHERE channel_id = $1", [rival.id]);
+  assert.deepEqual((await tool('competitor_growth')).data.channels[1].last7days.views.gained, 700);
   assert.deepEqual(got.daily_ideas.ideas.map((i: any) => [i.title, i.viewPrediction, i.madeFrom]), [['Fresh idea', 'low', ['claude']]]);
   assert.deepEqual((await tool('daily_ideas', { state: 'saved' })).data.ideas.map((i: any) => i.title), ['Kept idea']);
 });

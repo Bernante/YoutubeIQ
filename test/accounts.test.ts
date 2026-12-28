@@ -403,10 +403,10 @@ test('an app reads for the account that allowed it: its own channel, and with th
   assert.doesNotMatch(own, new RegExp('garden|' + garden.id, 'i'));
   assert.deepEqual(await member.tool('video', { id: 'gardenhidde' }), { failed: true, data: { notAvailable: 'This is no video of the channel or of a channel it follows.' } });
 
-  // Daily Ideas are the owner's on the site: for a member there is no such tool.
-  assert.ok((await owner.names()).includes('daily_ideas'));
-  assert.ok(!(await member.names()).includes('daily_ideas'));
-  assert.equal((await member.tool('daily_ideas')).error!.code, -32602);
+  // The pages with these are the owner's on the site: for a member there are no such tools.
+  const more = await owner.names(), fewer = await member.names();
+  assert.deepEqual(more.filter((name) => !fewer.includes(name)), ['content_gaps', 'daily_ideas']);
+  for (const name of ['content_gaps', 'daily_ideas']) assert.equal((await member.tool(name)).error!.code, -32602);
 
   for (const name of ['my_videos', 'outliers', 'competitor_growth']) assert.match((await none.tool(name)).data.notAvailable, /No YouTube channel is connected/);
 });

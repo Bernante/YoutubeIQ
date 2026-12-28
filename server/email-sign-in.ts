@@ -178,7 +178,7 @@ export function createEmailSignIn(deps: {
     await send(email, 'Reset your youtubeIQ password', 'Someone asked to set a new password for your youtubeIQ account. The link works for 1 hour.', link, 'Set a new password');
   }
 
-  /** Sets the new password and ends every old session; the link reached the email, so it is confirmed too. Returns the email. */
+  /** Sets the new password and ends every old session and the access of every app: whoever had the old password may have given it; the link reached the email, so it is confirmed too. Returns the email. */
   async function reset(body: Record<string, unknown>): Promise<string> {
     const hash = await hashPassword(password(body.password));
     const token = typeof body.token === 'string' ? body.token : '';
@@ -188,6 +188,7 @@ export function createEmailSignIn(deps: {
       await tx.run(`UPDATE password_accounts SET password_hash = $1, confirmed_at = COALESCE(confirmed_at, $2), failed_logins = 0, locked_until = NULL
         WHERE email = $3`, [hash, later(0), link.email]);
       await tx.run('DELETE FROM sessions WHERE email = $1', [link.email]);
+      await tx.run('DELETE FROM app_access WHERE email = $1', [link.email]);
       return link.email;
     });
   }

@@ -38,7 +38,7 @@ export function receiver(address: string): { app: string | null } | null {
 export function makeClient(name: unknown, redirectUris: unknown): Client | null {
   if (!Array.isArray(redirectUris) || !redirectUris.length || redirectUris.length > MAX_ADDRESSES) return null;
   if (!redirectUris.every((u): u is string => typeof u === 'string' && receiver(u) !== null)) return null;
-  const plain = typeof name === 'string' ? name.replace(/[^\p{L}\p{N} .()_-]/gu, '').trim().slice(0, MAX_NAME) : '';
+  const plain = typeof name === 'string' ? [...name.replace(/[^\p{L}\p{N} .()_-]/gu, '').trim()].slice(0, MAX_NAME).join('').trim() : '';
   return { id: Buffer.from(JSON.stringify([plain, ...redirectUris])).toString('base64url'), name: plain, redirectUris };
 }
 
@@ -85,13 +85,16 @@ export function createAppAccess(deps: { store: Store; now: () => Date; mayUse: (
     return null;
   }
 
-  /** Takes a code or refresh token out of use and gives new tokens. One used before was copied by somebody: the whole access ends. */
+  /** Takes a code or refresh token out of use and gives new tokens. One used before was copied by somebody: the whole access ends.
+   * Known price of asking again: a copy used within that minute isn't noticed. Remove ends it too. */
   async function swap(token: string, row: Row, askAgain: number): Promise<Tokens> {
     const tokens = await store.transaction(async (tx) => {
+      // In the order Remove takes them, so that neither waits for the other forever.
+      if (!await tx.get('SELECT 1 FROM app_access WHERE id = $1 FOR UPDATE', [row.access_id])) return null;
       const first = await tx.run('UPDATE app_tokens SET used_at = $2 WHERE token_hash = $1 AND used_at IS NULL', [hashToken(token), iso()]);
       if (!first) {
         const now = await tx.get<{ used_at: string }>('SELECT used_at FROM app_tokens WHERE token_hash = $1', [hashToken(token)]);
-        if (!now || !(now.used_at > iso(-askAgain))) return null;
+        if (!askAgain || !now || now.used_at <= iso(-askAgain)) return null;
       }
       await tx.run('DELETE FROM app_tokens WHERE access_id = $1 AND expires_at <= $2', [row.access_id, iso()]);
       return { access: await give(tx, row.access_id, 'access'), refresh: await give(tx, row.access_id, 'refresh') };
