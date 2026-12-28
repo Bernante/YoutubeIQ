@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link2 } from 'lucide-react';
 import { api, type ChannelList } from './api.ts';
+import { ExtensionKeys } from './Extension.tsx';
 import { useApi } from './use-api.ts';
 import { ago } from './video.tsx';
 
@@ -9,7 +10,7 @@ type Connection = { connected: false; reconnect?: true } | { connected: true; co
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-export const ChannelSettings = () => <div className="settings"><ChannelConnection /></div>;
+export const ChannelSettings = () => <div className="settings"><ChannelConnection /><ExtensionKeys /></div>;
 
 /** In place of a page about my channel, while this account has none. */
 export const ConnectFirst = () => (

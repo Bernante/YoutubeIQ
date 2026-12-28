@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appClient } from './mcp-client.ts';
@@ -137,6 +138,11 @@ test('forgot password: a reset link for an existing account sets a new password 
   const oldCookie = await confirmedAccount(h);
   const app = appClient(h, { cookie: oldCookie }), { access } = await app.connect();
   assert.equal((await app.rpc(access, 'ping')).status, 200);
+  const verifier = 'v'.repeat(43), json = { 'content-type': 'application/json' };
+  const { code } = JSON.parse(await (await h.raw('/api/extension/connect', { method: 'POST', headers: { ...json, cookie: oldCookie }, body: JSON.stringify({ challenge: createHash('sha256').update(verifier).digest('base64url') }) })).text());
+  const { key } = JSON.parse(await (await h.raw('/api/extension/key', { method: 'POST', headers: json, body: JSON.stringify({ code, verifier }) })).text());
+  const extension = async () => (await h.raw('/api/extension/me', { headers: { authorization: `Bearer ${key}` } })).status;
+  assert.equal(await extension(), 200);
   const sent = emails(h.calls).length;
 
   const unknown = await post(h, '/auth/forgot-password', { email: 'second@gmail.com' });
@@ -157,6 +163,7 @@ test('forgot password: a reset link for an existing account sets a new password 
   assert.ok(sessionCookie(reset));
   assert.equal((await h.raw('/api/channels', { headers: { cookie: oldCookie } })).status, 401, 'old sessions end');
   assert.equal((await app.rpc(access, 'ping')).status, 401, 'and what apps could read');
+  assert.equal(await extension(), 401, 'and the Chrome extension');
   assert.equal((await post(h, '/auth/password-login', { email: 'member@gmail.com', password: 'correct horse' })).status, 401);
   assert.equal((await post(h, '/auth/password-login', { email: 'member@gmail.com', password: 'brand new pass' })).status, 200);
   assert.equal((await post(h, '/auth/reset-password', { token, password: 'third pass!' })).status, 400, 'a reset link works once');

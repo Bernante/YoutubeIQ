@@ -15,3 +15,6 @@ deploy_key.pub
 .vercel/
 .vercel
 .env*
+
+# The built Chrome extension (extension/build.ts).
+dist-extension/

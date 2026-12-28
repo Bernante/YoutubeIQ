@@ -30,6 +30,7 @@ function checkText(css: string) {
 test('black on white is 21:1', () => assert.equal(contrast('#000000', '#ffffff'), 21));
 
 test('text on every page passes WCAG AA', () => checkText(styles));
+test('text in the extension passes WCAG AA', () => checkText(readFileSync(new URL('../extension/src/style.css', import.meta.url), 'utf8')));
 
 test('the sign-in pages use our own fonts and colours, and their text passes WCAG AA', async (t) => {
   const h = await startTestApp({ env: { ...AUTH_ENV, RESEND_API_KEY: 'k', EMAIL_FROM: 'youtubeIQ <a@example.com>', CLAUDE_CLIENT_ID: 'id', CLAUDE_CLIENT_SECRET: 's' }, webRoot: 'web/public' });

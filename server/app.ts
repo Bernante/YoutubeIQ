@@ -28,6 +28,8 @@ import { databaseUrl, loadConfig, LOCAL_HOSTS, previewHosts, quotaWarnLevel, ser
 import { createHub } from './create-hub.ts';
 import { toCsv } from './csv.ts';
 import { createDrafts } from './drafts.ts';
+import { VERSION } from '../extension/src/about.ts';
+import { createExtensionKeys } from './extension-keys.ts';
 import { createFeed } from './feed.ts';
 import { createForYou } from './for-you.ts';
 import { createIdeas } from './ideas.ts';
@@ -84,6 +86,7 @@ const CONTENT_TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.ttf': 'font/ttf',
   '.woff2': 'font/woff2',
+  '.zip': 'application/zip',
 };
 
 function notFound(res: http.ServerResponse) {
@@ -126,6 +129,11 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['POST', /^\/api\/ai\//],
   ['GET', /^\/api\/ai\//],
   ['DELETE', /^\/api\/ai\//],
+];
+
+/** All that a key of the Chrome extension opens; every other route refuses it (DECISIONS #64). What a feature of the extension reads goes here. */
+const EXTENSION_MAY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
+  ['GET', /^\/api\/extension\/me$/],
 ];
 
 /**
@@ -258,6 +266,7 @@ export function createApp(deps: AppDeps) {
   const coachProposals = createCoachProposals({ store, myChannel, channels, drafts, scripts, publish, now: deps.now });
   const coach = createCoach({ store, analysis, proposals: coachProposals, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, files: coachFiles, skills: coachSkills, shelf: coachShelf, now: deps.now });
   const appAccess = createAppAccess({ store, now: deps.now, mayUse: (email) => auth.userOf(email) !== null });
+  const extensionKeys = createExtensionKeys({ store, now: deps.now, mayUse: (email) => auth.userOf(email) !== null });
   const appSignIn = createAppSignIn({ publicUrl, access: appAccess, who });
   const mcp = createMcp({
     signIn: appSignIn, tools: createMcpTools({ lookups: coachLookups, competitors, channels, ideas }),
@@ -310,8 +319,25 @@ export function createApp(deps: AppDeps) {
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL) {
     guardApi(req, allowedHosts);
+    if (req.method === 'POST' && url.pathname === '/api/extension/key') {
+      res.setHeader('cache-control', 'no-store');
+      return sendJson(res, 201, { key: await extensionKeys.finish(await readJson(req)) });
+    }
+    if (req.headers.authorization !== undefined) return forExtension(req, res, url, req.headers.authorization);
     const user = await who(req, res);
     if (!user) throw new UnauthorizedError('Sign in first.');
+    return actAs(await accountOf(user), () => route(req, res, url, user));
+  }
+
+  /** A request with a key of the Chrome extension. Only the key counts: a sign-in sent along changes nothing. */
+  async function forExtension(req: http.IncomingMessage, res: http.ServerResponse, url: URL, authorization: string) {
+    const key = authorization.match(/^Bearer ([\w-]{43})$/)?.[1] ?? '', email = await extensionKeys.emailOf(key), user = email === null ? null : auth.userOf(email);
+    if (!user) throw new UnauthorizedError('This extension is not connected any more.');
+    if (req.method === 'DELETE' && url.pathname === '/api/extension/key') {
+      await extensionKeys.end(key);
+      return void res.writeHead(204).end();
+    }
+    if (!EXTENSION_MAY.some(([method, route]) => method === req.method && route.test(url.pathname))) throw new ForbiddenError('The extension may not do this.');
     return actAs(await accountOf(user), () => route(req, res, url, user));
   }
 
@@ -479,6 +505,11 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/apps') return sendJson(res, 200, { address: appSignIn.resource, apps: await appAccess.list(user.email ?? '') });
     const app = req.method === 'DELETE' && path.match(/^\/api\/apps\/(\d{1,15})$/);
     if (app) return await appAccess.remove(user.email ?? '', Number(app[1])) ? void res.writeHead(204).end() : notFound(res);
+    if (req.method === 'GET' && path === '/api/extension') return sendJson(res, 200, { version: VERSION, keys: await extensionKeys.list(user.email ?? '') });
+    if (req.method === 'GET' && path === '/api/extension/me') return sendJson(res, 200, { email: user.email, channel: await channels.shown(), version: VERSION });
+    if (req.method === 'POST' && path === '/api/extension/connect') return sendJson(res, 201, { code: await extensionKeys.begin(user.email ?? '', await readJson(req), req.headers['user-agent'] ?? '') });
+    const extensionKey = req.method === 'DELETE' && path.match(/^\/api\/extension\/keys\/(\d{1,15})$/);
+    if (extensionKey) return await extensionKeys.remove(user.email ?? '', Number(extensionKey[1])) ? void res.writeHead(204).end() : notFound(res);
     if (req.method === 'POST' && path === '/api/logout') {
       await auth.logout(req, res);
       res.writeHead(204).end();
