@@ -105,7 +105,7 @@ function OneReview({ id }: { id: number }) {
         <div className="note-tools">
           <button className="btn btn--ghost" aria-expanded={open === 'share'} onClick={() => toggle('share')}>{review.share ? 'Shared' : 'Share'}</button>
           <button className="btn btn--ghost" aria-expanded={open === 'version'} disabled={versions.length >= MAX_VERSIONS} onClick={() => toggle('version')}><Plus size={16} aria-hidden /> New version</button>
-          {versions.length > 1 && <button className="btn btn--ghost" aria-pressed={b !== null} onClick={() => setRight(b ? null : versions.filter((v) => v.id !== a.id).at(-1)!.id)}><Columns2 size={16} aria-hidden /> {b ? 'One version' : 'Side by side'}</button>}
+          {versions.length > 1 && <button className="btn btn--ghost" aria-pressed={b !== null} onClick={() => { if (b) return setRight(null); setLeft(versions.filter((v) => v.id !== a.id).at(-1)!.id); setRight(a.id); }}><Columns2 size={16} aria-hidden /> {b ? 'One version' : 'Side by side'}</button>}
           <button className="btn btn--ghost" aria-expanded={open === 'name'} onClick={() => toggle('name')}><Pencil size={16} aria-hidden /> Rename</button>
           <button className="btn btn--ghost btn--danger" aria-expanded={open === 'delete'} onClick={() => toggle('delete')}><Trash2 size={16} aria-hidden /> Delete</button>
         </div>
