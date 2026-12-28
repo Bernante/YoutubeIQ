@@ -46,7 +46,7 @@ vidIQ uses one font for everything. We use **Space Grotesk** for page titles and
 | Nav item | 222 x 36, padding 8 / 9, radius 8, gap 8 icon to text, 14 px / 400, 4 px between items | 207 x 39, padding 9 / 12, 500 | 222 x 36, padding 8 / 9, 400 |
 | Active nav item | background `#161922`, white text | card colour | ours card colour (same idea) |
 | Nav order | New Chat, Feed, Optimize, Research, Race to 4K, (Upgrade), pill buttons, More tools, Projects, Recents, account at the bottom | Competitors, Outliers, Most Viewed, Keywords | See section 4 |
-| Pill buttons under nav | 214 x 32, full pill, `#1D202A`, 14 / 660 ("Install Extension", "Use vidIQ in AI apps") | none | Ours: "Install extension" (Week 3) and "Use youtubeIQ in Claude" (opens `#/apps` since ai-tools 15); the first is still greyed "coming soon" |
+| Pill buttons under nav | 214 x 32, full pill, `#1D202A`, 14 / 660 ("Install Extension", "Use vidIQ in AI apps") | none | Ours: "Install extension" (opens `#/extension` since extension-youtube 01) and "Use youtubeIQ in Claude" (opens `#/apps` since ai-tools 15); the first is still greyed "coming soon" |
 | "More tools" | collapsible group label, 32 px, muted | none | Add, holds Competitors + Most Viewed + future tools |
 | Account row | bottom, 33 px: email + plan | none | Bottom row: "Agent Desk" + "@agentdesklab" (no email) |
 | Main area | starts at x 320, full height | starts x 232 | starts x 320 |

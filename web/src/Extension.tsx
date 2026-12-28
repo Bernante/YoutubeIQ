@@ -95,13 +95,12 @@ export function ExtensionPage() {
           <li>{download}</li>
           <li>Open your <strong>Downloads</strong> folder. Right-click <strong>{ZIP}</strong> and choose <strong>Extract All…</strong>, then click <strong>Extract</strong>. You get a folder <strong>{FOLDER}</strong>. Keep it there: without it the extension is gone.</li>
           <li>Open a new tab in Chrome, type <code>chrome://extensions</code> in the address bar and press Enter.</li>
-          <li>Switch on <strong>Developer mode</strong>, top right.</li>
+          <li>Switch on <strong>Developer mode</strong>, top right, and leave it on: Chrome stops extensions from a folder without it.</li>
           <li>Click <strong>Load unpacked</strong>, top left. Go to <strong>Downloads</strong>, click the folder <strong>{FOLDER}</strong> once and click <strong>Select Folder</strong>.</li>
           <li>This page opens again in a new tab. Click <strong>Connect</strong> at the top of it. If you see the sign-in page or the Feed instead, sign in and open <strong>Install extension</strong> on the left.</li>
           <li>Click the puzzle piece at the top right of Chrome, then the pin next to <strong>youtubeIQ</strong>. Its IQ button stays in the toolbar.</li>
           <li>Were YouTube tabs open already? Reload them once.</li>
         </ol>
-        <p className="hint">Chrome may ask now and then whether you want to keep extensions in developer mode. Yes: this one is yours.</p>
       </section>
       <section className="card">
         <div className="card-head"><h2>Get a newer version</h2></div>

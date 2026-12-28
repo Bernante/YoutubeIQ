@@ -4,10 +4,10 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 
 | Rating | Meaning | Web app | Extension |
 |---|---|---|---|
-| **Same** | Same job, same layout | 26 | 167 |
+| **Same** | Same job, same layout | 26 | 165 |
 | **Own data** | Same job, with numbers or AI text from our own sources | 65 | 87 |
 | **Dropped** | Only made sense at vidIQ (plans, credits, courses, coaches), or needs data nobody else has | 23 | 9 |
-| **Not copied** | Nothing a user sees (trackers, inner steps), Firefox only, or no longer shown; the reason is in the row | 0 | 34 |
+| **Not copied** | Nothing a user sees (trackers, inner steps), Firefox only, or no longer shown; the reason is in the row | 0 | 36 |
 | **Total** | | 114 | 297 |
 
 ## What our numbers can't be
@@ -144,36 +144,36 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 
 | Feature | Rating | Status |
 |---|---|---|
-| PO-01 Toolbar popup shell | Same | extension-youtube 01 |
+| PO-01 Toolbar popup shell | Same | built (extension-youtube 01) |
 | PO-02 Popup plan badge (upsell click) | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | PO-03 Popup language switcher | Same | extension-youtube 16; live 2026-12-20 (26 languages) |
 | PO-04 Auto-switched language coachmark | Same | extension-youtube 16 (not shown to this account; 2026-12-14 report only) |
 | PO-05 Translation feedback dialog (popup + options) | Same | extension-youtube 16 (not shown to this account; 2026-12-14 report only) |
-| PO-06 Popup toast notifications | Same | extension-youtube 01 |
-| PO-07 Popup YouTube Shortcuts group | Same | extension-youtube 01 |
-| PO-08 Popup vidIQ Shortcuts + channel selector | Same | extension-youtube 01 |
-| PO-09 Popup link click behaviour + tracking | Same | extension-youtube 01 |
+| PO-06 Popup toast notifications | Same | built (extension-youtube 01): words in place, no floating message |
+| PO-07 Popup YouTube Shortcuts group | Same | built (extension-youtube 01) |
+| PO-08 Popup vidIQ Shortcuts + channel selector | Same | built (extension-youtube 01): our pages; one account has one channel, so no selector |
+| PO-09 Popup link click behaviour + tracking | Same | built (extension-youtube 01): opens a new tab, no tracking |
 | PO-10 Popup login / sign up (logged out) | Same | extension-youtube 17 (needs a signed-out browser) |
-| PO-11 Popup user block + Log Out | Same | extension-youtube 01 |
-| PO-12 Popup footer links | Same | extension-youtube 01 |
+| PO-11 Popup user block + Log Out | Same | built (extension-youtube 01): Disconnect |
+| PO-12 Popup footer links | Same | built (extension-youtube 01): Settings, Help and the two terms YouTube asks for |
 | PO-38 In-extension billing checkout popup (billing-popup.html) | Not copied | an invisible helper page for vidIQ's checkout; paying happens on vidIQ's site |
 | PO-39 Upsell routing (billing modal vs /plans tab) | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
-| PO-13 Options page: legacy vs redesign | Same | extension-youtube 01; live 2026-12-20 |
-| PO-14 Settings storage model (vidiq_options) | Same | extension-youtube 01 |
-| PO-15 Options redesign: category sidebar | Same | extension-youtube 01 |
-| PO-16 Options redesign: settings search | Same | extension-youtube 01 |
+| PO-13 Options page: legacy vs redesign | Same | built (extension-youtube 01): one long page |
+| PO-14 Settings storage model (vidiq_options) | Same | built (extension-youtube 01): each switch is its own item in Chrome's synced storage |
+| PO-15 Options redesign: category sidebar | Same | built (extension-youtube 01): groups on one page, as seen live |
+| PO-16 Options redesign: settings search | Same | built (extension-youtube 01) |
 | PO-17 Options header language picker + 'Personalize your experience' intro | Same | extension-youtube 16; live 2026-12-20 |
 | PO-18 Options language toast | Same | extension-youtube 16 |
-| PO-19 Options: Toolbar group (Toolbar Stats Dropdown, Filters Button) | Same | extension-youtube 01 |
-| PO-20 Options: Inline Filters per page | Same | extension-youtube 01 |
-| PO-21 Options: Video Settings (Thumbnail Collections, Subscriber Count, Channel Info on Hover, VPH, Outlier score, Remix Button, Shorts Creation Date) | Same | extension-youtube 01 |
-| PO-22 Options: Watch Page Settings (Remix Button, Video Actions) | Same | extension-youtube 01 |
-| PO-23 Options: Channel Page Settings (Quick channel stats, Header buttons, Analyze button) | Same | extension-youtube 01 |
+| PO-19 Options: Toolbar group (Toolbar Stats Dropdown, Filters Button) | Same | its switches come with extension-youtube 06 and 08 |
+| PO-20 Options: Inline Filters per page | Same | its switches come with extension-youtube 06 |
+| PO-21 Options: Video Settings (Thumbnail Collections, Subscriber Count, Channel Info on Hover, VPH, Outlier score, Remix Button, Shorts Creation Date) | Same | its switches come with extension-youtube 02, 07, 10 and 12 |
+| PO-22 Options: Watch Page Settings (Remix Button, Video Actions) | Same | its switches come with extension-youtube 09 and 12 |
+| PO-23 Options: Channel Page Settings (Quick channel stats, Header buttons, Analyze button) | Same | its switches come with extension-youtube 07 |
 | PO-24 Options: Studio Video Upload & Edit (affiliate section, title/thumbnail health, Shorts/Video pre-publish forecast) | Same | extension-studio 01 |
 | PO-25 Options: Studio AI button hidden - 'Show again' | Same | extension-studio 07 |
 | PO-26 Options: Engaged Views settings | Same | extension-youtube 15 |
-| PO-27 Options: Comment Tools (Comment Actions, Reply Actions) | Same | extension-youtube 01 |
-| PO-28 Options: Comment Insights (video / community) | Same | extension-youtube 01 |
+| PO-27 Options: Comment Tools (Comment Actions, Reply Actions) | Same | its switches come with extension-youtube 11 |
+| PO-28 Options: Comment Insights (video / community) | Same | its switches come with extension-youtube 11 |
 | PO-29 Options: Sidebar shortcuts (YouTube home + Studio) | Same | extension-youtube 08 |
 | PO-30 Options: Instagram settings (Speed, Outlier/VPH badges, Download) | Same | other-sites 02 |
 | PO-31 Options: AI toolkits (Claude / ChatGPT toolkit toggles) | Same | other-sites 05 |
@@ -181,7 +181,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | PO-33 Options: Privacy (Firefox) data-collection toggles | Not copied | Firefox only; youtubeIQ's extension is for Chrome |
 | PO-34 Firefox consent page | Not copied | Firefox only; youtubeIQ's extension is for Chrome |
 | PO-35 Hidden settings with no options UI | Not copied | no setting is shown anywhere |
-| PO-36 Settings change tracking + live sync | Not copied | tracking part: reports to vidIQ, nothing a user sees; live settings: extension-youtube 01 |
+| PO-36 Settings change tracking + live sync | Not copied | tracking part: reports to vidIQ, nothing a user sees; live settings: built (extension-youtube 01) |
 | PO-37 Options-redesign bundle (styling only) | Not copied | a style file, not a feature |
 | YT-01 Toolbar real-time channel stats bar | Own data | built in the app (your-channel 07): views 60 min, 48 h, 7 days, watch time, subscribers, from our checks every 15 minutes; on YouTube's own page: extension-youtube 08 |
 | YT-02 Toolbar stats settings modal | Same | built in the app (your-channel 07): which numbers show (at least 3), exact or rounded; no choice of refresh times |
@@ -392,12 +392,12 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | OS-52 embedQualityPin (app embed) | Same | thumbnails-video 08 |
 | OS-53 getIframeVideoStill (frame capture) | Same | thumbnails-video 03 |
 | OS-54 Short player page (short-player.html) + embed Referer rule | Same | thumbnails-video 08 |
-| OS-45 Web app JWT session-sharing login | Same | extension-youtube 01: youtubeIQ's own sign-in does this job |
-| OS-46 Extension login indicator for web app | Same | extension-youtube 01: youtubeIQ's own sign-in does this job |
-| OS-47 Logout sync between web app and extension | Same | extension-youtube 01: youtubeIQ's own sign-in does this job |
+| OS-45 Web app JWT session-sharing login | Same | built (extension-youtube 01): a key of its own instead of a shared sign-in |
+| OS-46 Extension login indicator for web app | Same | built (extension-youtube 01): our page says whether it is there and connected |
+| OS-47 Logout sync between web app and extension | Same | built (extension-youtube 01): Remove or Disconnect signs the extension out; logging out of the site does not |
 | OS-48 Checkout JWT handoff (in-extension billing) | Not copied | sign-in for vidIQ's checkout; paying happens on vidIQ's site |
 | OS-49 Web app event relay to all tabs | Not copied | messages between vidIQ's own tabs, nothing a user sees |
-| OS-50 Web app data bridge (hidden bridge.html iframe) | Same | extension-youtube 01 |
+| OS-50 Web app data bridge (hidden bridge.html iframe) | Not copied | a hidden inner step of vidIQ's web app, which also asks YouTube behind your back (DECISIONS #12, #31) |
 | OS-51 YouTube Test & Compare control from web app | Same | extension-studio 06 |
 | BG-01 YouTube search + autocomplete scraping | Same | extension-youtube 01 |
 | BG-02 Monetization signal scraping | Not copied | reports to vidIQ, nothing a user sees |
@@ -420,8 +420,8 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | BG-19 Install conversion tracking | Not copied | reports to vidIQ, nothing a user sees |
 | BG-20 Uninstall survey URL | Not copied | after uninstalling, opens an address that counts it for vidIQ; never seen live |
 | BG-21 Device ID cookie and storage | Not copied | reports to vidIQ, nothing a user sees |
-| BG-22 JWT access/refresh token handling | Same | extension-youtube 01: youtubeIQ's own sign-in does this job |
-| BG-23 Session validation and forced logout | Same | extension-youtube 01: youtubeIQ's own sign-in does this job |
+| BG-22 JWT access/refresh token handling | Same | built (extension-youtube 01): one key, no tokens to renew |
+| BG-23 Session validation and forced logout | Same | built (extension-youtube 01): a removed key is refused at once |
 | BG-24 User, channels, subscription and quota data | Same | your-channel 01 |
 | BG-25 API request headers and base URLs | Same | extension-youtube 01 |
 | BG-26 Feature flags / experiments | Same | extension-youtube 01 |
@@ -438,6 +438,6 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | BG-37 Misc API (translation, demonetization words, tag templates, Intercom image, uploads, legacy question) | Same | extension-youtube 01 |
 | BG-38 YouTube page fetchers | Same | extension-youtube 01 |
 | BG-39 Other lookups (Google, Reddit, Facebook, GeoIP) | Same | extension-youtube 01 |
-| BG-40 Startup cleanup and keepalive | Same | extension-youtube 01 |
+| BG-40 Startup cleanup and keepalive | Not copied | an inner step; Chrome starts our worker when it is needed |
 | BG-41 Image size / fetch-as-blob helper | Same | extension-youtube 01 |
 | BG-42 HTML-to-image capture chunk (html2canvas) | Same | extension-youtube 09 |

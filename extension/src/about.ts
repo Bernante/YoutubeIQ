@@ -9,7 +9,7 @@ export const SITE = typeof __SITE__ === 'undefined' ? 'https://youtube-iq-azure.
 /** Our page that installs and connects the extension. */
 export const CONNECT_PAGE = SITE + '/#/extension';
 
-/** Where our script runs. A new one also needs Chrome's permission, which I am asked for at the next update. */
+/** Where our script runs: the only websites the extension can see. */
 export const PAGES = ['https://www.youtube.com'];
 
 /** Fixes the extension's ID, so that our page finds it and its settings stay the same on every computer. A public key: nobody has the private one. */

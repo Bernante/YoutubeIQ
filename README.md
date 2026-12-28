@@ -21,6 +21,10 @@ Decisions: `docs/DECISIONS.md`. What is built and what comes next: `docs/PARITY.
 
 Tests: `npm test` (on PGlite), `npm run test:postgres` (the same tests through the Postgres network client, as on Supabase). Typecheck: `npm run typecheck`.
 
+## Chrome extension
+
+`extension/` is our own Chrome extension (DECISIONS #64). `npm run build` builds it into `dist-extension/` and into the zip the site offers under **Install extension**; `npm run build:extension` builds only it. Its types are checked with `extension/tsconfig.json`, its tests are in `extension/test/`. Raise `VERSION` in `extension/src/about.ts` with every change.
+
 ## AI on the laptop
 
 The AI tools put their questions in the database (`ai_jobs`). A worker on the owner's laptop answers them with Claude Code (`claude -p`), on the owner's own Claude plan: no API key, no tools, no project files, at most 3 minutes per try. Only owners can start AI jobs.

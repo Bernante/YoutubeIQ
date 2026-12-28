@@ -58,7 +58,7 @@ Each ticket's acceptance list adds the details.
 
 | Ticket | Title | Blocked by | Status |
 |---|---|---|---|
-| 01 | Extension foundation: install, sign-in, popup and settings | vercel-supabase 12 (Setup and switch-over) | ready-for-agent |
+| 01 | Extension foundation: install, sign-in, popup and settings | vercel-supabase 12 (Setup and switch-over) | done |
 | 02 | Badges on video cards | 01 (Extension foundation) | ready-for-agent |
 | 03 | Video panel: performance and overview | 02 (Badges on video cards) | ready-for-agent |
 | 04 | Title and thumbnail history | 03 (Video panel) | ready-for-agent |
@@ -73,5 +73,7 @@ Each ticket's acceptance list adds the details.
 | 13 | Shorts overlay | 03 (Video panel) | ready-for-agent |
 | 14 | YouTube's AI answers: who gets cited | 05 (Search Companion) | ready-for-agent |
 | 15 | Engaged views | 13 (Shorts overlay), your-channel 06 (Channel audit) | ready-for-agent |
+
+Each ticket adds the switch for its own feature to the settings page (one entry in `SETTINGS` of `extension/src/settings.ts`), also when it doesn't list it: PO-19 with 06 and 08, PO-20 with 06, PO-21 with 02, 07, 10 and 12, PO-22 with 09 and 12, PO-23 with 07, PO-27 and PO-28 with 11. How to add a feature: `docs/HANDOFF.md`, and "Built" in ticket 01.
 
 When a ticket is done, its rows in `docs/PARITY.md` are updated.

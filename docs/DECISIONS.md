@@ -278,6 +278,18 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **The welcome question "How did you discover vidIQ?" is left out:** it tells a company where its customers come from. youtubeIQ has one owner and the people the owner invites, and nothing here would use the answer.
    - **Not built:** a schedule for new runs. The page says how old the analysis is.
 
+64. **The Chrome extension and its key (2026-12-29, extension-youtube 01, adds to #12, #13, #31, #48 and #62):**
+   - **Loaded from a folder, not from Chrome's store:** the store costs a fee and a review, needs an account, and would want another name (#1). The price: a new version needs a few clicks of mine, and the popup says when.
+   - **A key of its own,** not my sign-in and not an app's access (#62). Each browser has one, I see them in Channel Settings, and Remove ends it at once. An app's token doesn't work as a key, and a key not at `/mcp`.
+   - **A key opens only what the extension uses:** a list in our server, everything else is refused. Each feature adds its own routes, so a stolen key never opens all of youtubeIQ.
+   - **Every click that changes something on YouTube or costs a search needs its own look** before its route goes on that list. #36 and #47 hold there too.
+   - **The key never is on a page,** not on YouTube's and not on ours. Only the background worker has it, and only it asks our server. YouTube's pages hold other people's code, so our script there may ask only for what is named.
+   - **As few of Chrome's permissions as can be:** storage, our own address, youtube.com. A new one needs a reason in its ticket.
+   - **It asks YouTube for nothing** (#12), and our server only when something needs it: at most every 30 minutes for how the connection stands, because the free plan's CPU time is small.
+   - **No switch for what isn't built.** One entry adds a switch together with its feature.
+   - **Saved YouTube pages in the tests hold only the names of their parts:** no text, pictures or addresses, because the repository is public.
+   - **Not built:** an automatic update, Firefox, and a phone version (Chrome on phones takes no extensions).
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.
