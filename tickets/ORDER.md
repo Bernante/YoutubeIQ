@@ -51,7 +51,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 33 | AI tools | [AI comment tools](ai-tools/issues/12-ai-comment-tools.md) | done |
 | 34 | AI tools | [AI video review and forecast](ai-tools/issues/13-ai-video-review-and-forecast.md) | done (no forecast: its test failed) |
 | 35 | AI tools | [Reviews with notes on frames](ai-tools/issues/14-reviews-with-notes-on-frames.md) | done |
-| 36 | AI tools | [youtubeIQ inside Claude and ChatGPT](ai-tools/issues/15-youtubeiq-inside-claude-and-chatgpt.md) | to do |
+| 36 | AI tools | [youtubeIQ inside Claude and ChatGPT](ai-tools/issues/15-youtubeiq-inside-claude-and-chatgpt.md) | done |
 | 37 | AI tools | [Channel analysis on first run](ai-tools/issues/16-channel-analysis-on-first-run.md) | to do |
 | 38 | Chrome extension on YouTube | [Extension foundation: install, sign-in, popup and settings](extension-youtube/issues/01-extension-foundation-install-sign-in-popup-and-settings.md) | to do |
 | 39 | Chrome extension on YouTube | [Badges on video cards](extension-youtube/issues/02-badges-on-video-cards.md) | to do |

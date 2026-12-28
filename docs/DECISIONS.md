@@ -258,6 +258,17 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **The shared page has a script,** unlike a shared chat (#56), because it must know the time in the video. Its security policy allows only that script and YouTube's player, and YouTube learns our address but never the secret part of the link.
    - **Everybody with a channel can use it,** because it costs none of the owner's Claude plan.
 
+62. **youtubeIQ inside Claude and ChatGPT (2026-12-28, ai-tools 15, adds to #7, #16, #31, #48 and #55):**
+   - **Apps only read.** There is no tool that changes a video, a comment, a draft or a setting, and none is to be added here: outside our pages nobody sees old and new next to each other (#36).
+   - **An app has the rights of the account that allowed it,** on every request: its channel, owner or member, and nothing once the email may not sign in any more. What is the owner's page on the site is no tool for a member.
+   - **A search can't wait for my yes as in the coach (#55),** because the app asks its own way. So the description names the cost, and the day's 100 are the limit.
+   - **Comments are left out:** they are words of strangers, and the app may hold other tools of mine that such words could try to use.
+   - **The sign-in is our own small OAuth server,** as MCP asks for, without a new service or library. An app registers itself and nothing of that is stored, so strangers can't fill the database.
+   - **Answers only go to Claude, ChatGPT or a program on my own computer.** A list of addresses is safer than a name an app gives itself. Another web app needs a line in `WEB_APPS` of `server/app-access.ts`.
+   - **Tokens are stored as hashes, end by themselves, and end at once with Remove** or a new password.
+   - **The data goes to the company behind the app.** The page says so before I connect one.
+   - **Not built:** Slack (Telegram covers it) and API keys.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

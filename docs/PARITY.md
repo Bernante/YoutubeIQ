@@ -102,8 +102,8 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | My Account | Own data | built (own-data 02): Account Settings, one page: who is signed in, the team (owner only), YouTube channel, topics, daily limits. No phone, devices or password change |
 | Apps & Extras | Dropped | own-data 02: tab removed. Our extension: extension-youtube 01 |
 | Email Preferences | Dropped | own-data 02: tab removed. Alerts go to Telegram |
-| MCP settings | Same | ai-tools 15 |
-| Slack integration | Own data | built (Telegram), rest ai-tools 15 |
+| MCP settings | Own data | built (ai-tools 15): page Claude & ChatGPT with steps for Claude, Claude Code, ChatGPT, Codex and Gemini CLI, and the connected apps with Remove. No API keys (the sign-in does it), no usage table (no credits) |
+| Slack integration | Own data | built (Telegram); Slack itself is not built (ai-tools 15) |
 | Team settings and Teams setup | Own data | built (owner + members); the owner sees the list in Account Settings (own-data 02). Everybody manages their own channel (your-channel 15) |
 | Admin settings and MCN dashboard | Dropped | own-data 02: old links open Account Settings |
 | Coaching plans and checkout | Dropped | own-data 02: page removed |
@@ -112,7 +112,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | Affiliate program | Dropped | own-data 02: page removed |
 | Refer a friend | Dropped | own-data 02: old links open Research > For you |
 | Learn (Masterclasses) | Dropped | own-data 02: page removed |
-| MCP welcome / Claude or ChatGPT sign-in | Same | ai-tools 15 |
+| MCP welcome / Claude or ChatGPT sign-in | Own data | built (ai-tools 15): an app signs in through youtubeIQ, and the account allows it on our own page |
 | Sign-in page: Google, email + password, forgot password, Claude | Same | built; in our own colours and fonts since own-data 02 (DECISIONS #13) |
 | Boost page | Dropped | own-data 02: old links open Research > For you |
 | Dashboard (legacy) | Dropped | own-data 02: old links open Research > For you |
