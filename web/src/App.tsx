@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Compass, FileClock, FileText, Flame, GalleryHorizontal, Gauge, Lightbulb, LogOut, MessageSquarePlus, MessageSquareText, MessagesSquare, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Type, Users, type LucideIcon,
+  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Compass, FileClock, FileText, Flame, GalleryHorizontal, Gauge, Lightbulb, LogOut, MessageSquarePlus, MessageSquareText, MessagesSquare, Plus, Puzzle, Rss, ScanSearch, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Type, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, SEARCH_COST, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
 import { AppsPage } from './Apps.tsx';
 import { BestTime } from './BestTime.tsx';
 import { Calendar } from './Calendar.tsx';
+import { ChannelAnalysis } from './ChannelAnalysis.tsx';
 import { ChannelAudit } from './ChannelAudit.tsx';
 import { ChannelSettings, ConnectFirst } from './ChannelSettings.tsx';
 import { Comments } from './Comments.tsx';
@@ -50,6 +51,7 @@ const MORE: NavItem[] = [
   { page: 'calendar', label: 'Calendar', icon: CalendarDays },
   { page: 'best-time', label: 'Best Time to Post', icon: Clock },
   { page: 'audit', label: 'Channel Audit', icon: ClipboardCheck },
+  { page: 'analysis', label: 'Channel Analysis', icon: ScanSearch },
   { page: 'year', label: 'Year in Review', icon: GalleryHorizontal },
   { page: 'competitors', label: 'Competitors', icon: Users },
   { page: 'most-viewed', label: 'Most Viewed', icon: Flame },
@@ -60,7 +62,7 @@ const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Se
 const APPS: NavItem = { page: 'apps', label: 'Claude & ChatGPT', icon: Bot };
 
 /** Pages about my own channel: without one they show how to connect it. */
-const MY_PAGES: Route['page'][] = ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'year', 'competitors', 'create', 'ideas', 'title-generator', 'script-writer', 'reports', 'reviews'];
+const MY_PAGES: Route['page'][] = ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'analysis', 'year', 'competitors', 'create', 'ideas', 'title-generator', 'script-writer', 'reports', 'reviews'];
 
 /** Who is signed in, their role and channel; null until the server answers. */
 function useMe(): Me | null {
@@ -235,6 +237,7 @@ export function App() {
             : route.page === 'milestones' ? <Milestones />
             : route.page === 'year' ? <Year />
             : route.page === 'audit' ? <ChannelAudit key={route.channel} channel={route.channel} video={route.video} />
+            : route.page === 'analysis' ? me && <ChannelAnalysis mayAsk={me.role === 'owner'} />
             : route.page === 'optimize' && route.drafts ? <Drafts open={route.draft} />
             : route.page === 'optimize' ? <Optimize video={route.video} />
             : route.page === 'create' ? me && <CreateHub blueprint={route.blueprint} mayAsk={me.role === 'owner'} />

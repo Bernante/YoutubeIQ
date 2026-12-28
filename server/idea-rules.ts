@@ -1,6 +1,7 @@
 // What our own code decides about an idea of the AI (DECISIONS #53). The web app reads this file too: nothing of Node.js here.
 import { copying, words } from './title-score.ts';
 import type { VideoType } from './ai-tools.ts';
+import type { AboutChannel } from './analysis-rules.ts';
 
 export const MAX_OWN = 1_000; // characters of an idea or niche I type
 export const DAILY_IDEAS = 10, ASKED_IDEAS = 6;
@@ -20,6 +21,8 @@ export type IdeasData = {
   count: number; type?: VideoType; sources: Given[];
   /** Titles of my newest videos, and of ideas I got before. */
   myVideos: string[]; earlier: string[]; dismissed: string[]; saved: string[];
+  /** What the channel is, in my corrected words (server/channel-analysis.ts). */
+  about?: AboutChannel;
 };
 export type IdeaDraft = { title: string; angle: string; why: string; phrase: string; type: VideoType; sources: Source[] };
 export type IdeasAnswer = { label: string; ideas: IdeaDraft[] };
@@ -51,7 +54,7 @@ export function sameIdea(a: string, b: string): boolean {
 }
 
 type Scored = { id: string; title: string; type: VideoType; score: number | null };
-const middle = (xs: number[]) => {
+export const middle = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b), mid = s.length >> 1;
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
@@ -102,7 +105,7 @@ export function ideasFrom(found: (Omit<IdeaDraft, 'sources'> & { sources: number
 }
 
 /** What the AI is told. The arguments only say which parts the data has: none of their text goes in here. */
-export function ideaRules({ count, from }: { count: number; from: 'daily' | 'own' | 'like' }): string {
+export function ideaRules({ count, from, about }: { count: number; from: 'daily' | 'own' | 'like'; about: boolean }): string {
   return [
     `You find ideas for the next videos of a YouTube channel. Give up to ${count} different ideas, the strongest first. Fewer is right when the data carries fewer: never fill up with an idea that stands on nothing.`,
     from === 'own' && 'The owner typed "typed" in the sources: an idea or a niche. Every idea must be a different direction for it: another angle, viewer, question or form. Stay with what it says.',
@@ -110,6 +113,7 @@ export function ideaRules({ count, from }: { count: number; from: 'daily' | 'own
     `"sources" is everything you may build on, each with a number "n": "outlier" is a video of somebody else with the times it got its channel's usual views (under 1 means it did badly: learn what to stay away from), "my-video" is a video of this channel, "topic" is what the channel is about, and "keyword" is what people search for. In "sources" of an idea, name the numbers of those it really comes from, 1 to 4 of them. Never name one that has nothing to do with it.`,
     '"myVideos" are videos this channel has already: never suggest one again. "earlier" and "saved" are ideas the owner has already: give others. "saved" shows the owner\'s taste. The owner does not want "dismissed": stay away from their subject and angle, not only from their words.',
     'For each idea give: "title", a working title of 69 characters at most, better 30 to 60; "angle", one or two sentences on what the video shows and what the viewer gets; "why", one short sentence on why it can work for this channel now, going by its sources; "phrase", the 2 to 4 words people would type to find it; "type", "long" or "short".',
+    about && '"about" is what the channel is, corrected by its owner: what it is about, who it is for, and its kinds of videos with how well they do. Every idea must fit this channel and these viewers, and most of them a kind of video that does better than usual when there is one. It is no source: never name it in "sources".',
     '"makes" says how many of the channel\'s newest videos are long and how many are Shorts: give mostly the kind it makes. When "type" is given, every idea is of that type.',
     'Write in the language of "typed" when it is there, else of "myVideos", else in English.',
     'Take the subject and what makes people click from a source, never its title with a word or two changed. The owner has not made the video yet: never write as if a test, a result, money, a number of days or a reaction already exists, and never take one from somebody else\'s video. Say nothing as a fact that the data does not say: an idea can ask it as a question instead. Write no numbers of views or scores, no expected views, and no titles of others in "angle" and "why". No emoji, no hashtags, no words in capitals just to be loud. Use plain words.',

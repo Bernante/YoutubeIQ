@@ -5,6 +5,7 @@ import { InputError, type Channels } from './channels.ts';
 import { numbersIn } from './coach-rules.ts';
 import { GAP, MAX_AVOID, REPLIES, TONES } from './comment-text.ts';
 import { COMMENT_ID, NOT_SHOWN, type Comments } from './comments.ts';
+import type { ChannelAnalysis } from './channel-analysis.ts';
 import type { CoachFiles } from './coach-files.ts';
 import type { CreateHub } from './create-hub.ts';
 import type { Drafts } from './drafts.ts';
@@ -312,7 +313,7 @@ function titleRules(has: { count: number; video?: object; remix?: object; idea?:
 }
 
 /** The AI tools: each takes the request and puts a question in the queue. Nothing here writes to YouTube. */
-export function createAiTools(deps: { ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; ideas: Ideas; blueprints: Blueprints; hub: CreateHub; forYou: ForYou; youtube: YouTube; channels: Channels; comments: Pick<Comments, 'find' | 'voice'>; myChannel: MyChannel; outlierSearch: OutlierSearch; tracker: Tracker; keywords: Keywords; drafts: Pick<Drafts, 'read'>; files: Pick<CoachFiles, 'read'> }) {
+export function createAiTools(deps: { ai: AiJobs; titleRuns: TitleRuns; scripts: Scripts; ideas: Ideas; analysis: Pick<ChannelAnalysis, 'about'>; blueprints: Blueprints; hub: CreateHub; forYou: ForYou; youtube: YouTube; channels: Channels; comments: Pick<Comments, 'find' | 'voice'>; myChannel: MyChannel; outlierSearch: OutlierSearch; tracker: Tracker; keywords: Keywords; drafts: Pick<Drafts, 'read'>; files: Pick<CoachFiles, 'read'> }) {
   const { ai, youtube, tracker } = deps;
 
   /** The video the request is about (1 unit); undefined when it names none. */
@@ -691,16 +692,17 @@ Each draft is 1 to 3 short sentences, in the language the comment is written in:
         .map((v) => ({ kind: 'my-video' as const, id: v.id, title: v.title, type: v.type, timesUsualViews: scores.get(v.id) ?? null })),
       ...keywords.map((text) => ({ kind: 'keyword' as const, text })), ...forYou.topics.map((text) => ({ kind: 'topic' as const, text })),
     ];
-    const count = kind === 'daily' ? Math.min(DAILY_IDEAS, good) : ASKED_IDEAS;
+    const count = kind === 'daily' ? Math.min(DAILY_IDEAS, good) : ASKED_IDEAS, { about: channel, private: isPrivate } = await deps.analysis.about();
     const job = await ai.add('ideas', {
-      instructions: ideaRules({ count, from: kind }),
+      instructions: ideaRules({ count, from: kind, about: channel !== null }),
       data: {
-        count, type, makes: { long: videos.filter((v) => v.type === 'long').length, short: videos.filter((v) => v.type === 'short').length },
+        count, type, ...(channel ? { about: channel } : {}), makes: { long: videos.filter((v) => v.type === 'long').length, short: videos.filter((v) => v.type === 'short').length },
         sources: sources.map((s, i) => ({ n: i + 1, ...s })), myVideos: videos.slice(0, MADE_TITLES).map((v) => v.title), ...await deps.ideas.known(),
       } satisfies IdeasData & { makes: object },
       schema: object({ ideas: list(object({
         title: line(IDEA_LENGTH), angle: line(300), why: line(200), phrase: line(60), type: { type: 'string', enum: ['long', 'short'] }, sources: list({ type: 'integer', minimum: 1 }, 0, 6), // one without any is left out, not the whole answer
       }), 0, count + SPARE_IDEAS) }),
+      ...(isPrivate ? { private: true as const } : {}),
     }, askedBy, (id) => deps.ideas.keep(id, kind, about, type ?? null));
     return { ...job, notice };
   }

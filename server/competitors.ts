@@ -1,4 +1,4 @@
-import { myChannel, myId } from './accounts.ts';
+import { me, myChannel, myId } from './accounts.ts';
 import { CHANNEL_ID, ChannelNotFoundError, InputError, type Channels } from './channels.ts';
 import { compare, comparePair } from './compare.ts';
 import type { ForYou } from './for-you.ts';
@@ -53,7 +53,7 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
   async function setup() {
     return {
       competitors: (await channels.list()).channels.filter((c) => !c.isMine).length, topics: (await deps.topics()).topics.length,
-      skipped: (await readMine<boolean>(store, SKIPPED)) ?? false,
+      skipped: (await readMine<boolean>(store, SKIPPED)) ?? false, /** The channel analysis is there for me: it uses the owner's Claude plan. */ analysis: me().owner,
     };
   }
 

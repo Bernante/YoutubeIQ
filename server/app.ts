@@ -13,6 +13,7 @@ import { DEFAULT_PERIOD, PERIODS } from './analytics-periods.ts';
 import { createAuth, type Someone } from './auth.ts';
 import { createBlueprints } from './blueprints.ts';
 import { createBreakout } from './breakout.ts';
+import { createChannelAnalysis } from './channel-analysis.ts';
 import { createChannelAudit } from './channel-audit.ts';
 import { createCoach } from './coach.ts';
 import { createCoachFiles } from './coach-files.ts';
@@ -233,6 +234,7 @@ export function createApp(deps: AppDeps) {
   const titleRuns = createTitleRuns({ store, ai, now: deps.now });
   const scripts = createScripts({ store, ai, now: deps.now });
   const ideas = createIdeas({ store, ai, tracker, now: deps.now });
+  const analysis = createChannelAnalysis({ store, ai, channels, myChannel, analytics, now: deps.now });
   const forYou = createForYou({ store, youtube, keywords, ai, now: deps.now, channels });
   const competitors = createCompetitors({ store, channels, topics: forYou.topics });
   const videoHistory = createVideoHistory({ tracker, looks });
@@ -241,9 +243,9 @@ export function createApp(deps: AppDeps) {
   const blueprints = createBlueprints({ store, ai, now: deps.now });
   const hub = createHub({ ideas, rising, tracker, myChannel, analytics, channels, forYou, blueprints, now: deps.now });
   const coachFiles = createCoachFiles({ store, now: deps.now });
-  const aiTools = createAiTools({ drafts, files: coachFiles, ai, titleRuns, scripts, ideas, blueprints, hub, forYou, youtube, channels, comments, myChannel, outlierSearch, tracker, keywords });
+  const aiTools = createAiTools({ drafts, files: coachFiles, ai, titleRuns, scripts, ideas, analysis, blueprints, hub, forYou, youtube, channels, comments, myChannel, outlierSearch, tracker, keywords });
   const commentInsights = createCommentInsights({ store, ai, comments, youtube, channels, now: deps.now });
-  const coachLookups = createCoachLookups({ audit, optimize, myChannel, analytics, tracker, outlierSearch, channels, forYou, competitors, keywords, rising, drafts, postingTimes, milestones, news: createYouTubeNews({ fetch: deps.fetch, now: deps.now }), now: deps.now });
+  const coachLookups = createCoachLookups({ analysis, audit, optimize, myChannel, analytics, tracker, outlierSearch, channels, forYou, competitors, keywords, rising, drafts, postingTimes, milestones, news: createYouTubeNews({ fetch: deps.fetch, now: deps.now }), now: deps.now });
   const frameNotes = createFrameNotes({ store, youtube, now: deps.now });
   const reports = createReports({ store, ai, lookups: coachLookups, analytics, channels, telegram, publicUrl, now: deps.now });
   const coachSkills = createCoachSkills({ store, now: deps.now }), coachShelf = createCoachShelf({ store, now: deps.now, isConnected: accounts.isConnected });
@@ -254,7 +256,7 @@ export function createApp(deps: AppDeps) {
     return answer;
   }
   const coachProposals = createCoachProposals({ store, myChannel, channels, drafts, scripts, publish, now: deps.now });
-  const coach = createCoach({ store, proposals: coachProposals, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, files: coachFiles, skills: coachSkills, shelf: coachShelf, now: deps.now });
+  const coach = createCoach({ store, analysis, proposals: coachProposals, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, files: coachFiles, skills: coachSkills, shelf: coachShelf, now: deps.now });
   const appAccess = createAppAccess({ store, now: deps.now, mayUse: (email) => auth.userOf(email) !== null });
   const appSignIn = createAppSignIn({ publicUrl, access: appAccess, who });
   const mcp = createMcp({
@@ -263,7 +265,7 @@ export function createApp(deps: AppDeps) {
   });
   const feed = createFeed({ store, channels, tracker, competitors, rising, audit, analytics, milestones, youtube, now: deps.now });
   const jobs = createJobs({
-    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, commentInsights, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, reports, telegram, now: deps.now,
+    store, unitsSpent: () => youtube.unitsSpent() + myYoutube.unitsSpent(), channels, everyChannel: accounts.everyChannel, tracker, mostViewed, forYou, rising, optimize, ai, titleRuns, scripts, blueprints, analysis, commentInsights, dailyIdeas: () => ideas.nightly(() => aiTools.ideas({}, null)), alerts, analytics, feed, reports, telegram, now: deps.now,
     databaseBytes: deps.databaseBytes ?? (() => databaseBytes(store)),
   });
 
@@ -276,13 +278,15 @@ export function createApp(deps: AppDeps) {
   const settled = async () => { while (running.size) await Promise.all(running); };
 
   /** Before a connection goes: takes over what YouTube and the AI have finished. */
-  const beforeForget = async () => { await drafts.settle(); await blueprints.settle(); };
+  const beforeForget = async () => { await drafts.settle(); await blueprints.settle(); await analysis.settle(); await ideas.settle(); };
   /** What only a channel's connection gave goes with it. */
   async function forgetPrivate(tx: Queries, channelId: string) {
-    for (const part of [ai, coach, reports, blueprints, videoEditor, drafts, feed]) await part.forgetPrivate(tx, channelId);
+    for (const part of [ai, coach, reports, blueprints, analysis, videoEditor, drafts, feed]) await part.forgetPrivate(tx, channelId);
   }
-  /** A channel somebody just connected has something to show at once: its videos and their counts, then its topics and ideas. */
-  const connected = (who: Account) => actAs(who, async () => {
+  /** A channel somebody just connected has something to show at once: its videos and their counts, then its topics and ideas; and its analysis, when it has none yet. */
+  const connected = (who: Account, isNew: boolean) => actAs(who, async () => {
+    later(analysis.first());
+    if (!isNew) return;
     const errors = await tracker.pollUploads(who.channel!.id).catch((err) => [String(err)]);
     if (errors.length) console.error(errors.join('\n')); // the hourly job reads them
     later(jobs.run('for-you'));
@@ -390,6 +394,14 @@ export function createApp(deps: AppDeps) {
       if (!(await ideas.mark(Number(idea[1]), await readJson(req)))) return notFound(res);
       res.writeHead(204).end();
       return;
+    }
+    if (req.method === 'GET' && path === '/api/ai/analysis') return sendJson(res, 200, await analysis.read());
+    if (req.method === 'POST' && path === '/api/ai/analysis') return sendJson(res, 202, await analysis.start(user.email));
+    if (req.method === 'POST' && path === '/api/ai/analysis/lines') return sendJson(res, 201, await analysis.add(await readJson(req)));
+    const analysisLine = req.method === 'POST' && path.match(/^\/api\/ai\/analysis\/lines\/(\d{1,15})$/);
+    if (analysisLine) {
+      const found = await analysis.change(Number(analysisLine[1]), await readJson(req));
+      return found ? sendJson(res, 200, found) : notFound(res);
     }
     if (req.method === 'GET' && path === '/api/ai/reports') return sendJson(res, 200, await reports.all());
     if (req.method === 'POST' && path === '/api/ai/reports') return sendJson(res, 201, await reports.add(await readJson(req), user.email));

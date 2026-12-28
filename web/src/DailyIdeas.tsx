@@ -101,6 +101,7 @@ function Ideas() {
           </div>
           {tab === 'new' && list && !list.askedToday && <button className="btn btn--ghost" disabled={asking} onClick={() => void ask({})}><Sparkles size={16} aria-hidden /> {asking ? 'Asking…' : "Get today's ideas now"}</button>}
         </div>
+        <p className="hint">The ideas go by your <a href="#/analysis">channel analysis</a>: correct it there when they don't fit your channel.</p>
         <details className="ideas-rule">
           <summary>How the view prediction works</summary>
           {PREDICTION_RULE.map((line) => <p key={line} className="hint">{line}</p>)}

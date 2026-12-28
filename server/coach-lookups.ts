@@ -1,5 +1,6 @@
 import { myId } from './accounts.ts';
 import type { Analytics } from './analytics.ts';
+import type { ChannelAnalysis } from './channel-analysis.ts';
 import type { Audits } from './channel-audit.ts';
 import { ChannelNotFoundError, InputError, type Channels } from './channels.ts';
 import type { Competitors } from './competitors.ts';
@@ -55,7 +56,7 @@ export const isPlain = (err: unknown): err is Error => [InputError, NoAccessErro
 
 /** The fixed list of what the coach can look up. Our server runs it; the AI only names it (DECISIONS #55). */
 export function createCoachLookups(deps: {
-  audit: Audits; optimize: Optimize; myChannel: MyChannel; analytics: Analytics; tracker: Tracker; outlierSearch: OutlierSearch; channels: Channels; forYou: ForYou; competitors: Competitors;
+  analysis: Pick<ChannelAnalysis, 'forCoach'>; audit: Audits; optimize: Optimize; myChannel: MyChannel; analytics: Analytics; tracker: Tracker; outlierSearch: OutlierSearch; channels: Channels; forYou: ForYou; competitors: Competitors;
   keywords: Keywords; rising: Rising; drafts: ReturnType<typeof createDrafts>; postingTimes: ReturnType<typeof createPostingTimes>; milestones: ReturnType<typeof createMilestones>; news: ReturnType<typeof createYouTubeNews>; now: () => Date;
 }) {
   const { tracker, myChannel } = deps;
@@ -215,6 +216,7 @@ export function createCoachLookups(deps: {
 
   const all: Record<string, Lookup> = {
     'channel-audit': { what: "the channel's size, our audit score with its parts, quick wins, videos to improve, and the last 28 days against the 28 before", page: '#/audit', mine: true, title: () => 'Channel audit', run: myAudit },
+    'channel-analysis': { what: 'what the channel is about, who it is for and who watches, and which kinds of videos do best, as the owner corrected it, with the numbers behind each line', page: '#/analysis', mine: true, title: () => 'Channel analysis', run: deps.analysis.forCoach },
     'my-videos': { what: 'the newest and most viewed videos of the channel, with the views, watch time and subscribers of each in the last "days"', page: '#/optimize', mine: true, title: (w) => `My videos, last ${daysOf(w)} days`, run: myVideos },
     'my-analytics': { what: 'views, watch time and subscribers of the whole channel in the last "days" against as many days before, where the views came from, and the search terms', page: '#/feed', mine: true, title: (w) => `My analytics, last ${daysOf(w)} days`, run: numbers },
     video: { what: 'one video ("id"): numbers and tags, and for a video of the channel also its description, last 90 days and how long people watch', page: '#/optimize', mine: true, title: () => 'One video', named: (v) => `Video: “${v.title}”`, run: video },

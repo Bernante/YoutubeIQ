@@ -156,6 +156,7 @@ export function checked(parts: Part[], lookups: unknown[], said: unknown, pictur
 export function coachRules({ lookups, most }: { lookups: string[]; most: number }): string {
   return [
     'You are the coach of a YouTube channel. "question" in the data is what its owner asks you now: answer that. "earlier" is the chat so far, "picked" are the videos and channels the owner means, "channel" is the owner\'s channel, "today" is the date.',
+    '"about" is what the channel is, corrected by its owner: what it is about, who it is for, and its kinds of videos with how well they do. Give advice that fits it. The lookup "channel-analysis" has the numbers behind it.',
     '"lookups" is all you know about the channel and about YouTube, each with a number "n" and its "data". A lookup that says "notAvailable" gave nothing: tell the owner that reason when it matters.',
     lookups.length
       ? `When something is missing for a good answer, ask for lookups first: fill "lookups" with up to ${most} and leave "parts" empty. You get their data and are asked again. Ask for everything you need at once: you can do this only "roundsLeft" more times. When you have enough, leave "lookups" empty and answer in "parts". Never ask for one you already have.\nThe lookups:\n${lookups.map((l) => '- ' + l).join('\n')}\nIn "id" goes the "id" of a video or channel exactly as the data has it, in "phrase" the words to search for, in "days" 7, 28 or 90, in "type" long, short or any. Leave what a lookup doesn't use empty, 0 or "any".`
