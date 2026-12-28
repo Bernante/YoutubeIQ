@@ -250,6 +250,14 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **An unlisted or private video counts as not out yet.** Its title is never sent to YouTube as a search.
    - **Not built:** speech to text for drafts. The browser has none that is free and good without a big download; after an upload YouTube makes the captions.
 
+61. **Reviews with notes on frames (2026-12-28, ai-tools 14, adds to #7, #36 and #56):**
+   - **Videos stay on YouTube.** The free database is too small for them, so a review holds only the video's ID. Before a video is out it must be unlisted, and only the owner sets that, in YouTube Studio.
+   - **Nothing is drawn over YouTube's player:** its rules forbid it. A drawing is made on a frame of my own file in the browser, and only the finished JPEG is kept, 20 MB for all of a channel.
+   - **What I and visitors wrote stays until I delete it.** It is not YouTube data, so the 30 days of #7 don't count.
+   - **A shared review shows all of it,** and the page says so before I make the link. Visitors send a name and words, nothing else: no pictures, no HTML, no changes.
+   - **The shared page has a script,** unlike a shared chat (#56), because it must know the time in the video. Its security policy allows only that script and YouTube's player, and YouTube learns our address but never the secret part of the link.
+   - **Everybody with a channel can use it,** because it costs none of the owner's Claude plan.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

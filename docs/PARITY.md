@@ -65,7 +65,7 @@ What youtubeIQ has and what comes next. youtubeIQ is our own tool: YouTube's dat
 | AI Video Review | Own data | built (ai-tools 13, `/api/ai/video-review`): tab Review in the drawer of a video or draft: points for hook, pacing, editing, value and retention, and findings with a time and a fix on a timeline |
 | Drafts and upload | Same | built (your-channel 04): drafts with thumbnail and planned time, upload straight from the browser to YouTube, private or scheduled, can be continued; YouTube only (no TikTok, Threads, Facebook, LinkedIn or Pinterest); up to 256 GB instead of 2 GB |
 | Video audit | Own data | checks on each video built (your-channel 06): title, description, tags, chapters, retention; the suggested new title: "Title ideas" in the video's drawer (ai-tools 02) |
-| Reviews | Same | ai-tools 14 |
+| Reviews | Same | built (ai-tools 14): notes and drawings at a time, done, versions side by side, a link to watch and comment without an account that is off by default and can end. The video plays from YouTube (unlisted before it is out) instead of a stored file; visitors write, they don't draw |
 | Thumbnails page | Own data | page: thumbnails-video 03; no free source of AI-made pictures (DECISIONS #31) |
 | YT preview | Same | thumbnails-video 02 |
 | Channel settings (connect the channel once) | Own data | built (own-data 02): the channel and its one Google connection: connect, re-authenticate, remove; also a card in Account Settings. Each signed-in account has its own channel, the one picked at Google (your-channel 15, DECISIONS #48), so no Add Channel. your-channel 01: what the connection may do, when it runs out, and the permission for private videos, captions and publishing |
