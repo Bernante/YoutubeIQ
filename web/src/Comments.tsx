@@ -216,7 +216,7 @@ export function CommentList({ channel, canReply, comments, busy, onReplies, empt
 type BulkState = 'clean' | 'writing' | 'posting';
 
 /** Asks before the page is left while `busy`. One at a time: `leaving` has room for one. */
-function useStay(busy: boolean, question: string) {
+export function useStay(busy: boolean, question: string) {
   useEffect(() => {
     if (!busy) return;
     const stay = (e: BeforeUnloadEvent) => e.preventDefault();

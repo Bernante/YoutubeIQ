@@ -31,7 +31,8 @@ import { createIdeas } from './ideas.ts';
 import { createGroq } from './groq.ts';
 import { createJobs } from './jobs.ts';
 import { createKeywords } from './keywords.ts';
-import { sendSharedChat } from './shared-page.ts';
+import { createFrameNotes, TooManyNotesError } from './frame-notes.ts';
+import { sendSharedChat, sendSharedReview } from './shared-page.ts';
 import { createLiveStats } from './live-stats.ts';
 import { createLife } from './life.ts';
 import { createMilestones } from './milestones.ts';
@@ -159,7 +160,7 @@ function sendError(res: http.ServerResponse, err: unknown) {
   if (err instanceof UnsupportedMediaError) return sendJson(res, 415, { error: message });
   if (err instanceof ChannelNotFoundError || err instanceof VideoNotFoundError) return sendJson(res, 404, { error: message });
   if (err instanceof NoChannelError) return sendJson(res, 409, { error: message });
-  if (err instanceof QuotaExceededError || err instanceof SearchLimitError) return sendJson(res, 429, { error: message });
+  if (err instanceof QuotaExceededError || err instanceof SearchLimitError || err instanceof TooManyNotesError) return sendJson(res, 429, { error: message });
   if (err instanceof YouTubeError) return sendJson(res, 502, { error: message });
   console.error(err);
   sendJson(res, 500, { error: 'Something went wrong. See the server log.' });
@@ -230,6 +231,7 @@ export function createApp(deps: AppDeps) {
   const aiTools = createAiTools({ drafts, files: coachFiles, ai, titleRuns, scripts, ideas, blueprints, hub, forYou, youtube, channels, comments, myChannel, outlierSearch, tracker, keywords });
   const commentInsights = createCommentInsights({ store, ai, comments, youtube, channels, now: deps.now });
   const coachLookups = createCoachLookups({ audit, optimize, myChannel, analytics, tracker, outlierSearch, channels, forYou, competitors, keywords, rising, drafts, postingTimes, milestones, news: createYouTubeNews({ fetch: deps.fetch, now: deps.now }), now: deps.now });
+  const frameNotes = createFrameNotes({ store, youtube, now: deps.now });
   const reports = createReports({ store, ai, lookups: coachLookups, analytics, channels, telegram, publicUrl, now: deps.now });
   const coachSkills = createCoachSkills({ store, now: deps.now }), coachShelf = createCoachShelf({ store, now: deps.now, isConnected: accounts.isConnected });
   /** The one way a video's texts change on YouTube: from its own page, or from a proposal I accepted. */
@@ -414,6 +416,23 @@ export function createApp(deps: AppDeps) {
     if (aiJob) {
       const job = await ai.read(Number(aiJob[1]));
       return job ? sendJson(res, 200, job) : notFound(res);
+    }
+    if (req.method === 'GET' && path === '/api/reviews') return sendJson(res, 200, await frameNotes.list());
+    if (req.method === 'POST' && path === '/api/reviews') return sendJson(res, 201, await frameNotes.add(await readJson(req)));
+    const review = path.match(/^\/api\/reviews\/(\d{1,15})(?:\/(share|versions|notes)(?:\/(\d{1,15})(\/picture)?)?)?$/);
+    if (review) {
+      const id = Number(review[1]), part = Number(review[3]), route = `${req.method} ${review[2] ?? ''}${review[3] ? '/n' : ''}${review[4] ?? ''}`;
+      if (route === 'DELETE ') return await frameNotes.remove(id) ? void res.writeHead(204).end() : notFound(res);
+      if (route === 'GET notes/n/picture') {
+        const picture = await frameNotes.pictureOf(id, part);
+        return picture ? sendPicture(res, picture) : notFound(res);
+      }
+      const added = route === 'POST versions' ? await frameNotes.addVersion(id, await readJson(req)) : route === 'POST notes' ? await frameNotes.addNote(id, await readJson(req, MAX_AI_BODY)) : null;
+      if (added) return sendJson(res, 201, added);
+      const found = route === 'GET ' ? await frameNotes.read(id) : route === 'POST ' ? await frameNotes.rename(id, await readJson(req)) : route === 'DELETE versions/n' ? await frameNotes.removeVersion(id, part)
+        : route === 'POST notes/n' ? await frameNotes.changeNote(id, part, await readJson(req)) : route === 'DELETE notes/n' ? await frameNotes.removeNote(id, part)
+        : route === 'POST share' ? await frameNotes.share(id, await readJson(req)) : route === 'DELETE share' ? await frameNotes.unshare(id) : null;
+      return found ? sendJson(res, 200, found) : notFound(res);
     }
     if (req.method === 'POST' && path === '/api/logout') {
       await auth.logout(req, res);
@@ -634,6 +653,20 @@ export function createApp(deps: AppDeps) {
     notFound(res);
   }
 
+  /** A review I shared: its page and drawings, and notes of whoever has the link. */
+  async function sharedReview(req: http.IncomingMessage, res: http.ServerResponse, path: string) {
+    const [, token, part, note] = path.match(/^\/shared\/review\/([\w-]{43})(?:\/(notes|pictures\/(\d{1,15})))?$/) ?? [];
+    if (req.method === 'POST' && part === 'notes') {
+      guardApi(req, allowedHosts);
+      const made = await frameNotes.visitorNote(token, await readJson(req));
+      return made ? sendJson(res, 201, made) : sendJson(res, 404, { error: 'This review is no longer shared.' });
+    }
+    if (req.method !== 'GET' || part === 'notes') return notFound(res);
+    if (!note) return sendSharedReview(res, token ? await frameNotes.shared(token) : null);
+    const picture = await frameNotes.sharedPicture(token, Number(note));
+    return picture ? sendPicture(res, picture) : notFound(res);
+  }
+
   /** Answers one request: the laptop server and the Vercel function (server/vercel.ts) both call it. */
   function handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
@@ -645,9 +678,10 @@ export function createApp(deps: AppDeps) {
         .then((handled) => { if (!handled) notFound(res); })
         .catch((err) => sendError(res, err));
     }
-    // The one page anybody may open without an account: a chat I shared (server/shared-page.ts).
+    // The pages anybody may open without an account: a chat or a review I shared (server/shared-page.ts).
     const link = req.method === 'GET' && path.match(/^\/shared\/([\w-]{43})$/);
     if (link) return void coachShelf.shared(link[1]).then((chat) => sendSharedChat(res, chat)).catch((err) => sendError(res, err));
+    if (path.startsWith('/shared/review/')) return void sharedReview(req, res, path).catch((err) => sendError(res, err));
     if (path.startsWith('/shared/')) return sendSharedChat(res, null);
     if (path.startsWith('/api/')) return void api(req, res, new URL(req.url ?? '/', 'http://localhost')).catch((err) => sendError(res, err));
     const webRoot = deps.webRoot;

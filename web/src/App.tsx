@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Compass, FileClock, FileText, Flame, GalleryHorizontal, Gauge, Lightbulb, LogOut, MessageSquarePlus, MessagesSquare, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Type, Users, type LucideIcon,
+  Bot, CalendarDays, ChevronDown, ClipboardCheck, Clock, Compass, FileClock, FileText, Flame, GalleryHorizontal, Gauge, Lightbulb, LogOut, MessageSquarePlus, MessageSquareText, MessagesSquare, Plus, Puzzle, Rss, Search, Settings as SettingsIcon, Settings2, Sparkles, Telescope, Trophy, Type, Users, type LucideIcon,
 } from 'lucide-react';
 import { api, SEARCH_COST, type Me } from './api.ts';
 import { AccountSettings } from './AccountSettings.tsx';
@@ -20,6 +20,7 @@ import { LiveStats } from './LiveStats.tsx';
 import { Milestones } from './Milestones.tsx';
 import { MostViewed } from './MostViewed.tsx';
 import { Optimize } from './Optimize.tsx';
+import { FrameNotes } from './FrameNotes.tsx';
 import { Reports } from './Reports.tsx';
 import { Research } from './Research.tsx';
 import { leaving, parseRoute, type Route, type Tab } from './route.ts';
@@ -43,6 +44,7 @@ const MORE: NavItem[] = [
   { page: 'title-generator', label: 'Title Generator', icon: Type },
   { page: 'script-writer', label: 'Script Writer', icon: FileText },
   { page: 'reports', label: 'Scheduled Reports', icon: FileClock },
+  { page: 'reviews', label: 'Reviews', icon: MessageSquareText },
   { page: 'comments', label: 'Comments', icon: MessagesSquare },
   { page: 'calendar', label: 'Calendar', icon: CalendarDays },
   { page: 'best-time', label: 'Best Time to Post', icon: Clock },
@@ -56,7 +58,7 @@ const SETTINGS: NavItem = { page: 'settings', label: 'Account Settings', icon: S
 const CHANNEL_SETTINGS: NavItem = { page: 'channel-settings', label: 'Channel Settings', icon: Settings2 };
 
 /** Pages about my own channel: without one they show how to connect it. */
-const MY_PAGES: Route['page'][] = ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'year', 'competitors', 'create', 'ideas', 'title-generator', 'script-writer', 'reports'];
+const MY_PAGES: Route['page'][] = ['chat', 'feed', 'optimize', 'milestones', 'calendar', 'comments', 'best-time', 'audit', 'year', 'competitors', 'create', 'ideas', 'title-generator', 'script-writer', 'reports', 'reviews'];
 
 /** Who is signed in, their role and channel; null until the server answers. */
 function useMe(): Me | null {
@@ -238,6 +240,7 @@ export function App() {
             : route.page === 'title-generator' ? me && <TitleGenerator key={route.remix ?? route.start?.idea} remix={route.remix} start={route.start} mayAsk={me.role === 'owner'} />
             : route.page === 'script-writer' ? me && <ScriptWriter script={route.script} start={route.start} mayAsk={me.role === 'owner'} />
             : route.page === 'reports' ? me && <Reports report={route.report} mayAsk={me.role === 'owner'} />
+            : route.page === 'reviews' ? <FrameNotes review={route.review} />
             : route.page === 'settings' ? <AccountSettings me={me} />
             : <ChannelSettings />}
         </main>

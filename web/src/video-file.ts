@@ -1,4 +1,5 @@
 import { SHEET_FRAMES, SHEETS, at, type Measured, type Sound } from '../../server/review-rules.ts';
+import { secondText } from '../../server/frame-note-rules.ts';
 
 const OPENING = 6; // seconds the first sheet of frames covers
 const LOOKS = 240; // how often the picture is compared at most
@@ -129,13 +130,45 @@ export async function lookAt(file: File, onProgress: (done: number) => void, sig
   }
 }
 
+/** The picture of a video file at second `at`, or of a picture file, `edge` pixels long at most. The file never leaves the computer. */
+export async function frameAt(file: File, at: number, edge: number): Promise<HTMLCanvasElement> {
+  const scaled = (source: CanvasImageSource, w: number, h: number) => {
+    const scale = Math.min(1, edge / Math.max(w, h)), { el, c } = canvas(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
+    c.drawImage(source, 0, 0, el.width, el.height);
+    return el;
+  };
+  if (file.type.startsWith('image/')) {
+    const picture = await createImageBitmap(file).catch(() => { throw new VideoFileError('This picture could not be read. Choose a JPEG or PNG.'); });
+    return scaled(picture, picture.width, picture.height);
+  }
+  const url = URL.createObjectURL(file), video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' });
+  try {
+    const loaded = wait(video, 'loadeddata');
+    video.src = url;
+    await loaded;
+    if (!video.videoWidth) throw new VideoFileError('There is no picture in this file.');
+    if (Number.isFinite(video.duration) && at > video.duration + 1) throw new VideoFileError(`This file is only ${secondText(video.duration)} long, so it has no picture at ${secondText(at)}. Is it the right version?`);
+    const to = Math.max(0, Math.min(at, video.duration - END));
+    if (video.currentTime !== to) {
+      const there = wait(video, 'seeked');
+      video.currentTime = to;
+      await there;
+    }
+    return scaled(video, video.videoWidth, video.videoHeight);
+  } finally {
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
 function canvas(width: number, height: number) {
   const el = document.createElement('canvas');
   el.width = width;
   el.height = height;
   return { el, c: el.getContext('2d', { willReadFrequently: width === LOOK_EDGE })! };
 }
-const jpeg = (el: HTMLCanvasElement) => el.toDataURL('image/jpeg', 0.8).split(',')[1];
+export const jpeg = (el: HTMLCanvasElement) => el.toDataURL('image/jpeg', 0.8).split(',')[1];
 
 function label(c: CanvasRenderingContext2D, text: string, x: number, y: number) {
   c.font = '600 20px sans-serif';
