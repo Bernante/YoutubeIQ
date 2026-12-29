@@ -2,6 +2,8 @@
 export const PLACES = {
   /** The right end of the bar at the top, on every page. */
   topBar: ['ytd-masthead #end', '#masthead-container #end'],
+  /** Above the recommendations next to a video. In a narrow window YouTube moves this whole part under the video, and ours with it. */
+  beside: ['ytd-watch-flexy #related'],
 };
 
 export type Kept = {

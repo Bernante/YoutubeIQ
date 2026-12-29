@@ -2,7 +2,7 @@ import { connectedSql, me, myChannel, myId } from './accounts.ts';
 import { MIN_SCORE, MIN_VIEWS, reason } from './alerts.ts';
 import type { Analytics } from './analytics.ts';
 import { DEFAULT_PERIOD } from './analytics-periods.ts';
-import { HOUR, viewsAt } from './best-time.ts';
+import { HOUR } from './best-time.ts';
 import { compare, lacks, type Audits, type Compared, type Fix } from './channel-audit.ts';
 import type { Channels } from './channels.ts';
 import type { Competitors } from './competitors.ts';
@@ -11,7 +11,8 @@ import { answerOf, isQuestion } from './comment-text.ts';
 import { OVER, UNDER } from './feed-rules.ts';
 import { manilaDay, plus, type createMilestones, type Milestones } from './milestones.ts';
 import { table } from './my-channel.ts';
-import { median, MEDIAN_OF } from './outliers.ts';
+import { median } from './outliers.ts';
+import { countsIn, earlier, MIN_COMPARED, viewsAtAge } from './same-age.ts';
 import { pacificDay } from './pacific.ts';
 import type { Rising } from './rising.ts';
 import { readMine, writeMine } from './settings.ts';
@@ -32,7 +33,7 @@ const TOP = 5; // search terms and related videos on a card
 /** Settings: the last day in Manila the once-a-day cards of the hourly job were tried, and whether with my Google connection. */
 const TRIED = 'feed_tried';
 /** My latest video is judged from this age on, against this many earlier ones of its kind. */
-const EARLY = DAY, MIN_COMPARED = 5;
+const EARLY = DAY;
 const LATE = 3 * HOUR; // a check later than planned by more than this didn't find the video, or no job ran
 const MAKER_MS = 30_000; // a maker that hangs must not take the job's 300 seconds
 
@@ -273,10 +274,8 @@ export function createFeed(deps: {
     if (age < EARLY) return { ...about, verdict: 'early' as const, readyAt: new Date(Date.parse(publishedAt) + EARLY).toISOString() };
     if (newest.likelyAd) return { ...about, verdict: null, note: 'This video looks like an ad, so its views say little about how it does by itself.' };
 
-    const checks = await tracker.viewChecks(mine.id);
-    // The older a video, the slower its views grow, so the further apart two checks may be.
-    const then = videos.slice(videos.indexOf(newest) + 1).filter((v) => v.isShort === isShort && !v.likelyAd).slice(0, MEDIAN_OF - 1)
-      .flatMap((v) => viewsAt((checks.get(v.id) ?? []).map((c) => ({ at: Date.parse(c.takenAt), views: c.views })), Date.parse(v.publishedAt) + age, age / 4) ?? []);
+    const before = earlier(videos, newest);
+    const then = viewsAtAge(before, countsIn(await tracker.viewChecks(mine.id, before.map((v) => v.id))), age);
     const kind = isShort ? 'Shorts' : 'long videos';
     if (then.length < MIN_COMPARED) return { ...about, verdict: null, note: `Too little data: ${then.length} of your earlier ${kind} ${then.length === 1 ? 'has' : 'have'} a view count from the same age, and it takes ${MIN_COMPARED}. Counts go back 30 days.` };
     const usual = Math.round(median(then));

@@ -1,6 +1,7 @@
 // Tries the extension on the real YouTube, signed out, with a local youtubeIQ in memory and a temporary browser profile:
 //   npm run build && node --disable-warning=ExperimentalWarning extension/try/try.ts <empty folder for pictures>
 // Needs Playwright installed globally and its Chromium on this computer: nothing is downloaded, and nobody's own Chrome is touched.
+// A second word, `panel`, tries only the panel next to a video.
 // With YIQ_REAL_YOUTUBE=1 the numbers come from the real YouTube API (key from server.env; about 20 units a run), else they are made up.
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -20,8 +21,8 @@ if (real) process.loadEnvFile(join(root, 'server.env'));
 /** Made-up numbers for whatever video is asked, in the API's own form. */
 function madeUp(url: URL) {
   const ids = url.searchParams.get('id')?.split(',') ?? [], channel = 'UC' + 'x'.repeat(22);
-  if (url.pathname.endsWith('/channels')) return { items: ids.map((id) => ({ id, snippet: { title: 'Made up', publishedAt: '2020-01-01T00:00:00Z' }, statistics: { subscriberCount: '4210', viewCount: '1', videoCount: '9' }, contentDetails: { relatedPlaylists: { uploads: 'UU' } } })) };
-  if (url.pathname.endsWith('/videos')) return { items: ids.map((id, i) => ({ id, snippet: { title: 'Made up', channelId: channel, publishedAt: '2026-12-20T00:00:00Z' }, contentDetails: { duration: i % 2 ? 'PT50S' : 'PT5M' }, statistics: { viewCount: String((i + 1) * 9_000), likeCount: '9999' } })) };
+  if (url.pathname.endsWith('/channels')) return { items: ids.map((id) => ({ id, brandingSettings: { channel: { keywords: 'cats "funny cats" pets' } }, snippet: { title: 'Made up', customUrl: '@madeup', publishedAt: '2020-01-01T00:00:00Z' }, statistics: { subscriberCount: '4210', viewCount: '90000', videoCount: '9' }, contentDetails: { relatedPlaylists: { uploads: 'UU' } } })) };
+  if (url.pathname.endsWith('/videos')) return { items: ids.map((id, i) => ({ id, snippet: { title: 'Made up cats: 5 that kill time', description: 'Funny cats all day.', tags: ['funny cats', 'cats', 'pets'], channelId: channel, publishedAt: '2026-12-20T00:00:00Z' }, contentDetails: { duration: i % 2 ? 'PT50S' : 'PT5M' }, statistics: { viewCount: String((i + 1) * 9_000), likeCount: String((i + 1) * 300), commentCount: '40' } })) };
   return { items: [] };
 }
 const h = await startTestApp({ webRoot: join(root, 'dist'), now: new Date().toISOString(), env: { ...TEST_ENV, ...(real ? { YOUTUBE_API_KEY: process.env.YOUTUBE_API_KEY } : {}) }, fixtures: (url) => (url.hostname !== 'www.googleapis.com' ? undefined : real ? globalThis.fetch(url) : madeUp(url)) });
@@ -37,7 +38,7 @@ try {
   for (let i = 0; i < 40 && !site; i++) { await new Promise((r) => setTimeout(r, 500)); site = ctx.pages().find((p: any) => p.url().includes('#/extension')); }
   await site.click('button:text-is("Connect")');
   await site.waitForSelector('text=Video cards on YouTube show their numbers');
-  const card = site.locator('section.card', { hasText: 'YouTube units for badges' });
+  const card = site.locator('section.card', { hasText: 'YouTube units for the extension' });
   await card.screenshot({ path: join(here, 'units.png') });
   await site.setViewportSize({ width: 390, height: 844 });
   await card.screenshot({ path: join(here, 'units-phone.png') });
@@ -48,7 +49,11 @@ try {
     await yt.screenshot({ path: join(here, name + '.png') });
     console.log(name, JSON.stringify(await badges(yt)), 'units', await units());
   };
-  const search = () => yt.goto('https://www.youtube.com/results?search_query=funny+cats', { waitUntil: 'domcontentloaded' });
+  const search = async () => {
+    await yt.goto('https://www.youtube.com/results?search_query=funny+cats', { waitUntil: 'domcontentloaded' });
+    // YouTube's question about cookies, in some countries.
+    await yt.getByRole('button', { name: /^Reject/ }).first().click({ timeout: 12_000 }).catch(() => {});
+  };
   /** Long tasks while scrolling through some screens of results: compare with badges off. */
   const scroll = () => yt.evaluate(async () => {
     const long: number[] = [], observer = new PerformanceObserver((list) => long.push(...list.getEntries().map((e) => Math.round(e.duration))));
@@ -57,51 +62,143 @@ try {
     return { long: long.length, longest: Math.max(0, ...long), sum: long.reduce((a, b) => a + b, 0) };
   });
   const turn = (on: boolean) => ctx.serviceWorkers()[0].evaluate((now: boolean) => chrome.storage.sync.set({ 'on:badges': now }), on);
-  await turn(false);
-  await search();
-  await see('off');
-  console.log('scrolling without badges', JSON.stringify(await scroll()));
-  await turn(true);
-  await search();
-  await see('search');
-  console.log('scrolling with badges', JSON.stringify(await scroll()));
-  await see('scrolled', 3000);
-  await yt.evaluate(() => scrollTo(0, 0));
-  await yt.waitForTimeout(1000);
+  if (process.argv[3] === 'panel') await tryPanel();
+  else await tryBadges();
 
-  const chip = yt.locator('youtubeiq-badges button:text-is("Outlier?")').first();
-  if (await chip.count()) {
-    await chip.hover();
-    await yt.waitForTimeout(600);
-    await yt.screenshot({ path: join(here, 'tip.png') });
-    const host = await chip.evaluateHandle((c: Element) => (c.getRootNode() as ShadowRoot).host.closest('ytd-video-renderer, yt-lockup-view-model, ytm-shorts-lockup-view-model'));
-    await chip.click();
-    await yt.waitForTimeout(4000);
-    console.log('score', await host.evaluate((c: Element) => c.querySelector('youtubeiq-badges')?.shadowRoot!.querySelector('div')!.innerText), 'still on', yt.url(), 'units', await units());
+  /** Through a video and the next one, in every shape of the page. */
+  async function tryPanel() {
+    const panel = () => yt.evaluate(() => {
+      const all = [...document.querySelectorAll('youtubeiq-panel')], host = all[0], box = host?.getBoundingClientRect(), player = document.querySelector('#movie_player video') as HTMLVideoElement | null;
+      return { panels: all.length, at: box && [box.x, box.y, box.width, box.height].map(Math.round), in: host?.parentElement?.id, plays: player && !player.paused && player.currentTime > 0, text: (host?.shadowRoot!.querySelector('section') as HTMLElement | null)?.innerText.replace(/\s+/g, ' ').slice(0, 260) };
+    });
+    const look = async (name: string, wait = 1500) => {
+      await yt.waitForTimeout(wait);
+      await yt.screenshot({ path: join(here, name + '.png'), timeout: 60_000 }).catch(() => console.log('no picture of', name));
+      console.log(name, JSON.stringify(await panel()), 'units', await units());
+    };
+    const press = (name: string) => yt.locator(`youtubeiq-panel button:text-is("${name}")`).click(), fold = (name: string) => yt.locator(`youtubeiq-panel button[aria-label="${name} the youtubeIQ panel"]`).click();
+    await search();
+    await yt.waitForTimeout(5000);
+    await yt.locator('ytd-video-renderer a#video-title').first().click();
+    await look('panel', 14_000);
+    await press('Overview');
+    await look('panel-overview');
+    await yt.locator('youtubeiq-panel').screenshot({ path: join(here, 'panel-overview-all.png') });
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://www.youtube.com' });
+    if (await yt.locator('youtubeiq-panel button[aria-label="Copy video tags"]').count()) {
+      await yt.locator('youtubeiq-panel button[aria-label="Copy video tags"]').click();
+      const [file] = await Promise.all([yt.waitForEvent('download', { timeout: 10_000 }), yt.locator('youtubeiq-panel button[aria-label="Save video tags as a CSV file"]').click()]);
+      console.log('copied', (await yt.evaluate(() => navigator.clipboard.readText())).slice(0, 60), '| file', file.suggestedFilename());
+    }
+    await press('Performance');
+    for (const [name, width, height] of [['panel-1000', 1000, 800], ['panel-narrow', 760, 900]] as const) {
+      await yt.setViewportSize({ width, height });
+      await yt.waitForTimeout(1500);
+      await yt.locator('youtubeiq-panel').scrollIntoViewIfNeeded();
+      await look(name);
+    }
+    await yt.setViewportSize({ width: 1440, height: 900 });
+    await yt.evaluate(() => { scrollTo(0, 0); document.documentElement.setAttribute('dark', ''); });
+    await look('panel-dark');
+    await yt.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await yt.keyboard.press('t');
+    await yt.waitForTimeout(1500);
+    await yt.locator('youtubeiq-panel').scrollIntoViewIfNeeded();
+    await look('panel-theater');
+    await yt.keyboard.press('t');
+
+    // The same video as one of a channel I track, with made-up counts.
+    const id = new URL(yt.url()).searchParams.get('v')!, now = Date.now(), at = (ms: number) => new Date(now - ms).toISOString(), HOUR = 3_600_000, channel = 'UC' + 'x'.repeat(22);
+    if (!real) {
+      const { store } = h.app, mine = (await store.get<{ id: string }>('SELECT channel_id AS id FROM accounts LIMIT 1'))?.id ?? (await h.get('/api/channels')).body.channels.find((c: { isMine: boolean }) => c.isMine)?.id;
+      await store.run("INSERT INTO channels (id, title, handle, uploads_playlist, added_at, stats_at, subscribers, views, video_count) VALUES ($1, 'Made up', '@madeup', 'UU', $2, $2, 4210, 90000, 9)", [channel, at(0)]);
+      await store.run('INSERT INTO competitors (channel_id, rival_id, added_at) VALUES ($1, $2, $3)', [mine, channel, at(0)]);
+      for (let v = 0; v < 8; v++) {
+        const its = v ? 'madeupvid0' + v : id, born = (10 * 24 + v * 20) * HOUR;
+        await store.run('INSERT INTO videos (id, channel_id, title, published_at, duration_sec, is_short, tags, first_seen_at) VALUES ($1, $2, $3, $4, 600, 0, $5, $4)', [its, channel, 'Made up', at(born), '[]']);
+        for (let age = 1; age * HOUR < born; age += 3) await store.run('INSERT INTO video_snapshots (video_id, taken_at, views, likes, comments) VALUES ($1, $2, $3, 300, 20)', [its, at(born - age * HOUR), Math.round((v ? 900 + v * 40 : 2600) * age ** 0.6)]);
+      }
+    }
+    await yt.goBack(); // to the results, and from there to the next video, without loading the page again
+    await yt.waitForTimeout(3000);
+    console.log('on the results', JSON.stringify(await panel()));
+    await yt.locator('ytd-video-renderer:visible a#video-title').nth(1).click();
+    await yt.waitForTimeout(300);
+    console.log('right after moving on', JSON.stringify(await panel()));
+    await look('panel-next', 12_000);
+    await yt.goto('https://www.youtube.com/watch?v=' + id, { waitUntil: 'domcontentloaded' });
+    await look('panel-tracked', 14_000);
+    await fold('Close');
+    await look('panel-closed', 500);
+    await yt.reload({ waitUntil: 'domcontentloaded' });
+    await look('panel-still-closed', 14_000);
+    await fold('Open');
+    await look('panel-open-again', 3000);
+
+    // When it comes, against when the video plays: at the first look 8 seconds of patience are not over yet.
+    await yt.goto('https://www.youtube.com/watch?v=' + id + '&t=1s', { waitUntil: 'domcontentloaded' });
+    for (let i = 0; i < 24; i++) {
+      await yt.waitForTimeout(500);
+      const { panels, plays } = await panel();
+      if (i === 4 && !plays) await yt.locator('#movie_player .ytp-play-button').click({ timeout: 2000 }).catch(() => console.log('it can not be played here'));
+      if (panels || i === 23) { console.log(`after ${(i + 1) / 2} s: panel ${panels}, plays ${plays}`); break; }
+    }
+    const chip = yt.locator('youtubeiq-panel button:text-is("Work it out")');
+    if (await chip.count()) {
+      await chip.hover();
+      await look('panel-tip', 700);
+      await chip.click();
+      await look('panel-score', 5000);
+    }
   }
-  // To a video and from there to the next, without loading the page again.
-  await yt.locator('ytd-video-renderer a#video-title').first().click();
-  await see('watch', 9000);
-  await yt.locator('yt-lockup-view-model a.ytLockupMetadataViewModelTitle').first().click();
-  await see('watch-next', 9000);
-  const wrong = await yt.evaluate(() => [...document.querySelectorAll('yt-lockup-view-model')].filter((c) => c.querySelector('youtubeiq-badges') && /[?&]list=/.test(c.querySelector('a.ytLockupMetadataViewModelTitle')?.getAttribute('href') ?? '')).length);
-  console.log('badges on playlists and mixes', wrong);
-  await yt.evaluate(() => { document.documentElement.setAttribute('dark', ''); });
-  await see('dark', 500);
 
-  await yt.locator('youtubeiq-badges button:visible').first().click();
-  await yt.waitForTimeout(300);
-  await yt.locator('youtubeiq-tip button:text-is("Hide badges")').click();
-  await see('hidden', 800);
-  await yt.locator('youtubeiq-tip button:text-is("Show them again")').click();
-  await yt.waitForTimeout(1000);
-  await h.send('POST', '/api/extension/limit', { units: 1 });
-  await yt.goto('https://www.youtube.com/results?search_query=paper+planes', { waitUntil: 'domcontentloaded' });
-  await see('paused');
-  const settings = await ctx.newPage();
-  await settings.goto(ctx.serviceWorkers()[0].url().replace('background.js', 'settings.html'));
-  await settings.waitForTimeout(1200);
-  await settings.screenshot({ path: join(here, 'settings.png'), fullPage: true });
+  async function tryBadges() {
+    await turn(false);
+    await search();
+    await see('off');
+    console.log('scrolling without badges', JSON.stringify(await scroll()));
+    await turn(true);
+    await search();
+    await see('search');
+    console.log('scrolling with badges', JSON.stringify(await scroll()));
+    await see('scrolled', 3000);
+    await yt.evaluate(() => scrollTo(0, 0));
+    await yt.waitForTimeout(1000);
+
+    const chip = yt.locator('youtubeiq-badges button:text-is("Outlier?")').first();
+    if (await chip.count()) {
+      await chip.hover();
+      await yt.waitForTimeout(600);
+      await yt.screenshot({ path: join(here, 'tip.png') });
+      const host = await chip.evaluateHandle((c: Element) => (c.getRootNode() as ShadowRoot).host.closest('ytd-video-renderer, yt-lockup-view-model, ytm-shorts-lockup-view-model'));
+      await chip.click();
+      await yt.waitForTimeout(4000);
+      console.log('score', await host.evaluate((c: Element) => c.querySelector('youtubeiq-badges')?.shadowRoot!.querySelector('div')!.innerText), 'still on', yt.url(), 'units', await units());
+    }
+    // To a video and from there to the next, without loading the page again.
+    await yt.locator('ytd-video-renderer a#video-title').first().click();
+    await see('watch', 9000);
+    await yt.locator('yt-lockup-view-model a.ytLockupMetadataViewModelTitle').first().click();
+    await see('watch-next', 9000);
+    const wrong = await yt.evaluate(() => [...document.querySelectorAll('yt-lockup-view-model')].filter((c) => c.querySelector('youtubeiq-badges') && /[?&]list=/.test(c.querySelector('a.ytLockupMetadataViewModelTitle')?.getAttribute('href') ?? '')).length);
+    console.log('badges on playlists and mixes', wrong);
+    await yt.evaluate(() => { document.documentElement.setAttribute('dark', ''); });
+    await see('dark', 500);
+
+    await yt.locator('youtubeiq-badges button:visible').first().click();
+    await yt.waitForTimeout(300);
+    await yt.locator('youtubeiq-tip button:text-is("Hide badges")').click();
+    await see('hidden', 800);
+    await yt.locator('youtubeiq-tip button:text-is("Show them again")').click();
+    await yt.waitForTimeout(1000);
+    await h.send('POST', '/api/extension/limit', { units: 1 });
+    await yt.goto('https://www.youtube.com/results?search_query=paper+planes', { waitUntil: 'domcontentloaded' });
+    await see('paused');
+    const settings = await ctx.newPage();
+    await settings.goto(ctx.serviceWorkers()[0].url().replace('background.js', 'settings.html'));
+    await settings.waitForTimeout(1200);
+    await settings.screenshot({ path: join(here, 'settings.png'), fullPage: true });
+  }
 } catch (err) {
   console.log('FAILED', (err as Error).message);
   process.exitCode = 1;

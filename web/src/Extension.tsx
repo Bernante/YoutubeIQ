@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Download } from 'lucide-react';
 import { VERSION, ZIP, type SiteAsks } from '../../extension/src/about.ts';
-import type { Units } from '../../server/extension-badges.ts';
+import type { Units } from '../../server/extension-units.ts';
 import type { ExtensionKey } from '../../server/extension-keys.ts';
 import { api, type Me } from './api.ts';
 import { connectExtension, helloExtension } from './extension-link.ts';
@@ -44,7 +44,7 @@ export function ExtensionKeys() {
   );
 }
 
-/** How many of the day's YouTube units the badges on YouTube may use. */
+/** How many of the day's YouTube units the extension may use. */
 function BadgeUnits() {
   const me = useApi<Me>('/api/me').data, now = useApi<{ badges: Units }>('/api/extension').data?.badges;
   const [saved, setSaved] = useState<Units | null>(null), [failed, setFailed] = useState<string | null>(null);
@@ -58,8 +58,8 @@ function BadgeUnits() {
   if (!units) return null;
   return (
     <section className="card">
-      <div className="card-head"><h2>YouTube units for badges</h2></div>
-      <p className="hint">The numbers on YouTube's video cards cost about 2 units for 50 new videos, and an outlier score you click for 4 to 7. YouTube gives youtubeIQ 10,000 units a day, and its hourly and nightly jobs need about 1,100 of them. At their limit the badges pause until {new Date(units.resetsAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.</p>
+      <div className="card-head"><h2>YouTube units for the extension</h2></div>
+      <p className="hint">The numbers on YouTube's video cards cost about 2 units for 50 new videos, the panel next to a video 1 to 3, and an outlier score you click for 4 to 7. YouTube gives youtubeIQ 10,000 units a day, and its hourly and nightly jobs need about 1,100 of them. At their limit the numbers pause until {new Date(units.resetsAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.</p>
       <p>{units.used.toLocaleString('en-US')} of {units.limit.toLocaleString('en-US')} used today, by all browsers together.</p>
       {me?.role === 'owner' && (
         <form className="setting-line" onSubmit={save}>
@@ -68,7 +68,7 @@ function BadgeUnits() {
         </form>
       )}
       {failed && <p className="notice notice--error" role="alert">{failed}</p>}
-      {saved && !failed && <p className="hint" role="status">Saved. Reload your YouTube tabs if the badges had paused.</p>}
+      {saved && !failed && <p className="hint" role="status">Saved. Reload your YouTube tabs if the numbers had paused.</p>}
     </section>
   );
 }
@@ -103,7 +103,7 @@ function ThisBrowser() {
       {failed && <p className="notice notice--error" role="alert">{failed}</p>}
       {other && <p className="hint">It belongs to another account. Connect gives it to {me.email ?? 'this one'}.</p>}
       {!connected && <p className="hint">Connect lets the extension show what youtubeIQ knows{me?.email ? ` for ${me.email}` : ''}. It gets a key of its own, not your password.</p>}
-      {connected && !other && <p className="hint">{here.state === 'ok' ? "All set. Video cards on YouTube show their numbers now. Click the IQ button in Chrome's toolbar for your shortcuts and settings." : "The extension couldn't reach youtubeIQ just now. Reload this page in a minute."}</p>}
+      {connected && !other && <p className="hint">{here.state === 'ok' ? "All set. Video cards on YouTube show their numbers now, and a panel next to each video says more. Click the IQ button in Chrome's toolbar for your shortcuts and settings." : "The extension couldn't reach youtubeIQ just now. Reload this page in a minute."}</p>}
       {here.version !== VERSION && <p className="notice">Version {VERSION} is ready, you have {here.version}. The steps are under “Get a newer version”.</p>}
     </>
   );

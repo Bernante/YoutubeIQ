@@ -316,6 +316,12 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
     return body?.items?.[0]?.brandingSettings?.channel?.keywords ?? '';
   }
 
+  /** channels.list (1 unit): a channel together with those keywords. */
+  async function getChannelWithKeywords(id: string): Promise<(ChannelInfo & { keywords: string }) | null> {
+    const c = (await call('channels', { part: 'snippet,statistics,contentDetails,brandingSettings', id }, 1))?.items?.[0];
+    return c ? { ...toChannelInfo(c), keywords: c.brandingSettings?.channel?.keywords ?? '' } : null;
+  }
+
   /** commentThreads.list (1 unit): 100 public comment threads of one video, or of all of a channel's videos (by time only). */
   async function getComments(about: { videoId: string } | { channelId: string }, order: 'time' | 'relevance', pageToken?: string): Promise<{ comments: CommentThread[]; next?: string }> {
     const body = await call('commentThreads', {
@@ -372,7 +378,7 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
     return { ids: (body?.items ?? []).map((i: any) => i.id?.channelId).filter(Boolean) };
   }
 
-  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getForEdit, updateVideo, setThumbnail, startUpload, getUpload, getUploaded, updateStatus, getChart, getChannelKeywords, getComments, getThreads, getReplies, addReply, getCaptionTracks, getCaptions, searchVideos, searchChannels, unitsSpent: () => spent };
+  return { getChannel, getChannels, getUploads, getUploadsPage, getVideos, getForEdit, updateVideo, setThumbnail, startUpload, getUpload, getUploaded, updateStatus, getChart, getChannelKeywords, getChannelWithKeywords, getComments, getThreads, getReplies, addReply, getCaptionTracks, getCaptions, searchVideos, searchChannels, unitsSpent: () => spent };
 }
 
 export type YouTube = ReturnType<typeof createYouTube>;

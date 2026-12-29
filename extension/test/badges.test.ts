@@ -6,7 +6,7 @@ import type { Badge, Badges } from '../../server/extension-badges.ts';
 import { createCards, videoOf } from '../src/cards.ts';
 import { onSettings, readSettings, saveSetting, type SettingId } from '../src/settings.ts';
 import { onYouTube } from '../src/youtube.ts';
-import { fakeStorage } from './fake-chrome.ts';
+import { fakeStorage, NO_PANEL } from './fake-chrome.ts';
 
 const after = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const LINKS = { lockup: 'a.ytLockupMetadataViewModelTitle', result: 'ytd-video-renderer a#video-title', short: 'a.shortsLockupViewModelHostEndpoint' };
@@ -25,14 +25,14 @@ function open(t: TestContext, name: string) {
   const go = (path: string) => { window.history.pushState(null, '', path); doc.dispatchEvent(new window.Event('yt-navigate-finish')); };
   return { window, doc, go, count: n };
 }
-const badge = (id: string, extra: Partial<Badge> = {}): Badge => ({ id, vph: 1234, since: 'published', outlier: 7.1, subscribers: 45_600, short: false, publishedAt: '2020-01-05T12:00:00Z', checkedAt: '2026-12-29T12:00:00Z', ...extra });
+const badge = (id: string, extra: Partial<Badge> = {}): Badge => ({ id, channelId: 'UC' + '3'.repeat(22), vph: 1234, since: 'published', outlier: 7.1, subscribers: 45_600, views: 9_000, likes: 300, comments: 20, short: false, publishedAt: '2020-01-05T12:00:00Z', checkedAt: '2026-12-29T12:00:00Z', ...extra });
 
 async function youtube(t: TestContext, name: string, opts: { answer?: (ids: string[]) => Badges | undefined; score?: (id: string) => Badges | undefined; off?: SettingId[] } = {}) {
   const page = open(t, name), store = fakeStorage('sync'), at = { area: store.area, changed: store.changed }, asked: string[][] = [], scored: string[] = [];
   for (const id of opts.off ?? []) await saveSetting(id, false, at);
   const net = { wait: Promise.resolve() as Promise<unknown>, answer: opts.answer ?? ((ids: string[]) => ({ videos: ids.map((id) => badge(id)), paused: null })) };
   const stop = onYouTube({
-    doc: page.doc, state: async () => 'ok', settings: () => readSettings(at), onSettings: (then) => onSettings(then, at), turn: (on) => saveSetting('badges', on, at),
+    ...NO_PANEL, doc: page.doc, state: async () => 'ok', settings: () => readSettings(at), onSettings: (then) => onSettings(then, at), turn: (on) => saveSetting('badges', on, at),
     numbers: async (ids) => { asked.push(ids); const answer = net.answer(ids); await net.wait; return answer; },
     score: async (id) => { scored.push(id); return opts.score?.(id); },
   });
@@ -266,7 +266,7 @@ test('a click at the daily limit says that it is the limit', async (t) => {
   await after(20);
   const chip = chips(ours()[0])[1];
   assert.equal(chip.textContent, 'Paused');
-  assert.match(chip.getAttribute('aria-description')!, /used their YouTube units for today/);
+  assert.match(chip.getAttribute('aria-description')!, /used its YouTube units for today/);
   assert.equal(doc.querySelector('youtubeiq-notice'), null, 'a limit of 0 is my own choice');
 });
 
@@ -328,7 +328,7 @@ test('at the daily limit the badges we know stay, and one line at the top says u
   await ready();
   assert.equal(ours().length, 1);
   const line = doc.querySelector('youtubeiq-notice')!.shadowRoot!.querySelector('div')!;
-  assert.match(line.textContent!, /^Badges pause until \d+:\d\d [AP]M: today's 2,000 YouTube units for them are used/);
+  assert.match(line.textContent!, /^Numbers pause until \d+:\d\d [AP]M: today's 2,000 YouTube units for them are used/);
   line.querySelector('button')!.click();
   await ready();
   assert.equal(doc.querySelector('youtubeiq-notice'), null);

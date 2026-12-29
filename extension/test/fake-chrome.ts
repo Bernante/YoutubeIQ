@@ -2,6 +2,9 @@ import type { createLink } from '../src/link.ts';
 
 type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
 
+/** For tests that are not about the panel next to a video. */
+export const NO_PANEL = { panel: async () => undefined, isClosed: async () => false, saveClosed: async () => {}, copy: async () => {}, save: () => {} };
+
 /** A stand-in for one of Chrome's storage areas, and for the event that tells of its changes. */
 export function fakeStorage(name = 'local') {
   const kept = new Map<string, unknown>(), listeners = new Set<(changes: Changes, area: string) => void>();

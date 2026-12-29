@@ -301,6 +301,18 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **"Hide badges" turns all of them off** with one switch; which kinds I chose stays as it was.
    - **Not built:** badges on other pages. Channel pages come with their own ticket.
 
+66. **The panel next to a YouTube video (2026-12-29, extension-youtube 03, adds to #7, #12, #13, #31, #35 and #65):**
+   - **The SEO score is our own:** seven checks with fixed points that make 100 (a tag in the title 20; title length, description length, a tag at the start of the description and chapters 15 each; number of tags and their length 10 each). They are the checks of Optimize, for anybody's video. Shorts are not judged by chapters. It says "not a forecast of views".
+   - **Not in the score:** "ranks for its tags", because each tag would cost one of the 100 searches a day, and "emotion in the title", because no fixed rule can count it.
+   - **At most 2 YouTube units for a new video, 3 on a later visit the same day,** within the extension's own limit (#65). An outlier score of an unknown channel stays a click with its cost named.
+   - **Texts, tags and the channel are kept for a day. Numbers of new videos are asked again as on the badges** (after an hour in the first week), because a day-old "views per hour" of a new video is wrong.
+   - **It asks nothing while it is closed, in a tab I don't look at, or for a video I leave within a second.** It comes when the video plays; for one that doesn't start by itself, after 9 seconds.
+   - **Views over time only for channels my account follows:** the usual line is the middle of the earlier videos of the same kind at the same age, from 5 videos on, from our counts of the last 30 days. The site and the panel share that rule.
+   - **No picture of the channel:** loading it would be a request to YouTube from the page (#12), and it stands under the video anyway.
+   - **The description never leaves our server:** the page gets the score and the words found.
+   - **A tag shows our keyword score only when we have it.** No link that would spend a search.
+   - **Not built:** likes against dislikes and other websites' numbers (YouTube gives none), and questions to an AI (row 49).
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

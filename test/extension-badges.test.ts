@@ -1,51 +1,17 @@
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startTestApp, type Responder } from './harness.ts';
-import { AUTH_ENV, fakeGoogle, sessionCookie, signIn } from './fake-google.ts';
-import { fakeChannel, fakeVideo, fakeYouTube, type FakeVideo } from './fake-youtube.ts';
+import { ago, followed, HOUR, own, shy, site, stranger } from './extension-site.ts';
+import { fakeVideo, type FakeVideo } from './fake-youtube.ts';
 
-const HOUR = 3_600_000, NOW = Date.parse('2026-12-18T12:00:00Z');
-const ago = (hours: number) => new Date(NOW - hours * HOUR).toISOString();
-const own = fakeChannel(1, '@agentdesk'), followed = fakeChannel(20, '@followed'), stranger = fakeChannel(3, '@stranger'), shy = { ...fakeChannel(4, '@shy'), hidden: true };
 /** Twelve videos of a channel, a day apart, 100 views each; `extra` changes the newest. */
 const uploads = (channel: typeof own, extra: Partial<FakeVideo> = {}) => Array.from({ length: 12 }, (_, i) => fakeVideo(channel, ago(24 * (i + 1)), { views: 100, likes: 5, ...(i ? {} : extra) }));
-
-async function site(t: TestContext, videos: FakeVideo[], env: Record<string, string> = {}) {
-  const who = { email: 'owner@gmail.com' }, google = fakeGoogle(who), youtube = fakeYouTube([own, followed, stranger, shy], videos), net = { down: false };
-  const fixtures: Responder = (url, init) => google(url) ?? (net.down && url.hostname === 'www.googleapis.com' ? new Response('{}', { status: 500 }) : youtube(url, init));
-  const h = await startTestApp({ env: { ...AUTH_ENV, ...env }, fixtures });
-  t.after(h.close);
-  const ask = async (method: string, path: string, headers: Record<string, string> = {}, body?: unknown) => {
-    const res = await h.raw(path, { method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
-    const text = await res.text();
-    return { status: res.status, body: text ? JSON.parse(text) : null };
-  };
-  const as = async (email: string) => { who.email = email; return { cookie: sessionCookie(await signIn(h))! }; };
-  const { createHash } = await import('node:crypto'), verifier = 'v'.repeat(43), challenge = createHash('sha256').update(verifier).digest('base64url');
-  const connect = async (session: Record<string, string>) => {
-    const { code } = (await ask('POST', '/api/extension/connect', session, { challenge })).body;
-    return { authorization: `Bearer ${(await ask('POST', '/api/extension/key', {}, { code, verifier })).body.key}` };
-  };
-  const owner = await as('owner@gmail.com'), key = await connect(owner);
-  const spent = async () => (await ask('GET', '/api/quota', owner)).body.used as number;
-  return {
-    h, ask, as, connect, owner, key, net, spent,
-    badges: async (ids: unknown) => (await ask('POST', '/api/extension/videos', key, { ids })).body,
-    score: async (id: unknown) => (await ask('POST', '/api/extension/score', key, { id })).body,
-    units: async () => (await ask('GET', '/api/extension/me', key)).body.badges as { used: number; limit: number; resetsAt: string },
-    limit: (units: unknown, session = owner) => ask('POST', '/api/extension/limit', session, { units }),
-    /** How often YouTube was asked for something. */
-    asked: (what: string) => h.calls.filter(({ url }) => url.includes(`/youtube/v3/${what}?`)).length,
-    follow: async () => { assert.ok((await ask('POST', '/api/channels', owner, { input: '@followed' })).status < 300); await h.app.jobs.run('hourly'); },
-  };
-}
 
 test('new videos are asked 50 at a time: one unit for their numbers, one for their channels, and free after that', async (t) => {
   const videos = [...uploads(stranger, { publishedAt: ago(10), views: 5_000 }), ...uploads(shy)];
   const { badges, units, spent } = await site(t, videos);
   const before = await spent(), { videos: found, paused } = await badges(videos.map((v) => v.id));
   assert.deepEqual([await spent() - before, (await units()).used, paused], [2, 2, null]);
-  assert.deepEqual(found[0], { id: videos[0].id, vph: 500, since: 'published', outlier: 'ask', subscribers: 3000, short: false, publishedAt: ago(10), checkedAt: ago(0) });
+  assert.deepEqual(found[0], { id: videos[0].id, channelId: stranger.id, vph: 500, since: 'published', outlier: 'ask', subscribers: 3000, views: 5_000, likes: 5, comments: 0, short: false, publishedAt: ago(10), checkedAt: ago(0) });
   assert.equal(found.length, 24);
   assert.equal(found[12].subscribers, null, 'hidden by the channel');
   assert.deepEqual((await badges(videos.map((v) => v.id))).videos, found);
@@ -186,7 +152,7 @@ test("the site's own jobs come first: from the warning level on the extension as
   const [video] = uploads(stranger);
   const { badges, units, spent } = await site(t, [video], { QUOTA_WARN_UNITS: '1' });
   const { videos, paused } = await badges([video.id]);
-  assert.deepEqual([videos, paused.why, await spent(), (await units()).used], [[{ id: video.id, vph: 4, since: 'published', outlier: 'ask', subscribers: null, short: false, publishedAt: video.publishedAt, checkedAt: ago(0) }], 'reserve', 1, 1]);
+  assert.deepEqual([videos, paused.why, await spent(), (await units()).used], [[{ id: video.id, channelId: stranger.id, vph: 4, since: 'published', outlier: 'ask', subscribers: null, views: 100, likes: 5, comments: 0, short: false, publishedAt: video.publishedAt, checkedAt: ago(0) }], 'reserve', 1, 1]);
 });
 
 test('YouTube does not answer: what we know still shows, up to a day old', async (t) => {
