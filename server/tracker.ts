@@ -47,16 +47,15 @@ export function newVideo(v: VideoInfo, subscribers: number | null, takenAt: stri
   };
 }
 
+// Each video's two newest checks by the table's key: ranking all checks first took 0.8 s on the live database.
+const nth = (n: number) => `(SELECT * FROM video_snapshots WHERE video_id = v.id ORDER BY taken_at DESC LIMIT 1 OFFSET ${n})`;
 const LATEST = `
-  WITH ranked AS (
-    SELECT s.*, ROW_NUMBER() OVER (PARTITION BY video_id ORDER BY taken_at DESC) AS rn FROM video_snapshots s
-  )
   SELECT v.id, v.channel_id, c.title AS channel_title, c.subscribers AS channel_subscribers, v.title, v.published_at, v.duration_sec, v.is_short, v.thumbnail, v.ad_tagged, v.category_id,
          s1.views, s1.likes, s1.comments, s1.taken_at, s2.views AS prev_views, s2.taken_at AS prev_taken_at
   FROM videos v
   JOIN channels c ON c.id = v.channel_id
-  JOIN ranked s1 ON s1.video_id = v.id AND s1.rn = 1
-  LEFT JOIN ranked s2 ON s2.video_id = v.id AND s2.rn = 2`;
+  JOIN LATERAL ${nth(0)} s1 ON true
+  LEFT JOIN LATERAL ${nth(1)} s2 ON true`;
 
 /** Videos of my channel ($1) and its competitors, in a query where `v` is the video. */
 const FOLLOWED = '(v.channel_id = $1 OR v.channel_id IN (SELECT rival_id FROM competitors WHERE channel_id = $1))';
@@ -119,7 +118,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
     const video = {
       id: r.id, title: r.title, channelId: r.channel_id, channelTitle: r.channel_title, channelSubscribers: r.channel_subscribers, publishedAt: r.published_at,
       durationSec: r.duration_sec, isShort: r.is_short === 1, thumbnail: r.thumbnail, categoryId: r.category_id,
-      views: r.views, likes: r.likes, comments: r.comments, vph: vph(r), checkedAt: r.taken_at,
+      views: r.views, likes: r.likes, comments: r.comments, vph: vph(r), vphSince: r.prev_taken_at ? 'check' as const : 'published' as const, checkedAt: r.taken_at,
     };
     return { ...video, likelyAd: likelyAd({ adTagged: r.ad_tagged === 1, views: r.views, likes: r.likes }) };
   }
@@ -145,6 +144,12 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
       FROM video_snapshots WHERE video_id IN (SELECT jsonb_array_elements_text($1::text::jsonb)) GROUP BY video_id`, [JSON.stringify(ids)]);
     return new Map(rows.map((r) => [r.id, { views: r.views, days: (Date.parse(r.last) - Date.parse(r.first)) / DAY }]));
   }
+
+  /** The channel of each of these videos that is stored and followed. */
+  const channelsOf = async (ids: string[]) => new Map((await store.all<{ id: string; channel_id: string }>(`SELECT v.id, v.channel_id FROM videos v WHERE ${FOLLOWED} AND v.id IN (SELECT jsonb_array_elements_text($2::text::jsonb))`, [myId(), JSON.stringify(ids)])).map((r) => [r.id, r.channel_id]));
+
+  /** Which of these channels I follow, my own included. */
+  const followed = async (channelIds: string[]) => (await store.all<{ id: string }>(`SELECT v.channel_id AS id FROM (SELECT jsonb_array_elements_text($2::text::jsonb) AS channel_id) v WHERE ${FOLLOWED}`, [myId(), JSON.stringify(channelIds)])).map((r) => r.id);
 
   const followedIds = async () => new Set((await store.all<{ id: string }>(`SELECT v.id FROM videos v WHERE ${FOLLOWED}`, [myId()])).map((r) => r.id));
 
@@ -181,7 +186,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
     return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => ({ tag, videos: count }));
   }
 
-  return { pollUploads, snapshotDue, videos, withTags, gains, followedIds, listVideos, getVideo, viewChecks, channelTags };
+  return { pollUploads, snapshotDue, videos, withTags, gains, channelsOf, followed, followedIds, listVideos, getVideo, viewChecks, channelTags };
 }
 
 export type Tracker = ReturnType<typeof createTracker>;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Download } from 'lucide-react';
 import { VERSION, ZIP, type SiteAsks } from '../../extension/src/about.ts';
 import type { ExtensionKey } from '../../server/extension-keys.ts';
@@ -43,6 +43,37 @@ export function ExtensionKeys() {
   );
 }
 
+type Units = { used: number; limit: number; resetsAt: string };
+
+/** How many of the day's YouTube units the badges on YouTube may use. */
+function BadgeUnits() {
+  const me = useApi<Me>('/api/me').data, now = useApi<{ badges: Units }>('/api/extension').data?.badges;
+  const [saved, setSaved] = useState<Units | null>(null), [failed, setFailed] = useState<string | null>(null);
+  const units = saved ?? now;
+  const save = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const typed = String(new FormData(e.currentTarget).get('units')).trim();
+    setFailed(null);
+    api<{ badges: Units }>('POST', '/api/extension/limit', { units: typed ? Number(typed) : null }).then((d) => setSaved(d.badges), (err: Error) => setFailed(err.message));
+  };
+  if (!units) return null;
+  return (
+    <section className="card">
+      <div className="card-head"><h2>YouTube units for badges</h2></div>
+      <p className="hint">The numbers on YouTube's video cards cost about 2 units for 50 new videos, and an outlier score you click for 4 to 7. YouTube gives youtubeIQ 10,000 units a day, and its hourly and nightly jobs need about 1,100 of them. At their limit the badges pause until {new Date(units.resetsAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.</p>
+      <p>{units.used.toLocaleString('en-US')} of {units.limit.toLocaleString('en-US')} used today, by all browsers together.</p>
+      {me?.role === 'owner' && (
+        <form className="setting-line" onSubmit={save}>
+          <label className="field">Units a day, 0 to 5,000<input name="units" type="number" min={0} max={5000} step={1} required defaultValue={units.limit} /></label>
+          <button className="btn btn--ghost">Save</button>
+        </form>
+      )}
+      {failed && <p className="notice notice--error" role="alert">{failed}</p>}
+      {saved && !failed && <p className="hint" role="status">Saved. Reload your YouTube tabs if the badges had paused.</p>}
+    </section>
+  );
+}
+
 type Here = SiteAsks['hello'] | 'none' | null;
 
 /** The extension in this browser: is it there, is it connected, and to whom. */
@@ -73,7 +104,7 @@ function ThisBrowser() {
       {failed && <p className="notice notice--error" role="alert">{failed}</p>}
       {other && <p className="hint">It belongs to another account. Connect gives it to {me.email ?? 'this one'}.</p>}
       {!connected && <p className="hint">Connect lets the extension show what youtubeIQ knows{me?.email ? ` for ${me.email}` : ''}. It gets a key of its own, not your password.</p>}
-      {connected && !other && <p className="hint">{here.state === 'ok' ? "All set. Click the IQ button in Chrome's toolbar for your shortcuts and settings." : "The extension couldn't reach youtubeIQ just now. Reload this page in a minute."}</p>}
+      {connected && !other && <p className="hint">{here.state === 'ok' ? "All set. Video cards on YouTube show their numbers now. Click the IQ button in Chrome's toolbar for your shortcuts and settings." : "The extension couldn't reach youtubeIQ just now. Reload this page in a minute."}</p>}
       {here.version !== VERSION && <p className="notice">Version {VERSION} is ready, you have {here.version}. The steps are under “Get a newer version”.</p>}
     </>
   );
@@ -113,11 +144,13 @@ export function ExtensionPage() {
           <li>Reload your open YouTube tabs.</li>
         </ol>
       </section>
+      <BadgeUnits />
       <ExtensionKeys />
       <section className="card">
         <div className="card-head"><h2>What it may do</h2></div>
         <ul className="apps-steps">
           <li>It runs on youtube.com and talks to youtubeIQ. It has no access to other websites.</li>
+          <li>It puts numbers on the video cards of YouTube's home page, search, subscriptions and next to a video. For that it sends the IDs of those videos to youtubeIQ, and nothing else from the page.</li>
           <li>It reads what YouTube shows on the page you have open, and never asks YouTube for anything behind your back.</li>
           <li>Its key stays inside the extension. YouTube's pages can't see it.</li>
         </ul>

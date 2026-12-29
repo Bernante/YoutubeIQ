@@ -38,7 +38,7 @@ test('one click while signed in gives the extension a key of its own that says w
   assert.equal(answer.status, 200);
   assert.deepEqual([answer.body.email, answer.body.channel.handle], ['owner@gmail.com', '@agentdesk']);
   assert.match(answer.body.version, /^\d+(\.\d+){1,3}$/);
-  assert.deepEqual(await list(owner), { version: answer.body.version, keys: [{ id: 1, browser: 'Chrome on Windows', connectedAt: '2026-12-18T12:00:00.000Z', usedAt: '2026-12-18T12:00:00.000Z' }] });
+  assert.deepEqual(await list(owner), { version: answer.body.version, keys: [{ id: 1, browser: 'Chrome on Windows', connectedAt: '2026-12-18T12:00:00.000Z', usedAt: '2026-12-18T12:00:00.000Z' }], badges: { used: 0, limit: 2000, resetsAt: '2026-12-19T08:00:00.000Z' } });
   const kept = JSON.stringify(await h.app.store.all('SELECT * FROM extension_keys'));
   for (const secret of [code, key, VERIFIER]) assert.ok(!kept.includes(secret), 'only hashes are stored');
 });

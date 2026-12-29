@@ -1,7 +1,7 @@
 import { SITE, type State } from './about.ts';
 
 /** The last answer of our server about who this extension belongs to. */
-export type Known = { state: State; at: number; email?: string | null; channel?: { id: string; title: string; thumbnail: string | null } | null; /** The newest extension there is. */ version?: string };
+export type Known = { state: State; at: number; email?: string | null; channel?: { id: string; title: string; thumbnail: string | null } | null; /** The newest extension there is. */ version?: string; /** Today's YouTube units for badges. */ badges?: { used: number; limit: number; resetsAt: string } };
 export type Answer = { status: number; body: unknown };
 
 type Area = Pick<chrome.storage.StorageArea, 'get' | 'set' | 'remove' | 'setAccessLevel'>;
@@ -59,10 +59,10 @@ export function createLink(deps: { local: Area; session: Area; fetch: typeof fet
   });
 
   /** Asks our server with the key. A key it refuses is forgotten. */
-  async function ask(method: string, path: string): Promise<Answer | null> {
+  async function ask(method: string, path: string, body?: unknown): Promise<Answer | null> {
     const key = await keyNow();
     if (!key) return { status: 401, body: null };
-    const answer = await send(method, path, { key });
+    const answer = await send(method, path, { key, body });
     if (!answer) await note(key, { ...await last(), state: 'unreachable', at: now() });
     else if (answer.status === 401) await note(key, { state: 'signed-out', at: now() });
     return answer;
@@ -74,8 +74,8 @@ export function createLink(deps: { local: Area; session: Area; fetch: typeof fet
     if (!key) return { state: 'signed-out', at: now() };
     const answer = await ask('GET', '/api/extension/me');
     if (answer?.status !== 200) return last();
-    const { email, channel, version } = answer.body as Required<Pick<Known, 'email' | 'channel' | 'version'>>;
-    return note(key, { state: 'ok', at: now(), email, channel, version });
+    const { email, channel, version, badges } = answer.body as Required<Pick<Known, 'email' | 'channel' | 'version' | 'badges'>>;
+    return note(key, { state: 'ok', at: now(), email, channel, version, badges });
   }
   /** One request, however many pages ask at the same moment. */
   const check = () => (checking ??= checkNow().finally(() => { checking = null; }));

@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": { "types": ["node", "chrome"] },
-  "include": ["src", "test", "build.ts"]
+  "include": ["src", "test", "try", "build.ts"]
 }

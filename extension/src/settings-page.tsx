@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { VERSION } from './about.ts';
+import { CONNECT_PAGE, VERSION } from './about.ts';
 import { Account, useKnown } from './Account.tsx';
 import { findSettings, onSettings, readSettings, saveSetting, SETTINGS, type SettingId, type Settings } from './settings.ts';
 
@@ -18,7 +18,7 @@ function SettingsPage() {
     setFailed(false);
     saveSetting(id, on).catch(() => { setFailed(true); read(); });
   };
-  const found = findSettings(typed);
+  const found = findSettings(typed), units = account.known?.badges;
 
   return (
     <main className="page">
@@ -35,6 +35,9 @@ function SettingsPage() {
               <input type="checkbox" role="switch" checked={settings[id]} onChange={(e) => turn(id, e.target.checked)} />
             </label>
           ))}
+          {ids.includes('badges') && units && (
+            <p className="hint">Badges used {units.used.toLocaleString('en-US')} of {units.limit.toLocaleString('en-US')} YouTube units today. At the limit they pause until {new Date(units.resetsAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}. <a href={CONNECT_PAGE} target="_blank" rel="noreferrer">Change the limit on youtubeIQ</a></p>
+          )}
         </section>
       ))}
       {!found.length && <p role="status">No settings found.</p>}

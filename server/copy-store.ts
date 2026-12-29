@@ -11,7 +11,7 @@ const TABLES = [
   'competitors', 'channel_searches', 'channel_keywords',
   'saved_comments', 'reply_templates', 'sent_replies', 'title_runs', 'style_profiles', 'scripts', 'script_versions', 'idea_runs', 'video_ideas', 'blueprints', 'chat_projects', 'chats', 'chat_turns',
   'chat_files', 'coach_skills', 'coach_skill_versions', 'reports', 'report_runs', 'comment_scans', 'comment_labels',
-  'reviews', 'review_versions', 'review_notes', 'channel_analyses', 'channel_lines',
+  'reviews', 'review_versions', 'review_notes', 'channel_analyses', 'channel_lines', 'extension_units',
 ];
 /**
  * Not copied: which account has which channel with its Google connection (encrypted with a laptop key: connect again online), sign-in

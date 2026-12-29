@@ -35,7 +35,7 @@ async function extension(t: TestContext) {
   const keys = async () => JSON.parse(await (await h.raw('/api/extension', { headers: { cookie } })).text()).keys as { id: number }[];
   return {
     h, local, session, net, connect, keys,
-    ask: (type: string, sender: object = POPUP) => messages.inside({ type }, sender) as Promise<any>,
+    ask: (type: string, sender: object = POPUP, brings: object = {}) => messages.inside({ ...brings, type }, sender) as Promise<any>,
     fromPage: (message: unknown, sender: object = SITE_PAGE) => messages.outside(message, sender) as Promise<any>,
     /** Chrome stops the worker after half a minute without work. */
     restart: () => { messages = make(); },
@@ -209,4 +209,30 @@ test('an answer that comes after I disconnected brings nothing back', async (t) 
   resolve();
   await late;
   assert.deepEqual([local.kept.has('key'), local.kept.has('known')], [false, false]);
+});
+
+test('a page of YouTube gets numbers for video IDs, and nothing else can be asked that way', async (t) => {
+  const { ask, connect, net } = await extension(t), id = 'abcdefghijk';
+  assert.equal(await ask('badges', YOUTUBE, { ids: [id] }), undefined, 'not connected');
+  await connect();
+  assert.deepEqual(await ask('badges', YOUTUBE, { ids: [id] }), { videos: [], paused: null });
+  assert.deepEqual([net.asked.at(-1)!.url, net.asked.at(-1)!.init.method, net.asked.at(-1)!.init.body], [SITE + '/api/extension/videos', 'POST', JSON.stringify({ ids: [id] })]);
+  assert.deepEqual(await ask('score', YOUTUBE, { id }), { videos: [], paused: null });
+  const before = net.asked.length;
+  for (const ids of [undefined, id, [], [7], ['../../me'], [id, 'x'], Array(51).fill(id), { length: 1, 0: id }]) assert.equal(await ask('badges', YOUTUBE, { ids }), undefined);
+  for (const wrong of [undefined, 7, [id], id + '/', '../../../me']) assert.equal(await ask('score', YOUTUBE, { id: wrong }), undefined);
+  for (const type of ['badges', 'score']) assert.equal(await ask(type, { id: ID, origin: 'https://evil.example' }, { ids: [id], id }), undefined);
+  await ask('badges', YOUTUBE, { ids: [id], path: '/api/me', units: 9999, method: 'DELETE' });
+  assert.equal(net.asked.length, before + 1);
+  assert.deepEqual([net.asked.at(-1)!.url, net.asked.at(-1)!.init.body], [SITE + '/api/extension/videos', JSON.stringify({ ids: [id] })], 'a page chooses no path, no price and no method');
+});
+
+test('our server gone: a page full of videos does not ask it again and again', async (t) => {
+  const { ask, connect, net } = await extension(t), ids = ['abcdefghijk'];
+  await connect();
+  net.down = true;
+  assert.equal(await ask('badges', YOUTUBE, { ids }), undefined);
+  const before = net.asked.length;
+  for (let i = 0; i < 5; i++) assert.equal(await ask('badges', YOUTUBE, { ids }), undefined);
+  assert.equal(net.asked.length, before);
 });

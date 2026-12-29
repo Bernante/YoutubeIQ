@@ -1,0 +1,130 @@
+/** The kinds of video cards on YouTube's pages: the card, its link to the video, and where our line goes. A kind YouTube no longer uses finds nothing and costs nothing. */
+const KINDS: { card: string; link: string; place: string; where: InsertPosition }[] = [
+  // Home, subscriptions, and next to a video.
+  { card: 'yt-lockup-view-model', link: 'a.ytLockupMetadataViewModelTitle', place: '.ytLockupMetadataViewModelTextContainer', where: 'beforeend' },
+  // Search results.
+  { card: 'ytd-video-renderer', link: 'a#video-title', place: 'ytd-video-meta-block', where: 'afterend' },
+  // Shorts on any of them.
+  { card: 'ytm-shorts-lockup-view-model', link: 'a.shortsLockupViewModelHostEndpoint', place: '.shortsLockupViewModelHostOutsideMetadataSubhead', where: 'afterend' },
+];
+const ANY = KINDS.map(({ card }) => card).join();
+const HREF = { attributes: true, attributeFilter: ['href'] };
+const MAX_TRIES = 5;
+
+/** The video a card's link opens; null for playlists, mixes, channels and anything else. */
+export function videoOf(href: string | null | undefined): string | null {
+  if (!href || !URL.canParse(href, 'https://www.youtube.com')) return null;
+  const { origin, pathname, searchParams } = new URL(href, 'https://www.youtube.com');
+  if (origin !== 'https://www.youtube.com' || searchParams.has('list')) return null;
+  const id = pathname === '/watch' ? searchParams.get('v') : /^\/shorts\/([^/]+)$/.exec(pathname)?.[1];
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+
+/**
+ * Puts something of ours on every video card, for as many cards as YouTube shows. YouTube uses a card again for another video, so each card
+ * we wrote on is watched by itself, and what belongs to the old video goes before the page is drawn again. New cards come while a page
+ * builds, while I scroll or after a click, so we look for them only in the seconds after one of those. `on`: whether this page is one of ours.
+ * `make`: what goes on the card of a video; null: nothing, or not yet (`look` asks again).
+ */
+export function createCards(doc: Document, { on, make }: { on: () => boolean; make: (id: string) => Element | null }, { awake = 10_000, pause = 250 } = {}) {
+  const view = doc.defaultView!, navigation = (view as { navigation?: EventTarget }).navigation;
+  type Shown = { id: string; ours: Element; tries: number };
+  let shown = new WeakMap<Element, Shown>(), until = 0, timer: ReturnType<typeof setTimeout> | undefined, end: ReturnType<typeof setTimeout> | undefined;
+
+  const idOf = (card: Element) => videoOf(card.querySelector(KINDS.find((k) => card.matches(k.card))!.link)?.getAttribute('href'));
+
+  function write(card: Element, { place, where }: (typeof KINDS)[number]) {
+    const id = idOf(card), before = shown.get(card);
+    if (before?.id === id && before.ours.isConnected) return;
+    if (before && before.id !== id) {
+      before.ours.remove();
+      shown.delete(card);
+    }
+    const same = before?.id === id ? before : null;
+    if (!id || (same && same.tries >= MAX_TRIES) || card.closest('[hidden]')) return; // YouTube keeps pages I left, hidden; or takes ours away each time
+    const at = card.querySelector(place), ours = at && (same?.ours ?? make(id));
+    if (!ours) return;
+    at.insertAdjacentElement(where, ours);
+    shown.set(card, { id, ours, tries: (same?.tries ?? 0) + 1 });
+    reuse.observe(card, { subtree: true, childList: true, ...HREF });
+  }
+
+  function look() {
+    clearTimeout(timer);
+    timer = undefined;
+    if (!on()) return;
+    for (const kind of KINDS) {
+      for (const card of doc.querySelectorAll(kind.card)) {
+        try { write(card, kind); } catch { /* left out: YouTube goes on without us */ }
+      }
+    }
+  }
+  const soon = () => { timer ??= setTimeout(look, pause); };
+  const arrivals = new view.MutationObserver(soon);
+
+  // Runs before the page is drawn: a card never shows another video's numbers, not even for a moment.
+  const reuse = new view.MutationObserver((changes) => {
+    for (const card of new Set(changes.map(({ target }) => (target as Element).closest(ANY)))) {
+      const now = card && shown.get(card);
+      if (!now) continue;
+      if (idOf(card) !== now.id) {
+        now.ours.remove();
+        shown.delete(card);
+        soon();
+      } else if (!now.ours.isConnected) soon();
+    }
+  });
+
+  function rest() {
+    const left = until - Date.now();
+    if (left > 0) {
+      end = setTimeout(rest, left);
+      return;
+    }
+    end = undefined;
+    arrivals.disconnect();
+  }
+  function wake() {
+    until = Date.now() + awake;
+    if (end !== undefined) return;
+    arrivals.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['href', 'hidden'] });
+    end = setTimeout(rest, awake);
+    soon();
+  }
+  const onMove = () => { wake(); soon(); };
+  const PASSIVE = { capture: true, passive: true };
+  navigation?.addEventListener('currententrychange', onMove);
+  doc.addEventListener('yt-navigate-finish', onMove);
+  doc.addEventListener('scroll', wake, PASSIVE);
+  doc.addEventListener('click', wake, PASSIVE);
+  wake();
+
+  /** Takes ours off all cards, or off those of one video. */
+  function clear(id?: string) {
+    for (const card of doc.querySelectorAll(ANY)) {
+      const now = shown.get(card);
+      if (!now || (id && now.id !== id)) continue;
+      now.ours.remove();
+      shown.delete(card);
+    }
+  }
+
+  return {
+    /** Goes over the cards again: there is something new to put on them. */
+    look,
+    /** Makes them anew, all or those of one video. */
+    renew(id?: string) { clear(id); look(); },
+    stop() {
+      clearTimeout(timer);
+      clearTimeout(end);
+      arrivals.disconnect();
+      reuse.disconnect();
+      navigation?.removeEventListener('currententrychange', onMove);
+      doc.removeEventListener('yt-navigate-finish', onMove);
+      doc.removeEventListener('scroll', wake, PASSIVE);
+      doc.removeEventListener('click', wake, PASSIVE);
+      clear();
+    },
+  };
+}
+export type Cards = ReturnType<typeof createCards>;

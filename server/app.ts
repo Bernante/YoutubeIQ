@@ -29,6 +29,7 @@ import { createHub } from './create-hub.ts';
 import { toCsv } from './csv.ts';
 import { createDrafts } from './drafts.ts';
 import { VERSION } from '../extension/src/about.ts';
+import { createExtensionBadges } from './extension-badges.ts';
 import { createExtensionKeys } from './extension-keys.ts';
 import { createFeed } from './feed.ts';
 import { createForYou } from './for-you.ts';
@@ -129,11 +130,13 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['POST', /^\/api\/ai\//],
   ['GET', /^\/api\/ai\//],
   ['DELETE', /^\/api\/ai\//],
+  ['POST', /^\/api\/extension\/limit$/], // YouTube's units are everybody's
 ];
 
 /** All that a key of the Chrome extension opens; every other route refuses it (DECISIONS #64). What a feature of the extension reads goes here. */
 const EXTENSION_MAY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['GET', /^\/api\/extension\/me$/],
+  ['POST', /^\/api\/extension\/(videos|score)$/], // cost YouTube units, within the extension's own daily limit
 ];
 
 /**
@@ -267,6 +270,7 @@ export function createApp(deps: AppDeps) {
   const coach = createCoach({ store, analysis, proposals: coachProposals, ai, lookups: coachLookups, analytics, channels, optimize, tracker, searches, files: coachFiles, skills: coachSkills, shelf: coachShelf, now: deps.now });
   const appAccess = createAppAccess({ store, now: deps.now, mayUse: (email) => auth.userOf(email) !== null });
   const extensionKeys = createExtensionKeys({ store, now: deps.now, mayUse: (email) => auth.userOf(email) !== null });
+  const extensionBadges = createExtensionBadges({ store, searches, tracker, quota, youtube: (its) => createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota: its }), stopAt: quotaWarnLevel(deps.env), now: deps.now });
   const appSignIn = createAppSignIn({ publicUrl, access: appAccess, who });
   const mcp = createMcp({
     signIn: appSignIn, tools: createMcpTools({ lookups: coachLookups, competitors, channels, ideas }),
@@ -505,8 +509,11 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/apps') return sendJson(res, 200, { address: appSignIn.resource, apps: await appAccess.list(user.email ?? '') });
     const app = req.method === 'DELETE' && path.match(/^\/api\/apps\/(\d{1,15})$/);
     if (app) return await appAccess.remove(user.email ?? '', Number(app[1])) ? void res.writeHead(204).end() : notFound(res);
-    if (req.method === 'GET' && path === '/api/extension') return sendJson(res, 200, { version: VERSION, keys: await extensionKeys.list(user.email ?? '') });
-    if (req.method === 'GET' && path === '/api/extension/me') return sendJson(res, 200, { email: user.email, channel: await channels.shown(), version: VERSION });
+    if (req.method === 'GET' && path === '/api/extension') return sendJson(res, 200, { version: VERSION, keys: await extensionKeys.list(user.email ?? ''), badges: await extensionBadges.units() });
+    if (req.method === 'GET' && path === '/api/extension/me') return sendJson(res, 200, { email: user.email, channel: await channels.shown(), version: VERSION, badges: await extensionBadges.units() });
+    if (req.method === 'POST' && path === '/api/extension/videos') return sendJson(res, 200, await extensionBadges.videos(await readJson(req)));
+    if (req.method === 'POST' && path === '/api/extension/score') return sendJson(res, 200, await extensionBadges.score(await readJson(req)));
+    if (req.method === 'POST' && path === '/api/extension/limit') return sendJson(res, 200, { badges: await extensionBadges.setLimit(await readJson(req)) });
     if (req.method === 'POST' && path === '/api/extension/connect') return sendJson(res, 201, { code: await extensionKeys.begin(user.email ?? '', await readJson(req), req.headers['user-agent'] ?? '') });
     const extensionKey = req.method === 'DELETE' && path.match(/^\/api\/extension\/keys\/(\d{1,15})$/);
     if (extensionKey) return await extensionKeys.remove(user.email ?? '', Number(extensionKey[1])) ? void res.writeHead(204).end() : notFound(res);
