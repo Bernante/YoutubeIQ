@@ -166,7 +166,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | PO-18 Options language toast | Same | extension-youtube 16 |
 | PO-19 Options: Toolbar group (Toolbar Stats Dropdown, Filters Button) | Same | its switches come with extension-youtube 06 and 08 |
 | PO-20 Options: Inline Filters per page | Same | its switches come with extension-youtube 06 |
-| PO-21 Options: Video Settings (Thumbnail Collections, Subscriber Count, Channel Info on Hover, VPH, Outlier score, Remix Button, Shorts Creation Date) | Same | its switches come with extension-youtube 02, 07, 10 and 12 |
+| PO-21 Options: Video Settings (Thumbnail Collections, Subscriber Count, Channel Info on Hover, VPH, Outlier score, Remix Button, Shorts Creation Date) | Same | built (extension-youtube 02): badges, views per hour, outlier score, subscribers, date on Shorts; the other switches come with extension-youtube 07, 10 and 12 |
 | PO-22 Options: Watch Page Settings (Remix Button, Video Actions) | Same | its switches come with extension-youtube 09 and 12 |
 | PO-23 Options: Channel Page Settings (Quick channel stats, Header buttons, Analyze button) | Same | its switches come with extension-youtube 07 |
 | PO-24 Options: Studio Video Upload & Edit (affiliate section, title/thumbnail health, Shorts/Video pre-publish forecast) | Same | extension-studio 01 |
@@ -208,7 +208,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-23 Thumbnail Preview tool | Same | extension-youtube 10 |
 | YT-24 Thumbnail Collections | Same | extension-youtube 10 |
 | YT-27 Thumbnail Builder / AI thumbnail remix | Own data | thumbnails-video 03 |
-| YT-29 In-page Hide badges (turns off VPH + Outlier) | Same | extension-youtube 02 |
+| YT-29 In-page Hide badges (turns off VPH + Outlier) | Same | built (extension-youtube 02): in the small window of each badge; hides all badges, says where to turn them on, with "Show them again" |
 | YT-38 Video filters button + modal | Same | extension-youtube 06 |
 | YT-39 AI content filter (Show / Blur / Hide Made with AI) | Own data | extension-youtube 06 |
 | YT-42 Channel hover card | Same | extension-youtube 07 |
@@ -246,9 +246,9 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-74 GIF comments (Tenor) | Same | extension-youtube 11 |
 | YT-76 Watch-page connect-channel banner (after web login) | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |
 | YT-25 Thumbnail hover More Tools menu | Same | extension-youtube 09 |
-| YT-28 Inline video badges (VPH, outlier score, subscriber count) | Own data | data: `/api/videos/details` for videos we follow (own-data 02); badges: extension-youtube 02 |
+| YT-28 Inline video badges (VPH, outlier score, subscriber count) | Own data | built (extension-youtube 02): home, search, subscriptions and next to a video, Shorts included; scores by themselves for channels we follow, on a click for others, from 2x to ">100x"; "Small channel" under 10,000 subscribers; not on Trending and playlists |
 | YT-30 Outlier score onboarding tooltip | Same | extension-youtube 18 |
-| YT-32 Shorts creation date chip | Same | extension-youtube 02 |
+| YT-32 Shorts creation date chip | Same | built (extension-youtube 02): the day ("Dec 5"), on Shorts in search, home, subscriptions and next to a video |
 | YT-33 Per-result 'Keywords' chip on search results | Own data | extension-youtube 05 |
 | YT-34 Search Companion sidebar | Own data | extension-youtube 05 |
 | YT-35 Search page settings (gear) + inline keywords | Same | extension-youtube 05 |

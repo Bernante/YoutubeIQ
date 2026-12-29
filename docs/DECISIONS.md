@@ -290,6 +290,17 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Saved YouTube pages in the tests hold only the names of their parts:** no text, pictures or addresses, because the repository is public.
    - **Not built:** an automatic update, Firefox, and a phone version (Chrome on phones takes no extensions).
 
+65. **Badges on YouTube's video cards (2026-12-29, extension-youtube 02, adds to #7, #12, #31 and #64):**
+   - **YouTube units of their own: 2,000 a day** for all browsers together, counted and stopped on our server. They also stop from the daily warning level on (`QUOTA_WARN_UNITS`, 8,000), so the site's own jobs (about 1,100 a day) always have theirs. At the limit, what we know still shows, and one line at the top of YouTube says until when.
+   - **Only the signed-in owner changes the limit,** on our page, 0 to 5,000. The extension's settings show it and link there. A key can't change it, because a key is what could be stolen.
+   - **An unknown channel's outlier score comes on a click, never by pointing at it:** it costs 4 to 7 units, and a mouse passes over many cards. The channels my account follows are scored for nothing.
+   - **Views per hour** are those between our last two counts for videos we follow, else the average since the video came out. The badge says which. Under 1 there is no badge, as on our own pages.
+   - **Small channel** is ours: under 10,000 subscribers, and the badge says so.
+   - **Dates on Shorts are the day itself,** because YouTube now writes "2d ago" there and rounds in its own way.
+   - **Numbers of videos nobody follows are kept for a day,** not 30: one row for every card I pass would fill the free database.
+   - **"Hide badges" turns all of them off** with one switch; which kinds I chose stays as it was.
+   - **Not built:** badges on other pages. Channel pages come with their own ticket.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

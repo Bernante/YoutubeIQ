@@ -59,7 +59,7 @@ Each ticket's acceptance list adds the details.
 | Ticket | Title | Blocked by | Status |
 |---|---|---|---|
 | 01 | Extension foundation: install, sign-in, popup and settings | vercel-supabase 12 (Setup and switch-over) | done |
-| 02 | Badges on video cards | 01 (Extension foundation) | ready-for-agent |
+| 02 | Badges on video cards | 01 (Extension foundation) | done |
 | 03 | Video panel: performance and overview | 02 (Badges on video cards) | ready-for-agent |
 | 04 | Title and thumbnail history | 03 (Video panel) | ready-for-agent |
 | 05 | Search Companion | 02 (Badges on video cards), keyword-extras 01 (Related keywords) | ready-for-agent |
