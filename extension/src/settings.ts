@@ -1,5 +1,5 @@
 /** Where a setting stands on the settings page. Add one here when the first setting of a new part comes. */
-const CATEGORIES = { youtube: 'On YouTube', popup: 'In the popup' };
+const CATEGORIES = { badges: 'Badges', youtube: 'On YouTube', popup: 'In the popup' };
 
 type Setting = { category: keyof typeof CATEGORIES; label: string; about: string; /** While I never touched it. */ standard: boolean };
 
@@ -8,7 +8,12 @@ type Setting = { category: keyof typeof CATEGORIES; label: string; about: string
  * `isOn` and `onChange` give it to the code. Only for what exists: no switch for something that isn't built.
  */
 export const SETTINGS = {
-  notice: { category: 'youtube', label: 'Connection notice', about: "A small line at the top of YouTube when the extension isn't connected or youtubeIQ can't be reached.", standard: true },
+  badges: { category: 'badges', label: 'Badges on videos', about: 'Numbers on the video cards of the home page, search, subscriptions and next to a video. Off hides all of them.', standard: true },
+  'badge-vph': { category: 'badges', label: 'Views per hour', about: 'How fast a video gets views (VPH).', standard: true },
+  'badge-outlier': { category: 'badges', label: 'Outlier score', about: "A video's views against the usual views of its channel, from 2x on.", standard: true },
+  'badge-subscribers': { category: 'badges', label: 'Subscribers', about: 'How big the channel is, with a label for small ones.', standard: true },
+  'badge-date': { category: 'badges', label: 'Date on Shorts', about: 'When a Short came out.', standard: true },
+  notice: { category: 'youtube', label: 'Notice at the top', about: "A small line at the top of YouTube when the extension isn't connected, youtubeIQ can't be reached, or badges pause for the day.", standard: true },
   'youtube-links': { category: 'popup', label: 'YouTube shortcuts', about: 'Links to YouTube and to the pages of your channel in YouTube Studio.', standard: true },
   'site-links': { category: 'popup', label: 'youtubeIQ shortcuts', about: 'Links to the pages of youtubeIQ you open most.', standard: true },
 } as const satisfies Record<string, Setting>;
