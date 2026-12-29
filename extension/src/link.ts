@@ -1,4 +1,4 @@
-import type { Units } from '../../server/extension-badges.ts';
+import type { Units } from '../../server/extension-units.ts';
 import { SITE, type State } from './about.ts';
 
 /** The last answer of our server about who this extension belongs to. */

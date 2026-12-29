@@ -3,7 +3,7 @@ import { FIELDS, type Details, type Field } from './video-text.ts';
 
 type RiskCategory = 'profanity' | 'sexual' | 'violence' | 'tragedy' | 'hate' | 'shocking';
 /** Words of one category in a video's texts, and why they can limit its ads. */
-type Risk = { category: RiskCategory; name: string; why: string; found: { word: string; fields: Field[] }[] };
+export type Risk = { category: RiskCategory; name: string; why: string; found: { word: string; fields: Field[] }[] };
 
 /**
  * Our own list, not YouTube's: YouTube publishes no list of words, only rules on subjects, for title, thumbnail,

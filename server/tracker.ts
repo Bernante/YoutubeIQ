@@ -169,11 +169,11 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
     return { ...row, snapshots };
   }
 
-  /** Every view check of a channel's videos (30 days at most), oldest first, by video. */
-  async function viewChecks(channelId: string) {
+  /** Every view check of a channel's videos, or of `only` some of them (30 days at most), oldest first, by video. */
+  async function viewChecks(channelId: string, only?: string[]) {
     const rows = await store.all<{ id: string; takenAt: string; views: number }>(`
       SELECT s.video_id AS id, s.taken_at AS "takenAt", s.views FROM video_snapshots s JOIN videos v ON v.id = s.video_id
-      WHERE v.channel_id = $1 ORDER BY s.taken_at`, [channelId]);
+      WHERE v.channel_id = $1 AND ($2::text IS NULL OR v.id IN (SELECT jsonb_array_elements_text($2::text::jsonb))) ORDER BY s.taken_at`, [channelId, only ? JSON.stringify(only) : null]);
     return Map.groupBy(rows, (r) => r.id);
   }
 

@@ -1,5 +1,6 @@
 import { PAGES, SITE, VERSION, type SiteAsks, type State } from './about.ts';
 import type { Badges } from '../../server/extension-badges.ts';
+import type { Panel } from '../../server/extension-panel.ts';
 import type { Known, Link } from './link.ts';
 
 /** What the parts of the extension ask the background worker. */
@@ -9,6 +10,8 @@ export type Asks = {
   /** Numbers for the video cards on the page, 50 at most; a score costs units and comes only for a click. `undefined`: none just now. */
   badges: Badges | undefined;
   score: Badges | undefined;
+  /** All about the video that plays, for the panel next to it: 3 units at most. */
+  panel: Panel | undefined;
   /** From the popup and the settings page. */
   last: Known;
   check: Known;
@@ -16,7 +19,7 @@ export type Asks = {
 };
 
 /** What a question brings along. */
-export type Brings = { badges: { ids: string[] }; score: { id: string } };
+export type Brings = { badges: { ids: string[] }; score: { id: string }; panel: { id: string } };
 
 type Sender = Pick<chrome.runtime.MessageSender, 'id' | 'origin' | 'url' | 'frameId'>;
 
@@ -32,6 +35,7 @@ export function createMessages({ link, id, site = SITE }: { link: Link; /** The 
     state: link.state,
     badges: async ({ ids }) => (Array.isArray(ids) && ids.length > 0 && ids.length <= 50 && ids.every(isVideo) ? numbers('/api/extension/videos', { ids }) : undefined),
     score: async ({ id }) => (isVideo(id) ? numbers('/api/extension/score', { id }) : undefined),
+    panel: async ({ id }) => (isVideo(id) ? numbers('/api/extension/video', { id }) : undefined),
   };
   /** Asks only while the connection stands, so that a page full of videos doesn't ask a server that is gone again and again. */
   async function numbers(path: string, body: Brings[keyof Brings]) {

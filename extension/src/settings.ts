@@ -13,7 +13,8 @@ export const SETTINGS = {
   'badge-outlier': { category: 'badges', label: 'Outlier score', about: "A video's views against the usual views of its channel, from 2x on.", standard: true },
   'badge-subscribers': { category: 'badges', label: 'Subscribers', about: 'How big the channel is, with a label for small ones.', standard: true },
   'badge-date': { category: 'badges', label: 'Date on Shorts', about: 'When a Short came out.', standard: true },
-  notice: { category: 'youtube', label: 'Notice at the top', about: "A small line at the top of YouTube when the extension isn't connected, youtubeIQ can't be reached, or badges pause for the day.", standard: true },
+  panel: { category: 'youtube', label: 'Panel next to a video', about: 'Performance, views over time, SEO score, tags and words that can limit ads, for the video you watch.', standard: true },
+  notice: { category: 'youtube', label: 'Notice at the top', about: "A small line at the top of YouTube when the extension isn't connected, youtubeIQ can't be reached, or the numbers pause for the day.", standard: true },
   'youtube-links': { category: 'popup', label: 'YouTube shortcuts', about: 'Links to YouTube and to the pages of your channel in YouTube Studio.', standard: true },
   'site-links': { category: 'popup', label: 'youtubeIQ shortcuts', about: 'Links to the pages of youtubeIQ you open most.', standard: true },
 } as const satisfies Record<string, Setting>;
@@ -33,6 +34,11 @@ export async function readSettings({ area } = inChrome()): Promise<Settings> {
 }
 
 export const saveSetting = (id: SettingId, on: boolean, { area } = inChrome()) => area.set({ [itemOf(id)]: on });
+
+/** Whether I closed the panel next to a video. No switch: it is remembered from the panel's own button. */
+const CLOSED = 'panel-closed';
+export const isPanelClosed = async ({ area } = inChrome()) => (await area.get(CLOSED))[CLOSED] === true;
+export const savePanelClosed = (closed: boolean, { area } = inChrome()) => area.set({ [CLOSED]: closed });
 
 /** Calls `then` whenever a switch changes, here, in another tab or on another computer. Returns how to stop. */
 export function onSettings(then: () => void, { changed } = inChrome()): () => void {

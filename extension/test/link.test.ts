@@ -227,6 +227,18 @@ test('a page of YouTube gets numbers for video IDs, and nothing else can be aske
   assert.deepEqual([net.asked.at(-1)!.url, net.asked.at(-1)!.init.body], [SITE + '/api/extension/videos', JSON.stringify({ ids: [id] })], 'a page chooses no path, no price and no method');
 });
 
+test('the panel asks about one video, by its ID and nothing else', async (t) => {
+  const { ask, connect, net } = await extension(t), id = 'abcdefghijk';
+  assert.equal(await ask('panel', YOUTUBE, { id }), undefined, 'not connected');
+  await connect();
+  assert.deepEqual(await ask('panel', YOUTUBE, { id, path: '/api/me', units: 0, ids: ['x'] }), { video: null, texts: null, channel: null, followed: false, history: null, paused: null });
+  assert.deepEqual([net.asked.at(-1)!.url, net.asked.at(-1)!.init.method, net.asked.at(-1)!.init.body], [SITE + '/api/extension/video', 'POST', JSON.stringify({ id })]);
+  const before = net.asked.length;
+  for (const wrong of [undefined, 7, [id], id + '/', '../../../me', '']) assert.equal(await ask('panel', YOUTUBE, { id: wrong }), undefined);
+  for (const sender of [POPUP, { id: ID, origin: 'https://evil.example' }]) assert.equal(await ask('panel', sender, { id }), undefined);
+  assert.equal(net.asked.length, before);
+});
+
 test('our server gone: a page full of videos does not ask it again and again', async (t) => {
   const { ask, connect, net } = await extension(t), ids = ['abcdefghijk'];
   await connect();

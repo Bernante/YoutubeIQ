@@ -25,27 +25,32 @@ const CSS = `:host{all:initial;display:block;margin:4px 0 2px}
 div{display:flex;flex-wrap:wrap;gap:4px}button{all:unset;box-sizing:border-box;padding:0 7px;border:1px solid #232c38;border-radius:999px;background:#151b23;color:#f2f5f8;font:500 11px/18px Inter,Roboto,Arial,sans-serif;white-space:nowrap;cursor:pointer}
 button:hover{background:#1c2430}button:focus-visible{outline:2px solid #2fe0a0;outline-offset:1px}.mint{color:#2fe0a0}.amber{color:#ffb547}.red{color:#ff8c8c}.grey{color:#99a3b1}[aria-disabled]{cursor:default}`;
 
-const full = (x: number) => x.toLocaleString('en-US');
+export const full = (x: number) => x.toLocaleString('en-US');
 /** "Dec 5", or "Dec 5, 2025" in another year. */
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(new Date(iso).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
-const timeOf = (iso: string) => new Date(iso).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+export const timeOf = (iso: string) => new Date(iso).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+export const sinceText = (since: Badge['since']) => (since === 'check' ? 'Between our last two counts of this video.' : 'On average since the video came out.');
+export const ABOUT_SCORE = 'The views of this video against the usual views of its channel: the middle one of 10 videos of the same kind.';
+export const SCORE_COST = "youtubeIQ doesn't follow this channel. A click works the score out, for 4 to 7 of today's YouTube units.";
+export const NO_SCORE = 'The channel has fewer than 5 videos of this kind to compare with, or this one looks like a paid ad.';
 
 /** What a card says about its video. A number we don't have is left out. */
 function chipsOf({ badge, asked }: Known & { badge: Badge }, settings: Settings, score: (chip: HTMLElement) => void): Chip[] {
   const { vph, since, outlier, subscribers, short, publishedAt, checkedAt } = badge, chips: Chip[] = [];
   const speed = vphText(vph);
   if (settings['badge-vph'] && speed) {
-    chips.push({ text: speed, tone: 'plain', told: { title: `${full(vph!)} views per hour`, text: `${since === 'check' ? 'Between our last two counts of this video.' : 'On average since the video came out.'} Counted ${timeOf(checkedAt)}.` } });
+    chips.push({ text: speed, tone: 'plain', told: { title: `${full(vph!)} views per hour`, text: `${sinceText(since)} Counted ${timeOf(checkedAt)}.` } });
   }
   if (settings['badge-outlier']) {
-    const about = "The views of this video against the usual views of its channel: the middle one of 10 videos of the same kind.";
+    const about = ABOUT_SCORE;
     if (typeof outlier === 'number' && outlier >= OUTLIER) chips.push({ text: outlierText(outlier), tone: badgeTone(outlier), told: { title: `Outlier score: ${outlierText(outlier)}`, text: about } });
     else if (outlier === 'ask') {
-      const cost = "youtubeIQ doesn't follow this channel. A click works the score out, for 4 to 7 of today's YouTube units.";
-      chips.push(asked === 'paused' ? { text: 'Paused', tone: 'grey', told: { title: 'No score just now', text: "Badges have used their YouTube units for today. The limit stands on youtubeIQ, page “Install extension”." }, click: score }
+      const cost = SCORE_COST;
+      chips.push(asked === 'paused' ? { text: 'Paused', tone: 'grey', told: { title: 'No score just now', text: "The extension has used its YouTube units for today. The limit stands on youtubeIQ, page “Install extension”." }, click: score }
         : asked === 'failed' ? { text: 'Try again', tone: 'grey', told: { title: "The score didn't come", text: `YouTube or youtubeIQ didn't answer. ${cost}` }, click: score } : { text: 'Outlier?', tone: 'grey', told: { title: 'Outlier score', text: `${about} ${cost}` }, click: score });
     } else if (asked) {
-      chips.push(outlier === null ? { text: 'No score', tone: 'grey', told: { title: 'No outlier score', text: 'The channel has fewer than 5 videos of this kind to compare with, or this one looks like a paid ad.' } }
+      chips.push(outlier === null ? { text: 'No score', tone: 'grey', told: { title: 'No outlier score', text: NO_SCORE } }
         : { text: 'Under 2x', tone: 'grey', told: { title: `Outlier score: ${outlier}x`, text: `${about} From 2x on a video counts as an outlier.` } });
     }
   }

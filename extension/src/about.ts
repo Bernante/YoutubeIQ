@@ -1,5 +1,5 @@
 /** Raise it with every change to the extension: the popup and the page tell me when there is a newer one. */
-export const VERSION = '1.1';
+export const VERSION = '1.2';
 
 /** Set while building a copy for tests against another address (extension/build.ts). */
 declare const __SITE__: string | undefined;

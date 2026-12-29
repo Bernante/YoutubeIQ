@@ -6,7 +6,7 @@ import type { State } from '../src/about.ts';
 import { createPage, PLACES } from '../src/page.ts';
 import { onSettings, readSettings, saveSetting } from '../src/settings.ts';
 import { onYouTube } from '../src/youtube.ts';
-import { fakeStorage } from './fake-chrome.ts';
+import { fakeStorage, NO_PANEL } from './fake-chrome.ts';
 
 /** Real pages of YouTube, saved signed out on 2026-12-29: only the names of their parts, without any text, picture or address. */
 const SAVED = ['home', 'search', 'watch', 'channel', 'shorts'];
@@ -84,7 +84,7 @@ test('a fault in one of our things leaves YouTube and the others alone', async (
 function youtube(t: TestContext, first: State) {
   const saved = open('watch'), store = fakeStorage('sync'), at = { area: store.area, changed: store.changed }, now = { state: first as State | 'gone', asked: 0 };
   const stop = onYouTube({
-    doc: saved.doc, settings: () => readSettings(at), onSettings: (then) => onSettings(then, at), numbers: async () => undefined, score: async () => undefined, turn: (on) => saveSetting('badges', on, at),
+    ...NO_PANEL, doc: saved.doc, settings: () => readSettings(at), onSettings: (then) => onSettings(then, at), numbers: async () => undefined, score: async () => undefined, turn: (on) => saveSetting('badges', on, at),
     state: async () => { now.asked++; if (now.state === 'gone') throw new Error('Extension context invalidated.'); return now.state; },
   });
   t.after(() => { stop(); saved.window.close(); });

@@ -24,7 +24,7 @@ export function parseVideoInput(raw: string): string {
 }
 
 /** Channel keywords come as one text: words split by spaces, phrases in double quotes. */
-const splitKeywords = (text: string) => [...text.matchAll(/"([^"]+)"|(\S+)/g)].map((m) => (m[1] ?? m[2]).trim()).filter(Boolean);
+export const splitKeywords = (text: string) => [...text.matchAll(/"([^"]+)"|(\S+)/g)].map((m) => (m[1] ?? m[2]).trim()).filter(Boolean);
 
 /** Tag extractor: any public video's tags and its channel's, as vidIQ's video panel lists them (YT-59). */
 export function createTags(deps: { youtube: YouTube; keywords: Keywords }) {
