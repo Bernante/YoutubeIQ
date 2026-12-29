@@ -10,7 +10,7 @@ import { fakeStorage, NO_PANEL } from './fake-chrome.ts';
 
 const after = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const ONE = 'video000001', TWO = 'video000002', HOUR = 3_600_000, CHANNEL = 'UC' + '3'.repeat(22);
-const VIDEO: Badge = { id: ONE, vph: 1234, since: 'published', outlier: 7.1, subscribers: 45_600, views: 10_000, likes: 300, comments: 20, short: false, publishedAt: '2026-12-01T12:00:00Z', checkedAt: '2026-12-29T12:00:00Z' };
+const VIDEO: Badge = { id: ONE, channelId: CHANNEL, vph: 1234, since: 'published', outlier: 7.1, subscribers: 45_600, views: 10_000, likes: 300, comments: 20, short: false, publishedAt: '2026-12-01T12:00:00Z', checkedAt: '2026-12-29T12:00:00Z' };
 const full = (extra: Partial<Panel> = {}): Panel => ({
   video: VIDEO, followed: false, history: null, paused: null,
   texts: { tags: [{ tag: 'claude code', score: 61.4 }, { tag: '=HYPERLINK("x")', score: null }], seo: { score: 65, checks: [{ ok: true, of: 20, text: 'One of its tags in the title' }, { ok: false, of: 15, text: 'Chapters that YouTube accepts' }] }, risks: [{ category: 'violence', name: 'Violence', why: 'YouTube limits ads for it.', found: [{ word: 'kill', fields: ['title', 'tags'] }] }], checkedAt: '2026-12-29T12:00:00Z' },
@@ -223,15 +223,54 @@ test("the day's units are used: what we know shows, the rest says until when, an
 });
 
 test('no answer, or a video YouTube does not show: said so, with another try', async (t) => {
-  const { play, press, text, net } = await watch(t, { answer: () => undefined });
+  const { play, press, text, net, root } = await watch(t, { answer: () => undefined });
   await play();
   assert.match(text()!, /didn't answer/);
   net.answer = () => full({ video: null, texts: null, channel: null });
+  root().querySelector<HTMLElement>('.body button')!.focus();
   await press('Try again');
+  assert.ok(root().activeElement, 'the focus is not lost');
   assert.match(text()!, /YouTube gives no numbers/);
   net.answer = () => full();
   await press('Try again');
   assert.match(text()!, /7\.1x/);
+});
+
+test('the numbers came but not the texts: Overview says so, with another try, and the channel can still be tracked', async (t) => {
+  const { play, press, text, net, root } = await watch(t, { answer: () => full({ texts: null, channel: null }) });
+  await play();
+  assert.match(root().querySelector<HTMLAnchorElement>('a.go')!.href, new RegExp(CHANNEL + '$'));
+  await press('Overview');
+  assert.match(text()!, /didn't give all of this just now/);
+  net.answer = () => full();
+  await press('Try again');
+  assert.match(text()!, /SEO score/);
+  assert.doesNotMatch(text()!, /just now/);
+});
+
+test('a preview or another player on the page starts nothing', async (t) => {
+  const { doc, window, asked } = await watch(t), preview = doc.body.appendChild(doc.createElement('video'));
+  Object.defineProperty(preview, 'paused', { value: false });
+  await after(30);
+  preview.dispatchEvent(new window.Event('timeupdate'));
+  await after(20);
+  assert.deepEqual(asked, []);
+});
+
+test('the chart is read with the arrow keys too', async (t) => {
+  const points = [1, 2, 3].map((n) => ({ age: n * HOUR, views: n * 100, usual: n === 2 ? 50 : null }));
+  const { play, root, window, text } = await watch(t, { answer: () => full({ followed: true, history: { points, times: null } }) });
+  await play();
+  const chart = root().querySelector('svg')!, key = (name: string) => chart.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true }));
+  assert.equal(chart.getAttribute('tabindex'), '0');
+  assert.doesNotMatch(text()!, /Usual for this channel/, 'one number alone is no line');
+  key('ArrowLeft');
+  assert.match(text()!, /At 2 hours: 200 views, usually 50/);
+  key('ArrowLeft');
+  key('ArrowLeft');
+  assert.match(text()!, /At 1 hour: 100 views/);
+  key('ArrowRight');
+  assert.match(text()!, /At 2 hours/);
 });
 
 test('its clicks and keys stay with it: the player hears none of them, and the focus stays on its button', async (t) => {
@@ -264,7 +303,8 @@ test('the switch works at once, signed out there is no panel, and a page without
   await out.play();
   assert.deepEqual([out.host(), out.asked], [null, []]);
 
-  const other = await watch(t, { page: 'search' });
+  const other = await watch(t, { page: 'search', patience: 10 });
   await other.play();
-  assert.equal(other.host(), null);
+  await after(50);
+  assert.deepEqual([other.host(), other.asked], [null, []], 'and nothing is asked for a panel nobody would see');
 });

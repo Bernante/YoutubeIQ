@@ -10,7 +10,7 @@ test('a video nobody follows: its numbers, texts and channel for 2 units, and fr
   const video = fakeVideo({ ...stranger }, ago(10), DETAILS);
   const { panel, badges, units, asked } = await site(t, [video]);
   const found: Panel = await panel(video.id);
-  assert.deepEqual(found.video, { id: video.id, vph: 100, since: 'published', outlier: 'ask', subscribers: 3000, views: 1_000, likes: 40, comments: 10, short: false, publishedAt: ago(10), checkedAt: ago(0) });
+  assert.deepEqual(found.video, { id: video.id, channelId: stranger.id, vph: 100, since: 'published', outlier: 'ask', subscribers: 3000, views: 1_000, likes: 40, comments: 10, short: false, publishedAt: ago(10), checkedAt: ago(0) });
   assert.deepEqual(found.texts!.tags, [{ tag: 'claude code', score: null }, { tag: 'habits', score: null }]);
   assert.deepEqual([found.texts!.seo.score, found.texts!.seo.checks.length], [35, 7]);
   assert.deepEqual(found.texts!.risks.map((r) => [r.name, r.found]), [['Violence', [{ word: 'kill', fields: ['description'] }]], ['Tragedies and self-harm', [{ word: 'massacre', fields: ['title'] }]]]);
@@ -100,6 +100,17 @@ test('no units left: a followed video still shows our own numbers, the rest wait
   assert.deepEqual([found.video!.views, found.followed, found.history!.points.length, found.texts, found.channel, found.paused!.why], [1_000, true, 1, null, null, 'limit']);
   const none: Panel = await panel(other.id);
   assert.deepEqual([none.video, none.texts, none.followed, none.history, none.paused!.why, asked('videos') + asked('channels')], [null, null, false, null, 'limit', before]);
+});
+
+test('a new video of a channel I track, known only from its badge, is still one of a tracked channel when no units are left', async (t) => {
+  const old = fakeVideo(followed, ago(30), DETAILS), all = [old], { badges, panel, follow, limit } = await site(t, all);
+  await follow();
+  const late = fakeVideo(followed, ago(0.5), DETAILS);
+  all.push(late);
+  await badges([late.id]);
+  await limit(0);
+  const found: Panel = await panel(late.id);
+  assert.deepEqual([found.video!.views, found.texts, found.followed, found.history], [1_000, null, true, { points: [], times: null }]);
 });
 
 test('YouTube does not show the video, or does not answer: nothing is made up, and a missing one is asked again after an hour', async (t) => {

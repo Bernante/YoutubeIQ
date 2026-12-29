@@ -22,16 +22,19 @@ type Deps = Pick<Acts, 'copy' | 'save'> & {
 };
 
 /** The video this page plays; null on every other page. */
-export function videoHere({ pathname, search }: Location): string | null {
+function videoHere({ pathname, search }: Location): string | null {
   const id = pathname === '/watch' ? new URLSearchParams(search).get('v') : null;
   return id && /^[\w-]{11}$/.test(id) ? id : null;
 }
+
+/** The player itself, not a preview on a card or an advertisement next to it. A paused one tells its time too while it loads. */
+const plays = (it: HTMLMediaElement) => !it.paused && it.closest('#movie_player') !== null;
 
 /** The panel next to a video. Nothing happens before `show(true)`. */
 export function createPanel({ doc, page, panel: ask, score, onPaused, isClosed, saveClosed, copy, save }: Deps, { settle = SETTLE, patience = PATIENCE } = {}) {
   const tip = createTip(doc);
   /** One video's visit. Everything that comes later than the next one looks at `now` first, so it never shows another video's numbers. */
-  type Visit = { id: string; end: () => void; shown?: Shown; draw?: () => void };
+  type Visit = { id: string; end: () => void };
   let on = false, now: Visit | null = null, tab: Tab = 'performance';
 
   function leave() {
@@ -43,7 +46,7 @@ export function createPanel({ doc, page, panel: ask, score, onPaused, isClosed, 
   /** Calls `then` once the video plays and I can see the page. */
   function whenPlaying(then: () => void): () => void {
     let late = false, settled = false;
-    const look = (e?: Event) => { if (!doc.hidden && settled && (late || (e?.type === 'timeupdate' && !(e.target as HTMLMediaElement).paused))) { stop(); then(); } };
+    const look = (e?: Event) => { if (!doc.hidden && settled && (late || (e?.type === 'timeupdate' && plays(e.target as HTMLMediaElement)))) { stop(); then(); } };
     const timers = [setTimeout(() => { settled = true; }, settle), setTimeout(() => { late = true; look(); }, settle + patience)];
     const stop = () => { timers.forEach(clearTimeout); doc.removeEventListener('timeupdate', look, true); doc.removeEventListener('visibilitychange', look); };
     doc.addEventListener('timeupdate', look, true); // from the player itself; it doesn't bubble
@@ -99,9 +102,14 @@ export function createPanel({ doc, page, panel: ask, score, onPaused, isClosed, 
         draw();
       },
     };
-    mine.end = page.keep({ place: PLACES.beside, where: 'afterbegin', make: () => host });
-    if (closed) draw();
-    else void load();
+    let started = false;
+    mine.end = page.keep({
+      place: PLACES.beside, where: 'afterbegin',
+      make: () => { // only once its place is there: a panel nobody sees costs nothing
+        if (!started) { started = true; if (closed) draw(); else void load(); }
+        return host;
+      },
+    });
   }
 
   page.onMove(visit); // at once, before anything is asked: the old video's numbers go with it

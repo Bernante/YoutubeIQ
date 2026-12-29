@@ -4,7 +4,7 @@ import type { ExtensionUnits, Paused } from './extension-units.ts';
 import type { Keywords } from './keywords.ts';
 import { median } from './outliers.ts';
 import { riskWords, type Risk } from './risk-words.ts';
-import { earlier, MIN_COMPARED, viewsAtAge, type Counts } from './same-age.ts';
+import { countsIn, earlier, MIN_COMPARED, viewsAtAge } from './same-age.ts';
 import type { Searches } from './searches.ts';
 import { seoScore, type SeoScore } from './seo-score.ts';
 import { splitKeywords } from './tags.ts';
@@ -53,10 +53,9 @@ export function createExtensionPanel(deps: { searches: Searches; tracker: Tracke
   async function historyOf(id: string, channelId: string): Promise<History> {
     const videos = await tracker.videos(channelId), video = videos.find((v) => v.id === id);
     if (!video) return { points: [], times: null };
-    const others = earlier(videos, video), checks = await tracker.viewChecks(channelId, [id, ...others.map((v) => v.id)]);
-    const counts = new Map([...checks].map(([its, all]): [string, Counts] => [its, all.map((c) => ({ at: Date.parse(c.takenAt), views: c.views }))]));
-    const points = (counts.get(id) ?? []).map(({ at, views }) => {
-      const age = at - Date.parse(video.publishedAt), then = viewsAtAge(others, (other) => counts.get(other) ?? [], age), usual = then.length < MIN_COMPARED ? 0 : Math.round(median(then));
+    const others = earlier(videos, video), counts = countsIn(await tracker.viewChecks(channelId, [id, ...others.map((v) => v.id)]));
+    const points = counts(id).map(({ at, views }) => {
+      const age = at - Date.parse(video.publishedAt), then = viewsAtAge(others, counts, age), usual = then.length < MIN_COMPARED ? 0 : Math.round(median(then));
       return { age, views, usual: usual < MIN_BASE ? null : usual };
     });
     const last = points.at(-1);
@@ -67,17 +66,17 @@ export function createExtensionPanel(deps: { searches: Searches; tracker: Tracke
     async video(sent: Record<string, unknown>): Promise<Panel> {
       const id = videoId(sent.id), got: { texts: Kept<Texts> | null; about: Kept<About> | null } = { texts: null, about: null };
       const waits = [await ifPossible(async () => { got.texts = await textsOf(id); })];
-      const channelId = got.texts?.it?.channelId ?? (await tracker.channelsOf([id])).get(id);
-      if (channelId) waits.push(await ifPossible(async () => { got.about = await aboutOf(channelId); }));
-      const { videos: [video = null], paused } = await badges.badges([id]);
-      const followed = channelId !== undefined && (await tracker.followed([channelId])).length > 0;
+      const theirs = got.texts?.it?.channelId ?? (await tracker.channelsOf([id])).get(id);
+      if (theirs) waits.push(await ifPossible(async () => { got.about = await aboutOf(theirs); }));
+      const { videos: [video = null], paused } = await badges.badges([id]); // last, because it learned from the two
+      const channelId = theirs ?? video?.channelId, followed = channelId !== undefined && (await tracker.followed([channelId])).length > 0;
 
       /** With our scores for its tags. */
       const shown = async <T extends { tags: string[] }>(from: Kept<T> | null) => (from?.it ? { ...from.it, tags: await deps.keywords.scoreTags(from.it.tags), checkedAt: from.updatedAt } : null);
       const texts = await shown(got.texts);
       return {
         video, texts: texts && { tags: texts.tags, seo: texts.seo, risks: texts.risks, checkedAt: texts.checkedAt }, channel: await shown(got.about),
-        followed, history: followed ? await historyOf(id, channelId) : null, paused: waits.find(Boolean) ?? paused,
+        followed, history: followed ? await historyOf(id, channelId!) : null, paused: waits.find(Boolean) ?? paused,
       };
     },
   };

@@ -21,7 +21,7 @@ export function videoId(id: unknown): string {
 }
 
 /** The numbers on one video card. `since`: views per hour since the video came out, or between our last two checks. `outlier`: 'ask' when it takes a click; null when there is none. */
-export type Badge = { id: string; vph: number | null; since: 'published' | 'check'; outlier: number | null | 'ask'; subscribers: number | null; views: number; likes: number | null; comments: number | null; short: boolean; publishedAt: string; checkedAt: string };
+export type Badge = { id: string; channelId: string; vph: number | null; since: 'published' | 'check'; outlier: number | null | 'ask'; subscribers: number | null; views: number; likes: number | null; comments: number | null; short: boolean; publishedAt: string; checkedAt: string };
 export type Badges = { videos: Badge[]; paused: Paused | null };
 
 type Numbers = Pick<ReturnType<typeof newVideo>, 'id' | 'channelId' | 'isShort' | 'publishedAt' | 'views' | 'likes' | 'comments' | 'vph' | 'likelyAd'> & { updatedAt: string };
@@ -99,8 +99,8 @@ export function createExtensionBadges(deps: { store: Store; searches: Searches; 
     return {
       videos: ids.flatMap((id): Badge[] => {
         const mine = all.get(id), v = found.get(id);
-        if (mine) return [{ id, vph: mine.vph, since: mine.vphSince, outlier: mine.outlierScore, subscribers: mine.channelSubscribers, views: mine.views, likes: mine.likes, comments: mine.comments, short: mine.isShort, publishedAt: mine.publishedAt, checkedAt: mine.checkedAt }];
-        return v ? [{ id, vph: v.vph, since: 'published', outlier: outlier(v), subscribers: counts.subscribers.get(v.channelId) ?? null, views: v.views, likes: v.likes, comments: v.comments, short: v.isShort, publishedAt: v.publishedAt, checkedAt: v.updatedAt }] : [];
+        if (mine) return [{ id, channelId: mine.channelId, vph: mine.vph, since: mine.vphSince, outlier: mine.outlierScore, subscribers: mine.channelSubscribers, views: mine.views, likes: mine.likes, comments: mine.comments, short: mine.isShort, publishedAt: mine.publishedAt, checkedAt: mine.checkedAt }];
+        return v ? [{ id, channelId: v.channelId, vph: v.vph, since: 'published', outlier: outlier(v), subscribers: counts.subscribers.get(v.channelId) ?? null, views: v.views, likes: v.likes, comments: v.comments, short: v.isShort, publishedAt: v.publishedAt, checkedAt: v.updatedAt }] : [];
       }),
       paused: paused ?? counts.paused,
     };

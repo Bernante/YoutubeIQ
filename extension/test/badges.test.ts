@@ -25,7 +25,7 @@ function open(t: TestContext, name: string) {
   const go = (path: string) => { window.history.pushState(null, '', path); doc.dispatchEvent(new window.Event('yt-navigate-finish')); };
   return { window, doc, go, count: n };
 }
-const badge = (id: string, extra: Partial<Badge> = {}): Badge => ({ id, vph: 1234, since: 'published', outlier: 7.1, subscribers: 45_600, views: 9_000, likes: 300, comments: 20, short: false, publishedAt: '2020-01-05T12:00:00Z', checkedAt: '2026-12-29T12:00:00Z', ...extra });
+const badge = (id: string, extra: Partial<Badge> = {}): Badge => ({ id, channelId: 'UC' + '3'.repeat(22), vph: 1234, since: 'published', outlier: 7.1, subscribers: 45_600, views: 9_000, likes: 300, comments: 20, short: false, publishedAt: '2020-01-05T12:00:00Z', checkedAt: '2026-12-29T12:00:00Z', ...extra });
 
 async function youtube(t: TestContext, name: string, opts: { answer?: (ids: string[]) => Badges | undefined; score?: (id: string) => Badges | undefined; off?: SettingId[] } = {}) {
   const page = open(t, name), store = fakeStorage('sync'), at = { area: store.area, changed: store.changed }, asked: string[][] = [], scored: string[] = [];

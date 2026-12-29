@@ -12,7 +12,7 @@ import { OVER, UNDER } from './feed-rules.ts';
 import { manilaDay, plus, type createMilestones, type Milestones } from './milestones.ts';
 import { table } from './my-channel.ts';
 import { median } from './outliers.ts';
-import { earlier, MIN_COMPARED, viewsAtAge } from './same-age.ts';
+import { countsIn, earlier, MIN_COMPARED, viewsAtAge } from './same-age.ts';
 import { pacificDay } from './pacific.ts';
 import type { Rising } from './rising.ts';
 import { readMine, writeMine } from './settings.ts';
@@ -274,8 +274,8 @@ export function createFeed(deps: {
     if (age < EARLY) return { ...about, verdict: 'early' as const, readyAt: new Date(Date.parse(publishedAt) + EARLY).toISOString() };
     if (newest.likelyAd) return { ...about, verdict: null, note: 'This video looks like an ad, so its views say little about how it does by itself.' };
 
-    const checks = await tracker.viewChecks(mine.id);
-    const then = viewsAtAge(earlier(videos, newest), (v) => (checks.get(v) ?? []).map((c) => ({ at: Date.parse(c.takenAt), views: c.views })), age);
+    const before = earlier(videos, newest);
+    const then = viewsAtAge(before, countsIn(await tracker.viewChecks(mine.id, before.map((v) => v.id))), age);
     const kind = isShort ? 'Shorts' : 'long videos';
     if (then.length < MIN_COMPARED) return { ...about, verdict: null, note: `Too little data: ${then.length} of your earlier ${kind} ${then.length === 1 ? 'has' : 'have'} a view count from the same age, and it takes ${MIN_COMPARED}. Counts go back 30 days.` };
     const usual = Math.round(median(then));

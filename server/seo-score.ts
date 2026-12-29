@@ -3,7 +3,7 @@ import { isShort } from './tracker.ts';
 import { checks, used, type Details } from './video-text.ts';
 
 /** One check: `of` points when it is passed, else none. */
-export type SeoCheck = { ok: boolean; of: number; text: string };
+type SeoCheck = { ok: boolean; of: number; text: string };
 export type SeoScore = { score: number; checks: SeoCheck[] };
 
 /**

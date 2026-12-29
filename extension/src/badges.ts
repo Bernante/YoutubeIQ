@@ -43,15 +43,13 @@ function chipsOf({ badge, asked }: Known & { badge: Badge }, settings: Settings,
     chips.push({ text: speed, tone: 'plain', told: { title: `${full(vph!)} views per hour`, text: `${sinceText(since)} Counted ${timeOf(checkedAt)}.` } });
   }
   if (settings['badge-outlier']) {
-    const about = ABOUT_SCORE;
-    if (typeof outlier === 'number' && outlier >= OUTLIER) chips.push({ text: outlierText(outlier), tone: badgeTone(outlier), told: { title: `Outlier score: ${outlierText(outlier)}`, text: about } });
+    if (typeof outlier === 'number' && outlier >= OUTLIER) chips.push({ text: outlierText(outlier), tone: badgeTone(outlier), told: { title: `Outlier score: ${outlierText(outlier)}`, text: ABOUT_SCORE } });
     else if (outlier === 'ask') {
-      const cost = SCORE_COST;
       chips.push(asked === 'paused' ? { text: 'Paused', tone: 'grey', told: { title: 'No score just now', text: "The extension has used its YouTube units for today. The limit stands on youtubeIQ, page “Install extension”." }, click: score }
-        : asked === 'failed' ? { text: 'Try again', tone: 'grey', told: { title: "The score didn't come", text: `YouTube or youtubeIQ didn't answer. ${cost}` }, click: score } : { text: 'Outlier?', tone: 'grey', told: { title: 'Outlier score', text: `${about} ${cost}` }, click: score });
+        : asked === 'failed' ? { text: 'Try again', tone: 'grey', told: { title: "The score didn't come", text: `YouTube or youtubeIQ didn't answer. ${SCORE_COST}` }, click: score } : { text: 'Outlier?', tone: 'grey', told: { title: 'Outlier score', text: `${ABOUT_SCORE} ${SCORE_COST}` }, click: score });
     } else if (asked) {
       chips.push(outlier === null ? { text: 'No score', tone: 'grey', told: { title: 'No outlier score', text: NO_SCORE } }
-        : { text: 'Under 2x', tone: 'grey', told: { title: `Outlier score: ${outlier}x`, text: `${about} From 2x on a video counts as an outlier.` } });
+        : { text: 'Under 2x', tone: 'grey', told: { title: `Outlier score: ${outlier}x`, text: `${ABOUT_SCORE} From 2x on a video counts as an outlier.` } });
     }
   }
   if (settings['badge-subscribers'] && subscribers !== null) {
