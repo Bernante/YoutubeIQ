@@ -24,22 +24,26 @@ export function videoOf(href: string | null | undefined): string | null {
  * Puts something of ours on every video card, for as many cards as YouTube shows. YouTube uses a card again for another video, so each card
  * we wrote on is watched by itself, and what belongs to the old video goes before the page is drawn again. New cards come while a page
  * builds, while I scroll or after a click, so we look for them only in the seconds after one of those. `on`: whether this page is one of ours.
- * `make`: what goes on the card of a video; null: nothing, or not yet (`look` asks again).
+ * `make`: what goes on the card of a video; null: nothing, or not yet (`look` asks again). `gone`: a card lost what was on it.
  */
-export function createCards(doc: Document, { on, make }: { on: () => boolean; make: (id: string) => Element | null }, { awake = 10_000, pause = 250 } = {}) {
+export function createCards(doc: Document, { on, make, gone = () => {} }: { on: () => boolean; make: (id: string) => Element | null; gone?: () => void }, { awake = 10_000, pause = 250 } = {}) {
   const view = doc.defaultView!, navigation = (view as { navigation?: EventTarget }).navigation;
   type Shown = { id: string; ours: Element; tries: number };
-  let shown = new WeakMap<Element, Shown>(), until = 0, timer: ReturnType<typeof setTimeout> | undefined, end: ReturnType<typeof setTimeout> | undefined;
+  const shown = new WeakMap<Element, Shown>();
+  let until = 0, timer: ReturnType<typeof setTimeout> | undefined, end: ReturnType<typeof setTimeout> | undefined;
 
   const idOf = (card: Element) => videoOf(card.querySelector(KINDS.find((k) => card.matches(k.card))!.link)?.getAttribute('href'));
+
+  function drop(card: Element, { ours }: Shown) {
+    ours.remove();
+    shown.delete(card);
+    gone();
+  }
 
   function write(card: Element, { place, where }: (typeof KINDS)[number]) {
     const id = idOf(card), before = shown.get(card);
     if (before?.id === id && before.ours.isConnected) return;
-    if (before && before.id !== id) {
-      before.ours.remove();
-      shown.delete(card);
-    }
+    if (before && before.id !== id) drop(card, before);
     const same = before?.id === id ? before : null;
     if (!id || (same && same.tries >= MAX_TRIES) || card.closest('[hidden]')) return; // YouTube keeps pages I left, hidden; or takes ours away each time
     const at = card.querySelector(place), ours = at && (same?.ours ?? make(id));
@@ -68,8 +72,7 @@ export function createCards(doc: Document, { on, make }: { on: () => boolean; ma
       const now = card && shown.get(card);
       if (!now) continue;
       if (idOf(card) !== now.id) {
-        now.ours.remove();
-        shown.delete(card);
+        drop(card, now);
         soon();
       } else if (!now.ours.isConnected) soon();
     }
@@ -103,9 +106,7 @@ export function createCards(doc: Document, { on, make }: { on: () => boolean; ma
   function clear(id?: string) {
     for (const card of doc.querySelectorAll(ANY)) {
       const now = shown.get(card);
-      if (!now || (id && now.id !== id)) continue;
-      now.ours.remove();
-      shown.delete(card);
+      if (now && (!id || now.id === id)) drop(card, now);
     }
   }
 

@@ -30,8 +30,7 @@ export function createTip(doc: Document) {
     if (mine) back?.focus();
   };
 
-  function show(by: HTMLElement, { title, text, button }: Told, { focus = false, stay = false } = {}) {
-    const { left, top, bottom } = by.getBoundingClientRect();
+  function show({ left, top, bottom }: Pick<DOMRect, 'left' | 'top' | 'bottom'>, { title, text, button }: Told, { by = null, focus = false, stay = false }: { by?: HTMLElement | null; focus?: boolean; stay?: boolean } = {}) {
     hide();
     host = doc.createElement('youtubeiq-tip');
     box = doc.createElement('div');
@@ -69,18 +68,20 @@ export function createTip(doc: Document) {
   }
 
   return {
-    /** `stay`: a note, open until I close it or click elsewhere. */
-    show,
+    /** A note at a place on the screen, open until I click elsewhere. */
+    note(at: DOMRect, told: Told) { show(at, told, { stay: true }); },
     hide,
     /** Closes it, unless it is a note. */
     leave() { if (!staying || !host) hide(); },
+    /** Closes it when its badge is no longer on the page. */
+    check() { if (anchor && !anchor.isConnected) hide(); },
     /** Opens it when I point at `by` or reach it with the keyboard; `click`: what a click does instead of keeping it open. */
     on(by: HTMLElement, told: Told, click?: () => void) {
-      by.addEventListener('mouseenter', () => later(() => { if (by.isConnected) show(by, told); }, WAIT));
+      by.addEventListener('mouseenter', () => later(() => { if (by.isConnected) show(by.getBoundingClientRect(), told, { by }); }, WAIT));
       by.addEventListener('mouseleave', () => later(() => { if (anchor === by) hide(); }, LEAVE));
-      by.addEventListener('focus', () => { if (by.matches(':focus-visible')) show(by, told); });
+      by.addEventListener('focus', () => { if (by.matches(':focus-visible')) show(by.getBoundingClientRect(), told, { by }); });
       by.addEventListener('blur', () => later(() => { if (anchor === by && doc.activeElement !== host) hide(); }, LEAVE));
-      by.addEventListener('click', () => (click ? (hide(), click()) : show(by, told, { focus: true })));
+      by.addEventListener('click', () => (click ? (hide(), click()) : show(by.getBoundingClientRect(), told, { by, focus: true })));
     },
   };
 }

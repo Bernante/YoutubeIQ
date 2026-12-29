@@ -119,6 +119,25 @@ test('YouTube uses a card for another video: the old numbers are gone at once, a
   assert.equal(card.querySelector('youtubeiq-badges'), null, 'a playlist now');
 });
 
+test('a card gets another video while I point at its badge: the little window goes too', async (t) => {
+  const { doc, window, ready, chips, tip } = await youtube(t, 'watch'), card = doc.querySelector('yt-lockup-view-model')!;
+  await ready();
+  chips(card.querySelector('youtubeiq-badges')!)[0].dispatchEvent(new window.MouseEvent('mouseenter'));
+  await after(300);
+  assert.match(tip()!.textContent!, /1,234 views per hour/);
+  card.querySelector(LINKS.lockup)!.setAttribute('href', '/watch?v=' + idOf(555));
+  await Promise.resolve();
+  assert.equal(tip(), null);
+});
+
+test('switched off before the question went out: it is not asked', async (t) => {
+  const { turn, asked } = await youtube(t, 'watch');
+  await after(100);
+  await turn('badges', false);
+  await after(900);
+  assert.equal(asked.length, 0);
+});
+
 test('it looks for new cards only for some seconds after I move, scroll or click', async (t) => {
   const { doc, window } = open(t, 'watch'), card = doc.querySelector('yt-lockup-view-model')!, seen: string[] = [];
   let looks = 0;
@@ -239,6 +258,36 @@ test('a score that does not come can be asked again', async (t) => {
   assert.equal(scored.length, 2);
 });
 
+test('a click at the daily limit says that it is the limit', async (t) => {
+  const paused = { why: 'limit' as const, limit: 0, resetsAt: new Date(Date.now() + 3_600_000).toISOString() };
+  const { doc, ready, ours, chips } = await youtube(t, 'watch', { answer: (ids) => ({ videos: ids.map((id) => badge(id, { outlier: 'ask' })), paused: null }), score: (id) => ({ videos: [badge(id, { outlier: 'ask' })], paused }) });
+  await ready();
+  chips(ours()[0])[1].click();
+  await after(20);
+  const chip = chips(ours()[0])[1];
+  assert.equal(chip.textContent, 'Paused');
+  assert.match(chip.getAttribute('aria-description')!, /used their YouTube units for today/);
+  assert.equal(doc.querySelector('youtubeiq-notice'), null, 'a limit of 0 is my own choice');
+});
+
+test('old numbers are asked again on a later page, and stay when no answer comes', async (t) => {
+  const { ready, asked, texts, net, go, count, ours } = await youtube(t, 'watch', { answer: (ids) => ({ videos: ids.map((id) => badge(id, { vph: 100 })), paused: null }) });
+  await ready();
+  const now = Date.now;
+  t.after(() => { Date.now = now; });
+  /** YouTube builds the cards anew. */
+  const rebuilt = async (minutes: number) => { Date.now = () => now() + minutes * 60_000; for (const it of ours()) { const card = it.closest('yt-lockup-view-model')!; card.replaceWith(card.cloneNode(true)); } for (const it of ours()) it.remove(); go('/watch?v=' + minutes); await ready(); };
+  await rebuilt(20);
+  assert.deepEqual([asked.length, ours().length], [1, count], 'still fresh');
+  net.answer = () => undefined;
+  await rebuilt(40);
+  assert.deepEqual([asked.length, texts()[0]], [2, '100 VPH']);
+  net.answer = (ids) => ({ videos: ids.map((id) => badge(id, { vph: 300 })), paused: null });
+  await rebuilt(80);
+  await rebuilt(81);
+  assert.deepEqual([asked.length, texts()[0]], [3, '300 VPH']);
+});
+
 test('"Hide badges" takes them all away and says where to turn them on again', async (t) => {
   const { ready, ours, chips, tip, isOn, asked, go } = await youtube(t, 'watch');
   await ready();
@@ -282,6 +331,16 @@ test('at the daily limit the badges we know stay, and one line at the top says u
   assert.match(line.textContent!, /^Badges pause until \d+:\d\d [AP]M: today's 2,000 YouTube units for them are used/);
   line.querySelector('button')!.click();
   await ready();
+  assert.equal(doc.querySelector('youtubeiq-notice'), null);
+});
+
+test('the line about the pause goes when the pause is over', async (t) => {
+  const { ready, doc, go } = await youtube(t, 'watch', { answer: () => ({ videos: [], paused: { why: 'reserve', limit: 2000, resetsAt: new Date(Date.now() + 900).toISOString() } }) });
+  await ready();
+  assert.match(doc.querySelector('youtubeiq-notice')!.shadowRoot!.textContent!, /youtubeIQ needs the rest of today's YouTube units/);
+  await after(1_000);
+  go('/watch?v=two');
+  await after(50);
   assert.equal(doc.querySelector('youtubeiq-notice'), null);
 });
 

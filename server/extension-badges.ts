@@ -1,6 +1,6 @@
 import { InputError } from './channels.ts';
 import { createOutlierSearch } from './outlier-search.ts';
-import { outlierScores } from './outliers.ts';
+import { outlierScores, scoreOf } from './outliers.ts';
 import { nextPacificMidnight, pacificDay } from './pacific.ts';
 import { QuotaExceededError, type createQuotaLedger } from './quota.ts';
 import type { Searches } from './searches.ts';
@@ -19,6 +19,8 @@ const LIMIT = 'extension_daily_units'; // settings table
 /** Where the numbers of videos nobody follows wait, for a day (searches.ts, pruneYouTubeData). */
 const NUMBERS = 'badge:', CHANNEL = 'badge-channel:', USUAL = 'badge-usual:';
 
+/** Today's units for the extension. */
+export type Units = { used: number; limit: number; resetsAt: string };
 /** `limit`: today's units for the extension are used. `reserve`: the rest of YouTube's 10,000 is for the site itself. */
 type Paused = { why: 'limit' | 'reserve'; limit: number; resetsAt: string };
 class PausedError extends Error {
@@ -45,7 +47,7 @@ export function createExtensionBadges(deps: { store: Store; searches: Searches; 
   const { store, searches, tracker } = deps;
 
   const limitNow = async () => (await readSetting<number>(store, LIMIT)) ?? DEFAULT_UNITS;
-  async function units() {
+  async function units(): Promise<Units> {
     const row = await store.get<{ units: number }>('SELECT units FROM extension_units WHERE day = $1', [pacificDay(deps.now())]);
     return { used: row?.units ?? 0, limit: await limitNow(), resetsAt: nextPacificMidnight(deps.now()).toISOString() };
   }
@@ -115,8 +117,8 @@ export function createExtensionBadges(deps: { store: Store; searches: Searches; 
   async function badges(ids: string[]): Promise<Badges> {
     const stored = await tracker.channelsOf(ids);
     const { found, paused } = await strangers(ids.filter((id) => !stored.has(id)));
-    const others = [...found.values()], known = await tracker.followed([...new Set([...stored.values(), ...others.map((v) => v.channelId)])]);
-    const ours = new Map((await Promise.all(known.map(async (id) => [id, await tracker.videos(id)] as const))));
+    const others = [...found.values()], follows = await tracker.followed([...new Set([...stored.values(), ...others.map((v) => v.channelId)])]);
+    const ours = new Map((await Promise.all(follows.map(async (id) => [id, await tracker.videos(id)] as const))));
     const all = new Map([...ours.values()].flat().map((v) => [v.id, v]));
     const counts = await subscribersOf([...new Set(others.map((v) => v.channelId))]);
     const usual = await searches.cachedAll<{ usual: number | null; updatedAt: string }>(others.map((v) => USUAL + v.id));
@@ -126,7 +128,7 @@ export function createExtensionBadges(deps: { store: Store; searches: Searches; 
       const channel = ours.get(v.channelId);
       if (channel) return outlierScores([...channel, v]).get(v.id) ?? null; // a video of a channel we know, not stored yet
       const asked = usual.get(USUAL + v.id);
-      return !asked ? 'ask' : asked.usual === null ? null : Math.round((v.views / asked.usual) * 100) / 100;
+      return !asked ? 'ask' : asked.usual === null ? null : scoreOf(v.views, asked.usual);
     };
     return {
       videos: ids.flatMap((id): Badge[] => {
@@ -153,20 +155,21 @@ export function createExtensionBadges(deps: { store: Store; searches: Searches; 
       return badges([...new Set(ids as string[])]);
     },
 
-    /** The outlier score of one video, whoever's: 4 to 7 units when we don't know it yet, then free for a day. */
+    /** The outlier score of one video, whoever's: 4 to 7 units when we don't know it yet, then free for a day. It stays 'ask' when YouTube doesn't answer. */
     async score({ id }: Record<string, unknown>): Promise<Badges> {
       if (typeof id !== 'string' || !VIDEO_ID.test(id)) throw new InputError('Send { "id": "<video ID>" }');
       const before = await badges([id]), [video] = before.videos;
       if (video?.outlier !== 'ask') return before;
-      try {
-        const usual = (await outliers.usualViews([id], video.short ? 'short' : 'video')).get(id);
-        if (usual === undefined) throw new YouTubeError("YouTube didn't give this channel's videos just now. Try again in a minute.");
-        await searches.keepAll(new Map([[USUAL + id, { usual, updatedAt: deps.now().toISOString() }]]));
-      } catch (err) {
-        if (err instanceof PausedError) return { ...before, paused: err.paused };
-        throw err;
-      }
-      return badges([id]);
+      let answered = false;
+      const paused = await ifPossible(async () => {
+        await searches.once(USUAL + id, async () => { // two clicks at once cost it once
+          const usual = (await outliers.usualViews([id], video.short ? 'short' : 'video')).get(id);
+          if (usual === undefined) throw new YouTubeError('YouTube did not give the videos of this channel.');
+          return { usual, updatedAt: deps.now().toISOString() };
+        });
+        answered = true;
+      });
+      return answered ? badges([id]) : { ...before, paused };
     },
   };
 }

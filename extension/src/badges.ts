@@ -18,7 +18,7 @@ const SWITCHES = ['badge-vph', 'badge-outlier', 'badge-subscribers', 'badge-date
 type Tone = ReturnType<typeof badgeTone> | 'plain';
 type Chip = { text: string; tone: Tone; told: Omit<Told, 'button'>; click?: (chip: HTMLElement) => void };
 /** `asked`: I clicked for this video's score. */
-type Known = { badge: Badge | null; at: number; asked?: 'done' | 'failed' };
+type Known = { badge: Badge | null; at: number; asked?: 'done' | 'failed' | 'paused' };
 
 /* As in notice.ts: a small world of its own, dark on both of YouTube's themes. Colours: web/src/styles.css. */
 const CSS = `:host{all:initial;display:block;margin:4px 0 2px}
@@ -42,7 +42,8 @@ function chipsOf({ badge, asked }: Known & { badge: Badge }, settings: Settings,
     if (typeof outlier === 'number' && outlier >= OUTLIER) chips.push({ text: outlierText(outlier), tone: badgeTone(outlier), told: { title: `Outlier score: ${outlierText(outlier)}`, text: about } });
     else if (outlier === 'ask') {
       const cost = "youtubeIQ doesn't follow this channel. A click works the score out, for 4 to 7 of today's YouTube units.";
-      chips.push(asked === 'failed' ? { text: 'Try again', tone: 'grey', told: { title: "The score didn't come", text: `YouTube or youtubeIQ didn't answer. ${cost}` }, click: score } : { text: 'Outlier?', tone: 'grey', told: { title: 'Outlier score', text: `${about} ${cost}` }, click: score });
+      chips.push(asked === 'paused' ? { text: 'Paused', tone: 'grey', told: { title: 'No score just now', text: "Badges have used their YouTube units for today. The limit stands on youtubeIQ, page “Install extension”." }, click: score }
+        : asked === 'failed' ? { text: 'Try again', tone: 'grey', told: { title: "The score didn't come", text: `YouTube or youtubeIQ didn't answer. ${cost}` }, click: score } : { text: 'Outlier?', tone: 'grey', told: { title: 'Outlier score', text: `${about} ${cost}` }, click: score });
     } else if (asked) {
       chips.push(outlier === null ? { text: 'No score', tone: 'grey', told: { title: 'No outlier score', text: 'The channel has fewer than 5 videos of this kind to compare with, or this one looks like a paid ad.' } }
         : { text: 'Under 2x', tone: 'grey', told: { title: `Outlier score: ${outlier}x`, text: `${about} From 2x on a video counts as an outlier.` } });
@@ -69,7 +70,7 @@ type Deps = {
 
 /** The badges on YouTube's video cards. Nothing happens before `show` gives the settings. */
 export function createBadges({ doc, numbers, score, onPaused, turn }: Deps) {
-  const known = new Map<string, Known>(), waiting = new Set<string>(), busy = new Set<string>(), tip = createTip(doc);
+  const known = new Map<string, Known>(), waiting = new Set<string>(), busy = new Set<string>(), scoring = new Set<string>(), tip = createTip(doc);
   let settings: Settings | null = null, cards: ReturnType<typeof createCards> | null = null, timer: ReturnType<typeof setTimeout> | undefined, askedAt = 0;
 
   function keep(id: string, now: Known) {
@@ -95,28 +96,31 @@ export function createBadges({ doc, numbers, score, onPaused, turn }: Deps) {
     const answer = await numbers(ids).catch(() => undefined), found = new Map(answer?.videos.map((v) => [v.id, v])), at = Date.now();
     for (const id of ids) {
       busy.delete(id);
-      keep(id, { badge: found.get(id) ?? null, at });
+      const before = known.get(id);
+      // Without an answer for it, what we knew stays.
+      keep(id, { badge: found.get(id) ?? (answer && !answer.paused ? null : before?.badge ?? null), at, asked: before?.asked === 'done' ? 'done' : undefined });
     }
     if (answer?.paused) onPaused(answer.paused);
     cards?.look();
   }
 
   async function askScore(id: string, chip: HTMLElement) {
-    if (chip.hasAttribute('aria-disabled')) return;
+    if (scoring.has(id)) return; // the same video can stand on two cards
+    scoring.add(id);
     chip.setAttribute('aria-disabled', 'true');
     chip.textContent = 'Working…';
     const answer = await score(id).catch(() => undefined), badge = answer?.videos[0], before = known.get(id);
+    scoring.delete(id);
     if (answer?.paused) onPaused(answer.paused);
-    if (badge) keep(id, { badge, at: Date.now(), asked: badge.outlier === 'ask' ? 'failed' : 'done' });
+    if (badge) keep(id, { badge, at: Date.now(), asked: badge.outlier !== 'ask' ? 'done' : answer.paused ? 'paused' : 'failed' });
     else if (before) keep(id, { ...before, asked: 'failed' });
     cards?.renew(id);
   }
 
   async function hide(at: HTMLElement) {
-    const place = { getBoundingClientRect: at.getBoundingClientRect.bind(at) } as HTMLElement, { left, top, bottom } = place.getBoundingClientRect();
-    place.getBoundingClientRect = () => ({ left, top, bottom }) as DOMRect; // the badge itself goes now
+    const place = at.getBoundingClientRect(); // the badge itself goes now
     try { await turn(false); } catch { return; }
-    tip.show(place, { title: 'Badges hidden', text: "To turn them on again later: the IQ button in Chrome's toolbar, then Settings, then “Badges on videos”.", button: { text: 'Show them again', act: () => void turn(true).catch(() => {}) } }, { stay: true });
+    tip.note(place, { title: 'Badges hidden', text: "To turn them on again later: the IQ button in Chrome's toolbar, then Settings, then “Badges on videos”.", button: { text: 'Show them again', act: () => void turn(true).catch(() => {}) } });
   }
 
   function make(id: string): Element | null {
@@ -143,6 +147,15 @@ export function createBadges({ doc, numbers, score, onPaused, turn }: Deps) {
     return host;
   }
 
+  /** Takes the badges away, and the questions that wait. */
+  function forget() {
+    clearTimeout(timer);
+    timer = undefined;
+    waiting.clear();
+    cards?.stop();
+    cards = null;
+  }
+
   return {
     /** null: no badges now. */
     show(now: Settings | null) {
@@ -151,15 +164,13 @@ export function createBadges({ doc, numbers, score, onPaused, turn }: Deps) {
       tip.leave(); // I went to another page: its badge is gone
       if (same) return;
       if (!now || !SWITCHES.some((id) => now[id])) {
-        cards?.stop();
-        cards = null;
+        forget();
       } else if (cards) cards.renew();
-      else cards = createCards(doc, { on: () => PAGES.test(doc.location.pathname), make });
+      else cards = createCards(doc, { on: () => PAGES.test(doc.location.pathname), make, gone: tip.check });
     },
     stop() {
-      clearTimeout(timer);
-      cards?.stop();
-      cards = settings = null;
+      forget();
+      settings = null;
       tip.hide();
     },
   };

@@ -109,6 +109,43 @@ test('no score is said as such, and a likely ad costs no question', async (t) =>
   assert.equal((await units()).used, used);
 });
 
+test('almost no views is a real, low score: it does not hide the video when it takes off', async (t) => {
+  const theirs = [...uploads(stranger).map((v) => Object.assign(v, { views: 10_000, likes: 500 }))], fresh = fakeVideo(stranger, ago(1), { views: 40 });
+  const { badges, score, h } = await site(t, [fresh, ...theirs]);
+  assert.equal((await score(fresh.id)).videos[0].outlier, 0);
+  fresh.views = 50_000;
+  fresh.likes = 900;
+  h.clock.advance(HOUR);
+  assert.equal((await badges([fresh.id])).videos[0].outlier, 5);
+});
+
+test('two clicks at once pay for one score, and an account gets the scores of its own channels only', async (t) => {
+  const theirs = uploads(followed, { views: 710 }), { id } = theirs[0];
+  const { h, ask, as, connect, badges, follow, units } = await site(t, theirs);
+  await follow();
+  await h.app.store.run('UPDATE accounts SET channel_id = $1, handle = $2 WHERE email = $3', [shy.id, shy.handle, 'member@gmail.com']);
+  const member = await connect(await as('member@gmail.com')), asMember = async (path: string, body: object) => (await ask('POST', '/api/extension/' + path, member, body)).body.videos[0];
+  assert.deepEqual([(await badges([id])).videos[0].outlier, (await asMember('videos', { ids: [id] })).outlier], [7.1, 'ask']);
+  const before = (await units()).used, both = await Promise.all([asMember('score', { id }), asMember('score', { id })]);
+  assert.deepEqual(both.map((v) => v.outlier), [7.1, 7.1]);
+  assert.equal((await units()).used - before, 4);
+});
+
+test('a Short is scored against the Shorts of its channel', async (t) => {
+  const shorts = uploads(stranger).map((v) => Object.assign(v, { durationSec: 40, views: 1_000, likes: 50 })), long = uploads(stranger).map((v) => Object.assign(v, { views: 10 }));
+  shorts[0].views = 3_000;
+  const { score } = await site(t, [...shorts, ...long]);
+  const [found] = (await score(shorts[0].id)).videos;
+  assert.deepEqual([found.short, found.outlier], [true, 3]);
+});
+
+test('the limit runs out in the middle of a score: it says so, and nothing goes past it', async (t) => {
+  const theirs = uploads(stranger), { score, limit, units } = await site(t, theirs);
+  await limit(4);
+  const { videos: [found], paused } = await score(theirs[0].id);
+  assert.deepEqual([found.outlier, paused.why, (await units()).used], ['ask', 'limit', 4]);
+});
+
 test('a video that is gone, private or not out yet is left out, and not asked again on every page', async (t) => {
   const soon = fakeVideo(stranger, ago(-5), { upcoming: true });
   const { badges, units, h } = await site(t, [soon]);
@@ -160,7 +197,8 @@ test('YouTube does not answer: what we know still shows, up to a day old', async
   h.clock.advance(3 * HOUR);
   const { videos, paused } = await badges([video.id, other.id]);
   assert.deepEqual([videos.map((v: { vph: number }) => v.vph), paused], [[50], null]);
-  assert.match((await score(video.id)).error, /YouTube/);
+  const scored = await score(video.id);
+  assert.deepEqual([scored.videos[0].outlier, scored.paused], ['ask', null], 'an answer all the same: it is not youtubeIQ that is down');
 });
 
 test('only 50 real video IDs a question, only with a key or a sign-in, and only the owner changes the limit', async (t) => {

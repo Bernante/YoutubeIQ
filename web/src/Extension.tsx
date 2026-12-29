@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Download } from 'lucide-react';
 import { VERSION, ZIP, type SiteAsks } from '../../extension/src/about.ts';
+import type { Units } from '../../server/extension-badges.ts';
 import type { ExtensionKey } from '../../server/extension-keys.ts';
 import { api, type Me } from './api.ts';
 import { connectExtension, helloExtension } from './extension-link.ts';
@@ -42,8 +43,6 @@ export function ExtensionKeys() {
     </section>
   );
 }
-
-type Units = { used: number; limit: number; resetsAt: string };
 
 /** How many of the day's YouTube units the badges on YouTube may use. */
 function BadgeUnits() {

@@ -1,6 +1,6 @@
 import { InputError } from './channels.ts';
 import { normalize } from './keywords.ts';
-import { matches, MEDIAN_OF, outlierScores, type OutlierFilters } from './outliers.ts';
+import { matches, MEDIAN_OF, scoreOf, usualViews as usualOf, type OutlierFilters } from './outliers.ts';
 import type { Searches } from './searches.ts';
 import { VideoNotFoundError } from './tags.ts';
 import { isShort, newVideo, type Tracker } from './tracker.ts';
@@ -81,8 +81,8 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
     const others = (await youtube.getVideos([...ids])).filter((v) => !v.upcoming);
     const toVideo = (v: VideoInfo) => newVideo(v, subscribers.get(v.channelId) ?? null, takenAt);
     const videos = found.map(toVideo);
-    const scores = outlierScores([...videos, ...others.map(toVideo)]);
-    return { videos: videos.map((v) => ({ ...v, outlierScore: scores.get(v.id) ?? null })), channels, unread };
+    const all = usualOf([...videos, ...others.map(toVideo)]), usual = new Map(videos.map((v) => [v.id, all.get(v.id) ?? null]));
+    return { videos: videos.map((v) => ({ ...v, outlierScore: usual.get(v.id) ? scoreOf(v.views, usual.get(v.id)!) : null })), channels, unread, usual };
   }
 
   /** Every result for a phrase, scored; kept 24 hours. `match` is YouTube's own order ("Best match"). */
@@ -128,8 +128,8 @@ export function createOutlierSearch(deps: { youtube: YouTube; searches: Searches
 
   /** The usual views of each video's channel (what its score divides by); null without a score. Missing: videos YouTube no longer gives, and those of a channel it did not answer for. */
   async function usualViews(ids: string[], kind: Kind): Promise<Map<string, number | null>> {
-    const { videos, unread } = await scoreAll(await youtube.getVideos(ids), kind, deps.now().toISOString());
-    return new Map(videos.filter((v) => !unread.has(v.channelId)).map((v) => [v.id, v.outlierScore ? v.views / v.outlierScore : null]));
+    const { videos, unread, usual } = await scoreAll(await youtube.getVideos(ids), kind, deps.now().toISOString());
+    return new Map(videos.filter((v) => !unread.has(v.channelId)).map((v) => [v.id, usual.get(v.id)!]));
   }
 
   /** Whether this search was made in the last 24 hours, so it is free. */

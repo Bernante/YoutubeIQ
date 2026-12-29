@@ -1,7 +1,8 @@
+import type { Units } from '../../server/extension-badges.ts';
 import { SITE, type State } from './about.ts';
 
 /** The last answer of our server about who this extension belongs to. */
-export type Known = { state: State; at: number; email?: string | null; channel?: { id: string; title: string; thumbnail: string | null } | null; /** The newest extension there is. */ version?: string; /** Today's YouTube units for badges. */ badges?: { used: number; limit: number; resetsAt: string } };
+export type Known = { state: State; at: number; email?: string | null; channel?: { id: string; title: string; thumbnail: string | null } | null; /** The newest extension there is. */ version?: string; /** Today's YouTube units for badges. */ badges?: Units };
 export type Answer = { status: number; body: unknown };
 
 type Area = Pick<chrome.storage.StorageArea, 'get' | 'set' | 'remove' | 'setAccessLevel'>;

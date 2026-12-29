@@ -28,11 +28,11 @@ export function median(xs: number[]): number {
 }
 
 /**
- * Outlier score per video id, vidIQ's rule: views / median views of the channel's 10 videos of the same kind (Shorts vs
- * normal videos) ending with this one. A video with fewer than 9 before it is compared with the 10 oldest. Null when the channel has fewer than 5 such videos. Likely ads get no score and
+ * The usual views each video is measured by, vidIQ's rule: the median views of the channel's 10 videos of the same kind (Shorts vs
+ * normal videos) ending with this one. A video with fewer than 9 before it is compared with the 10 oldest. Null when the channel has fewer than 5 such videos. Likely ads have none and
  * don't count toward the median.
  */
-export function outlierScores(videos: Scorable[]): Map<string, number | null> {
+export function usualViews(videos: Scorable[]): Map<string, number | null> {
   const groups = new Map<string, Scorable[]>();
   for (const v of videos) {
     if (v.likelyAd) continue;
@@ -45,11 +45,19 @@ export function outlierScores(videos: Scorable[]): Map<string, number | null> {
     newestFirst.forEach((v, i) => {
       const from = Math.min(i, Math.max(newestFirst.length - MEDIAN_OF, 0));
       const window = newestFirst.slice(from, from + MEDIAN_OF);
-      const m = window.length >= MIN_VIDEOS ? median(window.map((w) => w.views)) : 0;
-      out.set(v.id, m > 0 ? Math.round((v.views / m) * 100) / 100 : null);
+      out.set(v.id, (window.length >= MIN_VIDEOS && median(window.map((w) => w.views))) || null);
     });
   }
   return out;
+}
+
+/** Views against the usual ones, such as 7.1. */
+export const scoreOf = (views: number, usual: number) => Math.round((views / usual) * 100) / 100;
+
+/** Outlier score per video id: its views / its usual views; null without those. */
+export function outlierScores(videos: Scorable[]): Map<string, number | null> {
+  const usual = usualViews(videos);
+  return new Map(videos.filter((v) => usual.has(v.id)).map((v) => [v.id, usual.get(v.id) ? scoreOf(v.views, usual.get(v.id)!) : null]));
 }
 
 type Listable = Filterable & { checkedAt: string };
