@@ -43,7 +43,7 @@ export function createPanel({ doc, page, panel: ask, score, onPaused, isClosed, 
   /** Calls `then` once the video plays and I can see the page. */
   function whenPlaying(then: () => void): () => void {
     let late = false, settled = false;
-    const look = (e?: Event) => { if (!doc.hidden && settled && (late || e?.type === 'timeupdate')) { stop(); then(); } };
+    const look = (e?: Event) => { if (!doc.hidden && settled && (late || (e?.type === 'timeupdate' && !(e.target as HTMLMediaElement).paused))) { stop(); then(); } };
     const timers = [setTimeout(() => { settled = true; }, settle), setTimeout(() => { late = true; look(); }, settle + patience)];
     const stop = () => { timers.forEach(clearTimeout); doc.removeEventListener('timeupdate', look, true); doc.removeEventListener('visibilitychange', look); };
     doc.addEventListener('timeupdate', look, true); // from the player itself; it doesn't bubble

@@ -124,7 +124,7 @@ export function drawPanel(doc: Document, root: ShadowRoot, tip: Tip, { id, close
     if (scoring === 'busy') return stat(name, 'Working…', 'grey words', { title: name, text: ABOUT_SCORE }, () => {});
     const text = scoring === 'failed' ? 'Try again' : scoring === 'paused' ? 'Paused' : 'Work it out';
     const why = scoring === 'failed' ? "YouTube or youtubeIQ didn't answer. " : scoring === 'paused' ? 'The extension has used its YouTube units for today. ' : '';
-    return stat(name, text, 'grey words', { title: name, text: `${why}${ABOUT_SCORE} ${SCORE_COST}` }, acts.score);
+    return stat(name, text, 'mint words', { title: name, text: `${why}${ABOUT_SCORE} ${SCORE_COST}` }, acts.score);
   }
 
   function performance({ video, history, followed, channel }: Panel): Child[] {
@@ -165,7 +165,7 @@ export function drawPanel(doc: Document, root: ShadowRoot, tip: Tip, { id, close
     const month = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
     return [
       channel && el('div', { class: 'about' }, el('strong', {}, channel.title), hint(channel.handle), el('ul', { class: 'pills' }, ...[
-        channel.subscribers !== null && `${shortNumber(channel.subscribers)} subscribers`, `${full(channel.videoCount)} video${channel.videoCount === 1 ? '' : 's'}`, `${shortNumber(channel.views)} views`,
+        channel.subscribers !== null && `${shortNumber(channel.subscribers)} subscribers`, `${full(channel.videoCount)} video${channel.videoCount === 1 ? '' : 's'}`, `${shortNumber(channel.views)} view${channel.views === 1 ? '' : 's'}`,
         channel.videoCount > 0 && `${shortNumber(Math.round(channel.views / channel.videoCount))} views a video`, `since ${month(channel.createdAt)}`,
       ].flatMap((text) => (text ? [el('li', {}, text)] : [])))),
       texts && el('div', {}, el('div', { class: 'line' }, el('h3', {}, 'SEO score'), el('span', { class: 'score' }, String(texts.seo.score)), el('span', { class: 'hint' }, '/ 100')),

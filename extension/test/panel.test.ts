@@ -35,19 +35,25 @@ async function watch(t: TestContext, opts: { answer?: (id: string) => Panel | un
   t.after(() => { stop(); window.close(); });
   await after(5);
   const video = doc.querySelector('video') ?? doc.querySelector('#movie_player, ytd-app')!.appendChild(doc.createElement('video'));
+  const player = (paused: boolean) => Object.defineProperty(video, 'paused', { value: paused, configurable: true });
+  player(false); // jsdom plays nothing
   const host = () => doc.querySelector('youtubeiq-panel'), root = () => host()!.shadowRoot!;
   const text = () => (host() ? root().querySelector('section')!.textContent! : null);
   const press = (name: string) => { const it = [...root().querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === name || b.getAttribute('aria-label') === name); assert.ok(it, name); it.click(); return after(5); };
   /** The player plays, as it does four times a second. */
   const play = async (wait = 30) => { await after(wait); video.dispatchEvent(new window.Event('timeupdate')); await after(15); };
   const go = (path: string) => { window.history.pushState(null, '', path); doc.dispatchEvent(new window.Event('yt-navigate-finish')); };
-  return { window, doc, asked, copied, files, scored, net, stop, host, root, text, press, play, go, store, turn: (id: SettingId, on: boolean) => saveSetting(id, on, at), closedNow: () => isPanelClosed(at) };
+  return { window, doc, asked, copied, files, scored, net, stop, player, host, root, text, press, play, go, store, turn: (id: SettingId, on: boolean) => saveSetting(id, on, at), closedNow: () => isPanelClosed(at) };
 }
 
 test('it waits for the video to play, then stands above the recommendations, once', async (t) => {
-  const { host, asked, play, doc, root } = await watch(t);
+  const { host, asked, play, doc, root, player } = await watch(t);
   await after(60);
   assert.deepEqual([host(), asked], [null, []], 'not before the video plays');
+  player(true);
+  await play();
+  assert.deepEqual([host(), asked], [null, []], 'a paused video tells its time too, while it loads');
+  player(false);
   await play();
   await play();
   assert.deepEqual([asked, doc.querySelectorAll('youtubeiq-panel').length], [[ONE], 1]);
