@@ -225,9 +225,9 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-85 Upgrade / Max upsell modal | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | YT-86 Pin-extension popup | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only) |
 | YT-87 Firefox storage-blocked notice | Not copied | Firefox only; youtubeIQ's extension is for Chrome |
-| YT-26 Thumbnail Gallery (thumbnail history) | Own data | data: own-data 03 (`/api/videos/:id/changes`): the small pictures our view checks found on a followed video, 30 days; no A/B tests (YouTube doesn't show them); window: extension-youtube 04 |
-| YT-48 Title & thumbnail change history | Own data | data: own-data 03 (`/api/videos/:id/changes`): changes our view checks found on a followed video, 30 days, with the change in views per hour; list: extension-youtube 04 |
-| YT-57 Video insights panel (new watch-page scorecard) | Own data | built (extension-youtube 03): Performance and Overview next to a video; the change history comes with extension-youtube 04, questions with 12; no Reddit numbers |
+| YT-26 Thumbnail Gallery (thumbnail history) | Own data | data: own-data 03 (`/api/videos/:id/changes`): the small pictures our view checks found on a followed video, 30 days; no A/B tests (YouTube doesn't show them); built (extension-youtube 04): gallery with arrows and Download in the panel and in our video window |
+| YT-48 Title & thumbnail change history | Own data | data: own-data 03 (`/api/videos/:id/changes`): changes our view checks found on a followed video, 30 days, with the change in views per hour; built (extension-youtube 04): list in the panel and in our video window |
+| YT-57 Video insights panel (new watch-page scorecard) | Own data | built (extension-youtube 03): Performance and Overview next to a video; the change history too (extension-youtube 04), questions come with 12; no Reddit numbers |
 | YT-58 Legacy watch-page scorecard (Views / Overview / AI Coach) with SEO checklist | Own data | built (extension-youtube 03) as one panel with YT-57: our own SEO score with 7 checks (DECISIONS #66); no dislikes or numbers of other websites |
 | YT-59 Video tags viewer + copy/export | Same | built: page (ticket 09), and in the panel next to a video with Copy and CSV (extension-youtube 03); a score only where we have one |
 | YT-60 Controversial / demonetization keywords (watch) | Own data | built (extension-youtube 03): our own list of ai-tools 03, in six groups with the reason |

@@ -4,9 +4,13 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
+- 2026-12-30: extension-youtube 04 is live (merge `26c9660`): **title and thumbnail history** in the panel next to a YouTube video and in the site's video window, version 1.3 of the extension. No migration. Details: "Built" in `tickets/extension-youtube/issues/04-title-and-thumbnail-history.md`; rules: DECISIONS #67. Not checked: YouTube while signed in, the owner's own Chrome, and both views on the live site itself (they need a sign-in).
+- **Next: row 42 of `tickets/ORDER.md`, extension-youtube 05** (Search Companion): `tickets/extension-youtube/issues/05-search-companion.md`.
+- **Texts and pictures of changes** for any page: `web/src/looks.ts` (`effect`, `noChanges`, `thumbnails`, `timeOf`), used by the panel and by `web/src/LookHistory.tsx`. To save a stored picture, a plain link with `download` to its `data:` address works on YouTube too.
+- **Dates in tests:** what the page code compares with the real clock must lie far ahead, else the test fails on that day.
+- **To see that a new build is live:** ask for its own files, `/assets/index-….js` as in `dist/assets`. The start page shows only the sign-in to a signed-out visitor, without their names.
 - 2026-12-29: extension-youtube 03 is live (merge `9418f94`): **the panel next to a YouTube video**, version 1.2 of the extension: outlier score, views per hour, engagement, views over time against the channel's usual, the channel, our own SEO score with a checklist, words that can limit ads, and tags with Copy and CSV. No migration. Details: "Built" in `tickets/extension-youtube/issues/03-video-panel-performance-and-overview.md`; rules: DECISIONS #66. Not checked: YouTube while signed in, the owner's own Chrome, and the panel against the live site itself (it needs a sign-in).
-- **Next: row 41 of `tickets/ORDER.md`, extension-youtube 04** (title and thumbnail history): `tickets/extension-youtube/issues/04-title-and-thumbnail-history.md`.
-- **What row 41 and later can reuse from the panel:**
+- **What later rows can reuse from the panel:**
   - **A new part of the panel** (rows 41, 49): its data in `Panel` of `server/extension-panel.ts`, its look in `performance` or `overview` of `extension/src/panel-view.ts`; a new tab is one entry in `Tab` and in the list of tabs there. Clicks go through `Acts`. For the history: `looks.changes(id, checks)` (`server/video-looks.ts`, behind `/api/videos/:id/changes`) has the changes with their effect; only followed videos have any, and it costs no units. Its pictures are `data:` addresses of our own, so no request to YouTube.
   - **Something else on the watch page:** `PLACES.beside`. When the video changes, `page.onMove` tells it at once; compare with the current visit after every wait, as `now !== mine` in `extension/src/panel.ts`, or an old answer shows on the next video. Ask our server only in `make` of `page.keep`: a place that is gone then costs nothing.
   - **To wait until a video plays:** `whenPlaying` in `extension/src/panel.ts`. Move it out when a second feature needs it (rows 46, 50).
@@ -173,7 +177,7 @@ Nothing blocks the next ticket.
   8. Reload the YouTube tabs that were open.
   - Now search for something on YouTube: small dark badges stand under each video. Point at one to read what it means.
   - Open a video: a panel stands next to it, above the recommendations. The **–** at its top right closes it, for the next videos too.
-  - **Did you install an older version already (1.0 or 1.1)?** The popup says that 1.2 is ready. Get it with these clicks: live site > **Install extension** > **Get a newer version**, 5 short steps. You stay connected.
+  - **Did you install an older version already (1.0, 1.1 or 1.2)?** The popup says that 1.3 is ready. Get it with these clicks: live site > **Install extension** > **Get a newer version**, 5 short steps. You stay connected.
   - Badges and panel use at most 2,000 of YouTube's 10,000 units a day. To change that: live site > **Install extension** > **YouTube units for the extension**.
   - A newer version later: the popup tells you. Click **How to update** there.
   - To end it: live site > account menu > **Channel Settings** > **Browsers with the extension** > **Remove**. It works at once.

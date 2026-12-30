@@ -313,6 +313,14 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **A tag shows our keyword score only when we have it.** No link that would spend a search.
    - **Not built:** likes against dislikes and other websites' numbers (YouTube gives none), and questions to an AI (row 49).
 
+67. **Title and thumbnail history (2026-12-30, extension-youtube 04, adds to #7, #12, #35 and #66):**
+   - **Only for channels my account follows:** YouTube gives nobody the old titles and pictures, so we know only what our own checks saw. For other videos nothing shows.
+   - **A percentage only with enough to go by:** a full day of checks on both sides and 100 views before (`docs/calibration.md`). Else it says so.
+   - **It says "after this change", not "because of it":** anything else in those days counts too, and the text under the list says that.
+   - **At most the newest 20 changes of each kind,** because each picture change is two pictures. Titles push no picture out.
+   - **No switch of its own:** it is a part of the panel.
+   - **Not built:** remixing a thumbnail and collections (rows 47 and 70).
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.
