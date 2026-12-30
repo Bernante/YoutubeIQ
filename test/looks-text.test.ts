@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { effect, noChanges, thumbnails } from '../web/src/looks.ts';
+import { effect, noChanges, thumbnails, timeOf } from '../web/src/looks.ts';
 
-const NONE = { changes: [], thumbnail: null, since: { title: '2026-12-10', thumbnail: '2026-12-12' } }, day = (iso: string) => iso;
+const NONE = { changes: [], thumbnail: null, since: { title: '2026-12-10', thumbnail: '2026-12-12' } };
 
 test('what a change did: up, down, the same, or too little to say', () => {
   assert.deepEqual([1234, -12, 0, null].map((vphChange) => effect({ vphChange })), [
@@ -12,8 +12,8 @@ test('what a change did: up, down, the same, or too little to say', () => {
 });
 
 test('"no changes since" counts from when both were watched', () => {
-  assert.equal(noChanges(NONE, day), 'No changes seen since 2026-12-12.');
-  assert.match(noChanges({ ...NONE, since: { title: null, thumbnail: null } }, day)!, /hasn't looked/);
+  assert.equal(noChanges(NONE), `No changes seen since ${timeOf('2026-12-12')}.`);
+  assert.match(noChanges({ ...NONE, since: { title: null, thumbnail: null } })!, /hasn't looked/);
 });
 
 test('thumbnails: newest first, named by their number and kind of file', () => {

@@ -3,7 +3,9 @@ import type { Tone } from './score.ts';
 
 type Change = Looks['changes'][number];
 
-export const ABOUT_CHANGES = "Found by youtubeIQ's own view checks, 30 days back. Views per hour: up to 3 days after a change against up to 3 days before. Anything else that happened in those days counts too.";
+export const timeOf = (iso: string) => new Date(iso).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+export const ABOUT_CHANGES = "Found by youtubeIQ's own view checks, 30 days and 20 changes of each kind back at most. Views per hour: up to 3 days after a change against up to 3 days before. Anything else that happened in those days counts too.";
 
 export const changeName = ({ kind }: Pick<Change, 'kind'>) => (kind === 'title' ? 'New title' : 'New thumbnail');
 
@@ -15,14 +17,14 @@ export function effect({ vphChange }: Pick<Change, 'vphChange'>): { text: string
 }
 
 /** What to say when there is no change to show; null when there is one. */
-export function noChanges({ changes, since }: Looks, dateOf: (iso: string) => string): string | null {
+export function noChanges({ changes, since }: Looks): string | null {
   if (changes.length) return null;
   if (!since.title) return "youtubeIQ hasn't looked at this video's title and thumbnail yet.";
-  if (!since.thumbnail) return `No title change seen since ${dateOf(since.title)}. The thumbnail could not be read yet.`;
-  return `No changes seen since ${dateOf(since.title > since.thumbnail ? since.title : since.thumbnail)}.`;
+  if (!since.thumbnail) return `No title change seen since ${timeOf(since.title)}. The thumbnail could not be read yet.`;
+  return `No changes seen since ${timeOf(since.title > since.thumbnail ? since.title : since.thumbnail)}.`;
 }
 
-/** Every thumbnail we have of a video, newest first, with the name to save it under. `until`: when the next one replaced it; null: the one now. */
+/** A video's thumbnails, newest first, with the name to save it under. `until`: when the next one replaced it; null: the one now. */
 export function thumbnails(id: string, { changes, thumbnail }: Looks): { picture: string; until: string | null; file: string }[] {
   if (!thumbnail) return [];
   const all = [{ picture: thumbnail, until: null as string | null }, ...changes.filter((c) => c.kind === 'thumbnail').map((c) => ({ picture: c.before, until: c.changedAt }))];
@@ -33,4 +35,4 @@ export function thumbnails(id: string, { changes, thumbnail }: Looks): { picture
 }
 
 /** "2 of 3: until Dec 28". */
-export const placeText = (all: { until: string | null }[], at: number, dateOf: (iso: string) => string) => `${at + 1} of ${all.length}: ${all[at].until === null ? 'the thumbnail now' : `until ${dateOf(all[at].until)}`}`;
+export const placeText = (all: { until: string | null }[], at: number) => `${at + 1} of ${all.length}: ${all[at].until === null ? 'the thumbnail now' : `until ${timeOf(all[at].until)}`}`;

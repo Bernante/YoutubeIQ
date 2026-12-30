@@ -1,4 +1,5 @@
 import type { Badge, Badges } from '../../server/extension-badges.ts';
+import { timeOf } from '../../web/src/looks.ts';
 import { badgeTone, outlierText, shortNumber, vphText } from '../../web/src/score.ts';
 import { createCards } from './cards.ts';
 import type { Settings } from './settings.ts';
@@ -28,7 +29,6 @@ button:hover{background:#1c2430}button:focus-visible{outline:2px solid #2fe0a0;o
 export const full = (x: number) => x.toLocaleString('en-US');
 /** "Dec 5", or "Dec 5, 2025" in another year. */
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(new Date(iso).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
-export const timeOf = (iso: string) => new Date(iso).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export const sinceText = (since: Badge['since']) => (since === 'check' ? 'Between our last two counts of this video.' : 'On average since the video came out.');
 export const ABOUT_SCORE = 'The views of this video against the usual views of its channel: the middle one of 10 videos of the same kind.';

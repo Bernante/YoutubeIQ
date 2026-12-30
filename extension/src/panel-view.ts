@@ -3,10 +3,10 @@ import type { History, Panel, Tag } from '../../server/extension-panel.ts';
 import type { Looks } from '../../server/video-looks.ts';
 import { toCsv } from '../../server/csv.ts';
 import { competitorsLink } from '../../web/src/route.ts';
-import { ABOUT_CHANGES, changeName, effect, noChanges, placeText, thumbnails } from '../../web/src/looks.ts';
+import { ABOUT_CHANGES, changeName, effect, noChanges, placeText, thumbnails, timeOf } from '../../web/src/looks.ts';
 import { badgeTone, outlierText, shortNumber, vphText } from '../../web/src/score.ts';
 import { SITE } from './about.ts';
-import { ABOUT_SCORE, NO_SCORE, SCORE_COST, full, sinceText, timeOf } from './badges.ts';
+import { ABOUT_SCORE, NO_SCORE, SCORE_COST, full, sinceText } from './badges.ts';
 import type { Tip, Told } from './tip.ts';
 
 const DAY = 86_400_000;
@@ -125,20 +125,20 @@ function chart(doc: Document, points: History['points']): HTMLElement {
   return box;
 }
 
-/** A video's title and thumbnail changes, and every thumbnail we have of it. */
+/** A video's title and thumbnail changes, and its thumbnails to page through. */
 function lookHistory(doc: Document, id: string, looks: Looks): HTMLElement {
   const el = (tag: string, set?: Record<string, string>, ...children: Child[]) => part(doc, tag, set, ...children), hint = (text: string) => el('p', { class: 'hint' }, text);
-  const { changes } = looks, pictures = thumbnails(id, looks), list = el('ul', { class: 'changes' }), none = noChanges(looks, timeOf);
+  const { changes } = looks, pictures = thumbnails(id, looks), list = el('ul', { class: 'changes' }), none = noChanges(looks);
   const picture = (src: string, alt: string) => el('img', { src, alt });
 
   function gallery() {
-    const img = picture(pictures[0].picture, 'Thumbnail') as HTMLImageElement, says = el('span', { class: 'hint', 'aria-live': 'polite' }), save = el('a', { class: 'small' }, 'Download') as HTMLAnchorElement;
+    const img = picture(pictures[0].picture, 'Thumbnail') as HTMLImageElement, says = el('span', { class: 'hint', 'aria-live': 'polite' }), save = el('a', { class: 'small', 'data-key': 'download' }, 'Download') as HTMLAnchorElement;
     let at = 0;
     const go = (step: number) => {
       at = (at + step + pictures.length) % pictures.length;
       img.src = save.href = pictures[at].picture;
       save.download = pictures[at].file;
-      says.textContent = placeText(pictures, at, timeOf);
+      says.textContent = placeText(pictures, at);
     };
     go(0);
     const arrow = (text: string, name: string, step: number) => pictures.length > 1 && button(doc, text, () => go(step), { class: 'small', 'aria-label': name, 'data-key': name });
@@ -157,7 +157,8 @@ function lookHistory(doc: Document, id: string, looks: Looks): HTMLElement {
     const all = list.childElementCount === FEW;
     show(all);
     it.textContent = all ? 'Newest only' : `All ${items.length} changes`;
-  }, { class: 'small', 'data-key': 'all changes' });
+    it.setAttribute('aria-expanded', String(all));
+  }, { class: 'small', 'data-key': 'all changes', 'aria-expanded': 'false' });
   return el('div', {}, el('h3', {}, 'Title and thumbnail history'), pictures.length > 0 && gallery(), none ? hint(none) : list, more, items.length > 0 && hint(ABOUT_CHANGES));
 }
 

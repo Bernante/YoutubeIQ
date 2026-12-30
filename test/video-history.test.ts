@@ -81,7 +81,7 @@ test('title and thumbnail changes come from our own checks, newest first, with w
   assert.equal((await h.get('/api/videos/bbbbbbbbbbb/changes')).status, 404);
 });
 
-test('a video that changes at every check gives its newest 20 changes, and still says since when it is watched', async (t) => {
+test('a video that changes at every check gives its newest 20 changes of each kind, so titles push out no picture, and still says since when it is watched', async (t) => {
   const { video, thumb, hours, changes } = await changing(t);
   for (let i = 1; i <= 23; i++) {
     Object.assign(thumb, { body: 'picture ' + i, etag: `"p${i}"` });
@@ -89,7 +89,7 @@ test('a video that changes at every check gives its newest 20 changes, and still
     await hours(1, 10);
   }
   const { changes: found, since, thumbnail } = await changes();
-  assert.deepEqual([found.length, since, thumbnail], [20, { title: NOW, thumbnail: NOW }, picture('picture 23')]);
+  assert.deepEqual([found.filter((c: any) => c.kind === 'thumbnail').length, found.length, since, thumbnail], [20, 32, { title: NOW, thumbnail: NOW }, picture('picture 23')]);
   assert.deepEqual(found.slice(0, 3).map((c: any) => [c.kind, c.before]), [['title', 'Title 21'], ['thumbnail', picture('picture 22')], ['thumbnail', picture('picture 21')]]);
 });
 

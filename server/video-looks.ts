@@ -6,7 +6,7 @@ const KEPT_MS = 30 * DAY; // YouTube's storage rule (DECISIONS #7)
 const EFFECT_DAYS = 3;
 const MIN_VIEWS = 100; // with fewer views before a change, chance decides the percentage
 const AT_ONCE = 10, TIMEOUT_MS = 10_000, MAX_PICTURE = 200 * 1024;
-const NEWEST = 20; // changes shown: each picture change is two pictures, and some channels change them all the time
+const NEWEST = 20; // changes shown of each kind: each picture change is two pictures, and some channels change them all the time
 const PER_INSERT = 50; // a picture is about 16 KB as text
 
 type Kind = 'title' | 'thumbnail';
@@ -109,7 +109,7 @@ export function createVideoLooks(deps: { store: Store; fetch: typeof globalThis.
   }
 
   /**
-   * A video's newest title and thumbnail changes of the last 30 days, newest first, with their effect on views per hour,
+   * A video's title and thumbnail changes (the newest 20 of each) of the last 30 days, newest first, with their effect on views per hour,
    * its thumbnail now, and since when we have watched each (null: no thumbnail read yet).
    */
   async function changes(videoId: string, checks: Check[]) {
@@ -124,7 +124,7 @@ export function createVideoLooks(deps: { store: Store; fetch: typeof globalThis.
     return {
       changes: (['title', 'thumbnail'] as const).flatMap((kind) => of(kind).slice(1).map((look, i) => ({
         kind, changedAt: look.seen_at, before: of(kind)[i].value, after: look.value, vphChange: vphChange(look.seen_at, checks),
-      }))).filter((c) => c.changedAt >= kept).sort((a, b) => b.changedAt.localeCompare(a.changedAt)).slice(0, NEWEST),
+      }))).filter((c) => c.changedAt >= kept).sort((a, b) => b.changedAt.localeCompare(a.changedAt)),
       thumbnail: of('thumbnail').at(-1)?.value ?? null,
       since: { title: since('title'), thumbnail: since('thumbnail') },
     };
