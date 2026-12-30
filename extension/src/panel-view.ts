@@ -1,7 +1,9 @@
 import type { Badge } from '../../server/extension-badges.ts';
 import type { History, Panel, Tag } from '../../server/extension-panel.ts';
+import type { Looks } from '../../server/video-looks.ts';
 import { toCsv } from '../../server/csv.ts';
 import { competitorsLink } from '../../web/src/route.ts';
+import { ABOUT_CHANGES, changeName, effect, noChanges, placeText, thumbnails } from '../../web/src/looks.ts';
 import { badgeTone, outlierText, shortNumber, vphText } from '../../web/src/score.ts';
 import { SITE } from './about.ts';
 import { ABOUT_SCORE, NO_SCORE, SCORE_COST, full, sinceText, timeOf } from './badges.ts';
@@ -26,7 +28,9 @@ header{display:flex;align-items:center;gap:8px}.mark{flex:none;display:grid;plac
 .hint{color:#99a3b1;font-size:12px;line-height:17px}.small{padding:2px 8px;border-radius:999px;background:#1c2430}.small[aria-pressed=true]{background:#252f3d;color:#2fe0a0}
 .go{display:inline-block;margin-top:8px;padding:6px 14px;border-radius:999px;background:#2fe0a0;color:#0b0f14;text-decoration:none}svg{display:block;width:100%;height:auto;touch-action:pan-y}svg text{fill:#99a3b1;font:400 10px Inter,Roboto,Arial,sans-serif}
 .key{display:inline-block;width:14px;margin-right:4px;border-top:2px solid #2fe0a0;vertical-align:middle}.key.usual{border-top:2px dashed #99a3b1;margin-left:10px}ul{list-style:none}.pills{display:flex;flex-wrap:wrap;gap:4px;max-height:190px;overflow:auto}.pills li{padding:1px 8px;border-radius:999px;background:#1c2430;font-size:12px;line-height:20px}
-.checks li{display:flex;gap:6px;padding:2px 0;font-size:12px;line-height:18px}.checks li span:nth-child(2){flex:1}.score{font:700 22px/26px Inter,Roboto,Arial,sans-serif}.about strong{font-size:15px}`;
+.checks li{display:flex;gap:6px;padding:2px 0;font-size:12px;line-height:18px}.checks li span:nth-child(2){flex:1}.score{font:700 22px/26px Inter,Roboto,Arial,sans-serif}.about strong{font-size:15px}
+.gallery{margin-bottom:10px}.gallery img,.pair img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#0b0f14}.gallery .line{margin:6px 0 0}.gallery .hint{flex:1}.gallery a{color:#f2f5f8;font-weight:600;font-size:12px;line-height:18px;text-decoration:none}.gallery a:hover{background:#252f3d}
+.changes{display:grid;gap:10px;margin-bottom:8px}.changes li{padding:8px;border-radius:10px;background:#1c2430}.pair{display:flex;gap:6px;margin-top:6px}.pair img{flex:1;min-width:0;width:0}.changes b{color:#99a3b1;font-weight:400}`;
 
 type Child = Node | string | null | undefined | false;
 /** Built part by part: YouTube's pages forbid HTML as text, and what comes from YouTube is only ever text here. */
@@ -51,6 +55,8 @@ function ageText(ms: number): string {
 const views = (x: number) => `${full(x)} view${x === 1 ? '' : 's'}`;
 
 const PERIODS = [['First day', 1], ['7 days', 7], ['28 days', 28]] as const;
+/** Changes shown before I ask for all of them. */
+const FEW = 3;
 const W = 360, H = 130, TOP = 14, BOTTOM = 16;
 
 /** Our counts of a video, and what was usual for its channel at the same age. */
@@ -119,6 +125,42 @@ function chart(doc: Document, points: History['points']): HTMLElement {
   return box;
 }
 
+/** A video's title and thumbnail changes, and every thumbnail we have of it. */
+function lookHistory(doc: Document, id: string, looks: Looks): HTMLElement {
+  const el = (tag: string, set?: Record<string, string>, ...children: Child[]) => part(doc, tag, set, ...children), hint = (text: string) => el('p', { class: 'hint' }, text);
+  const { changes } = looks, pictures = thumbnails(id, looks), list = el('ul', { class: 'changes' }), none = noChanges(looks, timeOf);
+  const picture = (src: string, alt: string) => el('img', { src, alt });
+
+  function gallery() {
+    const img = picture(pictures[0].picture, 'Thumbnail') as HTMLImageElement, says = el('span', { class: 'hint', 'aria-live': 'polite' }), save = el('a', { class: 'small' }, 'Download') as HTMLAnchorElement;
+    let at = 0;
+    const go = (step: number) => {
+      at = (at + step + pictures.length) % pictures.length;
+      img.src = save.href = pictures[at].picture;
+      save.download = pictures[at].file;
+      says.textContent = placeText(pictures, at, timeOf);
+    };
+    go(0);
+    const arrow = (text: string, name: string, step: number) => pictures.length > 1 && button(doc, text, () => go(step), { class: 'small', 'aria-label': name, 'data-key': name });
+    return el('div', { class: 'gallery' }, img, el('div', { class: 'line' }, says, arrow('‹', 'Newer thumbnail', -1), arrow('›', 'Older thumbnail', 1), save));
+  }
+
+  const items = changes.map((c) => {
+    const { text, tone } = effect(c);
+    return el('li', {}, el('strong', {}, changeName(c)), hint(timeOf(c.changedAt)), el('p', { class: tone }, text), c.kind === 'title'
+      ? el('p', {}, el('b', {}, 'Before: '), c.before, el('br'), el('b', {}, 'After: '), c.after)
+      : el('div', { class: 'pair' }, picture(c.before, 'Thumbnail before'), picture(c.after, 'Thumbnail after')));
+  });
+  const show = (all: boolean) => list.replaceChildren(...(all ? items : items.slice(0, FEW)));
+  show(false);
+  const more = items.length > FEW && button(doc, `All ${items.length} changes`, (it) => {
+    const all = list.childElementCount === FEW;
+    show(all);
+    it.textContent = all ? 'Newest only' : `All ${items.length} changes`;
+  }, { class: 'small', 'data-key': 'all changes' });
+  return el('div', {}, el('h3', {}, 'Title and thumbnail history'), pictures.length > 0 && gallery(), none ? hint(none) : list, more, items.length > 0 && hint(ABOUT_CHANGES));
+}
+
 /** What makes the panel's inside, anew for each change. */
 export function drawPanel(doc: Document, root: ShadowRoot, tip: Tip, { id, closed, tab, panel, scoring }: Shown, acts: Acts) {
   const el = (tag: string, set?: Record<string, string>, ...children: Child[]) => part(doc, tag, set, ...children);
@@ -140,7 +182,7 @@ export function drawPanel(doc: Document, root: ShadowRoot, tip: Tip, { id, close
     return stat(name, text, 'mint words', { title: name, text: `${why}${ABOUT_SCORE} ${SCORE_COST}` }, acts.score);
   }
 
-  function performance({ video, history, followed, channel }: Panel): Child[] {
+  function performance({ video, history, looks, followed, channel }: Panel): Child[] {
     const stats = el('div', { class: 'stats' });
     if (video) {
       const { vph, since, views: seen, likes, comments, checkedAt } = video;
@@ -162,7 +204,7 @@ export function drawPanel(doc: Document, root: ShadowRoot, tip: Tip, { id, close
       over.append(hint(history.times === null ? "Too few of the channel's earlier videos were counted at this age to say what is usual."
         : `${outlierText(history.times)} the views the channel's earlier videos usually had at this age.`), chart(doc, history.points));
     }
-    return [stats.childElementCount > 0 && stats, over, video && hint(`${views(video.views)}, counted ${timeOf(video.checkedAt)}.`)];
+    return [stats.childElementCount > 0 && stats, over, looks && lookHistory(doc, id, looks), video && hint(`${views(video.views)}, counted ${timeOf(video.checkedAt)}.`)];
   }
 
   function tagList(title: string, kind: string, tags: Tag[], none: string) {

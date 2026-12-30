@@ -274,7 +274,7 @@ export function createApp(deps: AppDeps) {
   const extensionKeys = createExtensionKeys({ store, now: deps.now, mayUse: (email) => auth.userOf(email) !== null });
   const extensionUnits = createExtensionUnits({ store, quota, youtube: (its) => createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota: its }), stopAt: quotaWarnLevel(deps.env), now: deps.now });
   const extensionBadges = createExtensionBadges({ store, searches, tracker, units: extensionUnits, now: deps.now });
-  const extensionPanel = createExtensionPanel({ searches, tracker, keywords, badges: extensionBadges, units: extensionUnits, now: deps.now });
+  const extensionPanel = createExtensionPanel({ searches, tracker, keywords, badges: extensionBadges, units: extensionUnits, looks, now: deps.now });
   const appSignIn = createAppSignIn({ publicUrl, access: appAccess, who });
   const mcp = createMcp({
     signIn: appSignIn, tools: createMcpTools({ lookups: coachLookups, competitors, channels, ideas }),

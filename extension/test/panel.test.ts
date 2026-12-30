@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import type { Badge, Badges } from '../../server/extension-badges.ts';
 import type { Panel } from '../../server/extension-panel.ts';
+import type { Looks } from '../../server/video-looks.ts';
 import { isPanelClosed, onSettings, readSettings, savePanelClosed, saveSetting, type SettingId } from '../src/settings.ts';
 import { onYouTube } from '../src/youtube.ts';
 import { fakeStorage, NO_PANEL } from './fake-chrome.ts';
@@ -12,7 +13,7 @@ const after = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const ONE = 'video000001', TWO = 'video000002', HOUR = 3_600_000, CHANNEL = 'UC' + '3'.repeat(22);
 const VIDEO: Badge = { id: ONE, channelId: CHANNEL, vph: 1234, since: 'published', outlier: 7.1, subscribers: 45_600, views: 10_000, likes: 300, comments: 20, short: false, publishedAt: '2026-12-01T12:00:00Z', checkedAt: '2026-12-29T12:00:00Z' };
 const full = (extra: Partial<Panel> = {}): Panel => ({
-  video: VIDEO, followed: false, history: null, paused: null,
+  video: VIDEO, followed: false, history: null, looks: null, paused: null,
   texts: { tags: [{ tag: 'claude code', score: 61.4 }, { tag: '=HYPERLINK("x")', score: null }], seo: { score: 65, checks: [{ ok: true, of: 20, text: 'One of its tags in the title' }, { ok: false, of: 15, text: 'Chapters that YouTube accepts' }] }, risks: [{ category: 'violence', name: 'Violence', why: 'YouTube limits ads for it.', found: [{ word: 'kill', fields: ['title', 'tags'] }] }], checkedAt: '2026-12-29T12:00:00Z' },
   channel: { id: CHANNEL, title: 'Some <b>Channel</b>', handle: '@some', subscribers: 45_600, views: 1_000_000, videoCount: 100, createdAt: '2020-01-15T12:00:00Z', tags: [{ tag: 'ai', score: null }], checkedAt: '2026-12-29T12:00:00Z' },
   ...extra,
@@ -208,7 +209,7 @@ test('the score of a channel we do not know comes on my click, with its cost sai
 });
 
 test("the day's units are used: what we know shows, the rest says until when, and one line stands at the top", async (t) => {
-  const paused = { why: 'limit' as const, limit: 2000, resetsAt: '2026-12-30T08:00:00Z' };
+  const paused = { why: 'limit' as const, limit: 2000, resetsAt: '2099-12-30T08:00:00Z' };
   const { play, press, text, doc } = await watch(t, { answer: () => full({ texts: null, channel: null, followed: true, history: { points: [], times: null }, paused }) });
   await play();
   await after(20);
@@ -282,6 +283,67 @@ test('its clicks and keys stay with it: the player hears none of them, and the f
   tab.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'k', bubbles: true, composed: true }));
   await press('Overview');
   assert.deepEqual([heard, root().activeElement?.textContent], [[], 'Overview']);
+});
+
+const SEEN = '2026-12-10T12:00:00Z', jpg = (text: string) => 'data:image/jpeg;base64,' + btoa(text);
+const looks = (extra: Partial<Looks> = {}): Looks => ({
+  thumbnail: jpg('three'), since: { title: SEEN, thumbnail: SEEN },
+  changes: [
+    { kind: 'thumbnail', changedAt: '2026-12-28T12:00:00Z', before: jpg('two'), after: jpg('three'), vphChange: null },
+    { kind: 'title', changedAt: '2026-12-22T12:00:00Z', before: 'Old <b>title</b>', after: 'New title', vphChange: 44 },
+    { kind: 'thumbnail', changedAt: '2026-12-20T12:00:00Z', before: jpg('one'), after: jpg('two'), vphChange: -12 },
+    { kind: 'title', changedAt: '2026-12-15T12:00:00Z', before: 'Oldest title', after: 'Old <b>title</b>', vphChange: 0 },
+  ], ...extra,
+});
+const tracked = (its: Looks | null) => ({ answer: () => full({ followed: true, history: { points: [], times: null }, looks: its }) });
+
+test('title and thumbnail changes: newest first, old and new, with what they did to views per hour', async (t) => {
+  const { play, press, root, text } = await watch(t, tracked(looks())), items = () => [...root().querySelectorAll('.changes li')];
+  await play();
+  assert.equal(items().length, 3);
+  assert.match(items()[0].textContent!, /New thumbnail.*Dec 28, 2026.*Too few view checks or views/);
+  assert.deepEqual([...items()[0].querySelectorAll('img')].map((i) => [i.src, i.alt]), [[jpg('two'), 'Thumbnail before'], [jpg('three'), 'Thumbnail after']]);
+  assert.match(items()[1].textContent!, /New title.*Views per hour up 44% after this change.*Old <b>title<\/b>.*New title/);
+  assert.equal(items()[1].querySelector('.mint')!.textContent, 'Views per hour up 44% after this change');
+  assert.equal(items()[2].querySelector('.red')!.textContent, 'Views per hour down 12% after this change');
+  await press('All 4 changes');
+  assert.equal(items().length, 4);
+  assert.match(text()!, /Views per hour the same after this change/);
+  await press('Newest only');
+  assert.equal(items().length, 3);
+});
+
+test('thumbnail gallery: arrows go round through every picture, and each can be downloaded', async (t) => {
+  const { play, press, root } = await watch(t, tracked(looks()));
+  await play();
+  const now = () => { const link = root().querySelector<HTMLAnchorElement>('.gallery a')!; return [root().querySelector<HTMLImageElement>('.gallery img')!.src, root().querySelector('.gallery [aria-live]')!.textContent, link.href, link.download]; };
+  assert.deepEqual(now(), [jpg('three'), '1 of 3: the thumbnail now', jpg('three'), `${ONE}-thumbnail-3.jpg`]);
+  await press('Older thumbnail');
+  assert.match(now()[1]!, /^2 of 3: until Dec 28, 2026/);
+  await press('Older thumbnail');
+  assert.deepEqual([now()[0], now()[3]], [jpg('one'), `${ONE}-thumbnail-1.jpg`]);
+  await press('Older thumbnail');
+  assert.equal(now()[0], jpg('three'));
+  await press('Newer thumbnail');
+  assert.equal(now()[0], jpg('one'));
+});
+
+test('no changes, no picture read yet, or nothing watched: said in words, never as an empty list', async (t) => {
+  const none = await watch(t, tracked(looks({ changes: [] })));
+  await none.play();
+  assert.match(none.text()!, /No changes seen since Dec 10, 2026/);
+  assert.equal(none.root().querySelectorAll('.gallery img').length, 1);
+  assert.equal(none.root().querySelector('.gallery button'), null, 'one picture needs no arrows');
+  const bare = await watch(t, tracked({ changes: [], thumbnail: null, since: { title: SEEN, thumbnail: null } }));
+  await bare.play();
+  assert.match(bare.text()!, /No title change seen since Dec 10, 2026.*thumbnail could not be read yet/);
+  assert.equal(bare.root().querySelector('.gallery'), null);
+  const unwatched = await watch(t, tracked(null));
+  await unwatched.play();
+  assert.doesNotMatch(unwatched.text()!, /Title and thumbnail/);
+  const strange = await watch(t);
+  await strange.play();
+  assert.doesNotMatch(strange.text()!, /Title and thumbnail/);
 });
 
 test('the switch works at once, signed out there is no panel, and a page without the place stays as it is', async (t) => {

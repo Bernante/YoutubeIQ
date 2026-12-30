@@ -9,6 +9,7 @@ import type { Searches } from './searches.ts';
 import { seoScore, type SeoScore } from './seo-score.ts';
 import { splitKeywords } from './tags.ts';
 import type { Tracker } from './tracker.ts';
+import type { Looks, VideoLooks } from './video-looks.ts';
 import type { ChannelInfo } from './youtube.ts';
 
 const HOUR = 3_600_000;
@@ -23,14 +24,14 @@ type Shown<T extends { tags: string[] }> = Omit<T, 'tags'> & { tags: Tag[]; chec
 /** Our counts of a video, 30 days at most. `age`: its age then, in ms; `usual`: what the channel's earlier videos usually had at that age; `times`: the newest count against it. */
 export type History = { points: { age: number; views: number; usual: number | null }[]; times: number | null };
 
-/** What the panel next to a video shows. Null: YouTube doesn't give it, or it must wait for tomorrow's units (`paused`). `history` is null for a channel I don't follow. */
-export type Panel = { video: Badge | null; texts: Omit<Shown<Texts>, 'channelId'> | null; channel: Shown<About> | null; followed: boolean; history: History | null; paused: Paused | null };
+/** What the panel next to a video shows. Null: YouTube doesn't give it, or it must wait for tomorrow's units (`paused`). `history` is null for a channel I don't follow, `looks` also for a video we haven't counted yet. */
+export type Panel = { video: Badge | null; texts: Omit<Shown<Texts>, 'channelId'> | null; channel: Shown<About> | null; followed: boolean; history: History | null; looks: Looks | null; paused: Paused | null };
 
 /**
  * One video in full for the Chrome extension: 1 unit for the video and 1 for its channel, then free for a day, but for the numbers of a video
  * nobody follows, which are asked again as on its badge. All of it within the extension's own daily limit (DECISIONS #65, #66).
  */
-export function createExtensionPanel(deps: { searches: Searches; tracker: Tracker; keywords: Pick<Keywords, 'scoreTags'>; badges: ExtensionBadges; units: ExtensionUnits; now: () => Date }) {
+export function createExtensionPanel(deps: { searches: Searches; tracker: Tracker; keywords: Pick<Keywords, 'scoreTags'>; badges: ExtensionBadges; units: ExtensionUnits; looks: Pick<VideoLooks, 'changes'>; now: () => Date }) {
   const { searches, tracker, badges } = deps, { youtube, ifPossible } = deps.units;
   type Kept<T> = { it: T | null; updatedAt: string };
   /** What YouTube doesn't show may be there soon, so it is kept for an hour and not for a day. */
@@ -50,16 +51,17 @@ export function createExtensionPanel(deps: { searches: Searches; tracker: Tracke
     return kept({ id, title, handle, subscribers, views, videoCount, createdAt, tags: splitKeywords(keywords) });
   });
 
-  async function historyOf(id: string, channelId: string): Promise<History> {
+  /** What our own checks say about a video of a channel I follow. */
+  async function ownOf(id: string, channelId: string): Promise<{ history: History; looks: Looks | null }> {
     const videos = await tracker.videos(channelId), video = videos.find((v) => v.id === id);
-    if (!video) return { points: [], times: null };
-    const others = earlier(videos, video), counts = countsIn(await tracker.viewChecks(channelId, [id, ...others.map((v) => v.id)]));
+    if (!video) return { history: { points: [], times: null }, looks: null };
+    const others = earlier(videos, video), checks = await tracker.viewChecks(channelId, [id, ...others.map((v) => v.id)]), counts = countsIn(checks);
     const points = counts(id).map(({ at, views }) => {
       const age = at - Date.parse(video.publishedAt), then = viewsAtAge(others, counts, age), usual = then.length < MIN_COMPARED ? 0 : Math.round(median(then));
       return { age, views, usual: usual < MIN_BASE ? null : usual };
     });
     const last = points.at(-1);
-    return { points, times: last?.usual ? Math.round((100 * last.views) / last.usual) / 100 : null };
+    return { history: { points, times: last?.usual ? Math.round((100 * last.views) / last.usual) / 100 : null }, looks: await deps.looks.changes(id, checks.get(id) ?? []) };
   }
 
   return {
@@ -76,7 +78,7 @@ export function createExtensionPanel(deps: { searches: Searches; tracker: Tracke
       const texts = await shown(got.texts);
       return {
         video, texts: texts && { tags: texts.tags, seo: texts.seo, risks: texts.risks, checkedAt: texts.checkedAt }, channel: await shown(got.about),
-        followed, history: followed ? await historyOf(id, channelId!) : null, paused: waits.find(Boolean) ?? paused,
+        followed, ...(followed ? await ownOf(id, channelId!) : { history: null, looks: null }), paused: waits.find(Boolean) ?? paused,
       };
     },
   };
