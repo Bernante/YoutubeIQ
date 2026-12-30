@@ -231,7 +231,7 @@ test('the panel asks about one video, by its ID and nothing else', async (t) => 
   const { ask, connect, net } = await extension(t), id = 'abcdefghijk';
   assert.equal(await ask('panel', YOUTUBE, { id }), undefined, 'not connected');
   await connect();
-  assert.deepEqual(await ask('panel', YOUTUBE, { id, path: '/api/me', units: 0, ids: ['x'] }), { video: null, texts: null, channel: null, followed: false, history: null, paused: null });
+  assert.deepEqual(await ask('panel', YOUTUBE, { id, path: '/api/me', units: 0, ids: ['x'] }), { video: null, texts: null, channel: null, followed: false, history: null, looks: null, paused: null });
   assert.deepEqual([net.asked.at(-1)!.url, net.asked.at(-1)!.init.method, net.asked.at(-1)!.init.body], [SITE + '/api/extension/video', 'POST', JSON.stringify({ id })]);
   const before = net.asked.length;
   for (const wrong of [undefined, 7, [id], id + '/', '../../../me', '']) assert.equal(await ask('panel', YOUTUBE, { id: wrong }), undefined);

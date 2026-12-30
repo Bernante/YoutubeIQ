@@ -65,7 +65,7 @@ async function changing(t: { after: (fn: () => unknown) => void }) {
 
 test('title and thumbnail changes come from our own checks, newest first, with what was there before', async (t) => {
   const { h, video, thumb, hours, changes } = await changing(t);
-  assert.deepEqual(await changes(), { changes: [], since: { title: NOW, thumbnail: NOW } }, 'the first look is the start, not a change');
+  assert.deepEqual(await changes(), { changes: [], thumbnail: picture('one'), since: { title: NOW, thumbnail: NOW } }, 'the first look is the start, not a change');
 
   video.title = 'Second title';
   await hours(1, 10);
@@ -77,7 +77,20 @@ test('title and thumbnail changes come from our own checks, newest first, with w
     { kind: 'thumbnail', changedAt: '2026-12-20T08:20:00.000Z', before: picture('one'), after: picture('two') },
     { kind: 'title', changedAt: '2026-12-20T07:20:00.000Z', before: 'First title', after: 'Second title' },
   ]);
+  assert.equal((await changes()).thumbnail, picture('two'));
   assert.equal((await h.get('/api/videos/bbbbbbbbbbb/changes')).status, 404);
+});
+
+test('a video that changes at every check gives its newest 20 changes of each kind, so titles push out no picture, and still says since when it is watched', async (t) => {
+  const { video, thumb, hours, changes } = await changing(t);
+  for (let i = 1; i <= 23; i++) {
+    Object.assign(thumb, { body: 'picture ' + i, etag: `"p${i}"` });
+    if (i % 2) video.title = 'Title ' + i;
+    await hours(1, 10);
+  }
+  const { changes: found, since, thumbnail } = await changes();
+  assert.deepEqual([found.filter((c: any) => c.kind === 'thumbnail').length, found.length, since, thumbnail], [20, 32, { title: NOW, thumbnail: NOW }, picture('picture 23')]);
+  assert.deepEqual(found.slice(0, 3).map((c: any) => [c.kind, c.before]), [['title', 'Title 21'], ['thumbnail', picture('picture 22')], ['thumbnail', picture('picture 21')]]);
 });
 
 test('a change shows how views per hour moved, once there is a full day of checks on both sides', async (t) => {
@@ -120,7 +133,7 @@ test('changes are kept 30 days; the current title and thumbnail stay as the star
   h.clock.advance(2 * DAY);
   await check();
   await h.app.jobs.run('daily');
-  assert.deepEqual(await changes(), { changes: [], since: { title: '2026-12-21T07:20:00.000Z', thumbnail: '2026-12-21T07:20:00.000Z' } });
+  assert.deepEqual(await changes(), { changes: [], thumbnail: picture('one'), since: { title: '2026-12-21T07:20:00.000Z', thumbnail: '2026-12-21T07:20:00.000Z' } });
   video.title = 'Third title';
   h.clock.advance(DAY); // a video this old is checked once a day
   await check();

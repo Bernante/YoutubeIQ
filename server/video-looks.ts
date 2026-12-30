@@ -6,6 +6,7 @@ const KEPT_MS = 30 * DAY; // YouTube's storage rule (DECISIONS #7)
 const EFFECT_DAYS = 3;
 const MIN_VIEWS = 100; // with fewer views before a change, chance decides the percentage
 const AT_ONCE = 10, TIMEOUT_MS = 10_000, MAX_PICTURE = 200 * 1024;
+const NEWEST = 20; // changes shown of each kind: each picture change is two pictures, and some channels change them all the time
 const PER_INSERT = 50; // a picture is about 16 KB as text
 
 type Kind = 'title' | 'thumbnail';
@@ -108,19 +109,23 @@ export function createVideoLooks(deps: { store: Store; fetch: typeof globalThis.
   }
 
   /**
-   * A video's title and thumbnail changes of the last 30 days, newest first, with their effect on views per hour, and
-   * since when we have watched each (null: no thumbnail read yet).
+   * A video's title and thumbnail changes (the newest 20 of each) of the last 30 days, newest first, with their effect on views per hour,
+   * its thumbnail now, and since when we have watched each (null: no thumbnail read yet).
    */
   async function changes(videoId: string, checks: Check[]) {
     const kept = new Date(deps.now().getTime() - KEPT_MS).toISOString();
-    const looks = await store.all<{ kind: Kind; seen_at: string; value: string }>(
-      'SELECT kind, seen_at, value FROM video_looks WHERE video_id = $1 ORDER BY seen_at', [videoId]);
+    const looks = await store.all<{ kind: Kind; seen_at: string; value: string; first: string }>(`
+      SELECT kind, seen_at, value, first FROM (
+        SELECT kind, seen_at, value, MIN(seen_at) OVER (PARTITION BY kind) AS first, ROW_NUMBER() OVER (PARTITION BY kind ORDER BY seen_at DESC) AS nth
+        FROM video_looks WHERE video_id = $1) l
+      WHERE nth <= $2 ORDER BY seen_at`, [videoId, NEWEST + 1]);
     const of = (kind: Kind) => looks.filter((l) => l.kind === kind);
-    const since = (kind: Kind) => { const first = of(kind)[0]?.seen_at; return first === undefined ? null : first > kept ? first : kept; };
+    const since = (kind: Kind) => { const first = of(kind)[0]?.first; return first === undefined ? null : first > kept ? first : kept; };
     return {
       changes: (['title', 'thumbnail'] as const).flatMap((kind) => of(kind).slice(1).map((look, i) => ({
         kind, changedAt: look.seen_at, before: of(kind)[i].value, after: look.value, vphChange: vphChange(look.seen_at, checks),
       }))).filter((c) => c.changedAt >= kept).sort((a, b) => b.changedAt.localeCompare(a.changedAt)),
+      thumbnail: of('thumbnail').at(-1)?.value ?? null,
       since: { title: since('title'), thumbnail: since('thumbnail') },
     };
   }
@@ -129,3 +134,4 @@ export function createVideoLooks(deps: { store: Store; fetch: typeof globalThis.
 }
 
 export type VideoLooks = ReturnType<typeof createVideoLooks>;
+export type Looks = Awaited<ReturnType<VideoLooks['changes']>>;

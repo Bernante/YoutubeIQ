@@ -15,7 +15,7 @@ test('a video nobody follows: its numbers, texts and channel for 2 units, and fr
   assert.deepEqual([found.texts!.seo.score, found.texts!.seo.checks.length], [35, 7]);
   assert.deepEqual(found.texts!.risks.map((r) => [r.name, r.found]), [['Violence', [{ word: 'kill', fields: ['description'] }]], ['Tragedies and self-harm', [{ word: 'massacre', fields: ['title'] }]]]);
   assert.deepEqual(found.channel, { id: stranger.id, title: 'Channel 3', handle: '@stranger', subscribers: 3_000, views: 150_000, videoCount: 30, createdAt: '2020-01-01T00:00:00Z', tags: [], checkedAt: ago(0) });
-  assert.deepEqual([found.followed, found.history, found.paused, (await units()).used], [false, null, null, 2]);
+  assert.deepEqual([found.followed, found.history, found.looks, found.paused, (await units()).used], [false, null, null, null, 2]);
   assert.ok(!JSON.stringify(found).includes('to-do list'), 'the description stays on our server');
 
   assert.deepEqual(await panel(video.id), found);
@@ -81,6 +81,22 @@ test('a followed channel: views over time against the usual ones of its earlier 
   assert.deepEqual([fewer.history!.times, fewer.history!.points.length], [null, 9], 'four videos say too little');
 });
 
+test('a followed video: its title and thumbnail changes with their effect, for no units more; none for a channel I do not follow', async (t) => {
+  const video = fakeVideo(followed, ago(3), { ...DETAILS, title: 'First title', views: 0 }), other = fakeVideo(stranger, ago(3), DETAILS);
+  const { panel, follow, h, units } = await site(t, [video, other]);
+  await follow();
+  const start: Panel = await panel(video.id);
+  assert.deepEqual([start.looks!.changes, start.looks!.since.title], [[], ago(0)]);
+  const hours = async (count: number, perHour: number) => { for (let i = 0; i < count; i++) { h.clock.advance(HOUR); video.views += perHour; await h.app.jobs.run('hourly'); } };
+  await hours(24, 100);
+  video.title = 'Second title';
+  await hours(25, 150);
+  const { looks }: Panel = await panel(video.id);
+  assert.deepEqual(looks!.changes, [{ kind: 'title', changedAt: ago(-25), before: 'First title', after: 'Second title', vphChange: 50 }]);
+  assert.ok((await units()).used <= 2);
+  assert.equal(((await panel(other.id)) as Panel).looks, null);
+});
+
 test('each account sees its own: a channel only I follow is not followed for a member', async (t) => {
   const video = fakeVideo(followed, ago(30), DETAILS);
   const { h, ask, as, connect, panel, follow } = await site(t, [video]);
@@ -88,7 +104,7 @@ test('each account sees its own: a channel only I follow is not followed for a m
   await h.app.store.run('UPDATE accounts SET channel_id = $1, handle = $2 WHERE email = $3', [shy.id, shy.handle, 'member@gmail.com']);
   const member = await connect(await as('member@gmail.com'));
   const theirs: Panel = (await ask('POST', '/api/extension/video', member, { id: video.id })).body, mine: Panel = await panel(video.id);
-  assert.deepEqual([theirs.followed, theirs.history, mine.followed, mine.history!.points.length], [false, null, true, 1]);
+  assert.deepEqual([theirs.followed, theirs.history, theirs.looks, mine.followed, mine.history!.points.length, mine.looks!.changes], [false, null, null, true, 1, []]);
 });
 
 test('no units left: a followed video still shows our own numbers, the rest waits', async (t) => {
@@ -110,12 +126,12 @@ test('a new video of a channel I track, known only from its badge, is still one 
   await badges([late.id]);
   await limit(0);
   const found: Panel = await panel(late.id);
-  assert.deepEqual([found.video!.views, found.texts, found.followed, found.history], [1_000, null, true, { points: [], times: null }]);
+  assert.deepEqual([found.video!.views, found.texts, found.followed, found.history, found.looks], [1_000, null, true, { points: [], times: null }, null]);
 });
 
 test('YouTube does not show the video, or does not answer: nothing is made up, and a missing one is asked again after an hour', async (t) => {
   const { panel, units, net, h } = await site(t, []), gone = 'abcdefghijk';
-  const empty = { video: null, texts: null, channel: null, followed: false, history: null, paused: null };
+  const empty = { video: null, texts: null, channel: null, followed: false, history: null, looks: null, paused: null };
   assert.deepEqual(await panel(gone), empty);
   const { used } = await units();
   assert.ok(used <= 3);

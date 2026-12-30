@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Search, Type, UserPlus, WandSparkles, X, type LucideIcon } from 'lucide-react';
 import { api, quotaChanged, type ChannelList } from './api.ts';
 import { remixLink } from './route.ts';
+import { LookHistory } from './LookHistory.tsx';
 import { ViewsChart } from './ViewsChart.tsx';
 import { shortNumber } from './score.ts';
 import { AdChip, ago, n, OutlierScore, type Video } from './video.tsx';
@@ -66,7 +67,7 @@ export function VideoDialog({ video, onClose }: { video: Video; onClose: () => v
       {video.tracked !== false && <div className="dialog-chart">
         {error ? <p className="notice notice--error">Couldn't load the chart: {error}</p>
           : !snapshots ? <span className="skeleton chart-skeleton" aria-hidden />
-          : <ViewsChart snapshots={snapshots} />}
+          : <><ViewsChart snapshots={snapshots} /><LookHistory id={video.id} /></>}
       </div>}
       <h3 className="dialog-title">{video.title}</h3>
       <p className="hint">{video.views.toLocaleString('en-US')} views • {ago(video.publishedAt)}</p>

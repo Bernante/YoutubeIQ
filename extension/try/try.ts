@@ -119,6 +119,11 @@ try {
         for (let age = 1; age * HOUR < born; age += 3) await store.run('INSERT INTO video_snapshots (video_id, taken_at, views, likes, comments) VALUES ($1, $2, $3, 300, 20)', [its, at(born - age * HOUR), Math.round((v ? 900 + v * 40 : 2600) * age ** 0.6)]);
       }
     }
+    if (!real) {
+      // Pictures of one colour each, drawn in the page; the last title change is too new to judge.
+      const drawn: string[] = await yt.evaluate(() => ['#b33', '#3a3', '#33b'].map((colour) => { const c = Object.assign(document.createElement('canvas'), { width: 320, height: 180 }), pen = c.getContext('2d')!; pen.fillStyle = colour; pen.fillRect(0, 0, 320, 180); return c.toDataURL('image/jpeg'); }));
+      for (const [kind, days, value] of [['title', 9, 'The first title'], ['title', 5, 'A second and much longer title: 5 cats that would do anything for one more fish'], ['title', 0.2, 'Third title'], ...drawn.map((it, i) => ['thumbnail', 9 - 3 * i, it] as const)] as const) await h.app.store.run('INSERT INTO video_looks (video_id, kind, seen_at, value) VALUES ($1, $2, $3, $4)', [id, kind, at(days * 24 * HOUR), value]);
+    }
     await yt.goBack(); // to the results, and from there to the next video, without loading the page again
     await yt.waitForTimeout(3000);
     console.log('on the results', JSON.stringify(await panel()));
@@ -128,6 +133,13 @@ try {
     await look('panel-next', 12_000);
     await yt.goto('https://www.youtube.com/watch?v=' + id, { waitUntil: 'domcontentloaded' });
     await look('panel-tracked', 14_000);
+    if (await yt.locator('youtubeiq-panel .gallery').count()) {
+      await press('All 4 changes');
+      await yt.locator('youtubeiq-panel button[aria-label="Older thumbnail"]').click();
+      const [file] = await Promise.all([yt.waitForEvent('download', { timeout: 10_000 }), yt.locator('youtubeiq-panel .gallery a').click()]);
+      console.log('thumbnail', file.suggestedFilename(), 'still on', yt.url(), 'pictures that show', await yt.evaluate(() => [...document.querySelector('youtubeiq-panel')!.shadowRoot!.querySelectorAll('img')].map((i) => i.naturalWidth)));
+      await yt.locator('youtubeiq-panel').screenshot({ path: join(here, 'panel-changes.png') });
+    }
     await fold('Close');
     await look('panel-closed', 500);
     await yt.reload({ waitUntil: 'domcontentloaded' });
