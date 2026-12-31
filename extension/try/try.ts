@@ -250,6 +250,13 @@ try {
         await press('Reset');
         await tabs[2].locator('youtubeiq-filters input[role=switch]').click();
         await look('results-no-shorts');
+        // As if I had opened the first two and seen YouTube's label there.
+        const ids = await tabs[2].evaluate(() => [...document.querySelectorAll('ytd-search ytd-video-renderer a#video-title')].slice(0, 2).map((a) => new URL((a as HTMLAnchorElement).href).searchParams.get('v')));
+        await ctx.serviceWorkers()[0].evaluate((seen: unknown) => chrome.storage.local.set({ 'ai-seen': seen }), ids);
+        await tabs[2].reload({ waitUntil: 'domcontentloaded' });
+        await tabs[2].waitForSelector('youtubeiq-filters', { timeout: 20_000 });
+        await pick(tabs[2], 'Videos made with AI', 'blur');
+        await look('results-blurred', 3000);
       }),
       visit(tabs[3], 'playlist', '/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI', async (press, look) => {
         await pick(tabs[3], 'Sort by', 'newest');

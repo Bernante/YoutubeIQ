@@ -1,8 +1,8 @@
 import { toCsv } from '../../server/csv.ts';
 import { createCards, type Cards } from './cards.ts';
 import { csvRows, fits, isNone, needNumbers, needScores, NONE, pageScores, PRESETS, sorted, usualLikes, type Filters, type Row, type Sort } from './filter-rules.ts';
-import { makeBar, makeReveal, SCORES, type Acts, type Bar, type Shown } from './filters-view.ts';
-import { createLabelReader, hasLabel } from './labels.ts';
+import { makeBar, makeReveal, MAX_PAGES, SCORES, type Acts, type Bar, type Shown } from './filters-view.ts';
+import { createLabelReader } from './labels.ts';
 import type { Numbers } from './numbers.ts';
 import { PLACES, type Page } from './page.ts';
 import type { AiMode, Settings } from './settings.ts';
@@ -10,8 +10,6 @@ import { createTip } from './tip.ts';
 
 /** This many matching videos fill a screen: looking for more stops there. */
 const ENOUGH = 12;
-/** One click loads at most this many more pages of YouTube's list, about 300 videos and 20 units. */
-const MAX_PAGES = 10;
 const NUMBERS_WAIT = 20_000, PAGE_WAIT = 10_000;
 
 /** One video in YouTube's list, with all that stands around its card. */
@@ -26,7 +24,7 @@ const END = 'ytd-continuation-item-renderer, yt-continuation-item-view-model';
 const HIDDEN = 'youtubeiq-hidden', LOADING = 'youtubeiq-loading', BLURRED = 'youtubeiq-blurred', LIST = 'youtubeiq-list', FLAT = 'youtubeiq-flat', OURS = [HIDDEN, LOADING, BLURRED, LIST, FLAT];
 /* On YouTube's own parts. LOADING: the end of the list stands in view, so that YouTube loads more, but nobody sees it. */
 const PAGE_CSS = `[${HIDDEN}]:not([${LOADING}]){display:none!important}[${LOADING}]{position:fixed!important;bottom:0!important;left:0!important;min-width:1px;min-height:1px;opacity:0!important;pointer-events:none!important}
-[${BLURRED}] :is(yt-thumbnail-view-model,ytd-thumbnail){filter:blur(24px)!important}[${LIST}]{display:flex!important;flex-direction:column!important}[${FLAT}]{display:contents!important}`;
+[${BLURRED}] :is(yt-thumbnail-view-model,ytd-thumbnail){overflow:hidden!important}[${BLURRED}] :is(yt-thumbnail-view-model,ytd-thumbnail) img{filter:blur(24px)!important}[${LIST}]{display:flex!important;flex-direction:column!important}[${FLAT}]{display:contents!important}`;
 
 type Where = 'home' | 'search' | 'subscriptions' | 'channel' | 'playlist';
 function whereIs(path: string): Where | null {
@@ -87,12 +85,11 @@ export function createFilters({ doc, page, numbers, save, hideShorts, saveAi, la
   function start(where: Where) {
     let filters: Filters = NONE, sort: Sort = '', preset: string | null = null, run: object | null = null, why: Shown['why'] = null, scoring = false, saving = false, bar: Bar | null = null;
     /** On a page of Shorts only, hiding them would leave nothing. */
-    const onlyShorts = doc.location.pathname.endsWith('/shorts');
+    const kind = where === 'channel' ? 'channel' : 'feed', onlyShorts = doc.location.pathname.endsWith('/shorts');
     const cards = createCards(doc, { on: () => now === mine, inList: where === 'playlist', make: reveal, looked: () => apply() });
     const mine: Visit = now = { key: keyHere(), cards, apply, end };
     const active = () => !isNone(filters), paused = () => active() || sort !== '';
 
-    const isAi = (id: string, card: Element) => labels.has(id) || hasLabel(card);
     function reveal(id: string): Element | null {
       return ai === 'blur' && labels.has(id) && !shownAnyway.has(id) ? makeReveal(doc, () => { shownAnyway.add(id); cards.renew(id); }) : null;
     }
@@ -100,19 +97,21 @@ export function createFilters({ doc, page, numbers, save, hideShorts, saveAi, la
     /** The videos on the page as the filters see them. Asks for their numbers when a filter needs those. */
     function read() {
       const ask = needNumbers(filters, sort) || saving, all = cards.all().filter(({ card }) => !card.closest(AD));
-      const found = all.flatMap(({ card, id }) => (id ? [{ card, row: { id, title: titleOf(card), short: card.localName.startsWith('ytm-shorts'), badge: (ask ? numbers.of(id) : numbers.known(id))?.badge ?? null } satisfies Row }] : []));
+      const found = all.flatMap(({ card, id }) => (id ? [{ card, row: { id, title: titleOf(card), short: card.querySelector('a[href^="/shorts/"]') !== null, badge: (ask ? numbers.of(id) : numbers.known(id))?.badge ?? null } satisfies Row }] : []));
       const rows = where === 'channel' && ask ? pageScores(found.map((f) => f.row)) : found.map((f) => f.row), about = { now: Date.now(), usualLikes: usualLikes(rows) };
       const its = found.map(({ card }, i) => {
-        const row = rows[i], out = (settings!['hide-shorts'] && !onlyShorts && row.short) || (ai === 'hide' && isAi(row.id, card));
+        const row = rows[i], out = (settings!['hide-shorts'] && !onlyShorts && row.short) || (ai === 'hide' && labels.has(row.id));
         return { card, row, out, fits: out ? false : fits(row, filters, about) };
       });
       return { its, ask, others: all.filter(({ id }) => !id).map(({ card }) => card), reading: ask ? rows.filter(({ id }) => !numbers.known(id)).length : 0 };
     }
     let state = read(), ordered = new Set<HTMLElement>();
     const matching = () => state.its.filter((it) => it.fits);
+    /** A video can stand in a list twice, and in a row of its own too. */
+    const once = <T extends { row: Row }>(its: T[]) => its.filter(({ row }, i) => its.findIndex((it) => it.row.id === row.id) === i);
     /** Videos that would match, if only somebody had worked out their score. */
-    const scorable = () => (needScores(filters, sort) ? state.its.filter(({ out, fits: yes, row }) => !out && row.badge?.outlier === 'ask' && yes !== false) : []);
-    const missing = () => (state.ask ? state.its.filter(({ out, row }) => !out && !row.badge && numbers.known(row.id)).length : 0);
+    const scorable = () => (needScores(filters, sort) ? once(state.its).filter(({ out, fits: yes, row }) => !out && row.badge?.outlier === 'ask' && yes !== false) : []);
+    const missing = () => (state.ask ? once(state.its).filter(({ out, row }) => !out && !row.badge && numbers.known(row.id)).length : 0);
 
     function apply() {
       if (now !== mine) return;
@@ -120,7 +119,7 @@ export function createFilters({ doc, page, numbers, save, hideShorts, saveAi, la
       if (!style.isConnected) doc.head.append(style);
       for (const { card, row, fits: yes } of state.its) {
         mark(itemOf(card), HIDDEN, !yes);
-        mark(card, BLURRED, ai === 'blur' && isAi(row.id, card) && !shownAnyway.has(row.id));
+        mark(card, BLURRED, ai === 'blur' && labels.has(row.id) && !shownAnyway.has(row.id));
       }
       for (const card of state.others) mark(itemOf(card), HIDDEN, active()); // playlists, mixes and channels are no videos
       hideEmptyShelves();
@@ -128,7 +127,7 @@ export function createFilters({ doc, page, numbers, save, hideShorts, saveAi, la
       order();
       if (saving && !state.reading) {
         saving = false;
-        save(toCsv(csvRows(sorted(matching().map((it) => it.row), sort))), `youtube-${where}-videos.csv`);
+        save(toCsv(csvRows(sorted(once(matching()).map((it) => it.row), sort))), `youtube-${where}-videos.csv`);
       }
       draw();
     }
@@ -155,7 +154,7 @@ export function createFilters({ doc, page, numbers, save, hideShorts, saveAi, la
     }
 
     function draw() {
-      bar?.draw({ filters, sort, preset, hideShorts: settings!['hide-shorts'], ai, total: state.its.filter((it) => !it.out).length, found: matching().length, reading: state.reading, missing: missing(), scorable: scorable().length, looking: run !== null, scoring, saving, why });
+      bar?.draw({ filters, sort, preset, hideShorts: settings!['hide-shorts'], ai, total: once(state.its).filter((it) => !it.out).length, found: once(matching()).length, reading: state.reading, missing: missing(), scorable: scorable().length, looking: run !== null, scoring, saving, why });
       tip.check();
     }
 
@@ -168,23 +167,25 @@ export function createFilters({ doc, page, numbers, save, hideShorts, saveAi, la
       }
       return false;
     }
-    /** Lets YouTube load more of its list until `wanted` videos match. */
-    async function look(wanted: number) {
+    const quiet = () => { for (const end of doc.querySelectorAll(`[${LOADING}]`)) end.removeAttribute(LOADING); };
+    /** Lets YouTube load more of its list until `extra` more videos match, or that many more wait for a score: loading on wouldn't work those out. */
+    async function look(extra: number, { found, unscored } = { found: 0, unscored: 0 }) {
       const its = run = {};
+      quiet();
       why = null;
       draw();
       for (let pages = 0; ; pages++) {
-        const read = await until(() => !state.reading, NUMBERS_WAIT, its);
+        const answered = await until(() => !state.reading, NUMBERS_WAIT, its);
         if (run !== its) return;
-        // Without numbers for the newest ones, more of them would tell nothing either.
-        if (!read || matching().length >= wanted || missing() >= ENOUGH) break;
+        // Without numbers for these, more of them would tell nothing either.
+        if (!answered || once(matching()).length >= found + extra || scorable().length >= unscored + extra || missing() >= ENOUGH) break;
         const ends = [...doc.querySelectorAll(END)].filter((it) => !it.closest('[hidden]'));
         if (!ends.length || pages === MAX_PAGES) { why = ends.length ? 'limit' : 'end'; break; }
         const before = cards.all().length;
         for (const end of ends) mark(end, LOADING, true);
         const came = await until(() => cards.all().length > before, PAGE_WAIT, its);
-        for (const end of ends) mark(end, LOADING, false);
-        if (run !== its) return;
+        if (run !== its) return; // whoever ended it did `quiet`, or loads by now
+        quiet();
         if (!came) { why = 'slow'; break; }
         cards.look(); // and with it `apply`
       }
@@ -193,28 +194,31 @@ export function createFilters({ doc, page, numbers, save, hideShorts, saveAi, la
     }
     function choose(next: Filters, by: Sort, name: string | null) {
       [filters, sort, preset, run, why] = [next, by, name, null, null];
+      quiet();
       apply();
       if (active()) void look(ENOUGH);
     }
 
     const acts: Acts = {
       preset(name) {
-        const its = PRESETS.find((p) => p.label === name && p.on === (where === 'channel' ? 'channel' : 'feed'))!;
+        const chosen = PRESETS.find((p) => p.label === name && p.on === kind)!;
         if (preset === name) choose(NONE, '', null);
-        else choose({ ...NONE, ...its.filters }, its.sort, name);
+        else choose({ ...NONE, ...chosen.filters }, chosen.sort, name);
       },
       filter: (next) => choose(next, sort, null),
       sort(by) { sort = by; apply(); },
       reset: () => choose(NONE, '', null),
-      more: () => void look(matching().length + ENOUGH),
-      stop() { run = null; apply(); },
+      more: () => void look(ENOUGH, { found: once(matching()).length, unscored: scorable().length }),
+      stop() { run = null; quiet(); apply(); },
       async scores() {
+        const its = filters;
         scoring = true;
         draw();
-        for (const { row } of scorable().slice(0, SCORES)) {
+        const tried = (it: { row: Row }) => Number(numbers.known(it.row.id)?.asked === 'failed');
+        for (const { row } of scorable().toSorted((a, b) => tried(a) - tried(b)).slice(0, SCORES)) {
           await numbers.score(row.id);
           if (now !== mine) return;
-          if (numbers.known(row.id)?.asked === 'paused') break;
+          if (filters !== its || numbers.known(row.id)?.asked === 'paused') break;
         }
         scoring = false;
         apply();
@@ -228,7 +232,7 @@ export function createFilters({ doc, page, numbers, save, hideShorts, saveAi, la
       place: PLACES.videos, where: 'beforebegin',
       make() {
         if (!cards.all().length) return null; // the empty home page of somebody who is signed out
-        bar = makeBar(doc, tip, where === 'channel' ? 'channel' : 'feed', onlyShorts, acts);
+        bar = makeBar(doc, tip, kind, onlyShorts, acts);
         draw();
         return bar.host;
       },
@@ -252,12 +256,12 @@ export function createFilters({ doc, page, numbers, save, hideShorts, saveAi, la
   return {
     /** null: nothing now. */
     show(next: Settings | null, mode: AiMode) {
-      const changed = mode !== ai, first = !settings;
+      const changed = mode !== ai, wasOn = settings?.filters;
       settings = next;
       ai = mode;
       visit();
       if (changed) now?.cards.renew();
-      if (next?.filters && first) reader.look();
+      if (next?.filters && !wasOn) reader.look();
       if (!next?.filters) reader.stop();
     },
     stop() {

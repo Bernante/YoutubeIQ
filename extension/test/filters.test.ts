@@ -14,7 +14,7 @@ const CARDS = 'yt-lockup-view-model, ytd-video-renderer, ytm-shorts-lockup-view-
 /** Video 1 is the newest; each is a day older than the one before. */
 const badge = (id: string, extra: Partial<Badge> = {}): Badge => ({ id, channelId: 'UC' + '3'.repeat(22), channelTitle: 'Some channel', vph: 10, since: 'published', outlier: 'ask', subscribers: 45_600, views: 100, likes: 3, comments: 20, short: false, seconds: 600, ad: false, publishedAt: new Date(Date.now() - numberOf(id) * DAY).toISOString(), checkedAt: '2026-12-29T12:00:00Z', ...extra });
 
-type Opts = { cards?: number; path?: string; of?: (n: number) => Partial<Badge>; answer?: (ids: string[]) => Badges | undefined; score?: (id: string) => Badges | undefined; off?: SettingId[]; on?: SettingId[]; ai?: 'blur' | 'hide'; labelled?: string[]; more?: number; titles?: Record<number, string>; badges?: boolean };
+type Opts = { cards?: number; path?: string; of?: (n: number) => Partial<Badge>; answer?: (ids: string[]) => Badges | undefined; score?: (id: string) => Badges | undefined; off?: SettingId[]; on?: SettingId[]; ai?: 'blur' | 'hide'; labelled?: string[]; more?: number; titles?: Record<number, string>; badges?: boolean; /** How long YouTube takes to load more. */ slow?: number };
 async function youtube(t: TestContext, name: string, opts: Opts = {}) {
   const { window } = new JSDOM(readFileSync(new URL(`pages/${name}.html`, import.meta.url), 'utf8'), { url: 'https://www.youtube.com' + (opts.path ?? PATHS[name]), virtualConsole: new VirtualConsole() }), doc = window.document;
   let count = 0;
@@ -40,11 +40,14 @@ async function youtube(t: TestContext, name: string, opts: Opts = {}) {
   if (opts.more && !doc.querySelector('ytd-continuation-item-renderer')) itemOf(cards().at(-1)!).after(doc.createElement('ytd-continuation-item-renderer'));
   /** YouTube loads the next page while the end of its list is in view. */
   const loads: number[] = [];
-  let pages = opts.more ?? 0;
+  let pages = opts.more ?? 0, since = 0;
   const end = () => doc.querySelector('ytd-continuation-item-renderer');
   if (!opts.more) end()?.remove();
   const watch = setInterval(() => {
-    if (!end()?.hasAttribute('youtubeiq-loading') || !pages) return;
+    if (!end()?.hasAttribute('youtubeiq-loading') || !pages) { since = 0; return; }
+    since ||= Date.now();
+    if (Date.now() - since < (opts.slow ?? 0)) return;
+    since = 0;
     pages--;
     loads.push(count);
     add(10);
@@ -226,6 +229,10 @@ test("YouTube's label on a video's own page is remembered, never for the video b
   flexy.setAttribute('video-id', idOf(2));
   await after(200);
   assert.deepEqual(seen, [idOf(1)]);
+  title.insertAdjacentHTML('beforeend', '<h1 aria-label="AI: made with AI tools, a video about it"></h1>');
+  go('/watch?v=' + idOf(2) + '&t=1');
+  await after(100);
+  assert.deepEqual(seen, [idOf(1)], 'a title is no label');
 });
 
 test('scores nobody worked out yet: said, and worked out only by a click that names its cost', async (t) => {
@@ -287,4 +294,67 @@ test('a switch turned off takes everything back at once', async (t) => {
   await turn('filters', false);
   await after(20);
   assert.deepEqual([bars().length, doc.querySelectorAll('[youtubeiq-hidden], [style*=order]').length], [0, 0]);
+});
+
+test('another choice while YouTube loads: the new one goes on loading', async (t) => {
+  const { press, ready, loads, doc, status } = await youtube(t, 'channel-videos', { cards: 10, more: 3, slow: 60 });
+  press('Outliers 2x+');
+  await after(500); // the numbers are there and the first page is on its way
+  press('Blowing up');
+  await ready();
+  assert.deepEqual([loads.length, doc.querySelectorAll('[youtubeiq-loading]').length], [3, 0]);
+  assert.match(status()!, /0 of 40 videos match. YouTube has no more/);
+});
+
+test('working out scores ends when I choose something else', async (t) => {
+  const { filter, ready, scored, press } = await youtube(t, 'search', { cards: 3, score: (id) => ({ videos: [badge(id, { outlier: 1 })], paused: null }) });
+  filter({ 'Outlier score, at least': '3' });
+  await ready();
+  press('Work out');
+  press('Reset');
+  await after(50);
+  assert.equal(scored.length, 1);
+});
+
+test('the keyboard keeps its place when a button goes', async (t) => {
+  const { press, ready, root, button } = await youtube(t, 'channel-videos', { cards: 13 });
+  press('Outliers 2x+');
+  await ready();
+  button('Reset').focus();
+  press('Reset');
+  assert.equal(root().activeElement?.textContent, 'Filters');
+});
+
+test('it stops loading when a screen of videos only waits for scores nobody worked out; Load more says its cost and goes on', async (t) => {
+  const { filter, ready, loads, press, button } = await youtube(t, 'search', { cards: 3, more: 5 });
+  filter({ 'Outlier score, at least': '2' });
+  await ready();
+  assert.equal(loads.length, 1);
+  assert.match(button('Load more').title, /10 more pages.*about 2 YouTube units each/);
+  press('Load more');
+  await ready();
+  assert.equal(loads.length, 3);
+});
+
+test('a score that failed lets the others go first', async (t) => {
+  const { filter, ready, scored, press } = await youtube(t, 'search', { cards: 12 });
+  filter({ 'Outlier score, at least': '2' });
+  await ready();
+  press('Work out');
+  await ready();
+  press('Work out');
+  await ready();
+  assert.deepEqual(scored.slice(10, 12), [idOf(11), idOf(12)]);
+});
+
+test('a Short on a card like any other is a Short, and a video that stands there twice counts once', async (t) => {
+  const { cards, filter, ready, seenNow, status, press, saved } = await youtube(t, 'search', { cards: 4 });
+  for (const a of cards()[1].querySelectorAll('a')) a.setAttribute('href', '/shorts/' + idOf(2));
+  for (const a of cards()[3].querySelectorAll('a')) a.setAttribute('href', '/watch?v=' + idOf(3));
+  filter({ Type: 'video' });
+  await ready();
+  assert.deepEqual([seenNow(), status()], [[1, 3, 3], '2 of 3 videos match. YouTube has no more videos here.']);
+  press('Save these videos as a CSV file');
+  await ready();
+  assert.equal(saved[0][1].split('\r\n').length, 4);
 });

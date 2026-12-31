@@ -3,6 +3,10 @@ import { button, part, type Child } from './panel-view.ts';
 import { AI_MODES, type AiMode } from './settings.ts';
 import type { Tip } from './tip.ts';
 
+/** One click loads at most this many more pages of YouTube's list, about 300 videos. */
+export const MAX_PAGES = 10;
+/** YouTube units for the numbers of one page: its videos and their channels. */
+const PAGE_COST = 2, LOADS = `Loads up to ${MAX_PAGES} more pages of YouTube's list to find matching videos, for about ${PAGE_COST} YouTube units each.`;
 /** Scores worked out with one click, and what one of them can cost (extension-badges.ts). */
 export const SCORES = 10;
 const COST = [4, 7];
@@ -44,7 +48,7 @@ export function makeBar(doc: Document, tip: Tip, presets: 'channel' | 'feed', on
   // Numbers as names stand first in an object, so the dates are written out in their order.
   inputs.date.replaceChildren(...['', '1', '7', '30', '90', '365', 'old'].map((value) => el('option', { value }, value ? DATES[value].name : 'Any')));
   const form = el('form', { hidden: '', 'aria-label': 'Video filters' }, field('Title', inputs.title), field('Type', inputs.type), field('Views, at least', inputs.views), field('Subscribers', inputs.subs), field('Views per hour, at least', inputs.vph),
-    field('Outlier score, at least', inputs.score), field('Length', inputs.length), field('Date', inputs.date), el('button', { type: 'submit', class: 'go' }, 'Show matching videos')) as HTMLFormElement;
+    field('Outlier score, at least', inputs.score), field('Length', inputs.length), field('Date', inputs.date), el('button', { type: 'submit', class: 'go', title: LOADS }, 'Show matching videos')) as HTMLFormElement;
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     acts.filter({ ...NONE, ...Object.fromEntries(Object.entries(inputs).map(([name, it]) => [name, it.value.trim()])) });
@@ -52,8 +56,8 @@ export function makeBar(doc: Document, tip: Tip, presets: 'channel' | 'feed', on
 
   const opens = button(doc, 'Filters', () => { form.hidden = !form.hidden; opens.setAttribute('aria-expanded', String(!form.hidden)); if (!form.hidden) inputs.title.focus(); }, { 'aria-expanded': 'false' });
   const chips = PRESETS.filter(({ on }) => on === presets).map(({ label, about }) => {
-    const chip = button(doc, label, () => {}, { 'aria-pressed': 'false', 'aria-description': about });
-    tip.on(chip, { title: label, text: about }, () => acts.preset(label));
+    const chip = button(doc, label, () => {}, { 'aria-pressed': 'false', 'aria-description': `${about} ${LOADS}` });
+    tip.on(chip, { title: label, text: `${about} ${LOADS}` }, () => acts.preset(label));
     return chip;
   });
   const sort = choice('Sort by', SORTS), ai = choice('Videos made with AI', Object.fromEntries(Object.entries(AI_MODES).map(([mode, name]) => [mode, `AI videos: ${name}`])));
@@ -66,7 +70,7 @@ export function makeBar(doc: Document, tip: Tip, presets: 'channel' | 'feed', on
   shorts.addEventListener('change', () => acts.hideShorts(shorts.checked));
   const save = button(doc, 'CSV', () => acts.save(), { 'aria-label': 'Save these videos as a CSV file' }) as HTMLButtonElement, reset = button(doc, 'Reset', () => acts.reset());
 
-  const words = el('span', { role: 'status' }), more = button(doc, 'Load more', () => acts.more()), stop = button(doc, 'Stop', () => acts.stop()), scores = button(doc, '', () => acts.scores()) as HTMLButtonElement;
+  const words = el('span', { role: 'status' }), more = button(doc, 'Load more', () => acts.more(), { title: LOADS }), stop = button(doc, 'Stop', () => acts.stop()), scores = button(doc, '', () => acts.scores()) as HTMLButtonElement;
   const status = el('div', { class: 'row status', hidden: '' }, words, more, stop, scores);
   const host = doc.createElement('youtubeiq-filters');
   host.attachShadow({ mode: 'open' }).append(el('style', {}, CSS), el('section', { 'aria-label': 'youtubeIQ filters' },
@@ -79,6 +83,7 @@ export function makeBar(doc: Document, tip: Tip, presets: 'channel' | 'feed', on
   return {
     host,
     draw(s: Shown) {
+      const at = host.shadowRoot!.activeElement as HTMLButtonElement | null;
       const active = !isNone(s.filters) || s.sort !== '', count = Object.entries(s.filters).filter(([name, value]) => name !== 'gems' && value).length;
       if (drawn !== s.filters) for (const [name, it] of Object.entries(inputs)) it.value = s.filters[name as keyof typeof inputs]; // only a new choice: what I am typing stays
       drawn = s.filters;
@@ -102,6 +107,7 @@ export function makeBar(doc: Document, tip: Tip, presets: 'channel' | 'feed', on
       show(scores, s.scorable > 0 && !s.looking);
       scores.disabled = s.scoring;
       say(scores, s.scoring ? 'Working…' : `Work out ${next} of ${s.scorable} missing score${s.scorable === 1 ? '' : 's'} (${next * COST[0]} to ${next * COST[1]} YouTube units)`);
+      if (at && (at.disabled || at.closest('[hidden]'))) (!stop.hidden ? stop : !status.hidden && !more.hidden ? more : opens).focus(); // the keyboard keeps its place
     },
   };
 }
@@ -111,7 +117,10 @@ const CHIP = ':host{all:initial;display:block;margin:4px 0 2px}button{box-sizing
 /** Under a blurred video: why, and a way to see it. */
 export function makeReveal(doc: Document, reveal: () => void): Element {
   const host = doc.createElement('youtubeiq-ai');
-  host.attachShadow({ mode: 'open' }).append(part(doc, 'style', {}, CHIP), button(doc, 'Made with AI, says YouTube · Show anyway', reveal));
+  host.attachShadow({ mode: 'open' }).append(part(doc, 'style', {}, CHIP), button(doc, 'Made with AI, says YouTube · Show anyway', () => {
+    host.parentElement?.closest('yt-lockup-view-model, ytd-video-renderer, ytm-shorts-lockup-view-model')?.querySelector<HTMLElement>('h3 a')?.focus(); // this button goes
+    reveal();
+  }));
   for (const type of ['click', 'pointerdown', 'mousedown', 'mouseup', 'keydown', 'keyup']) host.addEventListener(type, (e) => e.stopPropagation()); // else the card opens its video
   return host;
 }

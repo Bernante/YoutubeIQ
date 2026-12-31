@@ -1,11 +1,11 @@
 const ITEM = 'ai-seen', MOST = 2_000;
 const VIDEO_ID = /^[\w-]{11}$/;
-const LABEL = '[aria-label^="AI: " i], [aria-label="Made with AI" i]';
+/** "AI: Content was made with AI", on a badge next to a video's title and on a button of a Short. Never a title that says something like it. */
+const LABEL = ':is(badge-shape, button)[aria-label^="AI: " i][aria-label$="made with AI" i]';
 /** How often a video's page is looked at after I open it, and how long between two looks. */
 const LOOKS = 8, BETWEEN = 1_500;
 
-/** Whether YouTube's own label "made with AI" stands in here. */
-export const hasLabel = (within: ParentNode) => within.querySelector(LABEL) !== null;
+const hasLabel = (within: ParentNode) => within.querySelector(LABEL) !== null;
 
 /** The videos I opened that carry YouTube's label, the newest 2,000. In this browser only. */
 export function createLabels(area: Pick<chrome.storage.StorageArea, 'get' | 'set'>) {
