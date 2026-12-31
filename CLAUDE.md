@@ -21,3 +21,15 @@ Default five-role vocabulary (needs-triage, needs-info, ready-for-agent, ready-f
 ### Domain docs
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Find code with the graph first (saves tokens)
+
+`graphify-out/graph.json` maps the code and the Markdown docs. Before Grep or reading whole files, run from the main folder:
+
+- `graphify outline FILE`: a file's functions with line numbers
+- `graphify def NAME`, `graphify callers NAME`, `graphify callees NAME`: where it is, who uses it, what it uses. If a name exists more than once, write `FILE:NAME`.
+- `graphify query "question" --budget 1000`: broad questions
+
+Then read only the lines it points to. Use Grep for exact text and for SQL migrations, which are not in the graph. Never read `graph.json` or `GRAPH_REPORT.md` whole.
+
+The graph is not in git. In a worktree, add `--graph C:/Users/HUAWEI/Downloads/youtubeiq/graphify-out/graph.json`; it shows `main`, not your branch. After a merge, refresh it in the main folder (no AI, no tokens): `GRAPHIFY_MAX_WORKERS=2 graphify update .`

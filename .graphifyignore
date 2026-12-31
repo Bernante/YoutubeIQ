@@ -1,0 +1,16 @@
+# Copies, build output, live data and secrets
+.claude/
+.vercel/
+.env*
+server.env
+data/
+dist/
+dist-extension/
+node_modules/
+package-lock.json
+# Saved YouTube pages for tests, media, and a 368 KB list of vidIQ tools (no longer used, DECISIONS #31)
+*.html
+*.png
+*.ttf
+*.svg
+docs/vidiq-mcp-tools.md
