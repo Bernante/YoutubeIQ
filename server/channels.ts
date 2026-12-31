@@ -1,11 +1,12 @@
 import { me, myChannel, myId } from './accounts.ts';
+import { InputError } from './input-error.ts';
 import type { Queries, Store } from './store.ts';
 import { gainPct, type DayTotals } from './compare.ts';
 import { normalize } from './keywords.ts';
 import type { Searches } from './searches.ts';
 import type { ChannelInfo, ChannelRef, YouTube } from './youtube.ts';
 
-export class InputError extends Error {}
+export { InputError };
 export class ChannelNotFoundError extends Error {}
 
 export const CHANNEL_ID = /^UC[\w-]{22}$/;

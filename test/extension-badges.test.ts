@@ -11,7 +11,7 @@ test('new videos are asked 50 at a time: one unit for their numbers, one for the
   const { badges, units, spent } = await site(t, videos);
   const before = await spent(), { videos: found, paused } = await badges(videos.map((v) => v.id));
   assert.deepEqual([await spent() - before, (await units()).used, paused], [2, 2, null]);
-  assert.deepEqual(found[0], { id: videos[0].id, channelId: stranger.id, vph: 500, since: 'published', outlier: 'ask', subscribers: 3000, views: 5_000, likes: 5, comments: 0, short: false, publishedAt: ago(10), checkedAt: ago(0) });
+  assert.deepEqual(found[0], { id: videos[0].id, channelId: stranger.id, vph: 500, since: 'published', outlier: 'ask', subscribers: 3000, views: 5_000, likes: 5, comments: 0, short: false, seconds: videos[0].durationSec, channelTitle: stranger.title, ad: false, publishedAt: ago(10), checkedAt: ago(0) });
   assert.equal(found.length, 24);
   assert.equal(found[12].subscribers, null, 'hidden by the channel');
   assert.deepEqual((await badges(videos.map((v) => v.id))).videos, found);
@@ -152,7 +152,7 @@ test("the site's own jobs come first: from the warning level on the extension as
   const [video] = uploads(stranger);
   const { badges, units, spent } = await site(t, [video], { QUOTA_WARN_UNITS: '1' });
   const { videos, paused } = await badges([video.id]);
-  assert.deepEqual([videos, paused.why, await spent(), (await units()).used], [[{ id: video.id, channelId: stranger.id, vph: 4, since: 'published', outlier: 'ask', subscribers: null, views: 100, likes: 5, comments: 0, short: false, publishedAt: video.publishedAt, checkedAt: ago(0) }], 'reserve', 1, 1]);
+  assert.deepEqual([videos, paused.why, await spent(), (await units()).used], [[{ id: video.id, channelId: stranger.id, vph: 4, since: 'published', outlier: 'ask', subscribers: null, views: 100, likes: 5, comments: 0, short: false, seconds: video.durationSec, channelTitle: stranger.title, ad: false, publishedAt: video.publishedAt, checkedAt: ago(0) }], 'reserve', 1, 1]);
 });
 
 test('YouTube does not answer: what we know still shows, up to a day old', async (t) => {
@@ -189,4 +189,11 @@ test('the numbers kept for badges go after a day', async (t) => {
   h.clock.advance(25 * HOUR);
   await h.app.jobs.run('daily');
   assert.deepEqual(await h.app.store.all("SELECT 1 FROM keyword_cache WHERE starts_with(cache_key, 'badge')"), []);
+});
+
+test('a video of a channel I follow says its length and channel too', async (t) => {
+  const mine = uploads(followed), { badges, follow } = await site(t, mine);
+  await follow();
+  const [{ seconds, channelTitle, ad }] = (await badges([mine[0].id])).videos;
+  assert.deepEqual([seconds, channelTitle, ad], [mine[0].durationSec, followed.title, false]);
 });

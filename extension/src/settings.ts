@@ -1,5 +1,5 @@
 /** Where a setting stands on the settings page. Add one here when the first setting of a new part comes. */
-const CATEGORIES = { badges: 'Badges', search: 'On search results', youtube: 'On YouTube', popup: 'In the popup' };
+const CATEGORIES = { badges: 'Badges', search: 'On search results', filters: 'Filters above videos', youtube: 'On YouTube', popup: 'In the popup' };
 
 type Setting = { category: keyof typeof CATEGORIES; label: string; about: string; /** While I never touched it. */ standard: boolean };
 
@@ -19,6 +19,13 @@ export const SETTINGS = {
   'search-channels': { category: 'search', label: 'Top channels', about: 'The channels with the most views among the results on the page.', standard: true },
   'search-related': { category: 'search', label: 'Related keywords', about: 'What YouTube suggests for the search term.', standard: true },
   'search-tags': { category: 'search', label: 'Keywords under results', about: "Each result's own tags, to open and copy.", standard: true },
+  filters: { category: 'filters', label: 'Filters', about: "A bar above YouTube's videos to filter, sort and save them. Off hides it on every page, and nothing is hidden or blurred any more.", standard: true },
+  'filters-home': { category: 'filters', label: 'On the home page', about: 'The bar on the home page of YouTube.', standard: true },
+  'filters-search': { category: 'filters', label: 'On search', about: 'The bar above search results.', standard: true },
+  'filters-subscriptions': { category: 'filters', label: 'On subscriptions', about: 'The bar above the videos of Subscriptions.', standard: true },
+  'filters-channel': { category: 'filters', label: 'On channel pages', about: "The bar on a channel's videos, Shorts and live streams, with presets such as outliers and evergreens.", standard: true },
+  'filters-playlist': { category: 'filters', label: 'On playlists', about: 'The bar above the videos of a playlist.', standard: true },
+  'hide-shorts': { category: 'filters', label: 'Hide Shorts', about: 'No Shorts on the pages with the bar, except where there is nothing else. The bar has this switch too.', standard: false },
   panel: { category: 'youtube', label: 'Panel next to a video', about: 'Performance, views over time, SEO score, tags and words that can limit ads, for the video you watch.', standard: true },
   notice: { category: 'youtube', label: 'Notice at the top', about: "A small line at the top of YouTube when the extension isn't connected, youtubeIQ can't be reached, or the numbers pause for the day.", standard: true },
   'youtube-links': { category: 'popup', label: 'YouTube shortcuts', about: 'Links to YouTube and to the pages of your channel in YouTube Studio.', standard: true },
@@ -51,9 +58,19 @@ const COMPANION_CLOSED = 'companion-closed';
 export const isCompanionClosed = async ({ area } = inChrome()) => (await area.get(COMPANION_CLOSED))[COMPANION_CLOSED] === true;
 export const saveCompanionClosed = (closed: boolean, { area } = inChrome()) => area.set({ [COMPANION_CLOSED]: closed });
 
+/** What happens to videos YouTube labels as made with AI. Set from the bar above YouTube's videos. */
+export const AI_MODES = { show: 'Show', blur: 'Blur', hide: 'Hide' };
+export type AiMode = keyof typeof AI_MODES;
+const AI = 'ai-videos';
+export async function readAiMode({ area } = inChrome()): Promise<AiMode> {
+  const saved = (await area.get(AI))[AI];
+  return typeof saved === 'string' && Object.hasOwn(AI_MODES, saved) ? saved as AiMode : 'show';
+}
+export const saveAiMode = (mode: AiMode, { area } = inChrome()) => area.set({ [AI]: mode });
+
 /** Calls `then` whenever a switch changes, here, in another tab or on another computer. Returns how to stop. */
 export function onSettings(then: () => void, { changed } = inChrome()): () => void {
-  const listen = (changes: object, area: string) => { if (area === 'sync' && IDS.some((id) => itemOf(id) in changes)) then(); };
+  const listen = (changes: object, area: string) => { if (area === 'sync' && (AI in changes || IDS.some((id) => itemOf(id) in changes))) then(); };
   changed.addListener(listen);
   return () => changed.removeListener(listen);
 }

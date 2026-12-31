@@ -6,6 +6,8 @@ export const PLACES = {
   beside: ['ytd-watch-flexy #related'],
   /** The row that holds the search results. Its own second column is empty and hidden. */
   results: ['ytd-search ytd-two-column-search-results-renderer'],
+  /** The list of videos on the home page, Subscriptions and a channel's tabs; of the search results; and of a playlist. */
+  videos: ['ytd-rich-grid-renderer > #contents', 'ytd-search ytd-section-list-renderer > #contents', 'ytd-browse yt-section-list-renderer > .ytSectionListRendererContents'],
 };
 
 /** YouTube's own event: the page it went to is there. Until then the old page's parts still stand. */

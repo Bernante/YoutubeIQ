@@ -2,6 +2,7 @@ import { PAGES, SITE, VERSION, type SiteAsks, type State } from './about.ts';
 import type { Badges } from '../../server/extension-badges.ts';
 import type { Panel } from '../../server/extension-panel.ts';
 import type { Results, Searched } from '../../server/extension-search.ts';
+import type { Labels } from './labels.ts';
 import type { Known, Link } from './link.ts';
 
 /** What the parts of the extension ask the background worker. */
@@ -17,6 +18,9 @@ export type Asks = {
   look: Searched | undefined;
   'score-term': Searched | undefined;
   results: Results | undefined;
+  /** Videos I opened that YouTube labels as made with AI, and one more of them. Both stay in this browser. */
+  'ai-videos': string[];
+  'ai-video': void;
   /** From the popup and the settings page. */
   last: Known;
   check: Known;
@@ -24,7 +28,7 @@ export type Asks = {
 };
 
 /** What a question brings along. */
-export type Brings = { badges: { ids: string[] }; score: { id: string }; panel: { id: string }; look: { term: string }; 'score-term': { term: string }; results: { term: string; ids: string[] } };
+export type Brings = { badges: { ids: string[] }; score: { id: string }; panel: { id: string }; look: { term: string }; 'score-term': { term: string }; results: { term: string; ids: string[] }; 'ai-video': { id: string } };
 
 type Sender = Pick<chrome.runtime.MessageSender, 'id' | 'origin' | 'url' | 'frameId'>;
 
@@ -36,7 +40,7 @@ const areVideos = (ids: unknown): ids is string[] => Array.isArray(ids) && ids.l
 const isTerm = (term: unknown): term is string => typeof term === 'string' && term.trim() !== '' && term.length <= 100;
 
 /** Answers messages by who sends them; `undefined`: refused, and the sender gets nothing. */
-export function createMessages({ link, id, site = SITE }: { link: Link; /** The extension's own ID. */ id: string; site?: string }) {
+export function createMessages({ link, labels, id, site = SITE }: { link: Link; labels: Labels; /** The extension's own ID. */ id: string; site?: string }) {
   /** Pages of YouTube with our script in them. They hold other people's code, so they may only ask for what is named here. */
   const forPages: Record<string, (message: Record<string, unknown>) => Promise<unknown>> = {
     state: link.state,
@@ -46,6 +50,8 @@ export function createMessages({ link, id, site = SITE }: { link: Link; /** The 
     look: async ({ term }) => (isTerm(term) ? numbers('/api/extension/search', { term }) : undefined),
     'score-term': async ({ term }) => (isTerm(term) ? numbers('/api/extension/search/score', { term }) : undefined),
     results: async ({ term, ids }) => (isTerm(term) && areVideos(ids) ? numbers('/api/extension/results', { term, ids }) : undefined),
+    'ai-videos': labels.all,
+    'ai-video': async ({ id }) => (isVideo(id) ? labels.add(id) : undefined),
   };
   /** Asks only while the connection stands, so that a page full of videos doesn't ask a server that is gone again and again. */
   async function numbers(path: string, body: Brings[keyof Brings]) {

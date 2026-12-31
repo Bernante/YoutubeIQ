@@ -27,10 +27,10 @@ export function videoIds(ids: unknown): string[] {
 }
 
 /** The numbers on one video card. `since`: views per hour since the video came out, or between our last two checks. `outlier`: 'ask' when it takes a click; null when there is none. */
-export type Badge = { id: string; channelId: string; vph: number | null; since: 'published' | 'check'; outlier: number | null | 'ask'; subscribers: number | null; views: number; likes: number | null; comments: number | null; short: boolean; publishedAt: string; checkedAt: string };
+export type Badge = { id: string; channelId: string; vph: number | null; since: 'published' | 'check'; outlier: number | null | 'ask'; subscribers: number | null; views: number; likes: number | null; comments: number | null; short: boolean; /** Length; null: not known yet. */ seconds: number | null; channelTitle: string; /** Likely a paid ad: it has no outlier score and doesn't count for the others. */ ad: boolean; publishedAt: string; checkedAt: string };
 export type Badges = { videos: Badge[]; paused: Paused | null };
 
-type Numbers = Pick<ReturnType<typeof newVideo>, 'id' | 'channelId' | 'isShort' | 'publishedAt' | 'views' | 'likes' | 'comments' | 'vph' | 'likelyAd'> & { updatedAt: string };
+type Numbers = Pick<ReturnType<typeof newVideo>, 'id' | 'channelId' | 'channelTitle' | 'durationSec' | 'isShort' | 'publishedAt' | 'views' | 'likes' | 'comments' | 'vph' | 'likelyAd'> & { updatedAt: string };
 /** `video` null: YouTube doesn't show it, or not yet. */
 type Kept = { video: Numbers | null; updatedAt: string };
 
@@ -45,8 +45,8 @@ export function createExtensionBadges(deps: { store: Store; searches: Searches; 
   /** Keeps what YouTube just said about the videos `asked`; one missing in `videos` it doesn't show, or not yet. */
   async function learnVideos(asked: string[], videos: VideoInfo[]): Promise<Map<string, Numbers>> {
     const updatedAt = deps.now().toISOString(), found = new Map(videos.filter((v) => !v.upcoming).map((v) => {
-      const { id, channelId, isShort, publishedAt, views, likes, comments, vph, likelyAd } = newVideo(v, null, updatedAt);
-      return [id, { id, channelId, isShort, publishedAt, views, likes, comments, vph, likelyAd, updatedAt }] as const;
+      const { id, channelId, channelTitle, durationSec, isShort, publishedAt, views, likes, comments, vph, likelyAd } = newVideo(v, null, updatedAt);
+      return [id, { id, channelId, channelTitle, durationSec, isShort, publishedAt, views, likes, comments, vph, likelyAd, updatedAt }] as const;
     }));
     await searches.keepAll(new Map(asked.map((id) => [NUMBERS + id, { video: found.get(id) ?? null, updatedAt } satisfies Kept])));
     return found;
@@ -105,8 +105,8 @@ export function createExtensionBadges(deps: { store: Store; searches: Searches; 
     return {
       videos: ids.flatMap((id): Badge[] => {
         const mine = all.get(id), v = found.get(id);
-        if (mine) return [{ id, channelId: mine.channelId, vph: mine.vph, since: mine.vphSince, outlier: mine.outlierScore, subscribers: mine.channelSubscribers, views: mine.views, likes: mine.likes, comments: mine.comments, short: mine.isShort, publishedAt: mine.publishedAt, checkedAt: mine.checkedAt }];
-        return v ? [{ id, channelId: v.channelId, vph: v.vph, since: 'published', outlier: outlier(v), subscribers: counts.subscribers.get(v.channelId) ?? null, views: v.views, likes: v.likes, comments: v.comments, short: v.isShort, publishedAt: v.publishedAt, checkedAt: v.updatedAt }] : [];
+        if (mine) return [{ id, channelId: mine.channelId, vph: mine.vph, since: mine.vphSince, outlier: mine.outlierScore, subscribers: mine.channelSubscribers, views: mine.views, likes: mine.likes, comments: mine.comments, short: mine.isShort, seconds: mine.durationSec, channelTitle: mine.channelTitle, ad: mine.likelyAd, publishedAt: mine.publishedAt, checkedAt: mine.checkedAt }];
+        return v ? [{ id, channelId: v.channelId, vph: v.vph, since: 'published', outlier: outlier(v), subscribers: counts.subscribers.get(v.channelId) ?? null, views: v.views, likes: v.likes, comments: v.comments, short: v.isShort, seconds: v.durationSec ?? null, channelTitle: v.channelTitle ?? '', ad: v.likelyAd, publishedAt: v.publishedAt, checkedAt: v.updatedAt }] : [];
       }),
       paused: paused ?? counts.paused,
     };

@@ -1,7 +1,7 @@
 // Tries the extension on the real YouTube, signed out, with a local youtubeIQ in memory and a temporary browser profile:
 //   npm run build && node --disable-warning=ExperimentalWarning extension/try/try.ts <empty folder for pictures>
 // Needs Playwright installed globally and its Chromium on this computer: nothing is downloaded, and nobody's own Chrome is touched.
-// A second word, `panel`, tries only the panel next to a video; `search` only the Search Companion and the Keywords chips.
+// A second word, `panel`, tries only the panel next to a video; `search` only the Search Companion and the Keywords chips; `filters` only the bar above the videos.
 // With YIQ_REAL_YOUTUBE=1 the numbers come from the real YouTube API (key from server.env; about 20 units a run), else they are made up.
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -64,6 +64,7 @@ try {
   const turn = (on: boolean) => ctx.serviceWorkers()[0].evaluate((now: boolean) => chrome.storage.sync.set({ 'on:badges': now }), on);
   if (process.argv[3] === 'panel') await tryPanel();
   else if (process.argv[3] === 'search') await trySearch();
+  else if (process.argv[3] === 'filters') await tryFilters();
   else await tryBadges();
 
   /** Through a video and the next one, in every shape of the page. */
@@ -203,6 +204,65 @@ try {
     await look('companion-gone', 3000);
     await yt.goBack();
     await look('companion-back', 5000);
+  }
+
+  /** The bar on a channel, its Shorts, the search and a long playlist: a preset, sorting, loading more, and everything back. */
+  async function tryFilters() {
+    const visit = async (tab: any, name: string, path: string, act: (press: (text: string) => Promise<void>, look: (name: string, wait?: number) => Promise<void>) => Promise<void>) => {
+      const look = async (as: string, wait = 1500) => {
+        await tab.waitForTimeout(wait);
+        await tab.screenshot({ path: join(here, `${as}.png`), timeout: 60_000 }).catch(() => console.log('no picture of', as));
+        console.log(as, JSON.stringify(await tab.evaluate(() => {
+          const bars = [...document.querySelectorAll('youtubeiq-filters')].filter((e) => !e.closest('[hidden]')), box = bars[0]?.getBoundingClientRect(), cards = [...document.querySelectorAll('yt-lockup-view-model, ytd-video-renderer, ytm-shorts-lockup-view-model')].filter((e) => !e.closest('[hidden]'));
+          return { bars: bars.length, at: box && [box.x, box.y, box.width, box.height].map(Math.round), cards: cards.length, seen: cards.filter((c) => c.checkVisibility()).length, ends: document.querySelectorAll('ytd-continuation-item-renderer').length, wide: document.documentElement.scrollWidth - innerWidth, status: bars[0]?.shadowRoot!.querySelector('[role=status]')!.textContent };
+        })), 'units', await units());
+      };
+      await tab.goto('https://www.youtube.com' + path, { waitUntil: 'domcontentloaded' });
+      await tab.getByRole('button', { name: /^Reject/ }).first().click({ timeout: 4_000 }).catch(() => {});
+      await tab.waitForSelector('youtubeiq-filters', { timeout: 20_000 }).catch(() => console.log(name, 'has no bar'));
+      await look(name, 1000);
+      await act((text) => tab.locator(`youtubeiq-filters button:text-is("${text}")`).click(), look);
+    };
+    const pick = (tab: any, label: string, value: string) => tab.locator(`youtubeiq-filters select[aria-label="${label}"]`).selectOption(value);
+    const tabs = [yt, await ctx.newPage(), await ctx.newPage(), await ctx.newPage()];
+    await Promise.all([
+      visit(tabs[0], 'channel', '/@MrBeast/videos', async (press, look) => {
+        await press('Outliers 2x+');
+        await look('channel-outliers', 14_000);
+        await press('Reset');
+        await press('Filters');
+        await look('channel-form', 800);
+        await tabs[0].evaluate(() => document.documentElement.setAttribute('dark', ''));
+        await tabs[0].setViewportSize({ width: 760, height: 900 });
+        await look('channel-narrow');
+      }),
+      visit(tabs[1], 'shorts', '/@MrBeast/shorts', async (press, look) => {
+        await press('Top hits');
+        await look('shorts-hits', 6000);
+        await press('Load more');
+        await look('shorts-more', 7000);
+      }),
+      visit(tabs[2], 'results', '/results?search_query=funny+cats', async (press, look) => {
+        await pick(tabs[2], 'Sort by', 'views');
+        await look('results-sorted', 5000);
+        await press('Small channels');
+        await look('results-small', 10_000);
+        await press('Reset');
+        await tabs[2].locator('youtubeiq-filters input[role=switch]').click();
+        await look('results-no-shorts');
+      }),
+      visit(tabs[3], 'playlist', '/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI', async (press, look) => {
+        await pick(tabs[3], 'Sort by', 'newest');
+        await look('playlist-sorted', 5000);
+        await press('Load more');
+        await look('playlist-more', 7000);
+        const [file] = await Promise.all([tabs[3].waitForEvent('download', { timeout: 15_000 }), press('CSV')]);
+        console.log('file', file.suggestedFilename());
+        await tabs[3].goto('https://www.youtube.com/watch?v=snfPJTAd3Lg', { waitUntil: 'domcontentloaded' }); // a video with YouTube's label
+        await tabs[3].waitForTimeout(12_000);
+        console.log('labelled', JSON.stringify(await ctx.serviceWorkers()[0].evaluate(() => chrome.storage.local.get('ai-seen'))));
+      }),
+    ]);
   }
 
   async function tryBadges() {

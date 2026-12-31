@@ -1,4 +1,4 @@
-import { InputError } from './channels.ts';
+import { InputError } from './input-error.ts';
 
 export const MEDIAN_OF = 10; // vidIQ's window, measured on 252 of its scores (docs/calibration.md)
 const MIN_VIDEOS = 5; // fewer than this: no score

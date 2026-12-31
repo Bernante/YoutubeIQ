@@ -6,6 +6,7 @@ type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
 export const NO_PANEL = {
   panel: async () => undefined, isClosed: async () => false, saveClosed: async () => {}, copy: async () => {}, save: () => {},
   look: async () => undefined, scoreTerm: async () => undefined, results: async () => undefined, isCompanionClosed: async () => false, saveCompanionClosed: async () => {},
+  aiMode: async () => 'show' as const, saveAi: async () => {}, hideShorts: async () => {}, labelled: async () => [], saw: async () => {},
 };
 
 /** A stand-in for one of Chrome's storage areas, and for the event that tells of its changes. */

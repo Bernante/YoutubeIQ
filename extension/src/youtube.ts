@@ -1,12 +1,18 @@
 import type { State } from './about.ts';
 import { createBadges } from './badges.ts';
 import { makeNotice, type Trouble } from './notice.ts';
+import { createNumbers } from './numbers.ts';
+import { createFilters } from './filters.ts';
 import { createPage, PLACES } from './page.ts';
 import { createPanel } from './panel.ts';
 import { createSearch } from './search.ts';
-import type { Settings } from './settings.ts';
+import type { AiMode, Settings } from './settings.ts';
 
-type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'numbers' | 'score' | 'turn'> & Pick<Parameters<typeof createPanel>[0], 'panel' | 'isClosed' | 'saveClosed' | 'copy' | 'save'> & Pick<Parameters<typeof createSearch>[0], 'look' | 'scoreTerm' | 'results' | 'isCompanionClosed' | 'saveCompanionClosed'> & {
+type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'turn'> & Pick<Parameters<typeof createPanel>[0], 'panel' | 'isClosed' | 'saveClosed' | 'copy' | 'save'> & Pick<Parameters<typeof createSearch>[0], 'look' | 'scoreTerm' | 'results' | 'isCompanionClosed' | 'saveCompanionClosed'> & Pick<Parameters<typeof createFilters>[0], 'saveAi' | 'hideShorts' | 'labelled' | 'saw'> & {
+  numbers: Parameters<typeof createNumbers>[0]['ask'];
+  score: Parameters<typeof createNumbers>[0]['askScore'];
+  /** What happens to videos made with AI: `show` unless I chose something else. */
+  aiMode: () => Promise<AiMode>;
   /** How the connection stands; fails when the extension was reloaded or removed while this page stayed open. */
   state: () => Promise<State | undefined>;
   settings: () => Promise<Settings>;
@@ -14,7 +20,7 @@ type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'numbers' | 'score'
 };
 
 /** Everything the extension does on a page of YouTube. Returns how to stop it. */
-export function onYouTube({ doc, state, settings, onSettings, numbers, turn, score, look: lookUp, scoreTerm, results, isCompanionClosed, saveCompanionClosed, ...panelNeeds }: Deps, times: Parameters<typeof createPanel>[1] & { searchSettle?: number } = {}): () => void {
+export function onYouTube({ doc, state, settings, onSettings, numbers, turn, score, look: lookUp, scoreTerm, results, isCompanionClosed, saveCompanionClosed, aiMode, saveAi, hideShorts, labelled, saw, ...panelNeeds }: Deps, times: Parameters<typeof createPanel>[1] & { filters?: Parameters<typeof createFilters>[1]; searchSettle?: number } = {}): () => void {
   const page = createPage(doc);
   type Kind = State | 'paused';
   let shown: Kind = 'ok', closed: Kind | null = null, remove = () => {}, latest = 0, paused: Exclude<Trouble, string> | null = null;
@@ -23,15 +29,17 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
     paused = now.limit ? now : null; // a limit of 0 is my own choice, no news
     if (!before && paused) void look();
   };
-  const badges = createBadges({ doc, numbers, score, turn, onPaused }), panel = createPanel({ doc, page, score, onPaused, ...panelNeeds }, times);
+  const known = createNumbers({ ask: numbers, askScore: score, onPaused });
+  const badges = createBadges({ doc, numbers: known, turn }), panel = createPanel({ doc, page, score, onPaused, ...panelNeeds }, times);
   const search = createSearch({ doc, page, look: lookUp, scoreTerm, results, isCompanionClosed, saveCompanionClosed, onPaused, copy: panelNeeds.copy }, { settle: times.searchSettle });
+  const filters = createFilters({ doc, page, numbers: known, saveAi, hideShorts, labelled, saw, save: panelNeeds.save }, times.filters);
 
   async function look() {
     const mine = ++latest;
-    let on: Settings, stands: State;
+    let on: Settings, stands: State, ai: AiMode;
     try {
-      on = await settings();
-      stands = on.notice || on.badges || on.panel || on.companion || on['search-tags'] ? (await state()) ?? 'ok' : 'ok';
+      [on, ai] = await Promise.all([settings(), aiMode()]);
+      stands = on.notice || on.badges || on.panel || on.companion || on['search-tags'] || on.filters ? (await state()) ?? 'ok' : 'ok';
     } catch {
       return stop(); // this copy of the extension is gone; the new one starts when I reload the page
     }
@@ -39,8 +47,9 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
     badges.show(on.badges && stands !== 'signed-out' ? on : null); // unreachable: what is known may stay
     panel.show(on.panel && stands !== 'signed-out');
     search.show(stands !== 'signed-out' ? on : null);
+    filters.show(stands !== 'signed-out' ? on : null, ai);
     if (paused && Date.now() >= Date.parse(paused.resetsAt)) paused = null;
-    const now: Kind = !on.notice ? 'ok' : stands === 'ok' && (on.badges || on.panel || on.companion || on['search-tags']) && paused ? 'paused' : stands;
+    const now: Kind = !on.notice ? 'ok' : stands === 'ok' && (on.badges || on.panel || on.companion || on['search-tags'] || on.filters) && paused ? 'paused' : stands;
     if (now === shown) return;
     remove();
     remove = () => {};
@@ -62,6 +71,7 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
     badges.stop();
     panel.stop();
     search.stop();
+    filters.stop();
     page.stop();
     try { forget(); } catch { /* it is gone already */ }
   }
