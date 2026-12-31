@@ -48,6 +48,8 @@ export type VideoInfo = {
   publishedAt: string;
   durationSec: number;
   tags: string[];
+  /** Captions somebody uploaded; YouTube's automatic ones don't count. */
+  captions: boolean;
   thumbnail: string | null;
   /** The thumbnail at its full size, for the AI. */
   picture: string | null;
@@ -133,6 +135,7 @@ function toVideoInfo(v: any): VideoInfo {
     publishedAt: v.snippet.publishedAt,
     durationSec: durationSeconds(v.contentDetails?.duration),
     tags: v.snippet.tags ?? [],
+    captions: v.contentDetails?.caption === 'true',
     thumbnail: (t.medium ?? t.default)?.url ?? null,
     picture: (t.maxres ?? t.medium ?? t.default)?.url ?? null, // the sizes between have black bars
     upcoming,

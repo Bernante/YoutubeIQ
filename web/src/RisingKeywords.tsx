@@ -4,7 +4,8 @@ import type { RisingQuery, RisingSource } from '../../server/rising.ts';
 import { api, SEARCH_COST } from './api.ts';
 import { DEMAND, demandText, KeywordFilterRow } from './ForYouKeywords.tsx';
 import { DEMAND_LABEL, demandOf, filterKeywords, NO_FILTERS, shownPercent } from './keyword-filters.ts';
-import { level, type KeywordScore } from './Keywords.tsx';
+import type { KeywordScore } from './Keywords.tsx';
+import { level } from './score.ts';
 
 type Row = {
   keyword: string; source: RisingSource | null; topic: string | null; words: number; score: KeywordScore | null;

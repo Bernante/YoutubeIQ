@@ -1,5 +1,6 @@
 /** The kinds of video cards on YouTube's pages: the card, its link to the video, and where our line goes. A kind YouTube no longer uses finds nothing and costs nothing. */
-const KINDS: { card: string; link: string; place: string; where: InsertPosition }[] = [
+type Kind = { card: string; link: string; place: string; where: InsertPosition };
+const KINDS: Kind[] = [
   // Home, subscriptions, and next to a video.
   { card: 'yt-lockup-view-model', link: 'a.ytLockupMetadataViewModelTitle', place: '.ytLockupMetadataViewModelTextContainer', where: 'beforeend' },
   // Search results.
@@ -7,7 +8,8 @@ const KINDS: { card: string; link: string; place: string; where: InsertPosition 
   // Shorts on any of them.
   { card: 'ytm-shorts-lockup-view-model', link: 'a.shortsLockupViewModelHostEndpoint', place: '.shortsLockupViewModelHostOutsideMetadataSubhead', where: 'afterend' },
 ];
-const ANY = KINDS.map(({ card }) => card).join();
+/** Only search results, with ours under everything else on the card. */
+export const RESULTS: Kind[] = [{ card: 'ytd-search ytd-video-renderer', link: 'a#video-title', place: '.text-wrapper', where: 'beforeend' }];
 const HREF = { attributes: true, attributeFilter: ['href'] };
 const MAX_TRIES = 5;
 
@@ -24,15 +26,17 @@ export function videoOf(href: string | null | undefined): string | null {
  * Puts something of ours on every video card, for as many cards as YouTube shows. YouTube uses a card again for another video, so each card
  * we wrote on is watched by itself, and what belongs to the old video goes before the page is drawn again. New cards come while a page
  * builds, while I scroll or after a click, so we look for them only in the seconds after one of those. `on`: whether this page is one of ours.
- * `make`: what goes on the card of a video; null: nothing, or not yet (`look` asks again). `gone`: a card lost what was on it.
+ * `make`: what goes on the card of a video; null: nothing, or not yet (`look` asks again). `gone`: a card lost what was on it. `looked`: we
+ * went over the cards.
  */
-export function createCards(doc: Document, { on, make, gone = () => {} }: { on: () => boolean; make: (id: string) => Element | null; gone?: () => void }, { awake = 10_000, pause = 250 } = {}) {
+export function createCards(doc: Document, { on, make, gone = () => {}, looked = () => {}, kinds = KINDS }: { on: () => boolean; make: (id: string) => Element | null; gone?: () => void; looked?: () => void; kinds?: Kind[] }, { awake = 10_000, pause = 250 } = {}) {
+  const ANY = kinds.map(({ card }) => card).join();
   const view = doc.defaultView!, navigation = (view as { navigation?: EventTarget }).navigation;
   type Shown = { id: string; ours: Element; tries: number };
   const shown = new WeakMap<Element, Shown>();
   let until = 0, timer: ReturnType<typeof setTimeout> | undefined, end: ReturnType<typeof setTimeout> | undefined;
 
-  const idOf = (card: Element) => videoOf(card.querySelector(KINDS.find((k) => card.matches(k.card))!.link)?.getAttribute('href'));
+  const idOf = (card: Element) => videoOf(card.querySelector(kinds.find((k) => card.matches(k.card))!.link)?.getAttribute('href'));
 
   function drop(card: Element, { ours }: Shown) {
     ours.remove();
@@ -40,7 +44,7 @@ export function createCards(doc: Document, { on, make, gone = () => {} }: { on: 
     gone();
   }
 
-  function write(card: Element, { place, where }: (typeof KINDS)[number]) {
+  function write(card: Element, { place, where }: Kind) {
     const id = idOf(card), before = shown.get(card);
     if (before?.id === id && before.ours.isConnected) return;
     if (before && before.id !== id) drop(card, before);
@@ -57,11 +61,12 @@ export function createCards(doc: Document, { on, make, gone = () => {} }: { on: 
     clearTimeout(timer);
     timer = undefined;
     if (!on()) return;
-    for (const kind of KINDS) {
+    for (const kind of kinds) {
       for (const card of doc.querySelectorAll(kind.card)) {
         try { write(card, kind); } catch { /* left out: YouTube goes on without us */ }
       }
     }
+    looked();
   }
   const soon = () => { timer ??= setTimeout(look, pause); };
   const arrivals = new view.MutationObserver(soon);
@@ -111,6 +116,8 @@ export function createCards(doc: Document, { on, make, gone = () => {} }: { on: 
   }
 
   return {
+    /** The videos on the page now, each once, in its order. */
+    ids: () => [...new Set([...doc.querySelectorAll(ANY)].flatMap((card) => (card.closest('[hidden]') ? [] : idOf(card) ?? [])))],
     /** Goes over the cards again: there is something new to put on them. */
     look,
     /** Makes them anew, all or those of one video. */

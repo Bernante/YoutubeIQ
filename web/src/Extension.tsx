@@ -59,7 +59,7 @@ function BadgeUnits() {
   return (
     <section className="card">
       <div className="card-head"><h2>YouTube units for the extension</h2></div>
-      <p className="hint">The numbers on YouTube's video cards cost about 2 units for 50 new videos, the panel next to a video 1 to 3, and an outlier score you click for 4 to 7. YouTube gives youtubeIQ 10,000 units a day, and its hourly and nightly jobs need about 1,100 of them. At their limit the numbers pause until {new Date(units.resetsAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.</p>
+      <p className="hint">The numbers on YouTube's video cards cost about 2 units for 50 new videos, the panel next to a video 1 to 3, the Search Companion about 2 for a page of results, and an outlier score you click for 4 to 7. A keyword score you click for there costs 2, and one of the 100 YouTube searches a day: the extension may spend 20 of them. YouTube gives youtubeIQ 10,000 units a day, and its hourly and nightly jobs need about 1,100 of them. At their limit the numbers pause until {new Date(units.resetsAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.</p>
       <p>{units.used.toLocaleString('en-US')} of {units.limit.toLocaleString('en-US')} used today, by all browsers together.</p>
       {me?.role === 'owner' && (
         <form className="setting-line" onSubmit={save}>

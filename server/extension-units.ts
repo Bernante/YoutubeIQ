@@ -9,6 +9,9 @@ import { YouTubeError, type YouTube } from './youtube.ts';
 const DEFAULT_UNITS = 2_000, MAX_UNITS = 5_000;
 const LIMIT = 'extension_daily_units'; // settings table
 
+/** YouTube searches a day for all extensions together, of the 100 there are for everything (searches.ts). */
+const SEARCHES = 20;
+
 /** Today's units for the extension. */
 export type Units = { used: number; limit: number; resetsAt: string };
 /** `limit`: today's units for the extension are used. `reserve`: the rest of YouTube's 10,000 is for the site itself. */
@@ -63,8 +66,30 @@ export function createExtensionUnits(deps: { store: Store; quota: Ledger; youtub
     return null;
   }
 
+  /** How many searches the extension has left today. */
+  async function searchesLeft(): Promise<number> {
+    const row = await store.get<{ searches: number }>('SELECT searches FROM extension_units WHERE day = $1', [pacificDay(deps.now())]);
+    return SEARCHES - (row?.searches ?? 0);
+  }
+
+  /** Runs `ask`, which spends one of the extension's searches; given back when it fails. False: none is left. */
+  async function search(ask: () => Promise<unknown>): Promise<boolean> {
+    const day = pacificDay(deps.now());
+    // One conditional statement, so two clicks at once can't both take the last one.
+    const taken = await store.run(`INSERT INTO extension_units (day, units, searches) VALUES ($1, 0, 1)
+      ON CONFLICT (day) DO UPDATE SET searches = extension_units.searches + 1 WHERE extension_units.searches + 1 <= ${SEARCHES}`, [day]);
+    if (!taken) return false;
+    try {
+      await ask();
+    } catch (err) {
+      await store.run('UPDATE extension_units SET searches = searches - 1 WHERE day = $1 AND searches > 0', [day]);
+      throw err;
+    }
+    return true;
+  }
+
   return {
-    units, youtube, ifPossible,
+    units, youtube, ifPossible, searchesLeft, search,
 
     async setLimit({ units: wanted }: Record<string, unknown>) {
       if (!Number.isInteger(wanted) || (wanted as number) < 0 || (wanted as number) > MAX_UNITS) throw new InputError(`Type a whole number from 0 to ${MAX_UNITS.toLocaleString('en-US')}.`);

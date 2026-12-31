@@ -20,6 +20,12 @@ export function videoId(id: unknown): string {
   return id;
 }
 
+/** 1 to 50 video IDs as a page sent them, each once. */
+export function videoIds(ids: unknown): string[] {
+  if (!Array.isArray(ids) || !ids.length || ids.length > MAX_IDS || !ids.every((id) => typeof id === 'string' && VIDEO_ID.test(id))) throw new InputError(`Send { "ids": [1 to ${MAX_IDS} video IDs] }`);
+  return [...new Set(ids as string[])];
+}
+
 /** The numbers on one video card. `since`: views per hour since the video came out, or between our last two checks. `outlier`: 'ask' when it takes a click; null when there is none. */
 export type Badge = { id: string; channelId: string; vph: number | null; since: 'published' | 'check'; outlier: number | null | 'ask'; subscribers: number | null; views: number; likes: number | null; comments: number | null; short: boolean; publishedAt: string; checkedAt: string };
 export type Badges = { videos: Badge[]; paused: Paused | null };
@@ -110,10 +116,7 @@ export function createExtensionBadges(deps: { store: Store; searches: Searches; 
     badges, learnVideos, learnChannels,
 
     /** Numbers for up to 50 videos; those YouTube doesn't show, or that must wait for tomorrow's units, are left out. */
-    async videos({ ids }: Record<string, unknown>): Promise<Badges> {
-      if (!Array.isArray(ids) || !ids.length || ids.length > MAX_IDS || !ids.every((id) => typeof id === 'string' && VIDEO_ID.test(id))) throw new InputError(`Send { "ids": [1 to ${MAX_IDS} video IDs] }`);
-      return badges([...new Set(ids as string[])]);
-    },
+    videos: async ({ ids }: Record<string, unknown>): Promise<Badges> => badges(videoIds(ids)),
 
     /** The outlier score of one video, whoever's: 4 to 7 units when we don't know it yet, then free for a day. It stays 'ask' when YouTube doesn't answer. */
     async score(sent: Record<string, unknown>): Promise<Badges> {

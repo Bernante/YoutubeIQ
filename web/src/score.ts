@@ -24,3 +24,8 @@ export function agoFrom(iso: string, now: number) {
   const [unit, size] = STEPS.find(([, s, from]) => sec >= s * from) ?? ['minute', 60];
   return rel.format(-Math.max(Math.round(sec / size), unit === 'minute' ? 0 : 1), unit);
 }
+
+/** A keyword score in words. Brackets: Very low 0-19, Low 20-39, Medium 40-59, High 60-79, Very high 80-100. */
+export function level(score: number) {
+  return score < 20 ? 'Very low' : score < 40 ? 'Low' : score < 60 ? 'Medium' : score < 80 ? 'High' : 'Very high';
+}

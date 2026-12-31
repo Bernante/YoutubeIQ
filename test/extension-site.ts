@@ -11,8 +11,8 @@ export const ago = (hours: number) => new Date(NOW - hours * HOUR).toISOString()
 export const own = fakeChannel(1, '@agentdesk'), followed = fakeChannel(20, '@followed'), stranger = fakeChannel(3, '@stranger'), shy = { ...fakeChannel(4, '@shy'), hidden: true };
 
 /** The site with an owner signed in and an extension connected for them. */
-export async function site(t: TestContext, videos: FakeVideo[], env: Record<string, string> = {}) {
-  const who = { email: 'owner@gmail.com' }, google = fakeGoogle(who), youtube = fakeYouTube([own, followed, stranger, shy], videos), net = { down: false };
+export async function site(t: TestContext, videos: FakeVideo[], env: Record<string, string> = {}, youtube: Responder = fakeYouTube([own, followed, stranger, shy], videos)) {
+  const who = { email: 'owner@gmail.com' }, google = fakeGoogle(who), net = { down: false };
   const fixtures: Responder = (url, init) => google(url) ?? (net.down && url.hostname === 'www.googleapis.com' ? new Response('{}', { status: 500 }) : youtube(url, init));
   const h = await startTestApp({ env: { ...AUTH_ENV, ...env }, fixtures });
   t.after(h.close);

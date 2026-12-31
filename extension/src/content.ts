@@ -1,11 +1,12 @@
 import { saveBlob } from '../../web/src/win.ts';
 import { ask } from './ask.ts';
-import { isPanelClosed, onSettings, readSettings, savePanelClosed, saveSetting } from './settings.ts';
+import { isCompanionClosed, isPanelClosed, onSettings, readSettings, saveCompanionClosed, savePanelClosed, saveSetting } from './settings.ts';
 import { onYouTube } from './youtube.ts';
 
 onYouTube({
   doc: document, state: () => ask('state'), settings: readSettings, onSettings,
   numbers: (ids) => ask('badges', { ids }), score: (id) => ask('score', { id }), turn: (on) => saveSetting('badges', on),
   panel: (id) => ask('panel', { id }), isClosed: isPanelClosed, saveClosed: savePanelClosed,
+  look: (term) => ask('look', { term }), scoreTerm: (term) => ask('score-term', { term }), results: (term, ids) => ask('results', { term, ids }), isCompanionClosed, saveCompanionClosed,
   copy: (text) => navigator.clipboard.writeText(text), save: (csv, name) => saveBlob(new Blob([csv], { type: 'text/csv' }), name),
 });

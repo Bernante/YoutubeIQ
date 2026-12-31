@@ -1,6 +1,7 @@
 import { PAGES, SITE, VERSION, type SiteAsks, type State } from './about.ts';
 import type { Badges } from '../../server/extension-badges.ts';
 import type { Panel } from '../../server/extension-panel.ts';
+import type { Results, Searched } from '../../server/extension-search.ts';
 import type { Known, Link } from './link.ts';
 
 /** What the parts of the extension ask the background worker. */
@@ -12,6 +13,10 @@ export type Asks = {
   score: Badges | undefined;
   /** All about the video that plays, for the panel next to it: 3 units at most. */
   panel: Panel | undefined;
+  /** What we know about a search term, for nothing; its score, for a click, spends one of the day's searches; and up to 50 results of it. */
+  look: Searched | undefined;
+  'score-term': Searched | undefined;
+  results: Results | undefined;
   /** From the popup and the settings page. */
   last: Known;
   check: Known;
@@ -19,7 +24,7 @@ export type Asks = {
 };
 
 /** What a question brings along. */
-export type Brings = { badges: { ids: string[] }; score: { id: string }; panel: { id: string } };
+export type Brings = { badges: { ids: string[] }; score: { id: string }; panel: { id: string }; look: { term: string }; 'score-term': { term: string }; results: { term: string; ids: string[] } };
 
 type Sender = Pick<chrome.runtime.MessageSender, 'id' | 'origin' | 'url' | 'frameId'>;
 
@@ -27,15 +32,20 @@ const typeOf = (message: unknown) => (typeof message === 'object' && message !==
 
 const VIDEO_ID = /^[\w-]{11}$/;
 const isVideo = (id: unknown): id is string => typeof id === 'string' && VIDEO_ID.test(id);
+const areVideos = (ids: unknown): ids is string[] => Array.isArray(ids) && ids.length > 0 && ids.length <= 50 && ids.every(isVideo);
+const isTerm = (term: unknown): term is string => typeof term === 'string' && term.trim() !== '' && term.length <= 100;
 
 /** Answers messages by who sends them; `undefined`: refused, and the sender gets nothing. */
 export function createMessages({ link, id, site = SITE }: { link: Link; /** The extension's own ID. */ id: string; site?: string }) {
   /** Pages of YouTube with our script in them. They hold other people's code, so they may only ask for what is named here. */
   const forPages: Record<string, (message: Record<string, unknown>) => Promise<unknown>> = {
     state: link.state,
-    badges: async ({ ids }) => (Array.isArray(ids) && ids.length > 0 && ids.length <= 50 && ids.every(isVideo) ? numbers('/api/extension/videos', { ids }) : undefined),
+    badges: async ({ ids }) => (areVideos(ids) ? numbers('/api/extension/videos', { ids }) : undefined),
     score: async ({ id }) => (isVideo(id) ? numbers('/api/extension/score', { id }) : undefined),
     panel: async ({ id }) => (isVideo(id) ? numbers('/api/extension/video', { id }) : undefined),
+    look: async ({ term }) => (isTerm(term) ? numbers('/api/extension/search', { term }) : undefined),
+    'score-term': async ({ term }) => (isTerm(term) ? numbers('/api/extension/search/score', { term }) : undefined),
+    results: async ({ term, ids }) => (isTerm(term) && areVideos(ids) ? numbers('/api/extension/results', { term, ids }) : undefined),
   };
   /** Asks only while the connection stands, so that a page full of videos doesn't ask a server that is gone again and again. */
   async function numbers(path: string, body: Brings[keyof Brings]) {
