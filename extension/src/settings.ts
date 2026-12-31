@@ -1,5 +1,5 @@
 /** Where a setting stands on the settings page. Add one here when the first setting of a new part comes. */
-const CATEGORIES = { badges: 'Badges', youtube: 'On YouTube', popup: 'In the popup' };
+const CATEGORIES = { badges: 'Badges', search: 'On search results', youtube: 'On YouTube', popup: 'In the popup' };
 
 type Setting = { category: keyof typeof CATEGORIES; label: string; about: string; /** While I never touched it. */ standard: boolean };
 
@@ -13,6 +13,12 @@ export const SETTINGS = {
   'badge-outlier': { category: 'badges', label: 'Outlier score', about: "A video's views against the usual views of its channel, from 2x on.", standard: true },
   'badge-subscribers': { category: 'badges', label: 'Subscribers', about: 'How big the channel is, with a label for small ones.', standard: true },
   'badge-date': { category: 'badges', label: 'Date on Shorts', about: 'When a Short came out.', standard: true },
+  companion: { category: 'search', label: 'Search Companion', about: "A panel next to YouTube's search results. Off hides all of its sections.", standard: true },
+  'search-score': { category: 'search', label: 'Keyword score', about: 'How good the search term is for a video. It spends a search only when you click.', standard: true },
+  'search-stats': { category: 'search', label: 'Search term statistics', about: 'Views, subscribers, age and more of the results on the page.', standard: true },
+  'search-channels': { category: 'search', label: 'Top channels', about: 'The channels with the most views among the results on the page.', standard: true },
+  'search-related': { category: 'search', label: 'Related keywords', about: 'What YouTube suggests for the search term.', standard: true },
+  'search-tags': { category: 'search', label: 'Keywords under results', about: "Each result's own tags, to open and copy.", standard: true },
   panel: { category: 'youtube', label: 'Panel next to a video', about: 'Performance, views over time, SEO score, tags and words that can limit ads, for the video you watch.', standard: true },
   notice: { category: 'youtube', label: 'Notice at the top', about: "A small line at the top of YouTube when the extension isn't connected, youtubeIQ can't be reached, or the numbers pause for the day.", standard: true },
   'youtube-links': { category: 'popup', label: 'YouTube shortcuts', about: 'Links to YouTube and to the pages of your channel in YouTube Studio.', standard: true },
@@ -39,6 +45,11 @@ export const saveSetting = (id: SettingId, on: boolean, { area } = inChrome()) =
 const CLOSED = 'panel-closed';
 export const isPanelClosed = async ({ area } = inChrome()) => (await area.get(CLOSED))[CLOSED] === true;
 export const savePanelClosed = (closed: boolean, { area } = inChrome()) => area.set({ [CLOSED]: closed });
+
+/** The same for the Search Companion. */
+const COMPANION_CLOSED = 'companion-closed';
+export const isCompanionClosed = async ({ area } = inChrome()) => (await area.get(COMPANION_CLOSED))[COMPANION_CLOSED] === true;
+export const saveCompanionClosed = (closed: boolean, { area } = inChrome()) => area.set({ [COMPANION_CLOSED]: closed });
 
 /** Calls `then` whenever a switch changes, here, in another tab or on another computer. Returns how to stop. */
 export function onSettings(then: () => void, { changed } = inChrome()): () => void {

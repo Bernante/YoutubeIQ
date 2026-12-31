@@ -16,7 +16,7 @@ export type Shown = { id: string; closed: boolean; tab: Tab; panel: Panel | 'loa
 export type Acts = { close: (closed: boolean) => void; open: (tab: Tab) => void; again: () => void; score: () => void; copy: (text: string) => Promise<void>; save: (csv: string, name: string) => void };
 
 /* A small world of its own, as in notice.ts, dark on both of YouTube's themes. Colours: web/src/styles.css. */
-const CSS = `:host{all:initial;display:block;margin:0 0 16px}
+export const CSS = `:host{all:initial;display:block;margin:0 0 16px}
 *{box-sizing:border-box;margin:0;padding:0}section{max-width:560px;padding:12px;border:1px solid #232c38;border-radius:16px;background:#151b23;color:#f2f5f8;font:400 13px/19px Inter,Roboto,Arial,sans-serif;overflow-wrap:anywhere}
 header{display:flex;align-items:center;gap:8px}.mark{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#2fe0a0;color:#0b0f14;font:700 12px/1 Inter,Roboto,Arial,sans-serif}
 .name{flex:1;font-weight:600}.tabs{flex:1;display:flex;gap:4px;padding:3px;border-radius:999px;background:#0b0f14}button,.go{font:600 12px/18px Inter,Roboto,Arial,sans-serif;color:#f2f5f8;border:0;background:none;cursor:pointer}
@@ -32,15 +32,15 @@ header{display:flex;align-items:center;gap:8px}.mark{flex:none;display:grid;plac
 .gallery{margin-bottom:10px}.gallery img,.pair img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#0b0f14}.gallery .line{margin:6px 0 0}.gallery .hint{flex:1}.gallery a{color:#f2f5f8;font-weight:600;font-size:12px;line-height:18px;text-decoration:none}.gallery a:hover{background:#252f3d}
 .changes{display:grid;gap:10px;margin-bottom:8px}.changes li{padding:8px;border-radius:10px;background:#1c2430}.pair{display:flex;gap:6px;margin-top:6px}.pair img{flex:1;min-width:0;width:0}.changes b{color:#99a3b1;font-weight:400}`;
 
-type Child = Node | string | null | undefined | false;
+export type Child = Node | string | null | undefined | false;
 /** Built part by part: YouTube's pages forbid HTML as text, and what comes from YouTube is only ever text here. */
-function part(doc: Document, tag: string, set: Record<string, string> = {}, ...children: Child[]): HTMLElement {
+export function part(doc: Document, tag: string, set: Record<string, string> = {}, ...children: Child[]): HTMLElement {
   const it = doc.createElement(tag);
   for (const [name, value] of Object.entries(set)) it.setAttribute(name, value);
   it.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
   return it;
 }
-function button(doc: Document, text: string, act: (it: HTMLElement) => void, set: Record<string, string> = {}): HTMLElement {
+export function button(doc: Document, text: string, act: (it: HTMLElement) => void, set: Record<string, string> = {}): HTMLElement {
   const it = part(doc, 'button', { type: 'button', 'data-key': text, ...set }, text);
   it.addEventListener('click', () => act(it));
   return it;
@@ -162,6 +162,20 @@ function lookHistory(doc: Document, id: string, looks: Looks): HTMLElement {
   return el('div', {}, el('h3', {}, 'Title and thumbnail history'), pictures.length > 0 && gallery(), none ? hint(none) : list, more, items.length > 0 && hint(ABOUT_CHANGES));
 }
 
+/** Copies on a click, and says how that went. */
+export function copyButton(doc: Document, name: string, text: string, copy: Acts['copy'], set: Record<string, string>): HTMLElement {
+  return button(doc, name, (it) => {
+    const say = (words: string) => { it.textContent = words; setTimeout(() => { it.textContent = name; }, 2_000); };
+    copy(text).then(() => say('Copied'), () => say('Copy failed'));
+  }, { class: 'small', 'aria-live': 'polite', ...set });
+}
+/** Puts a new inside in place of the old one. The button I was on keeps the focus; when it is gone, `or` gets it. */
+export function refill(root: ShadowRoot, or: HTMLElement, ...inside: Node[]) {
+  const focused = (root.activeElement as HTMLElement | null)?.dataset.key;
+  root.replaceChildren(...inside);
+  if (focused) ([...root.querySelectorAll<HTMLElement>('[data-key]')].find((it) => it.dataset.key === focused) ?? or).focus();
+}
+
 /** What makes the panel's inside, anew for each change. */
 export function drawPanel(doc: Document, root: ShadowRoot, tip: Tip, { id, closed, tab, panel, scoring }: Shown, acts: Acts) {
   const el = (tag: string, set?: Record<string, string>, ...children: Child[]) => part(doc, tag, set, ...children);
@@ -209,10 +223,7 @@ export function drawPanel(doc: Document, root: ShadowRoot, tip: Tip, { id, close
   }
 
   function tagList(title: string, kind: string, tags: Tag[], none: string) {
-    const copy = button(doc, 'Copy', (it) => {
-      const say = (text: string) => { it.textContent = text; setTimeout(() => { it.textContent = 'Copy'; }, 2_000); };
-      acts.copy(tags.map((t) => t.tag).join(', ')).then(() => say('Copied'), () => say('Copy failed'));
-    }, { class: 'small', 'aria-label': `Copy ${title.toLowerCase()}`, 'aria-live': 'polite', 'data-key': 'copy ' + kind });
+    const copy = copyButton(doc, 'Copy', tags.map((t) => t.tag).join(', '), acts.copy, { 'aria-label': `Copy ${title.toLowerCase()}`, 'data-key': 'copy ' + kind });
     const csv = button(doc, 'CSV', () => acts.save(toCsv([['tag', 'keyword score'], ...tags.map((t) => [t.tag, t.score === null ? '' : String(t.score)])]), `${id}-${kind}-tags.csv`), { class: 'small', 'aria-label': `Save ${title.toLowerCase()} as a CSV file`, 'data-key': 'csv ' + kind });
     return el('div', {}, el('div', { class: 'line' }, el('h3', {}, tags.length ? `${title} (${tags.length})` : title), ...(tags.length ? [copy, csv] : [])),
       tags.length ? el('ul', { class: 'pills', tabindex: '0', 'aria-label': title }, ...tags.map(({ tag, score }) => el('li', {}, tag, score !== null && el('b', { class: 'mint', title: 'Keyword score' }, ` ${Math.round(score)}`)))) : hint(none));
@@ -249,7 +260,5 @@ export function drawPanel(doc: Document, root: ShadowRoot, tip: Tip, { id, close
 
   const tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': 'What to show' }, ...(['performance', 'overview'] as const).map((name) => button(doc, name === 'performance' ? 'Performance' : 'Overview', () => acts.open(name), { 'aria-pressed': String(tab === name) })));
   const fold = button(doc, closed ? '+' : '–', () => acts.close(!closed), { class: 'fold', 'data-key': 'fold', 'aria-expanded': String(!closed), 'aria-label': closed ? 'Open the youtubeIQ panel' : 'Close the youtubeIQ panel' });
-  const style = el('style', {}, CSS), focused = (root.activeElement as HTMLElement | null)?.dataset.key;
-  root.replaceChildren(style, el('section', { 'aria-label': 'youtubeIQ about this video' }, el('header', {}, el('span', { class: 'mark', 'aria-hidden': 'true' }, 'IQ'), closed ? el('span', { class: 'name' }, 'youtubeIQ') : tabs, fold), !closed && body()));
-  if (focused) ([...root.querySelectorAll<HTMLElement>('[data-key]')].find((it) => it.dataset.key === focused) ?? fold).focus(); // its button is gone while it loads
+  refill(root, fold, el('style', {}, CSS), el('section', { 'aria-label': 'youtubeIQ about this video' }, el('header', {}, el('span', { class: 'mark', 'aria-hidden': 'true' }, 'IQ'), closed ? el('span', { class: 'name' }, 'youtubeIQ') : tabs, fold), !closed && body()));
 }

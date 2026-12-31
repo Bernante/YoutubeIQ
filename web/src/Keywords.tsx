@@ -7,6 +7,7 @@ import { DEMAND_LABEL, filterKeywords, NO_FILTERS } from './keyword-filters.ts';
 import { KeywordTrend } from './KeywordTrend.tsx';
 import { RisingKeywords } from './RisingKeywords.tsx';
 import { keywordLink as link } from './route.ts';
+import { level } from './score.ts';
 import { TopSearchTerms } from './TopSearchTerms.tsx';
 import { ago, ComingSoon, n } from './video.tsx';
 import { RankChecker, TagExtractor } from './VideoTools.tsx';
@@ -22,11 +23,6 @@ const LISTS = { related: 'Related', matching: 'Matching terms', questions: 'Ques
 type ListName = keyof typeof LISTS;
 type IdeaList = { rows: Idea[]; incomplete: boolean };
 const RELATED = 'Our own measure, 0 to 100: half for the words it shares with your keyword, half for its place in YouTube\'s autocomplete.';
-
-/** Brackets: Very low 0-19, Low 20-39, Medium 40-59, High 60-79, Very high 80-100. */
-export function level(score: number) {
-  return score < 20 ? 'Very low' : score < 40 ? 'Low' : score < 60 ? 'Medium' : score < 80 ? 'High' : 'Very high';
-}
 
 /** Keywords tab: ideas for my channel until a topic is searched, then its scores and autocomplete ideas; several keywords (`terms`) side by side; and my saved keywords. */
 export function Keywords({ q, terms, role }: { q?: string; terms?: string[]; role: Me['role'] | null }) {

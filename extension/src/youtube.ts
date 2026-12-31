@@ -3,9 +3,10 @@ import { createBadges } from './badges.ts';
 import { makeNotice, type Trouble } from './notice.ts';
 import { createPage, PLACES } from './page.ts';
 import { createPanel } from './panel.ts';
+import { createSearch } from './search.ts';
 import type { Settings } from './settings.ts';
 
-type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'numbers' | 'score' | 'turn'> & Pick<Parameters<typeof createPanel>[0], 'panel' | 'isClosed' | 'saveClosed' | 'copy' | 'save'> & {
+type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'numbers' | 'score' | 'turn'> & Pick<Parameters<typeof createPanel>[0], 'panel' | 'isClosed' | 'saveClosed' | 'copy' | 'save'> & Pick<Parameters<typeof createSearch>[0], 'look' | 'scoreTerm' | 'results' | 'isCompanionClosed' | 'saveCompanionClosed'> & {
   /** How the connection stands; fails when the extension was reloaded or removed while this page stayed open. */
   state: () => Promise<State | undefined>;
   settings: () => Promise<Settings>;
@@ -13,7 +14,7 @@ type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'numbers' | 'score'
 };
 
 /** Everything the extension does on a page of YouTube. Returns how to stop it. */
-export function onYouTube({ doc, state, settings, onSettings, numbers, turn, score, ...panelNeeds }: Deps, times?: Parameters<typeof createPanel>[1]): () => void {
+export function onYouTube({ doc, state, settings, onSettings, numbers, turn, score, look: lookUp, scoreTerm, results, isCompanionClosed, saveCompanionClosed, ...panelNeeds }: Deps, times: Parameters<typeof createPanel>[1] & { searchSettle?: number } = {}): () => void {
   const page = createPage(doc);
   type Kind = State | 'paused';
   let shown: Kind = 'ok', closed: Kind | null = null, remove = () => {}, latest = 0, paused: Exclude<Trouble, string> | null = null;
@@ -23,21 +24,23 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
     if (!before && paused) void look();
   };
   const badges = createBadges({ doc, numbers, score, turn, onPaused }), panel = createPanel({ doc, page, score, onPaused, ...panelNeeds }, times);
+  const search = createSearch({ doc, page, look: lookUp, scoreTerm, results, isCompanionClosed, saveCompanionClosed, onPaused, copy: panelNeeds.copy }, { settle: times.searchSettle });
 
   async function look() {
     const mine = ++latest;
     let on: Settings, stands: State;
     try {
       on = await settings();
-      stands = on.notice || on.badges || on.panel ? (await state()) ?? 'ok' : 'ok';
+      stands = on.notice || on.badges || on.panel || on.companion || on['search-tags'] ? (await state()) ?? 'ok' : 'ok';
     } catch {
       return stop(); // this copy of the extension is gone; the new one starts when I reload the page
     }
     if (mine !== latest) return;
     badges.show(on.badges && stands !== 'signed-out' ? on : null); // unreachable: what is known may stay
     panel.show(on.panel && stands !== 'signed-out');
+    search.show(stands !== 'signed-out' ? on : null);
     if (paused && Date.now() >= Date.parse(paused.resetsAt)) paused = null;
-    const now: Kind = !on.notice ? 'ok' : stands === 'ok' && (on.badges || on.panel) && paused ? 'paused' : stands;
+    const now: Kind = !on.notice ? 'ok' : stands === 'ok' && (on.badges || on.panel || on.companion || on['search-tags']) && paused ? 'paused' : stands;
     if (now === shown) return;
     remove();
     remove = () => {};
@@ -58,6 +61,7 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
     doc.removeEventListener('visibilitychange', onVisible);
     badges.stop();
     panel.stop();
+    search.stop();
     page.stop();
     try { forget(); } catch { /* it is gone already */ }
   }

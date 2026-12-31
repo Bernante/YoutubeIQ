@@ -4,7 +4,12 @@ export const PLACES = {
   topBar: ['ytd-masthead #end', '#masthead-container #end'],
   /** Above the recommendations next to a video. In a narrow window YouTube moves this whole part under the video, and ours with it. */
   beside: ['ytd-watch-flexy #related'],
+  /** The row that holds the search results. Its own second column is empty and hidden. */
+  results: ['ytd-search ytd-two-column-search-results-renderer'],
 };
+
+/** YouTube's own event: the page it went to is there. Until then the old page's parts still stand. */
+export const READY = 'yt-navigate-finish';
 
 export type Kept = {
   place: readonly string[];
@@ -20,7 +25,7 @@ export type Kept = {
  * YouTube must never break or slow down because of us.
  */
 export function createPage(doc: Document, { giveUpAfter = 10_000, pause = 200 } = {}) {
-  const view = doc.defaultView!, kept = new Map<Kept, Element | null>(), moved = new Set<() => void>();
+  const view = doc.defaultView!, kept = new Map<Kept, Element | null>(), moved = new Set<(ready: boolean) => void>();
   let timer: ReturnType<typeof setTimeout> | undefined, end: ReturnType<typeof setTimeout> | undefined, address = view.location.href;
 
   /** YouTube keeps pages I left in the document, hidden. */
@@ -57,17 +62,17 @@ export function createPage(doc: Document, { giveUpAfter = 10_000, pause = 200 } 
     end = setTimeout(rest, giveUpAfter);
   }
 
-  function onMove() {
+  function onMove(e: Event) {
     if (view.location.href !== address) {
       address = view.location.href;
-      for (const then of moved) then();
+      for (const then of moved) then(e.type === READY);
     }
     look();
   }
   // Chrome's own word for a new address, and YouTube's for a page that is ready.
   const navigation = (view as { navigation?: EventTarget }).navigation;
   navigation?.addEventListener('currententrychange', onMove);
-  doc.addEventListener('yt-navigate-finish', onMove);
+  doc.addEventListener(READY, onMove);
 
   return {
     /** Returns how to take it away again. */
@@ -79,13 +84,13 @@ export function createPage(doc: Document, { giveUpAfter = 10_000, pause = 200 } 
         kept.delete(thing);
       };
     },
-    /** Calls `then` when YouTube shows another page. */
-    onMove(then: () => void) { moved.add(then); },
+    /** Calls `then` when YouTube goes to another page. `ready`: what is on it is the new page's already; else `READY` comes later. */
+    onMove(then: (ready: boolean) => void) { moved.add(then); },
     /** Takes everything away and listens to nothing any more. */
     stop() {
       rest();
       navigation?.removeEventListener('currententrychange', onMove);
-      doc.removeEventListener('yt-navigate-finish', onMove);
+      doc.removeEventListener(READY, onMove);
       for (const element of kept.values()) element?.remove();
       kept.clear();
       moved.clear();

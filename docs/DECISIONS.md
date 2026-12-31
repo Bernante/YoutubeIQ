@@ -321,6 +321,16 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **No switch of its own:** it is a part of the panel.
    - **Not built:** remixing a thumbnail and collections (rows 47 and 70).
 
+68. **Search Companion (2026-12-31, extension-youtube 05, adds to #7, #12, #13, #31, #64 and #65):**
+   - **The numbers are those of the results on the page,** without its rows of Shorts, and they grow while I scroll. A page of new results costs about 2 units (1 for up to 50 videos, 1 for their channels), then nothing for a day.
+   - **A keyword score only on a click:** it spends 1 of the 100 searches a day (#31) and 2 units. All browsers together may spend 20 searches a day, because a key in a browser can be stolen. A search YouTube didn't do is given back. A term somebody searched here in the last 24 hours shows its score at once.
+   - **The words are a rule of our own:** overall score from 60 on "Great opportunity", from 40 on "Solid pick", below "Hard to rank", and "Rarely searched" when YouTube suggests fewer than 10 phrases for it. The tooltip says so.
+   - **"In title" and "in description" mean every word of the search, as a word of its own:** "ai" isn't in "said". **"Own captions" are uploaded ones:** YouTube doesn't count its automatic ones there.
+   - **What I search on YouTube goes to our server** while the companion or the Keywords chips are on, and is kept for a day with the results. Suggestions come from YouTube's autocomplete, asked by our server.
+   - **It asks nothing for a search I leave within a second,** nor before YouTube has put the new results in place of the old ones, in a tab I don't look at, or for a companion that is closed or hidden.
+   - **Hidden in windows under 1,000 px,** where the results need the room.
+   - **Not built:** views per hour over time for the term (the site has it for searched keywords), a gear in the panel (the switches are in the extension's settings), and remixing and collecting thumbnails (rows 47 and 49).
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

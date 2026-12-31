@@ -248,3 +248,14 @@ test('our server gone: a page full of videos does not ask it again and again', a
   for (let i = 0; i < 5; i++) assert.equal(await ask('badges', YOUTUBE, { ids }), undefined);
   assert.equal(net.asked.length, before);
 });
+
+test('a page asks about a search term and its results, and only with values that can be right', async (t) => {
+  const { ask, connect } = await extension(t), id = 'abcdefghijk';
+  assert.equal(await ask('look', YOUTUBE, { term: 'claude' }), undefined, 'not connected');
+  await connect();
+  assert.equal((await ask('look', YOUTUBE, { term: ' Claude  code' })).term, 'claude code');
+  assert.deepEqual(await ask('results', YOUTUBE, { term: 'claude', ids: [id] }), { videos: [], paused: null });
+  for (const term of [undefined, '', '  ', 7, ['x'], 'x'.repeat(101)]) for (const type of ['look', 'score-term', 'results']) assert.equal(await ask(type, YOUTUBE, { term, ids: [id] }), undefined);
+  for (const ids of [undefined, [], ['../../me'], Array(51).fill(id)]) assert.equal(await ask('results', YOUTUBE, { term: 'x', ids }), undefined);
+  for (const type of ['look', 'score-term', 'results']) assert.equal(await ask(type, { id: ID, origin: 'https://evil.example' }, { term: 'x', ids: [id] }), undefined);
+});

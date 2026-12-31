@@ -3,7 +3,8 @@ import { api, quotaChanged } from './api.ts';
 import { bestOf, bulkCsv, costText, count, type BulkRow } from './bulk-keywords.ts';
 import { CopyExport, DEMAND, demandText } from './ForYouKeywords.tsx';
 import { DEMAND_LABEL, demandOf } from './keyword-filters.ts';
-import { level, ScoreCells, ScoreNote, type KeywordScore } from './Keywords.tsx';
+import { ScoreCells, ScoreNote, type KeywordScore } from './Keywords.tsx';
+import { level } from './score.ts';
 import { keywordLink } from './route.ts';
 
 type Bulk = { rows: BulkRow[]; searches: { left: number; resetsAt: string } };

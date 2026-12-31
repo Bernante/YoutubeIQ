@@ -1,7 +1,7 @@
 // Tries the extension on the real YouTube, signed out, with a local youtubeIQ in memory and a temporary browser profile:
 //   npm run build && node --disable-warning=ExperimentalWarning extension/try/try.ts <empty folder for pictures>
 // Needs Playwright installed globally and its Chromium on this computer: nothing is downloaded, and nobody's own Chrome is touched.
-// A second word, `panel`, tries only the panel next to a video.
+// A second word, `panel`, tries only the panel next to a video; `search` only the Search Companion and the Keywords chips.
 // With YIQ_REAL_YOUTUBE=1 the numbers come from the real YouTube API (key from server.env; about 20 units a run), else they are made up.
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -22,10 +22,10 @@ if (real) process.loadEnvFile(join(root, 'server.env'));
 function madeUp(url: URL) {
   const ids = url.searchParams.get('id')?.split(',') ?? [], channel = 'UC' + 'x'.repeat(22);
   if (url.pathname.endsWith('/channels')) return { items: ids.map((id) => ({ id, brandingSettings: { channel: { keywords: 'cats "funny cats" pets' } }, snippet: { title: 'Made up', customUrl: '@madeup', publishedAt: '2020-01-01T00:00:00Z' }, statistics: { subscriberCount: '4210', viewCount: '90000', videoCount: '9' }, contentDetails: { relatedPlaylists: { uploads: 'UU' } } })) };
-  if (url.pathname.endsWith('/videos')) return { items: ids.map((id, i) => ({ id, snippet: { title: 'Made up cats: 5 that kill time', description: 'Funny cats all day.', tags: ['funny cats', 'cats', 'pets'], channelId: channel, publishedAt: '2026-12-20T00:00:00Z' }, contentDetails: { duration: i % 2 ? 'PT50S' : 'PT5M' }, statistics: { viewCount: String((i + 1) * 9_000), likeCount: String((i + 1) * 300), commentCount: '40' } })) };
+  if (url.pathname.endsWith('/videos')) return { items: ids.map((id, i) => ({ id, snippet: { title: 'Made up cats: 5 that kill time', description: 'Funny cats all day.', tags: ['funny cats', 'cats', 'pets'], channelId: channel, publishedAt: '2026-12-20T00:00:00Z' }, contentDetails: { duration: i % 2 ? 'PT50S' : 'PT5M', caption: String(i % 3 === 0) }, statistics: { viewCount: String((i + 1) * 9_000), likeCount: String((i + 1) * 300), commentCount: '40' } })) };
   return { items: [] };
 }
-const h = await startTestApp({ webRoot: join(root, 'dist'), now: new Date().toISOString(), env: { ...TEST_ENV, ...(real ? { YOUTUBE_API_KEY: process.env.YOUTUBE_API_KEY } : {}) }, fixtures: (url) => (url.hostname !== 'www.googleapis.com' ? undefined : real ? globalThis.fetch(url) : madeUp(url)) });
+const h = await startTestApp({ webRoot: join(root, 'dist'), now: new Date().toISOString(), env: { ...TEST_ENV, ...(real ? { YOUTUBE_API_KEY: process.env.YOUTUBE_API_KEY } : {}) }, fixtures: (url) => (url.hostname === 'suggestqueries.google.com' ? (real ? globalThis.fetch(url) : [url.searchParams.get('q'), ['funny cats compilation', 'funny cats and dogs', 'funny cats videos'], [], {}]) : url.hostname !== 'www.googleapis.com' ? undefined : real ? globalThis.fetch(url) : madeUp(url)) });
 const ext = await buildExtension(join(here, 'ext'), h.url), profile = mkdtempSync(join(here, 'profile-'));
 const ctx = await chromium.launchPersistentContext(profile, { executablePath: exe, headless: true, locale: 'en-US', viewport: { width: 1440, height: 900 }, args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
 const units = async () => (await h.get('/api/extension')).body.badges.used as number;
@@ -63,6 +63,7 @@ try {
   });
   const turn = (on: boolean) => ctx.serviceWorkers()[0].evaluate((now: boolean) => chrome.storage.sync.set({ 'on:badges': now }), on);
   if (process.argv[3] === 'panel') await tryPanel();
+  else if (process.argv[3] === 'search') await trySearch();
   else await tryBadges();
 
   /** Through a video and the next one, in every shape of the page. */
@@ -162,6 +163,46 @@ try {
       await chip.click();
       await look('panel-score', 5000);
     }
+  }
+
+  /** The companion in every shape of the page, a click for the score, a chip, and the next search. */
+  async function trySearch() {
+    const state = () => yt.evaluate(() => {
+      const all = [...document.querySelectorAll('youtubeiq-companion')], host = all[0], box = host?.shadowRoot!.querySelector('section')?.getBoundingClientRect(), first = [...document.querySelectorAll('ytd-search ytd-video-renderer')].find((e) => !e.closest('[hidden]'))?.getBoundingClientRect();
+      return { companions: all.length, at: box && [box.x, box.y, box.width, box.height].map(Math.round), result: first && [first.x, first.width].map(Math.round), wide: document.documentElement.scrollWidth - innerWidth, chips: document.querySelectorAll('youtubeiq-tags').length, text: (host?.shadowRoot!.querySelector('section') as HTMLElement | null)?.innerText.replace(/\s+/g, ' ').slice(0, 420) };
+    });
+    const look = async (name: string, wait = 1500) => {
+      await yt.waitForTimeout(wait);
+      await yt.screenshot({ path: join(here, name + '.png'), timeout: 60_000 }).catch(() => console.log('no picture of', name));
+      console.log(name, JSON.stringify(await state()), 'units', await units());
+    };
+    await search();
+    await look('companion', 6000);
+    await yt.locator('youtubeiq-companion button:text-is("Work it out")').click();
+    await look('companion-score', 4000);
+    await yt.locator('youtubeiq-companion section').screenshot({ path: join(here, 'companion-all.png') });
+    await yt.locator('youtubeiq-tags button').first().click();
+    await look('tags', 500);
+    for (const width of [1100, 900, 700]) {
+      await yt.setViewportSize({ width, height: 900 });
+      await look('companion-' + width);
+    }
+    await yt.setViewportSize({ width: 1440, height: 900 });
+    await yt.evaluate(() => document.documentElement.setAttribute('dark', ''));
+    await look('companion-dark');
+    await yt.evaluate(async () => { for (let i = 0; i < 6; i++) { scrollBy(0, 1500); await new Promise((r) => setTimeout(r, 500)); } });
+    await look('companion-scrolled', 3000);
+    await yt.evaluate(() => scrollTo(0, 0));
+    const box = yt.locator('ytd-masthead input[name="search_query"]');
+    await box.fill('paper planes');
+    await yt.locator('ytd-masthead .ytSearchboxComponentSearchButton').click(); // Enter can pick a suggestion
+    await yt.waitForTimeout(400);
+    console.log('right after the next search', JSON.stringify(await state()));
+    await look('companion-next', 7000);
+    await yt.locator('ytd-search ytd-video-renderer:visible a#video-title').first().click();
+    await look('companion-gone', 3000);
+    await yt.goBack();
+    await look('companion-back', 5000);
   }
 
   async function tryBadges() {

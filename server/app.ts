@@ -32,6 +32,7 @@ import { VERSION } from '../extension/src/about.ts';
 import { createExtensionBadges } from './extension-badges.ts';
 import { createExtensionKeys } from './extension-keys.ts';
 import { createExtensionPanel } from './extension-panel.ts';
+import { createExtensionSearch } from './extension-search.ts';
 import { createExtensionUnits } from './extension-units.ts';
 import { createFeed } from './feed.ts';
 import { createForYou } from './for-you.ts';
@@ -138,7 +139,7 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
 /** All that a key of the Chrome extension opens; every other route refuses it (DECISIONS #64). What a feature of the extension reads goes here. */
 const EXTENSION_MAY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['GET', /^\/api\/extension\/me$/],
-  ['POST', /^\/api\/extension\/(videos|video|score)$/], // cost YouTube units, within the extension's own daily limit
+  ['POST', /^\/api\/extension\/(videos|video|score|results|search|search\/score)$/], // cost YouTube units and searches, within the extension's own daily limits
 ];
 
 /**
@@ -275,6 +276,10 @@ export function createApp(deps: AppDeps) {
   const extensionUnits = createExtensionUnits({ store, quota, youtube: (its) => createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota: its }), stopAt: quotaWarnLevel(deps.env), now: deps.now });
   const extensionBadges = createExtensionBadges({ store, searches, tracker, units: extensionUnits, now: deps.now });
   const extensionPanel = createExtensionPanel({ searches, tracker, keywords, badges: extensionBadges, units: extensionUnits, looks, now: deps.now });
+  const extensionSearch = createExtensionSearch({
+    searches, badges: extensionBadges, units: extensionUnits, now: deps.now,
+    keywords: createKeywords({ store, youtube: extensionUnits.youtube, searches, fetch: deps.fetch, now: deps.now }), // its own, so that a score is paid from the extension's units
+  });
   const appSignIn = createAppSignIn({ publicUrl, access: appAccess, who });
   const mcp = createMcp({
     signIn: appSignIn, tools: createMcpTools({ lookups: coachLookups, competitors, channels, ideas }),
@@ -518,6 +523,9 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'POST' && path === '/api/extension/videos') return sendJson(res, 200, await extensionBadges.videos(await readJson(req)));
     if (req.method === 'POST' && path === '/api/extension/video') return sendJson(res, 200, await extensionPanel.video(await readJson(req)));
     if (req.method === 'POST' && path === '/api/extension/score') return sendJson(res, 200, await extensionBadges.score(await readJson(req)));
+    if (req.method === 'POST' && path === '/api/extension/results') return sendJson(res, 200, await extensionSearch.results(await readJson(req)));
+    if (req.method === 'POST' && path === '/api/extension/search') return sendJson(res, 200, await extensionSearch.look(await readJson(req)));
+    if (req.method === 'POST' && path === '/api/extension/search/score') return sendJson(res, 200, await extensionSearch.score(await readJson(req)));
     if (req.method === 'POST' && path === '/api/extension/limit') return sendJson(res, 200, { badges: await extensionUnits.setLimit(await readJson(req)) });
     if (req.method === 'POST' && path === '/api/extension/connect') return sendJson(res, 201, { code: await extensionKeys.begin(user.email ?? '', await readJson(req), req.headers['user-agent'] ?? '') });
     const extensionKey = req.method === 'DELETE' && path.match(/^\/api\/extension\/keys\/(\d{1,15})$/);
