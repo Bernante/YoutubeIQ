@@ -4,7 +4,7 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
-- 2026-12-31: extension-youtube 05 is live (merge `MERGE`): **the Search Companion** next to YouTube's search results and the **Keywords chip** under each result, version 1.4 of the extension. Migration 039. Details: "Built" in `tickets/extension-youtube/issues/05-search-companion.md`; rules: DECISIONS #68. Not checked: YouTube while signed in, the owner's own Chrome, and the companion against the live site itself (it needs a sign-in).
+- 2026-12-31: extension-youtube 05 is live (merge `26b46dc`): **the Search Companion** next to YouTube's search results and the **Keywords chip** under each result, version 1.4 of the extension. Migration 039. Details: "Built" in `tickets/extension-youtube/issues/05-search-companion.md`; rules: DECISIONS #68. Not checked: YouTube while signed in, the owner's own Chrome, and the companion against the live site itself (it needs a sign-in).
 - **Next: row 43 of `tickets/ORDER.md`, extension-youtube 06** (Filters on YouTube pages): `tickets/extension-youtube/issues/06-filters-on-youtube-pages.md`.
 - **What later rows can reuse from the companion:**
   - **When YouTube has really changed the page:** `page.onMove` says with `ready` whether the new page is there; else wait for `READY` (`extension/src/page.ts`). For about a second after a new search the old results still stand there.

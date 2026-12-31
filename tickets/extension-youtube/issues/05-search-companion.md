@@ -13,7 +13,7 @@
 - [x] Each section can be switched off.
 - [x] Tests at the seam cover the points above; the rows in `docs/PARITY.md` are updated.
 
-## Built (2026-12-31, merge `MERGE`)
+## Built (2026-12-31, merge `26b46dc`)
 
 - **Next to YouTube's search results** (version 1.4): the **Search Companion** with keyword score, search term statistics, top channels (by views or subscribers) and related keywords. It stays in view while I scroll, folds, and remembers that.
 - **Keyword score:** shows when the term was searched here in the last 24 hours, else a button that says what it costs and how many searches the extension has left.
