@@ -4,8 +4,16 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
+- 2026-12-31: extension-youtube 05 is live (merge `MERGE`): **the Search Companion** next to YouTube's search results and the **Keywords chip** under each result, version 1.4 of the extension. Migration 039. Details: "Built" in `tickets/extension-youtube/issues/05-search-companion.md`; rules: DECISIONS #68. Not checked: YouTube while signed in, the owner's own Chrome, and the companion against the live site itself (it needs a sign-in).
+- **Next: row 43 of `tickets/ORDER.md`, extension-youtube 06** (Filters on YouTube pages): `tickets/extension-youtube/issues/06-filters-on-youtube-pages.md`.
+- **What later rows can reuse from the companion:**
+  - **When YouTube has really changed the page:** `page.onMove` says with `ready` whether the new page is there; else wait for `READY` (`extension/src/page.ts`). For about a second after a new search the old results still stand there.
+  - **Only some cards** (row 43): `createCards` takes `kinds`; `ids()` gives the videos on the page now, `looked` tells when we went over them. `RESULTS` are the search results.
+  - **A search of YouTube for a key:** inside `search` of `server/extension-units.ts` (20 a day), never without it.
+  - **Parts of a panel:** `part`, `button`, `copyButton`, `refill` and `CSS` in `extension/src/panel-view.ts`. Give each link and button a `data-key`, or the keyboard loses its place when the panel is drawn anew.
+  - **YouTube's search page scrolls in a box of its own,** so `position: sticky` does nothing there; the companion is `fixed`.
+  - **To try only this:** the second word `search` for `extension/try/try.ts`.
 - 2026-12-30: extension-youtube 04 is live (merge `26c9660`): **title and thumbnail history** in the panel next to a YouTube video and in the site's video window, version 1.3 of the extension. No migration. Details: "Built" in `tickets/extension-youtube/issues/04-title-and-thumbnail-history.md`; rules: DECISIONS #67. Not checked: YouTube while signed in, the owner's own Chrome, and both views on the live site itself (they need a sign-in).
-- **Next: row 42 of `tickets/ORDER.md`, extension-youtube 05** (Search Companion): `tickets/extension-youtube/issues/05-search-companion.md`.
 - **Texts and pictures of changes** for any page: `web/src/looks.ts` (`effect`, `noChanges`, `thumbnails`, `timeOf`), used by the panel and by `web/src/LookHistory.tsx`. To save a stored picture, a plain link with `download` to its `data:` address works on YouTube too.
 - **Dates in tests:** what the page code compares with the real clock must lie far ahead, else the test fails on that day.
 - **To see that a new build is live:** ask for its own files, `/assets/index-….js` as in `dist/assets`. The start page shows only the sign-in to a signed-out visitor, without their names.
@@ -155,7 +163,7 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 - Live site: https://youtube-iq-azure.vercel.app (Vercel project `youtube-iq`). A push to `main` goes live after the GitHub check `check`. Every pushed branch gets a preview.
 - `gh` is at `C:\Program Files\GitHub CLI`. Settings are in the gitignored `server.env`; never print them. The live database is `DATABASE_URL_PRODUCTION` there, the preview one `DATABASE_URL_PREVIEW`; `npm run migrate` reads `DATABASE_URL`. In Git Bash put `MSYS_NO_PATHCONV=1` before `vercel curl "/api/..."`, or the path gets rewritten.
-- Next database migration number: 039, next decision: #67. Run it on the preview database first, then on the live one before merging. Migrations only add.
+- Next database migration number: 040, next decision: #69. Run it on the preview database first, then on the live one before merging. Migrations only add.
 - Tests: 4 shards with `--test-concurrency=1`. More at once runs the laptop out of memory and gives false failures.
 - YouTube searches: 100 a day, counted apart from the 10,000 units (1 each). The live site and a local app with the same key share Google's real limit but not our counter.
 - The databases are reached through Supabase's pooler, which shares connections: a plain `SET` stays on for the next program. For a read-only look use `BEGIN READ ONLY` ... `COMMIT`, never `SET default_transaction_read_only`: on 2026-12-23 that made the live daily job fail once (run again the same hour, see the Jobs log on GitHub).
