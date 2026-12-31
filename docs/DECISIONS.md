@@ -331,6 +331,17 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Hidden in windows under 1,000 px,** where the results need the room.
    - **Not built:** views per hour over time for the term (the site has it for searched keywords), a gear in the panel (the switches are in the extension's settings), and remixing and collecting thumbnails (rows 47 and 49).
 
+69. **Filters above YouTube's videos (2026-12-31, extension-youtube 06, adds to #12, #31, #64 and #65):**
+   - **One bar above the list** on home, search, subscriptions, a channel's videos, Shorts and live streams, and playlists. No second button at the top of YouTube.
+   - **Nothing is asked before I choose a filter that needs numbers.** Badges and filters share one question, so the same videos never cost twice.
+   - **Filters end with the page:** the next page starts without them. **Hide Shorts** and what happens to AI videos stay.
+   - **Loading more is YouTube's own:** we bring the end of its list into view, as scrolling does, and send no request of our own (#12). It goes on until 12 videos match, at most 10 pages for one click (about 2 units a page), and Stop ends it. It also stops when 12 videos only wait for a score, or have no numbers. While a filter or a sorting is on, YouTube loads nothing by itself: with few videos left it would load without end.
+   - **Outlier scores on a channel page come from the videos on that page,** by the site's own rule, for no extra units. Only while they stand in the order of their dates: under YouTube's "Popular" the usual video isn't among them. Elsewhere a missing score takes a click that names its cost (#65), 10 at a time.
+   - **Our presets, by fixed rules:** Outliers 2x+; Top hits (at least the usual views, most viewed first); Evergreens (over 6 months old, 1.5x); Hidden gems (under the usual views, at least a quarter more likes per view than usual); Blowing up (30 days, 50 views per hour); Recent hits (90 days, 1.5x). Each says its rule when I point at it.
+   - **"Made with AI" works for videos I opened:** YouTube shows its label only on a video's own page. It isn't on the cards, and YouTube's API doesn't give it for other people's videos (checked on 16 opened videos, 9 of them labelled, and on about 120 search results). The extension remembers the last 2,000 labelled videos in this browser only. We never guess from titles.
+   - **Sorting and hiding are only looks:** YouTube's own parts stay where they are, and YouTube's ads are left alone.
+   - **Not built:** presets of my own, a compact view, and the bar on the history, trending and next to a video.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

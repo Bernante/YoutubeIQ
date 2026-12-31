@@ -1,7 +1,8 @@
-import type { Badge, Badges } from '../../server/extension-badges.ts';
+import type { Badge } from '../../server/extension-badges.ts';
 import { timeOf } from '../../web/src/looks.ts';
 import { badgeTone, outlierText, shortNumber, vphText } from '../../web/src/score.ts';
 import { createCards } from './cards.ts';
+import type { Known, Numbers } from './numbers.ts';
 import type { Settings } from './settings.ts';
 import { createTip, type Told } from './tip.ts';
 
@@ -9,17 +10,12 @@ import { createTip, type Told } from './tip.ts';
 const SMALL = 10_000;
 /** From this score on a video stands out. */
 const OUTLIER = 2;
-const MINUTE = 60_000, FRESH = 30 * MINUTE, RETRY = 5 * MINUTE;
-/** YouTube shows its cards in waves. Each question costs units of its own, so the waves are gathered: this long at first, then a question at most every 1.5 seconds. */
-const GATHER = 300, BETWEEN = 1_500, AT_ONCE = 50, MAX_KNOWN = 3_000;
 /** Pages with badges: home, search, subscriptions, and next to a video. */
 const PAGES = /^\/(results|watch|feed\/subscriptions(\/shorts)?)?$/;
 const SWITCHES = ['badge-vph', 'badge-outlier', 'badge-subscribers', 'badge-date'] as const;
 
 type Tone = ReturnType<typeof badgeTone> | 'plain';
 type Chip = { text: string; tone: Tone; told: Omit<Told, 'button'>; click?: (chip: HTMLElement) => void };
-/** `asked`: I clicked for this video's score. */
-type Known = { badge: Badge | null; at: number; asked?: 'done' | 'failed' | 'paused' };
 
 /* As in notice.ts: a small world of its own, dark on both of YouTube's themes. Colours: web/src/styles.css. */
 const CSS = `:host{all:initial;display:block;margin:4px 0 2px}
@@ -62,62 +58,22 @@ function chipsOf({ badge, asked }: Known & { badge: Badge }, settings: Settings,
 
 type Deps = {
   doc: Document;
-  /** Both ask our server through the background worker; `undefined`: no answer. */
-  numbers: (ids: string[]) => Promise<Badges | undefined>;
-  score: (id: string) => Promise<Badges | undefined>;
-  /** The day's units are used. */
-  onPaused: (paused: NonNullable<Badges['paused']>) => void;
+  numbers: Numbers;
   /** Turns the switch for all badges. */
   turn: (on: boolean) => Promise<void>;
 };
 
 /** The badges on YouTube's video cards. Nothing happens before `show` gives the settings. */
-export function createBadges({ doc, numbers, score, onPaused, turn }: Deps) {
-  const known = new Map<string, Known>(), waiting = new Set<string>(), busy = new Set<string>(), scoring = new Set<string>(), tip = createTip(doc);
-  let settings: Settings | null = null, cards: ReturnType<typeof createCards> | null = null, timer: ReturnType<typeof setTimeout> | undefined, askedAt = 0;
+export function createBadges({ doc, numbers, turn }: Deps) {
+  const tip = createTip(doc);
+  let settings: Settings | null = null, cards: ReturnType<typeof createCards> | null = null;
+  const forgetNumbers = numbers.onChange((id) => { if (id) cards?.renew(id); else cards?.look(); });
 
-  function keep(id: string, now: Known) {
-    known.delete(id); // the newest stand last
-    known.set(id, now);
-    if (known.size > MAX_KNOWN) known.delete(known.keys().next().value!);
-  }
-
-  function want(id: string) {
-    if (busy.has(id)) return;
-    waiting.add(id);
-    timer ??= setTimeout(() => {
-      timer = undefined;
-      askedAt = Date.now();
-      const ids = [...waiting];
-      waiting.clear();
-      for (let i = 0; i < ids.length; i += AT_ONCE) void fetchThese(ids.slice(i, i + AT_ONCE));
-    }, Math.max(GATHER, askedAt + BETWEEN - Date.now()));
-  }
-
-  async function fetchThese(ids: string[]) {
-    for (const id of ids) busy.add(id);
-    const answer = await numbers(ids).catch(() => undefined), found = new Map(answer?.videos.map((v) => [v.id, v])), at = Date.now();
-    for (const id of ids) {
-      busy.delete(id);
-      const before = known.get(id);
-      // Without an answer for it, what we knew stays.
-      keep(id, { badge: found.get(id) ?? (answer && !answer.paused ? null : before?.badge ?? null), at, asked: before?.asked === 'done' ? 'done' : undefined });
-    }
-    if (answer?.paused) onPaused(answer.paused);
-    cards?.look();
-  }
-
-  async function askScore(id: string, chip: HTMLElement) {
-    if (scoring.has(id)) return; // the same video can stand on two cards
-    scoring.add(id);
+  function askScore(id: string, chip: HTMLElement) {
+    if (numbers.isScoring(id)) return;
     chip.setAttribute('aria-disabled', 'true');
     chip.textContent = 'Working…';
-    const answer = await score(id).catch(() => undefined), badge = answer?.videos[0], before = known.get(id);
-    scoring.delete(id);
-    if (answer?.paused) onPaused(answer.paused);
-    if (badge) keep(id, { badge, at: Date.now(), asked: badge.outlier !== 'ask' ? 'done' : answer.paused ? 'paused' : 'failed' });
-    else if (before) keep(id, { ...before, asked: 'failed' });
-    cards?.renew(id);
+    void numbers.score(id);
   }
 
   async function hide(at: HTMLElement) {
@@ -127,10 +83,9 @@ export function createBadges({ doc, numbers, score, onPaused, turn }: Deps) {
   }
 
   function make(id: string): Element | null {
-    const now = known.get(id);
-    if (!now || Date.now() - now.at > (now.badge ? FRESH : RETRY)) want(id);
+    const now = numbers.of(id);
     if (!now?.badge || !settings) return null;
-    const chips = chipsOf(now as Known & { badge: Badge }, settings, (chip) => void askScore(id, chip));
+    const chips = chipsOf(now as Known & { badge: Badge }, settings, (chip) => askScore(id, chip));
     if (!chips.length) return null;
     const host = doc.createElement('youtubeiq-badges'), style = doc.createElement('style'), row = doc.createElement('div');
     style.textContent = CSS;
@@ -152,9 +107,7 @@ export function createBadges({ doc, numbers, score, onPaused, turn }: Deps) {
 
   /** Takes the badges away, and the questions that wait. */
   function forget() {
-    clearTimeout(timer);
-    timer = undefined;
-    waiting.clear();
+    numbers.drop();
     cards?.stop();
     cards = null;
   }
@@ -172,6 +125,7 @@ export function createBadges({ doc, numbers, score, onPaused, turn }: Deps) {
       else cards = createCards(doc, { on: () => PAGES.test(doc.location.pathname), make, gone: tip.check });
     },
     stop() {
+      forgetNumbers();
       forget();
       settings = null;
       tip.hide();

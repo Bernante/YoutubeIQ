@@ -1,0 +1,448 @@
+<!doctype html>
+<html>
+<body>
+<ytd-app>
+<yt-guide-manager id="guide-service" class="style-scope ytd-app"></yt-guide-manager>
+<yt-mdx-manager class="style-scope ytd-app"></yt-mdx-manager>
+<yt-playlist-manager class="style-scope ytd-app"></yt-playlist-manager>
+<div id="content" class="style-scope ytd-app">
+<div id="frosted-glass" class="none style-scope ytd-app style-scope ytd-app"></div>
+<div id="masthead-container" class="style-scope ytd-app">
+<ytd-masthead id="masthead" class="">
+<iron-media-query class="style-scope ytd-masthead"></iron-media-query>
+<div id="ticker" class="style-scope ytd-masthead"></div>
+<div id="interstitial" class="style-scope ytd-masthead"></div>
+<div id="background" class="style-scope ytd-masthead"></div>
+<div id="container" class="style-scope ytd-masthead">
+<div id="start" class="style-scope ytd-masthead">
+<yt-icon-button id="back-button" class="style-scope ytd-masthead">
+<button id="button" class="style-scope yt-icon-button">
+<yt-icon class="style-scope ytd-masthead"></yt-icon></button>
+<yt-interaction id="interaction" class="circular style-scope yt-icon-button">
+<div class="stroke style-scope yt-interaction"></div>
+<div class="fill style-scope yt-interaction"></div></yt-interaction></yt-icon-button>
+<tp-yt-paper-tooltip id="back-button-tooltip" class="style-scope ytd-masthead"></tp-yt-paper-tooltip>
+<yt-icon-button id="guide-button" class="style-scope ytd-masthead">
+<button id="button" class="style-scope yt-icon-button">
+<yt-icon id="guide-icon" class="style-scope ytd-masthead">
+<span class="yt-icon-shape style-scope yt-icon"></span></yt-icon></button>
+<yt-interaction id="interaction" class="circular style-scope yt-icon-button">
+<div class="stroke style-scope yt-interaction"></div>
+<div class="fill style-scope yt-interaction"></div></yt-interaction></yt-icon-button>
+<ytd-topbar-logo-renderer id="logo" class="style-scope ytd-masthead">
+<a id="logo" class="yt-simple-endpoint style-scope ytd-topbar-logo-renderer">
+<div class="style-scope ytd-topbar-logo-renderer" hidden>
+<ytd-logo class="style-scope ytd-topbar-logo-renderer">
+<yt-icon id="logo-icon" class="style-scope ytd-logo">
+<span class="yt-icon-shape style-scope yt-icon"></span></yt-icon></ytd-logo></div>
+<ytd-yoodle-renderer class="style-scope ytd-topbar-logo-renderer">
+<picture class="style-scope ytd-yoodle-renderer">
+<img class="style-scope ytd-yoodle-renderer"></picture>
+<ytd-logo class="style-scope ytd-yoodle-renderer" hidden>
+<yt-icon id="logo-icon" class="style-scope ytd-logo">
+<span class="yt-icon-shape style-scope yt-icon"></span></yt-icon></ytd-logo>
+<ytd-lottie-player class="lottie-player style-scope ytd-yoodle-renderer"></ytd-lottie-player></ytd-yoodle-renderer></a>
+<span id="country-code" class="style-scope ytd-topbar-logo-renderer" hidden></span></ytd-topbar-logo-renderer>
+<div id="skip-navigation" class="style-scope ytd-masthead"></div></div>
+<div id="center" class="style-scope ytd-masthead">
+<yt-searchbox class="ytSearchboxComponentHost ytSearchboxComponentDesktop ytd-masthead ytSearchboxComponentHostNoSuggestions">
+<input class="ytSearchboxComponentHiddenFileInput">
+<div class="ytSearchboxComponentInputWrapper">
+<div class="ytSearchboxComponentInputContainer">
+<div class="ytSearchboxComponentInputBox">
+<form class="ytSearchboxComponentSearchForm">
+<input class="ytSearchboxComponentInput yt-searchbox-input title"></form></div>
+<button class="ytSearchboxComponentSearchButton">
+<span class="ytIconWrapperHost">
+<span class="yt-icon-shape"></span></span></button></div></div>
+<div id="i0" class="ytSearchboxComponentSuggestionsContainer ytSearchboxComponentSuggestionsContainerScrollable" hidden></div></yt-searchbox>
+<yt-icon-button id="search-button-narrow" class="style-scope ytd-masthead">
+<button id="button" class="style-scope yt-icon-button">
+<yt-icon class="topbar-icons style-scope ytd-masthead"></yt-icon>
+<tp-yt-paper-tooltip class="style-scope ytd-masthead" hidden></tp-yt-paper-tooltip></button>
+<yt-interaction id="interaction" class="circular style-scope yt-icon-button">
+<div class="stroke style-scope yt-interaction"></div>
+<div class="fill style-scope yt-interaction"></div></yt-interaction></yt-icon-button>
+<div id="voice-search-button" class="style-scope ytd-masthead" hidden></div></div>
+<div id="end" class="style-scope ytd-masthead">
+<div id="masthead-skeleton-icons">
+<div class="masthead-skeleton-icon"></div>
+<div class="masthead-skeleton-icon"></div>
+<div class="masthead-skeleton-icon"></div></div>
+<div id="buttons" class="style-scope ytd-masthead"></div></div></div></ytd-masthead></div>
+<ytd-page-manager id="page-manager" class="style-scope ytd-app">
+<ytd-browse class="style-scope ytd-page-manager">
+<yt-page-header-portal id="page-header-portal-channels" class="page-header-portal style-scope ytd-browse">
+<div>
+<div class="ytPageHeaderViewModelBackground">
+<cinematic-container-view-model class="ytCinematicContainerViewModelHost">
+<yt-light-container-shape class="ytLightContainerShapeHost">
+<div class="ytLightContainerShapeMarginContainer">
+<div class="ytLightContainerShapeAssetContainer">
+<div class="ytCinematicContainerViewModelSeamlessVideoBanner">
+<yt-video-banner-view-model class="ytVideoBannerViewModelHost">
+<ytd-video-banner-player class="ytdVideoBannerPlayerHost">
+<ytd-player>
+<div id="container" class="style-scope ytd-player"></div></ytd-player></ytd-video-banner-player></yt-video-banner-view-model>
+<div class="ytCinematicContainerViewModelSeamlessVideoBannerOverlay"></div></div>
+<div class="ytLightContainerShapeBottomGradient"></div></div>
+<div class="ytLightContainerShapeRelativeContainer">
+<div class="ytLightContainerShapePositioningContainer">
+<div class="ytLightContainerShapeCone"></div></div></div></div></yt-light-container-shape></cinematic-container-view-model></div></div></yt-page-header-portal>
+<div id="alert-banner" class="style-scope ytd-browse"></div>
+<div id="personal-greeting" class="style-scope ytd-browse"></div>
+<div id="masthead-ad" class="style-scope ytd-browse"></div>
+<div id="header" class="style-scope ytd-browse">
+<ytd-tabbed-page-header class="style-scope ytd-browse grid grid-5-columns">
+<tp-yt-app-header-layout class="style-scope ytd-tabbed-page-header">
+<div id="wrapper" class="initializing style-scope tp-yt-app-header-layout">
+<tp-yt-app-header id="header" class="style-scope ytd-tabbed-page-header">
+<div id="background" class="style-scope tp-yt-app-header">
+<div id="backgroundRearLayer" class="style-scope tp-yt-app-header"></div>
+<div id="backgroundFrontLayer" class="style-scope tp-yt-app-header"></div></div>
+<div id="contentContainer" class="style-scope tp-yt-app-header">
+<div id="page-header-container" class="style-scope ytd-tabbed-page-header">
+<ps-dom-if class="style-scope ytd-tabbed-page-header"></ps-dom-if>
+<div id="page-header" class="style-scope ytd-tabbed-page-header">
+<yt-page-header-renderer class="pageHeaderRendererHost style-scope ytd-tabbed-page-header">
+<yt-page-header-view-model class="ytPageHeaderViewModelHost ytPageHeaderViewModelNoPadding ytPageHeaderViewModelLayoutPresetCompact">
+<div class="ytPageHeaderViewModelContent">
+<div class="ytPageHeaderViewModelVideoBannerSpacer"></div>
+<div>
+<div class="ytPageHeaderViewModelHeadline">
+<yt-decorated-avatar-view-model class="ytDecoratedAvatarViewModelHost ytPageHeaderViewModelHeadlineImage">
+<yt-avatar-shape>
+<div class="ytSpecAvatarShapeHost ytSpecAvatarShapeButton ytSpecAvatarShapeButtonExtraLarge">
+<div class="">
+<div class="ytSpecAvatarShapeAvatarSizeExtraLarge">
+<img class="ytCoreImageHost ytSpecAvatarShapeImage ytCoreImageFillParentHeight ytCoreImageFillParentWidth ytCoreImageContentModeScaleToFill">
+<div class="ytSpecAvatarShapeImageOverlays ytSpecAvatarShapeImage"></div></div></div></div></yt-avatar-shape></yt-decorated-avatar-view-model>
+<div class="ytPageHeaderViewModelHeadlineInfo ytPageHeaderViewModelLayoutPresetCompact">
+<yt-dynamic-text-view-model class="ytPageHeaderViewModelTitle ytPageHeaderViewModelTitleLarge ytPageHeaderViewModelLayoutPresetCompact dynamicTextViewModelHost">
+<h1 class="dynamicTextViewModelH1">
+<span class="ytAttributedStringHost ytAttributedStringWhiteSpacePreWrap">
+<span class="ytAttributedStringLinkInheritColor">
+<span class="ytAttributedStringInlineBlockMod">
+<span class="ytIconWrapperHost ytAttributedStringImageElement ytAttributedStringImageAlignmentVerticalCenter">
+<span class="yt-icon-shape"></span></span></span></span></span></h1></yt-dynamic-text-view-model>
+<yt-content-metadata-view-model class="ytPageHeaderViewModelContentMetadata ytPageHeaderViewModelLayoutPresetCompact ytContentMetadataViewModelHost ytContentMetadataViewModelInline ytContentMetadataViewModelMediumText">
+<div class="ytContentMetadataViewModelMetadataRow ytContentMetadataViewModelMetadataRowInline ytContentMetadataViewModelMetadataRowWrap">
+<span class="ytAttributedStringHost ytContentMetadataViewModelMetadataText ytAttributedStringWhiteSpacePreWrap ytAttributedStringLinkInheritColor"></span>
+<span class="ytContentMetadataViewModelDelimiter"></span>
+<span class="ytIconWrapperHost ytContentMetadataViewModelLeadingIcon">
+<span class="yt-icon-shape"></span></span>
+<span class="ytAttributedStringHost ytContentMetadataViewModelMetadataText ytContentMetadataViewModelMetadataTextLastPart ytAttributedStringWhiteSpacePreWrap ytAttributedStringLinkInheritColor">
+<span class="ytAttributedStringInlineBlockMod">
+<span class="ytIconWrapperHost ytAttributedStringImageElement ytAttributedStringImageAlignmentVerticalCenter">
+<span class="yt-icon-shape"></span></span></span></span></div></yt-content-metadata-view-model></div></div>
+<div class="ytPageHeaderViewModelHeadlineInfo ytPageHeaderViewModelLayoutPresetCompact">
+<yt-description-preview-view-model class="ytDescriptionPreviewViewModelHost ytPageHeaderViewModelDescription ytDescriptionPreviewViewModelClickable">
+<truncated-text class="ytTruncatedTextHost ytTruncatedTextMediumText">
+<truncated-text-content class="ytTruncatedTextTruncatedTextContent">
+<span class="ytAttributedStringHost ytAttributedStringWhiteSpacePreWrap"></span>
+<button class="ytTruncatedTextInlineButton">
+<span class="ytAttributedStringHost ytAttributedStringWhiteSpacePreWrap">
+<span class=""></span></span></button></truncated-text-content>
+<truncated-text-content class="ytTruncatedTextTruncatedTextContent ytTruncatedTextHiddenTextContent">
+<span class="ytAttributedStringHost ytAttributedStringWhiteSpacePreWrap"></span>
+<button class="ytTruncatedTextInlineButton">
+<span class="ytAttributedStringHost ytAttributedStringWhiteSpacePreWrap">
+<span class=""></span></span></button></truncated-text-content>
+<button class="ytTruncatedTextAbsoluteButton">
+<span class="ytAttributedStringHost ytAttributedStringWhiteSpacePreWrap">
+<span class=""></span></span></button></truncated-text></yt-description-preview-view-model>
+<yt-attribution-view-model class="ytPageHeaderViewModelAttribution ytPageHeaderViewModelLayoutPresetCompact ytAttributionViewModelHost ytAttributionViewModelMediumText">
+<span class="ytAttributionViewModelAttributionText">
+<span>
+<span class="ytAttributedStringHost ytAttributedStringWhiteSpaceNoWrap ytAttributedStringLinkInheritColor">
+<span class="ytAttributedStringLinkInheritColor">
+<a class="ytAttributedStringLink ytAttributedStringLinkCallToActionColor ytAttributedStringLinkInheritColor">
+<span class="ytAttributedStringInlineBlockMod">
+<span class="ytIconWrapperHost ytAttributedStringImageElement ytAttributedStringImageAlignmentVerticalCenter">
+<span class="yt-icon-shape"></span></span></span></a></span></span></span></span>
+<span class="ytAttributedStringHost ytAttributionViewModelSuffix ytAttributedStringWhiteSpacePreWrap ytAttributedStringLinkInheritColor">
+<span class="">
+<a class="ytAttributedStringLink ytAttributedStringLinkCallToActionColor ytAttributedStringLinkInheritColor"></a></span></span></yt-attribution-view-model>
+<yt-flexible-actions-view-model class="ytFlexibleActionsViewModelHost ytPageHeaderViewModelFlexibleActions ytPageHeaderViewModelFlexibleActionsMarginTop ytPageHeaderViewModelFlexibleActionsMarginBottom ytPageHeaderViewModelLayoutPresetCompact ytFlexibleActionsViewModelInline ytFlexibleActionsViewModelFlexWrap ytFlexibleActionsViewModelJustifyContentStart">
+<div class="ytFlexibleActionsViewModelAction">
+<button-view-model class="ytSpecButtonViewModelHost">
+<button class="ytSpecButtonShapeNextHost ytSpecButtonShapeNextFilled ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM ytSpecButtonShapeNextEnableBackdropFilterExperiment ytSpecButtonShapeNextMainstageIconSize ytSpecButtonShapeNextMainstagePadding">
+<div class="ytSpecButtonShapeNextButtonTextContent ytSpecButtonShapeNextElevatedContent"></div>
+<yt-touch-feedback-shape class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponseInverse">
+<div class="ytSpecTouchFeedbackShapeStroke"></div>
+<div class="ytSpecTouchFeedbackShapeFill"></div></yt-touch-feedback-shape>
+<yt-light-shape class="contribYtLightShapeHost contribYtLightShapeStaticRimLightSolid contribYtLightShapeStaticRimLight">
+<div class="contribYtLightShapeStaticWashLight contribYtLightShapeStaticWashLightSolid"></div></yt-light-shape></button></button-view-model></div>
+<div class="ytFlexibleActionsViewModelAction">
+<button-view-model class="ytSpecButtonViewModelHost">
+<button class="ytSpecButtonShapeNextHost ytSpecButtonShapeNextTonal ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM ytSpecButtonShapeNextIconLeading ytSpecButtonShapeNextEnableBackdropFilterExperiment ytSpecButtonShapeNextMainstageIconSize ytSpecButtonShapeNextMainstagePadding">
+<div class="ytSpecButtonShapeNextIcon ytSpecButtonShapeNextElevatedContent">
+<span class="ytIconWrapperHost">
+<span class="yt-icon-shape"></span></span></div>
+<div class="ytSpecButtonShapeNextButtonTextContent ytSpecButtonShapeNextElevatedContent"></div>
+<yt-touch-feedback-shape class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponse">
+<div class="ytSpecTouchFeedbackShapeStroke"></div>
+<div class="ytSpecTouchFeedbackShapeFill"></div></yt-touch-feedback-shape>
+<yt-light-shape class="contribYtLightShapeHost contribYtLightShapeStaticRimLightTonal contribYtLightShapeStaticRimLight">
+<div class="contribYtLightShapeStaticWashLight contribYtLightShapeStaticWashLightTonal"></div></yt-light-shape></button></button-view-model></div></yt-flexible-actions-view-model></div>
+<div class="ytPageHeaderViewModelHeadlineInfo"></div></div></div></yt-page-header-view-model></yt-page-header-renderer></div></div>
+<tp-yt-app-toolbar class="style-scope ytd-tabbed-page-header">
+<div id="tabs-container" class="style-scope ytd-tabbed-page-header">
+<div id="tabs-inner-container" class="style-scope ytd-tabbed-page-header">
+<div id="tabs-divider" class="style-scope ytd-tabbed-page-header"></div>
+<tp-yt-paper-tabs id="tabs" class="style-scope ytd-tabbed-page-header">
+<tp-yt-paper-icon-button id="left" class="hidden style-scope tp-yt-paper-tabs style-scope tp-yt-paper-tabs">
+<tp-yt-iron-icon id="icon" class="style-scope tp-yt-paper-icon-button"></tp-yt-iron-icon></tp-yt-paper-icon-button>
+<div id="tabsContainer" class="style-scope tp-yt-paper-tabs">
+<div id="tabsContent" class="tabs-content scrollable style-scope tp-yt-paper-tabs style-scope tp-yt-paper-tabs">
+<div id="selectionBar" class="selection-bar style-scope tp-yt-paper-tabs"></div>
+<yt-tab-group-shape class="tabGroupShapeHost tabGroupShapeOverflowHidden">
+<div class="tabGroupShapeTabs">
+<yt-tab-shape class="ytTabShapeHost ytTabShapeHostClickable">
+<div class="ytTabShapeTab"></div>
+<div class="ytTabShapeTabBar"></div></yt-tab-shape>
+<yt-tab-shape class="ytTabShapeHost ytTabShapeHostClickable">
+<div class="ytTabShapeTab ytTabShapeTabSelected"></div>
+<div class="ytTabShapeTabBar ytTabShapeTabBarSelected"></div></yt-tab-shape>
+<yt-tab-shape class="ytTabShapeHost ytTabShapeHostClickable">
+<div class="ytTabShapeTab"></div>
+<div class="ytTabShapeTabBar"></div></yt-tab-shape>
+<yt-tab-shape class="ytTabShapeHost ytTabShapeHostClickable">
+<div class="ytTabShapeTab"></div>
+<div class="ytTabShapeTabBar"></div></yt-tab-shape>
+<yt-tab-shape class="ytTabShapeHost ytTabShapeHostClickable">
+<div class="ytTabShapeTab"></div>
+<div class="ytTabShapeTabBar"></div></yt-tab-shape>
+<yt-tab-shape class="ytTabShapeHost ytTabShapeLastTab">
+<ytd-expandable-tab-renderer>
+<yt-icon-button id="icon-button" class="style-scope ytd-expandable-tab-renderer">
+<button id="button" class="style-scope yt-icon-button">
+<yt-icon class="style-scope ytd-expandable-tab-renderer">
+<span class="yt-icon-shape style-scope yt-icon"></span></yt-icon></button>
+<yt-interaction id="interaction" class="circular style-scope yt-icon-button">
+<div class="stroke style-scope yt-interaction"></div>
+<div class="fill style-scope yt-interaction"></div></yt-interaction></yt-icon-button>
+<form id="form" class="style-scope ytd-expandable-tab-renderer">
+<tp-yt-paper-input id="input" class="style-scope ytd-expandable-tab-renderer">
+<tp-yt-paper-input-container id="container" class="style-scope tp-yt-paper-input">
+<div class="floated-label-placeholder style-scope tp-yt-paper-input-container" hidden></div>
+<div class="input-wrapper style-scope tp-yt-paper-input-container">
+<span class="prefix style-scope tp-yt-paper-input-container"></span>
+<div id="labelAndInputContainer" class="input-content style-scope tp-yt-paper-input-container style-scope tp-yt-paper-input-container">
+<label id="paper-input-label-1" class="style-scope tp-yt-paper-input"></label>
+<tp-yt-iron-input id="input-1" class="input-element style-scope tp-yt-paper-input">
+<input class="style-scope tp-yt-paper-input"></tp-yt-iron-input></div>
+<span class="suffix style-scope tp-yt-paper-input-container"></span></div>
+<div class="underline style-scope tp-yt-paper-input-container style-scope tp-yt-paper-input-container">
+<div class="unfocused-line style-scope tp-yt-paper-input-container"></div>
+<div class="focused-line style-scope tp-yt-paper-input-container"></div></div>
+<div class="add-on-content style-scope tp-yt-paper-input-container style-scope tp-yt-paper-input-container"></div></tp-yt-paper-input-container></tp-yt-paper-input></form></ytd-expandable-tab-renderer></yt-tab-shape></div>
+<div class="tabGroupShapeSlider"></div></yt-tab-group-shape></div></div>
+<tp-yt-paper-icon-button id="right" class="hidden style-scope tp-yt-paper-tabs style-scope tp-yt-paper-tabs">
+<tp-yt-iron-icon id="icon" class="style-scope tp-yt-paper-icon-button"></tp-yt-iron-icon></tp-yt-paper-icon-button></tp-yt-paper-tabs></div></div></tp-yt-app-toolbar></div></tp-yt-app-header>
+<div id="contentContainer" class="style-scope tp-yt-app-header-layout"></div></div></tp-yt-app-header-layout>
+<ps-dom-if class="style-scope ytd-tabbed-page-header"></ps-dom-if>
+<ps-dom-if class="style-scope ytd-tabbed-page-header"></ps-dom-if></ytd-tabbed-page-header></div>
+<div id="alerts" class="style-scope ytd-browse"></div>
+<ytd-channel-legal-info-renderer class="style-scope ytd-browse" hidden>
+<yt-formatted-string id="text" class="style-scope ytd-channel-legal-info-renderer">
+<yt-attributed-string class="style-scope yt-formatted-string"></yt-attributed-string></yt-formatted-string>
+<tp-yt-paper-material id="expand-button" class="style-scope ytd-channel-legal-info-renderer">
+<yt-icon-button class="style-scope ytd-channel-legal-info-renderer">
+<button id="button" class="style-scope yt-icon-button">
+<yt-icon id="expander-icon" class="style-scope ytd-channel-legal-info-renderer">
+<span class="yt-icon-shape style-scope yt-icon"></span></yt-icon></button>
+<yt-interaction id="interaction" class="circular style-scope yt-icon-button">
+<div class="stroke style-scope yt-interaction"></div>
+<div class="fill style-scope yt-interaction"></div></yt-interaction></yt-icon-button></tp-yt-paper-material></ytd-channel-legal-info-renderer>
+<ytd-playlist-sidebar-renderer class="style-scope ytd-browse" hidden>
+<div id="items" class="style-scope ytd-playlist-sidebar-renderer"></div></ytd-playlist-sidebar-renderer>
+<ytd-playlist-header-renderer class="style-scope ytd-browse" hidden></ytd-playlist-header-renderer>
+<ytd-settings-sidebar-renderer class="style-scope ytd-browse" hidden>
+<div id="title" class="style-scope ytd-settings-sidebar-renderer"></div>
+<div id="items" class="style-scope ytd-settings-sidebar-renderer"></div></ytd-settings-sidebar-renderer>
+<ytd-two-column-browse-results-renderer class="style-scope ytd-browse grid grid-5-columns">
+<div id="primary" class="style-scope ytd-two-column-browse-results-renderer">
+<ytd-rich-grid-renderer class="style-scope ytd-two-column-browse-results-renderer">
+<div id="header" class="style-scope ytd-rich-grid-renderer">
+<chip-bar-view-model class="ytChipBarViewModelHost ytd-rich-grid-renderer chip-bar">
+<div class="ytChipBarViewModelChipBarScrollContainer">
+<div class="ytChipBarViewModelChipWrapper">
+<chip-view-model class="ytChipViewModelHost">
+<chip-shape class="ytChipShapeHost">
+<button class="ytChipShapeButtonReset">
+<div class="ytChipShapeChip ytChipShapeActive ytChipShapeOnlyTextPadding">
+<div class="ytChipShapeText"></div>
+<yt-touch-feedback-shape class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponse ytSpecTouchFeedbackShapeTriggerEvents">
+<div class="ytSpecTouchFeedbackShapeStroke"></div>
+<div class="ytSpecTouchFeedbackShapeFill"></div></yt-touch-feedback-shape></div></button></chip-shape></chip-view-model></div>
+<div class="ytChipBarViewModelChipWrapper">
+<chip-view-model class="ytChipViewModelHost">
+<chip-shape class="ytChipShapeHost">
+<button class="ytChipShapeButtonReset">
+<div class="ytChipShapeChip ytChipShapeInactive ytChipShapeOnlyTextPadding">
+<div class="ytChipShapeText"></div>
+<yt-touch-feedback-shape class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponse ytSpecTouchFeedbackShapeTriggerEvents">
+<div class="ytSpecTouchFeedbackShapeStroke"></div>
+<div class="ytSpecTouchFeedbackShapeFill"></div></yt-touch-feedback-shape></div></button></chip-shape></chip-view-model></div>
+<div class="ytChipBarViewModelChipWrapper">
+<chip-view-model class="ytChipViewModelHost">
+<chip-shape class="ytChipShapeHost">
+<button class="ytChipShapeButtonReset">
+<div class="ytChipShapeChip ytChipShapeInactive ytChipShapeOnlyTextPadding">
+<div class="ytChipShapeText"></div>
+<yt-touch-feedback-shape class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponse ytSpecTouchFeedbackShapeTriggerEvents">
+<div class="ytSpecTouchFeedbackShapeStroke"></div>
+<div class="ytSpecTouchFeedbackShapeFill"></div></yt-touch-feedback-shape></div></button></chip-shape></chip-view-model></div></div></chip-bar-view-model></div>
+<div id="big-yoodle" class="style-scope ytd-rich-grid-renderer"></div>
+<div id="masthead-ad" class="style-scope ytd-rich-grid-renderer"></div>
+<div id="title-container" class="style-scope ytd-rich-grid-renderer" hidden>
+<div id="title" class="style-scope ytd-rich-grid-renderer"></div></div>
+<div id="footer" class="style-scope ytd-rich-grid-renderer"></div>
+<div id="contents" class="style-scope ytd-rich-grid-renderer">
+<ytd-rich-item-renderer class="ytdRichItemRendererHost ytdRichItemRendererNoFirstColumnMargin ytdRichItemRendererNoGutterMargins">
+<yt-lockup-view-model class="ytdRichItemRendererLockup ytLockupViewModelWrapper">
+<div class="ytLockupViewModelHost ytLockupViewModelVertical content-id ytLockupViewModelRichGridLegacyMargin ytLockupViewModelFlexNone">
+<yt-touch-feedback-shape class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponse ytSpecTouchFeedbackShapeThumbnailSizeLarge ytSpecTouchFeedbackShapeTriggerEvents">
+<div class="ytSpecTouchFeedbackShapeHoverEffect"></div>
+<div class="ytSpecTouchFeedbackShapeStroke"></div>
+<div class="ytSpecTouchFeedbackShapeFill"></div></yt-touch-feedback-shape>
+<a class="ytLockupViewModelContentImage">
+<yt-thumbnail-view-model class="ytThumbnailViewModelHost ytThumbnailViewModelAspectRatio16By9 ytThumbnailViewModelLarge">
+<div class="ytThumbnailViewModelImage">
+<img class="ytCoreImageHost ytCoreImageFillParentHeight ytCoreImageFillParentWidth ytCoreImageContentModeScaleAspectFill"></div>
+<yt-thumbnail-bottom-overlay-view-model class="ytThumbnailBottomOverlayViewModelHost">
+<div class="ytThumbnailBottomOverlayViewModelBadgeContainer ytThumbnailBottomOverlayViewModelBadgeContainerLarge">
+<yt-thumbnail-badge-view-model class="ytThumbnailBadgeViewModelHost ytThumbnailBottomOverlayViewModelBadge">
+<badge-shape class="ytBadgeShapeHost ytBadgeShapeThumbnailDefault ytBadgeShapeThumbnailBadge ytBadgeShapeModern ytBadgeShapeTypography">
+<div class="ytBadgeShapeText"></div></badge-shape></yt-thumbnail-badge-view-model></div></yt-thumbnail-bottom-overlay-view-model></yt-thumbnail-view-model></a>
+<div class="ytLockupViewModelMetadata">
+<yt-lockup-metadata-view-model class="ytLockupMetadataViewModelHost ytLockupMetadataViewModelVertical ytLockupMetadataViewModelStandard ytLockupMetadataViewModelRichGridLegacyTypography ytLockupMetadataViewModelHasMenuButton">
+<div class="ytLockupMetadataViewModelTextContainer">
+<h3 class="ytLockupMetadataViewModelHeadingReset">
+<a class="ytLockupMetadataViewModelTitle">
+<span class="ytAttributedStringHost ytAttributedStringWhiteSpacePreWrap"></span></a></h3>
+<div class="ytLockupMetadataViewModelMetadata">
+<yt-content-metadata-view-model class="ytContentMetadataViewModelHost ytContentMetadataViewModelMediumText">
+<div class="ytContentMetadataViewModelMetadataRow ytContentMetadataViewModelMetadataRowWrap">
+<span class="ytIconWrapperHost ytContentMetadataViewModelLeadingIcon">
+<span class="yt-icon-shape"></span></span>
+<span class="ytAttributedStringHost ytContentMetadataViewModelMetadataText ytAttributedStringWhiteSpacePreWrap ytAttributedStringLinkInheritColor"></span>
+<span class="ytContentMetadataViewModelDelimiter"></span>
+<span class="ytAttributedStringHost ytContentMetadataViewModelMetadataText ytContentMetadataViewModelMetadataTextLastPart ytAttributedStringWhiteSpacePreWrap ytAttributedStringLinkInheritColor"></span></div></yt-content-metadata-view-model></div></div>
+<div class="ytLockupMetadataViewModelMenuButton">
+<button-view-model class="ytSpecButtonViewModelHost">
+<button class="ytSpecButtonShapeNextHost ytSpecButtonShapeNextText ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM ytSpecButtonShapeNextIconButton ytSpecButtonShapeNextEnableBackdropFilterExperiment ytSpecButtonShapeNextMainstageIconSize ytSpecButtonShapeNextMainstagePadding">
+<div class="ytSpecButtonShapeNextIcon ytSpecButtonShapeNextElevatedContent">
+<span class="ytIconWrapperHost">
+<span class="yt-icon-shape"></span></span></div>
+<yt-touch-feedback-shape class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponse">
+<div class="ytSpecTouchFeedbackShapeStroke"></div>
+<div class="ytSpecTouchFeedbackShapeFill"></div></yt-touch-feedback-shape></button></button-view-model></div></yt-lockup-metadata-view-model></div></div></yt-lockup-view-model></ytd-rich-item-renderer>
+<ytd-rich-item-renderer class="ytdRichItemRendererHost ytdRichItemRendererNoGutterMargins">
+<yt-lockup-view-model class="ytdRichItemRendererLockup ytLockupViewModelWrapper">
+<div class="ytLockupViewModelHost ytLockupViewModelVertical content-id ytLockupViewModelRichGridLegacyMargin ytLockupViewModelFlexNone">
+<yt-touch-feedback-shape class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponse ytSpecTouchFeedbackShapeThumbnailSizeLarge ytSpecTouchFeedbackShapeTriggerEvents">
+<div class="ytSpecTouchFeedbackShapeHoverEffect"></div>
+<div class="ytSpecTouchFeedbackShapeStroke"></div>
+<div class="ytSpecTouchFeedbackShapeFill"></div></yt-touch-feedback-shape>
+<a class="ytLockupViewModelContentImage">
+<yt-thumbnail-view-model class="ytThumbnailViewModelHost ytThumbnailViewModelAspectRatio16By9 ytThumbnailViewModelLarge">
+<div class="ytThumbnailViewModelImage">
+<img class="ytCoreImageHost ytCoreImageFillParentHeight ytCoreImageFillParentWidth ytCoreImageContentModeScaleAspectFill"></div>
+<yt-thumbnail-bottom-overlay-view-model class="ytThumbnailBottomOverlayViewModelHost">
+<div class="ytThumbnailBottomOverlayViewModelBadgeContainer ytThumbnailBottomOverlayViewModelBadgeContainerLarge">
+<yt-thumbnail-badge-view-model class="ytThumbnailBadgeViewModelHost ytThumbnailBottomOverlayViewModelBadge">
+<badge-shape class="ytBadgeShapeHost ytBadgeShapeThumbnailDefault ytBadgeShapeThumbnailBadge ytBadgeShapeModern ytBadgeShapeTypography">
+<div class="ytBadgeShapeText"></div></badge-shape></yt-thumbnail-badge-view-model></div></yt-thumbnail-bottom-overlay-view-model></yt-thumbnail-view-model></a>
+<div class="ytLockupViewModelMetadata">
+<yt-lockup-metadata-view-model class="ytLockupMetadataViewModelHost ytLockupMetadataViewModelVertical ytLockupMetadataViewModelStandard ytLockupMetadataViewModelRichGridLegacyTypography ytLockupMetadataViewModelHasMenuButton">
+<div class="ytLockupMetadataViewModelTextContainer">
+<h3 class="ytLockupMetadataViewModelHeadingReset">
+<a class="ytLockupMetadataViewModelTitle">
+<span class="ytAttributedStringHost ytAttributedStringWhiteSpacePreWrap"></span></a></h3>
+<div class="ytLockupMetadataViewModelMetadata">
+<yt-content-metadata-view-model class="ytContentMetadataViewModelHost ytContentMetadataViewModelMediumText">
+<div class="ytContentMetadataViewModelMetadataRow ytContentMetadataViewModelMetadataRowWrap">
+<span class="ytIconWrapperHost ytContentMetadataViewModelLeadingIcon">
+<span class="yt-icon-shape"></span></span>
+<span class="ytAttributedStringHost ytContentMetadataViewModelMetadataText ytAttributedStringWhiteSpacePreWrap ytAttributedStringLinkInheritColor"></span>
+<span class="ytContentMetadataViewModelDelimiter"></span>
+<span class="ytAttributedStringHost ytContentMetadataViewModelMetadataText ytContentMetadataViewModelMetadataTextLastPart ytAttributedStringWhiteSpacePreWrap ytAttributedStringLinkInheritColor"></span></div></yt-content-metadata-view-model></div></div>
+<div class="ytLockupMetadataViewModelMenuButton">
+<button-view-model class="ytSpecButtonViewModelHost">
+<button class="ytSpecButtonShapeNextHost ytSpecButtonShapeNextText ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM ytSpecButtonShapeNextIconButton ytSpecButtonShapeNextEnableBackdropFilterExperiment ytSpecButtonShapeNextMainstageIconSize ytSpecButtonShapeNextMainstagePadding">
+<div class="ytSpecButtonShapeNextIcon ytSpecButtonShapeNextElevatedContent">
+<span class="ytIconWrapperHost">
+<span class="yt-icon-shape"></span></span></div>
+<yt-touch-feedback-shape class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponse">
+<div class="ytSpecTouchFeedbackShapeStroke"></div>
+<div class="ytSpecTouchFeedbackShapeFill"></div></yt-touch-feedback-shape></button></button-view-model></div></yt-lockup-metadata-view-model></div></div></yt-lockup-view-model></ytd-rich-item-renderer>
+<ytd-rich-item-renderer class="ytdRichItemRendererHost ytdRichItemRendererNoGutterMargins">
+<yt-lockup-view-model class="ytdRichItemRendererLockup ytLockupViewModelWrapper">
+<div class="ytLockupViewModelHost ytLockupViewModelVertical content-id ytLockupViewModelRichGridLegacyMargin ytLockupViewModelFlexNone">
+<yt-touch-feedback-shape class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponse ytSpecTouchFeedbackShapeThumbnailSizeLarge ytSpecTouchFeedbackShapeTriggerEvents">
+<div class="ytSpecTouchFeedbackShapeHoverEffect"></div>
+<div class="ytSpecTouchFeedbackShapeStroke"></div>
+<div class="ytSpecTouchFeedbackShapeFill"></div></yt-touch-feedback-shape>
+<a class="ytLockupViewModelContentImage">
+<yt-thumbnail-view-model class="ytThumbnailViewModelHost ytThumbnailViewModelAspectRatio16By9 ytThumbnailViewModelLarge">
+<div class="ytThumbnailViewModelImage">
+<img class="ytCoreImageHost ytCoreImageFillParentHeight ytCoreImageFillParentWidth ytCoreImageContentModeScaleAspectFill"></div>
+<yt-thumbnail-bottom-overlay-view-model class="ytThumbnailBottomOverlayViewModelHost">
+<div class="ytThumbnailBottomOverlayViewModelBadgeContainer ytThumbnailBottomOverlayViewModelBadgeContainerLarge">
+<yt-thumbnail-badge-view-model class="ytThumbnailBadgeViewModelHost ytThumbnailBottomOverlayViewModelBadge">
+<badge-shape class="ytBadgeShapeHost ytBadgeShapeThumbnailDefault ytBadgeShapeThumbnailBadge ytBadgeShapeModern ytBadgeShapeTypography">
+<div class="ytBadgeShapeText"></div></badge-shape></yt-thumbnail-badge-view-model></div></yt-thumbnail-bottom-overlay-view-model></yt-thumbnail-view-model></a>
+<div class="ytLockupViewModelMetadata">
+<yt-lockup-metadata-view-model class="ytLockupMetadataViewModelHost ytLockupMetadataViewModelVertical ytLockupMetadataViewModelStandard ytLockupMetadataViewModelRichGridLegacyTypography ytLockupMetadataViewModelHasMenuButton">
+<div class="ytLockupMetadataViewModelTextContainer">
+<h3 class="ytLockupMetadataViewModelHeadingReset">
+<a class="ytLockupMetadataViewModelTitle">
+<span class="ytAttributedStringHost ytAttributedStringWhiteSpacePreWrap"></span></a></h3>
+<div class="ytLockupMetadataViewModelMetadata">
+<yt-content-metadata-view-model class="ytContentMetadataViewModelHost ytContentMetadataViewModelMediumText">
+<div class="ytContentMetadataViewModelMetadataRow ytContentMetadataViewModelMetadataRowWrap">
+<span class="ytIconWrapperHost ytContentMetadataViewModelLeadingIcon">
+<span class="yt-icon-shape"></span></span>
+<span class="ytAttributedStringHost ytContentMetadataViewModelMetadataText ytAttributedStringWhiteSpacePreWrap ytAttributedStringLinkInheritColor"></span>
+<span class="ytContentMetadataViewModelDelimiter"></span>
+<span class="ytAttributedStringHost ytContentMetadataViewModelMetadataText ytContentMetadataViewModelMetadataTextLastPart ytAttributedStringWhiteSpacePreWrap ytAttributedStringLinkInheritColor"></span></div></yt-content-metadata-view-model></div></div>
+<div class="ytLockupMetadataViewModelMenuButton">
+<button-view-model class="ytSpecButtonViewModelHost">
+<button class="ytSpecButtonShapeNextHost ytSpecButtonShapeNextText ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM ytSpecButtonShapeNextIconButton ytSpecButtonShapeNextEnableBackdropFilterExperiment ytSpecButtonShapeNextMainstageIconSize ytSpecButtonShapeNextMainstagePadding">
+<div class="ytSpecButtonShapeNextIcon ytSpecButtonShapeNextElevatedContent">
+<span class="ytIconWrapperHost">
+<span class="yt-icon-shape"></span></span></div>
+<yt-touch-feedback-shape class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponse">
+<div class="ytSpecTouchFeedbackShapeStroke"></div>
+<div class="ytSpecTouchFeedbackShapeFill"></div></yt-touch-feedback-shape></button></button-view-model></div></yt-lockup-metadata-view-model></div></div></yt-lockup-view-model></ytd-rich-item-renderer></div>
+<div id="reload-content" class="style-scope ytd-rich-grid-renderer"></div></ytd-rich-grid-renderer></div>
+<div id="secondary" class="style-scope ytd-two-column-browse-results-renderer"></div></ytd-two-column-browse-results-renderer>
+<div id="survey" class="style-scope ytd-browse"></div>
+<div id="metadata" class="style-scope ytd-browse">
+<ytd-channel-metadata-renderer class="ytdChannelMetadataRendererHost style-scope ytd-browse">
+<img></ytd-channel-metadata-renderer></div>
+<div id="footer" class="style-scope ytd-browse"></div>
+<ytd-refresh id="refresh" class="style-scope ytd-browse">
+<yt-icon id="icon" class="style-scope ytd-refresh">
+<span class="yt-icon-shape style-scope yt-icon"></span></yt-icon>
+<tp-yt-paper-spinner-lite class="style-scope ytd-refresh" hidden>
+<div id="spinnerContainer" class=" style-scope tp-yt-paper-spinner-lite">
+<div class="spinner-layer style-scope tp-yt-paper-spinner-lite">
+<div class="circle-clipper left style-scope tp-yt-paper-spinner-lite">
+<div class="circle style-scope tp-yt-paper-spinner-lite"></div></div>
+<div class="circle-clipper right style-scope tp-yt-paper-spinner-lite">
+<div class="circle style-scope tp-yt-paper-spinner-lite"></div></div></div></div></tp-yt-paper-spinner-lite></ytd-refresh></ytd-browse></ytd-page-manager></div>
+<ytd-permission-role-bottom-bar-renderer class="style-scope ytd-app">
+<div class="pom-role-text style-scope ytd-permission-role-bottom-bar-renderer" hidden>
+<yt-formatted-string class="style-scope ytd-permission-role-bottom-bar-renderer">
+<yt-attributed-string class="style-scope yt-formatted-string"></yt-attributed-string></yt-formatted-string></div></ytd-permission-role-bottom-bar-renderer>
+<ytd-popup-container class="style-scope ytd-app"></ytd-popup-container>
+<ytd-third-party-manager class="style-scope ytd-app"></ytd-third-party-manager>
+<snackbar-container class="ytSnackbarContainerHost"></snackbar-container>
+<div id="video-preview" class="style-scope ytd-app"></div>
+<yt-ephemeral-actions class="ytEphemeralActionsHost"></yt-ephemeral-actions>
+<yt-tooltip class="ytTooltipContainerHost">
+<yt-popover class="ytPopoverComponentHost ytTooltipContainerDefaultTooltipContent">
+<span hidden></span></yt-popover></yt-tooltip></ytd-app></body></html>

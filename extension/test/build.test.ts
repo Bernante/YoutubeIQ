@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
 import { tempDir } from '../../test/harness.ts';
 import { buildExtension, zip } from '../build.ts';
 import { EXTENSION_ID, PUBLIC_KEY, SITE } from '../src/about.ts';
@@ -35,6 +36,16 @@ test('the script on YouTube holds no way to our server, and nothing is loaded fr
   assert.doesNotMatch(readFileSync(join(folder, 'background.js'), 'utf8'), /youtubei\/|youtube\.com\//);
   for (const page of ['popup.html', 'settings.html']) assert.doesNotMatch(readFileSync(join(folder, page), 'utf8'), /(src|href)="(https?:)?\/\//);
   for (const file of ['background.js', 'content.js']) assert.doesNotMatch(readFileSync(join(folder, file), 'utf8'), /^\s*(import|export)\b/m, 'plain scripts');
+});
+
+test('the built script runs on a page of YouTube as Chrome runs it', async (t) => {
+  const { window } = new JSDOM(readFileSync(new URL('pages/channel-videos.html', import.meta.url), 'utf8'), { url: 'https://www.youtube.com/@somebody/videos', runScripts: 'outside-only' });
+  t.after(() => window.close());
+  const event = { addListener() {}, removeListener() {} };
+  Object.assign(window, { chrome: { runtime: { sendMessage: async ({ type }: { type: string }) => (type === 'state' ? 'ok' : undefined) }, storage: { sync: { get: async () => ({}), set: async () => {} }, onChanged: event } } });
+  window.eval(readFileSync(join(folder, 'content.js'), 'utf8'));
+  await new Promise((done) => setTimeout(done, 300));
+  assert.ok(window.document.querySelector('youtubeiq-filters'));
 });
 
 test('the zip holds every file as it is', () => {

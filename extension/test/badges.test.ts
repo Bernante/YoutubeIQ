@@ -25,7 +25,7 @@ function open(t: TestContext, name: string) {
   const go = (path: string) => { window.history.pushState(null, '', path); doc.dispatchEvent(new window.Event('yt-navigate-finish')); };
   return { window, doc, go, count: n };
 }
-const badge = (id: string, extra: Partial<Badge> = {}): Badge => ({ id, channelId: 'UC' + '3'.repeat(22), vph: 1234, since: 'published', outlier: 7.1, subscribers: 45_600, views: 9_000, likes: 300, comments: 20, short: false, publishedAt: '2020-01-05T12:00:00Z', checkedAt: '2026-12-29T12:00:00Z', ...extra });
+const badge = (id: string, extra: Partial<Badge> = {}): Badge => ({ id, channelId: 'UC' + '3'.repeat(22), vph: 1234, since: 'published', outlier: 7.1, subscribers: 45_600, views: 9_000, likes: 300, comments: 20, short: false, seconds: 600, channelTitle: 'Made up', ad: false, publishedAt: '2020-01-05T12:00:00Z', checkedAt: '2026-12-29T12:00:00Z', ...extra });
 
 async function youtube(t: TestContext, name: string, opts: { answer?: (ids: string[]) => Badges | undefined; score?: (id: string) => Badges | undefined; off?: SettingId[] } = {}) {
   const page = open(t, name), store = fakeStorage('sync'), at = { area: store.area, changed: store.changed }, asked: string[][] = [], scored: string[] = [];
@@ -46,8 +46,9 @@ async function youtube(t: TestContext, name: string, opts: { answer?: (ids: stri
 }
 
 test('only links to one video count: no playlist, mix, channel or other website', () => {
-  assert.deepEqual(['/watch?v=abcdefghijk', '/watch?v=abcdefghijk&pp=x&t=3s', 'https://www.youtube.com/watch?v=abcdefghijk', '/shorts/abcdefghijk'].map(videoOf), Array(4).fill('abcdefghijk'));
+  assert.deepEqual(['/watch?v=abcdefghijk', '/watch?v=abcdefghijk&pp=x&t=3s', 'https://www.youtube.com/watch?v=abcdefghijk', '/shorts/abcdefghijk'].map((href) => videoOf(href)), Array(4).fill('abcdefghijk'));
   for (const href of [null, undefined, '', '/watch', '/watch?v=short', '/watch?v=abcdefghijk&list=PL1', '/watch?v=abcdefghijk&list=RDabc&start_radio=1', '/playlist?list=PL1', '/@somebody', '/shorts/', 'https://evil.example/watch?v=abcdefghijk', 'http://[', '/watch?v=<b>abcdefg']) assert.equal(videoOf(href), null, String(href));
+  assert.deepEqual([videoOf('/watch?v=abcdefghijk&list=PL1&index=3', true), videoOf('/watch?v=abcdefghijk&list=RDabc&start_radio=1', true)], ['abcdefghijk', null], "on a playlist's own page");
 });
 
 test('every kind of video card on the saved pages gets its badges, once, asked together', async (t) => {

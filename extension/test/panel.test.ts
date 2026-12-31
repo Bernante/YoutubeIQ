@@ -11,7 +11,7 @@ import { fakeStorage, NO_PANEL } from './fake-chrome.ts';
 
 const after = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const ONE = 'video000001', TWO = 'video000002', HOUR = 3_600_000, CHANNEL = 'UC' + '3'.repeat(22);
-const VIDEO: Badge = { id: ONE, channelId: CHANNEL, vph: 1234, since: 'published', outlier: 7.1, subscribers: 45_600, views: 10_000, likes: 300, comments: 20, short: false, publishedAt: '2026-12-01T12:00:00Z', checkedAt: '2026-12-29T12:00:00Z' };
+const VIDEO: Badge = { id: ONE, channelId: CHANNEL, vph: 1234, since: 'published', outlier: 7.1, subscribers: 45_600, views: 10_000, likes: 300, comments: 20, short: false, seconds: 600, channelTitle: 'Made up', ad: false, publishedAt: '2026-12-01T12:00:00Z', checkedAt: '2026-12-29T12:00:00Z' };
 const full = (extra: Partial<Panel> = {}): Panel => ({
   video: VIDEO, followed: false, history: null, looks: null, paused: null,
   texts: { tags: [{ tag: 'claude code', score: 61.4 }, { tag: '=HYPERLINK("x")', score: null }], seo: { score: 65, checks: [{ ok: true, of: 20, text: 'One of its tags in the title' }, { ok: false, of: 15, text: 'Chapters that YouTube accepts' }] }, risks: [{ category: 'violence', name: 'Violence', why: 'YouTube limits ads for it.', found: [{ word: 'kill', fields: ['title', 'tags'] }] }], checkedAt: '2026-12-29T12:00:00Z' },

@@ -164,8 +164,8 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | PO-16 Options redesign: settings search | Same | built (extension-youtube 01) |
 | PO-17 Options header language picker + 'Personalize your experience' intro | Same | extension-youtube 16; live 2026-12-20 |
 | PO-18 Options language toast | Same | extension-youtube 16 |
-| PO-19 Options: Toolbar group (Toolbar Stats Dropdown, Filters Button) | Same | its switches come with extension-youtube 06 and 08 |
-| PO-20 Options: Inline Filters per page | Same | its switches come with extension-youtube 06 |
+| PO-19 Options: Toolbar group (Toolbar Stats Dropdown, Filters Button) | Same | Filters: built (extension-youtube 06); the other switch comes with extension-youtube 08 |
+| PO-20 Options: Inline Filters per page | Same | built (extension-youtube 06): one switch for all, and one each for home, search, subscriptions, channels and playlists |
 | PO-21 Options: Video Settings (Thumbnail Collections, Subscriber Count, Channel Info on Hover, VPH, Outlier score, Remix Button, Shorts Creation Date) | Same | built (extension-youtube 02): badges, views per hour, outlier score, subscribers, date on Shorts; the other switches come with extension-youtube 07, 10 and 12 |
 | PO-22 Options: Watch Page Settings (Remix Button, Video Actions) | Same | its switches come with extension-youtube 09 and 12 |
 | PO-23 Options: Channel Page Settings (Quick channel stats, Header buttons, Analyze button) | Same | its switches come with extension-youtube 07 |
@@ -209,8 +209,8 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-24 Thumbnail Collections | Same | extension-youtube 10 |
 | YT-27 Thumbnail Builder / AI thumbnail remix | Own data | thumbnails-video 03 |
 | YT-29 In-page Hide badges (turns off VPH + Outlier) | Same | built (extension-youtube 02): in the small window of each badge; hides all badges, says where to turn them on, with "Show them again" |
-| YT-38 Video filters button + modal | Same | extension-youtube 06 |
-| YT-39 AI content filter (Show / Blur / Hide Made with AI) | Own data | extension-youtube 06 |
+| YT-38 Video filters button + modal | Same | built (extension-youtube 06): **Filters** in our bar above the videos, not at the top of YouTube: title, type, views, subscribers, views per hour, outlier score, length, date, sorting, loading more and CSV; no presets of my own and no compact view |
+| YT-39 AI content filter (Show / Blur / Hide Made with AI) | Own data | built (extension-youtube 06): for videos I opened in this browser, because YouTube shows the label only on a video's own page |
 | YT-42 Channel hover card | Same | extension-youtube 07 |
 | YT-51 Account switcher badge | Same | extension-youtube 17 (not seen) |
 | YT-52 vidIQ items in YouTube Create menu | Same | extension-youtube 08 |
@@ -254,12 +254,12 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-35 Search page settings (gear) + inline keywords | Same | built (extension-youtube 05): a switch for each section and for the Keywords chips, in the extension's settings |
 | YT-36 Ask YouTube integration (button, placeholder, chip, Ask Companion) | Own data | extension-youtube 14 |
 | YT-37 Ask YouTube citation analysis | Own data | extension-youtube 14 |
-| YT-40 Feed inline filters (incl. Hide Shorts) | Same | extension-youtube 06 |
+| YT-40 Feed inline filters (incl. Hide Shorts) | Same | built (extension-youtube 06): on home, search, subscriptions and playlists, with four presets; not on the history, trending or next to a video |
 | YT-54 Left guide (sidebar) shortcuts | Same | extension-youtube 08 |
 | YT-56 vidIQ section in YouTube three-dot menu | Same | extension-youtube 09 |
 | YT-79 Hover-preview player tools | Same | extension-youtube 09 |
 | YT-31 Engaged views badges on channel pages | Own data | extension-youtube 15 |
-| YT-41 Channel inline filters + outlier sort | Same | extension-youtube 06 |
+| YT-41 Channel inline filters + outlier sort | Same | built (extension-youtube 06): six presets on a channel's videos, Shorts and live streams, scored by the videos on the page |
 | YT-43 Channel stats modal | Own data | extension-youtube 07 |
 | YT-44 Channel header buttons (View channel stats, Analyze, trending, CSV) | Same | extension-youtube 07 |
 | YT-45 Channel trending / popular videos | Own data | extension-youtube 07 |

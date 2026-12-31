@@ -13,11 +13,11 @@ export const RESULTS: Kind[] = [{ card: 'ytd-search ytd-video-renderer', link: '
 const HREF = { attributes: true, attributeFilter: ['href'] };
 const MAX_TRIES = 5;
 
-/** The video a card's link opens; null for playlists, mixes, channels and anything else. */
-export function videoOf(href: string | null | undefined): string | null {
+/** The video a card's link opens; null for playlists, mixes, channels and anything else. `inList`: on a playlist's own page each video's link names the list and its place in it. */
+export function videoOf(href: string | null | undefined, inList = false): string | null {
   if (!href || !URL.canParse(href, 'https://www.youtube.com')) return null;
   const { origin, pathname, searchParams } = new URL(href, 'https://www.youtube.com');
-  if (origin !== 'https://www.youtube.com' || searchParams.has('list')) return null;
+  if (origin !== 'https://www.youtube.com' || (searchParams.has('list') && !(inList && searchParams.has('index')))) return null;
   const id = pathname === '/watch' ? searchParams.get('v') : /^\/shorts\/([^/]+)$/.exec(pathname)?.[1];
   return id && /^[\w-]{11}$/.test(id) ? id : null;
 }
@@ -27,16 +27,18 @@ export function videoOf(href: string | null | undefined): string | null {
  * we wrote on is watched by itself, and what belongs to the old video goes before the page is drawn again. New cards come while a page
  * builds, while I scroll or after a click, so we look for them only in the seconds after one of those. `on`: whether this page is one of ours.
  * `make`: what goes on the card of a video; null: nothing, or not yet (`look` asks again). `gone`: a card lost what was on it. `looked`: we
- * went over the cards.
+ * went over the cards. `inList`: this is the page of a playlist.
  */
-export function createCards(doc: Document, { on, make, gone = () => {}, looked = () => {}, kinds = KINDS }: { on: () => boolean; make: (id: string) => Element | null; gone?: () => void; looked?: () => void; kinds?: Kind[] }, { awake = 10_000, pause = 250 } = {}) {
+export function createCards(doc: Document, { on, make, gone = () => {}, looked = () => {}, kinds = KINDS, inList = false }: { on: () => boolean; make: (id: string) => Element | null; gone?: () => void; looked?: () => void; kinds?: Kind[]; inList?: boolean }, { awake = 10_000, pause = 250 } = {}) {
   const ANY = kinds.map(({ card }) => card).join();
   const view = doc.defaultView!, navigation = (view as { navigation?: EventTarget }).navigation;
   type Shown = { id: string; ours: Element; tries: number };
   const shown = new WeakMap<Element, Shown>();
   let until = 0, timer: ReturnType<typeof setTimeout> | undefined, end: ReturnType<typeof setTimeout> | undefined;
 
-  const idOf = (card: Element) => videoOf(card.querySelector(kinds.find((k) => card.matches(k.card))!.link)?.getAttribute('href'));
+  const idOf = (card: Element) => videoOf(card.querySelector(kinds.find((k) => card.matches(k.card))!.link)?.getAttribute('href'), inList);
+  /** YouTube keeps pages I left in the document, hidden. */
+  const all = () => [...doc.querySelectorAll(ANY)].filter((card) => !card.closest('[hidden]'));
 
   function drop(card: Element, { ours }: Shown) {
     ours.remove();
@@ -117,7 +119,9 @@ export function createCards(doc: Document, { on, make, gone = () => {}, looked =
 
   return {
     /** The videos on the page now, each once, in its order. */
-    ids: () => [...new Set([...doc.querySelectorAll(ANY)].flatMap((card) => (card.closest('[hidden]') ? [] : idOf(card) ?? [])))],
+    ids: () => [...new Set(all().flatMap((card) => idOf(card) ?? []))],
+    /** Every card on the page now, in its order; `id` null: no video. */
+    all: () => all().map((card) => ({ card, id: idOf(card) })),
     /** Goes over the cards again: there is something new to put on them. */
     look,
     /** Makes them anew, all or those of one video. */

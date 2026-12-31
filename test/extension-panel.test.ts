@@ -10,7 +10,7 @@ test('a video nobody follows: its numbers, texts and channel for 2 units, and fr
   const video = fakeVideo({ ...stranger }, ago(10), DETAILS);
   const { panel, badges, units, asked } = await site(t, [video]);
   const found: Panel = await panel(video.id);
-  assert.deepEqual(found.video, { id: video.id, channelId: stranger.id, vph: 100, since: 'published', outlier: 'ask', subscribers: 3000, views: 1_000, likes: 40, comments: 10, short: false, publishedAt: ago(10), checkedAt: ago(0) });
+  assert.deepEqual(found.video, { id: video.id, channelId: stranger.id, vph: 100, since: 'published', outlier: 'ask', subscribers: 3000, views: 1_000, likes: 40, comments: 10, short: false, seconds: 600, channelTitle: stranger.title, ad: false, publishedAt: ago(10), checkedAt: ago(0) });
   assert.deepEqual(found.texts!.tags, [{ tag: 'claude code', score: null }, { tag: 'habits', score: null }]);
   assert.deepEqual([found.texts!.seo.score, found.texts!.seo.checks.length], [35, 7]);
   assert.deepEqual(found.texts!.risks.map((r) => [r.name, r.found]), [['Violence', [{ word: 'kill', fields: ['description'] }]], ['Tragedies and self-harm', [{ word: 'massacre', fields: ['title'] }]]]);

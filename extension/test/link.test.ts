@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { startTestApp } from '../../test/harness.ts';
 import { AUTH_ENV, fakeGoogle, sessionCookie, signIn } from '../../test/fake-google.ts';
 import { VERSION } from '../src/about.ts';
+import { createLabels } from '../src/labels.ts';
 import { createLink } from '../src/link.ts';
 import { createMessages } from '../src/messages.ts';
 import { fakeStorage } from './fake-chrome.ts';
@@ -24,7 +25,7 @@ async function extension(t: TestContext) {
     await net.wait;
     return globalThis.fetch(url.replace(SITE, h.url), init);
   };
-  const make = () => createMessages({ link: createLink({ local: local.area, session: session.area, fetch: fetch as typeof globalThis.fetch, now: () => h.clock.now().getTime(), site: SITE }), id: ID, site: SITE });
+  const make = () => createMessages({ link: createLink({ local: local.area, session: session.area, fetch: fetch as typeof globalThis.fetch, now: () => h.clock.now().getTime(), site: SITE }), labels: createLabels(local.area), id: ID, site: SITE });
   let messages = make();
   /** What the Connect button on our page does. */
   const connect = async () => {
@@ -258,4 +259,17 @@ test('a page asks about a search term and its results, and only with values that
   for (const term of [undefined, '', '  ', 7, ['x'], 'x'.repeat(101)]) for (const type of ['look', 'score-term', 'results']) assert.equal(await ask(type, YOUTUBE, { term, ids: [id] }), undefined);
   for (const ids of [undefined, [], ['../../me'], Array(51).fill(id)]) assert.equal(await ask('results', YOUTUBE, { term: 'x', ids }), undefined);
   for (const type of ['look', 'score-term', 'results']) assert.equal(await ask(type, { id: ID, origin: 'https://evil.example' }, { term: 'x', ids: [id] }), undefined);
+});
+
+test("YouTube's pages can add a video with the label “made with AI” and read the list, nothing else of what is stored", async (t) => {
+  const { ask, local } = await extension(t);
+  assert.deepEqual(await ask('ai-videos', YOUTUBE), []);
+  await Promise.all([ask('ai-video', YOUTUBE, { id: 'abcdefghijk' }), ask('ai-video', YOUTUBE, { id: 'ABCDEFGHIJK' }), ask('ai-video', YOUTUBE, { id: 'abcdefghijk' })]);
+  for (const id of ['short', 7, null, ['abcdefghijk']]) await ask('ai-video', YOUTUBE, { id });
+  assert.deepEqual(await ask('ai-videos', YOUTUBE), ['abcdefghijk', 'ABCDEFGHIJK']);
+  assert.equal(await ask('ai-videos', { ...YOUTUBE, origin: 'https://evil.example' }), undefined);
+  await local.area.set({ 'ai-seen': Array.from({ length: 2_000 }, (_, i) => String(i).padStart(11, '0')) });
+  await ask('ai-video', YOUTUBE, { id: 'abcdefghijk' });
+  const all = await ask('ai-videos', YOUTUBE);
+  assert.deepEqual([all.length, all[0], all.at(-1)], [2_000, '00000000001', 'abcdefghijk'], 'the oldest goes');
 });
