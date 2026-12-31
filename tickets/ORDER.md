@@ -58,7 +58,7 @@ Tickets below "Independent of vidIQ" were written before DECISIONS #31. Where on
 | 40 | Chrome extension on YouTube | [Video panel: performance and overview](extension-youtube/issues/03-video-panel-performance-and-overview.md) | done |
 | 41 | Chrome extension on YouTube | [Title and thumbnail history](extension-youtube/issues/04-title-and-thumbnail-history.md) | done |
 | 42 | Chrome extension on YouTube | [Search Companion](extension-youtube/issues/05-search-companion.md) | done |
-| 43 | Chrome extension on YouTube | [Filters on YouTube pages](extension-youtube/issues/06-filters-on-youtube-pages.md) | to do |
+| 43 | Chrome extension on YouTube | [Filters on YouTube pages](extension-youtube/issues/06-filters-on-youtube-pages.md) | done |
 | 44 | Chrome extension on YouTube | [Channel pages: stats, trending and export](extension-youtube/issues/07-channel-pages-stats-trending-and-export.md) | to do |
 | 45 | Chrome extension on YouTube | [Toolbar: live stats, menu and shortcuts](extension-youtube/issues/08-toolbar-live-stats-menu-and-shortcuts.md) | to do |
 | 46 | Chrome extension on YouTube | [Transcript, screenshots and downloads](extension-youtube/issues/09-transcript-screenshots-and-downloads.md) | to do |

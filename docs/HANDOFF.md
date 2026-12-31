@@ -4,8 +4,18 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
+- 2026-12-31: extension-youtube 06 is live (merge `27ee6aa`): **filters above YouTube's videos** on home, search, subscriptions, channel pages and playlists, with presets, sorting, CSV, Hide Shorts, and blur or hide for videos made with AI; version 1.5 of the extension. No migration. Details: "Built" in `tickets/extension-youtube/issues/06-filters-on-youtube-pages.md`; rules: DECISIONS #69. Not checked: the home page and Subscriptions on the real YouTube, YouTube while signed in, the owner's own Chrome, and the bar against the live site itself (it needs a sign-in).
+- **Paused by the owner on 2026-12-31 after row 43:** start row 44 only when the owner says so.
+- **Next: row 44 of `tickets/ORDER.md`, extension-youtube 07** (Channel pages: stats, trending and export): `tickets/extension-youtube/issues/07-channel-pages-stats-trending-and-export.md`.
+- **What later rows can reuse from the filters:**
+  - **Numbers of videos on a page:** `of(id)` and `onChange` of `extension/src/numbers.ts`, shared by badges and filters: never ask `badges` past it, or the units are spent twice. A badge now has the length, the channel's name and `ad` too.
+  - **Channel pages** (row 44): the filters have presets, sorting and CSV there already. `pageScores` in `extension/src/filter-rules.ts` gives outlier scores from the videos on the page, `PLACES.videos` is the place above the list. Pages for tests: `channel-videos.html`, `channel-shorts.html`, `playlist.html`.
+  - **All cards of a page:** `all()` of `createCards`; with `inList` it reads a playlist's own links too.
+  - **To let YouTube load more of a list:** `look` in `extension/src/filters.ts`.
+  - **YouTube's label "made with AI"** (row 50): `createLabelReader` in `extension/src/labels.ts`. It is only on a video's own page, never in the API.
+  - **Rules from `server/` in the page script:** only from files that import no server code. `server/outliers.ts` pulled half the server in and broke the script, though all tests passed; `extension/test/build.test.ts` now runs the built script. Errors for wrong input are in `server/input-error.ts`.
+  - **To try only this:** the second word `filters` for `extension/try/try.ts`.
 - 2026-12-31: extension-youtube 05 is live (merge `26b46dc`): **the Search Companion** next to YouTube's search results and the **Keywords chip** under each result, version 1.4 of the extension. Migration 039. Details: "Built" in `tickets/extension-youtube/issues/05-search-companion.md`; rules: DECISIONS #68. Not checked: YouTube while signed in, the owner's own Chrome, and the companion against the live site itself (it needs a sign-in).
-- **Next: row 43 of `tickets/ORDER.md`, extension-youtube 06** (Filters on YouTube pages): `tickets/extension-youtube/issues/06-filters-on-youtube-pages.md`.
 - **What later rows can reuse from the companion:**
   - **When YouTube has really changed the page:** `page.onMove` says with `ready` whether the new page is there; else wait for `READY` (`extension/src/page.ts`). For about a second after a new search the old results still stand there.
   - **Only some cards** (row 43): `createCards` takes `kinds`; `ids()` gives the videos on the page now, `looked` tells when we went over them. `RESULTS` are the search results.
@@ -163,7 +173,7 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 - Live site: https://youtube-iq-azure.vercel.app (Vercel project `youtube-iq`). A push to `main` goes live after the GitHub check `check`. Every pushed branch gets a preview.
 - `gh` is at `C:\Program Files\GitHub CLI`. Settings are in the gitignored `server.env`; never print them. The live database is `DATABASE_URL_PRODUCTION` there, the preview one `DATABASE_URL_PREVIEW`; `npm run migrate` reads `DATABASE_URL`. In Git Bash put `MSYS_NO_PATHCONV=1` before `vercel curl "/api/..."`, or the path gets rewritten.
-- Next database migration number: 040, next decision: #69. Run it on the preview database first, then on the live one before merging. Migrations only add.
+- Next database migration number: 040, next decision: #70. Run it on the preview database first, then on the live one before merging. Migrations only add.
 - Tests: 4 shards with `--test-concurrency=1`. More at once runs the laptop out of memory and gives false failures.
 - YouTube searches: 100 a day, counted apart from the 10,000 units (1 each). The live site and a local app with the same key share Google's real limit but not our counter.
 - The databases are reached through Supabase's pooler, which shares connections: a plain `SET` stays on for the next program. For a read-only look use `BEGIN READ ONLY` ... `COMMIT`, never `SET default_transaction_read_only`: on 2026-12-23 that made the live daily job fail once (run again the same hour, see the Jobs log on GitHub).
@@ -185,8 +195,9 @@ Nothing blocks the next ticket.
   8. Reload the YouTube tabs that were open.
   - Now search for something on YouTube: small dark badges stand under each video. Point at one to read what it means.
   - Open a video: a panel stands next to it, above the recommendations. The **–** at its top right closes it, for the next videos too.
-  - **Did you install an older version already (1.0, 1.1 or 1.2)?** The popup says that 1.3 is ready. Get it with these clicks: live site > **Install extension** > **Get a newer version**, 5 short steps. You stay connected.
-  - Badges and panel use at most 2,000 of YouTube's 10,000 units a day. To change that: live site > **Install extension** > **YouTube units for the extension**.
+  - **Did you install an older version already (1.0 to 1.4)?** The popup says that 1.5 is ready. Get it with these clicks: live site > **Install extension** > **Get a newer version**, 5 short steps. You stay connected.
+  - On a channel's **Videos** tab a dark bar stands above the videos: click **Outliers 2x+** to see only what did far better than usual, **Reset** to see all again.
+  - Badges, panel and filters use at most 2,000 of YouTube's 10,000 units a day. To change that: live site > **Install extension** > **YouTube units for the extension**.
   - A newer version later: the popup tells you. Click **How to update** there.
   - To end it: live site > account menu > **Channel Settings** > **Browsers with the extension** > **Remove**. It works at once.
 
