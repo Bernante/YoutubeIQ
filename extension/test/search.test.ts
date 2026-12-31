@@ -21,8 +21,12 @@ const SCORE = { keyword: 'claude code', words: 2, results: 10, topViews: 1, dema
 const searched = (term: string, extra: Partial<Searched> = {}): Searched => ({ term, score: null, free: false, left: 12, related: [{ keyword: 'claude code tips', score: null }, { keyword: 'claude code & me', score: SCORE }], trouble: null, paused: null, ...extra });
 const PAUSED = { why: 'limit' as const, limit: 2_000, resetsAt: new Date(Date.now() + DAY).toISOString() };
 
-async function results(t: TestContext, opts: { off?: SettingId[]; closed?: boolean; path?: string; cards?: number; state?: 'signed-out'; settle?: number; look?: (term: string) => Searched | undefined; score?: (term: string) => Searched | undefined; found?: (ids: string[]) => Results | undefined } = {}) {
+async function results(t: TestContext, opts: { off?: SettingId[]; closed?: boolean; path?: string; cards?: number; state?: 'signed-out'; settle?: number; hidden?: boolean; noPlace?: boolean; width?: number; look?: (term: string) => Searched | undefined; score?: (term: string) => Searched | undefined; found?: (ids: string[]) => Results | undefined } = {}) {
   const { window } = new JSDOM(readFileSync(new URL('pages/search.html', import.meta.url), 'utf8'), { url: 'https://www.youtube.com' + (opts.path ?? '/results?search_query=Claude+Code'), virtualConsole: new VirtualConsole() }), doc = window.document;
+  const look = (hidden: boolean) => { Object.defineProperty(doc, 'hidden', { value: hidden, configurable: true }); doc.dispatchEvent(new window.Event('visibilitychange')); };
+  look(opts.hidden ?? false); // jsdom calls every document hidden
+  if (opts.noPlace) doc.querySelector('ytd-two-column-search-results-renderer')!.replaceWith(...doc.querySelectorAll('ytd-search ytd-video-renderer'));
+  if (opts.width) Object.assign(window, { innerWidth: opts.width });
   const navigation = new window.EventTarget();
   Object.assign(window, { navigation }); // Chrome has it, jsdom not
   const all = [...doc.querySelectorAll('ytd-video-renderer')];
@@ -49,7 +53,7 @@ async function results(t: TestContext, opts: { off?: SettingId[]; closed?: boole
   /** YouTube has the new address, but not the new results yet. */
   const leaveFor = (path: string) => { window.history.pushState(null, '', path); navigation.dispatchEvent(new window.Event('currententrychange')); };
   const stats = () => Object.fromEntries([...root().querySelectorAll('.stat')].map((s) => [s.querySelector('span')!.textContent, s.lastElementChild!.textContent]));
-  return { window, doc, looked, scored, asked, copied, net, host, root, text, chips, inside, press, go, leaveFor, stats, point, stop, ready: () => after(700), turn: (id: SettingId, on: boolean) => saveSetting(id, on, at), closedNow: () => isCompanionClosed(at) };
+  return { window, doc, see: look, looked, scored, asked, copied, net, host, root, text, chips, inside, press, go, leaveFor, stats, point, stop, ready: async () => { await after(450); await after(450); }, turn: (id: SettingId, on: boolean) => saveSetting(id, on, at), closedNow: () => isCompanionClosed(at) };
 }
 
 test('next to the results: the numbers of the results on the page, once', async (t) => {
@@ -94,7 +98,7 @@ test('the keyword score: a button with its cost, and after a click the score wit
 });
 
 test('the words for a score follow its number; a rarely searched term is said as such', async (t) => {
-  for (const [score, words] of [[{ overall: 60 }, 'Great opportunity'], [{ overall: 59.9 }, 'Solid pick'], [{ overall: 40 }, 'Solid pick'], [{ overall: 39.9 }, 'Hard to rank'], [{ overall: 25, volume: 0, rare: true }, 'Rarely searched']] as const) {
+  for (const [score, words] of [[{ overall: 60 }, 'Great opportunity'], [{ overall: 59.5 }, '60/ 100Great opportunity'], [{ overall: 59.4 }, '59/ 100Solid pick'], [{ overall: 39.5 }, '40/ 100Solid pick'], [{ overall: 39.4 }, '39/ 100Hard to rank'], [{ overall: 25, volume: 0, rare: true }, 'Rarely searched']] as const) {
     const { ready, text } = await results(t, { look: (term) => searched(term, { score: { ...SCORE, ...score }, free: true }) });
     await ready();
     assert.ok(text()!.includes(words), `${JSON.stringify(score)}: ${text()}`);
@@ -188,9 +192,11 @@ test('each section can be switched off, and what nobody shows is not asked', asy
   const page = await results(t);
   await page.ready();
   assert.deepEqual(titles(page.root()), ALL);
-  await page.turn('search-channels', false);
-  await page.ready();
-  assert.deepEqual(titles(page.root()), ALL.filter((x) => x !== 'Top channels'));
+  for (const [i, id] of IDS.slice(0, 3).entries()) {
+    await page.turn(id, false);
+    await page.ready();
+    assert.deepEqual(titles(page.root()), ALL.slice(i + 1), id);
+  }
   await page.turn('search-tags', false);
   await page.ready();
   assert.equal(page.chips().length, 0);
@@ -220,6 +226,38 @@ test('closed it asks nothing but for the chips, stays closed on the next search,
   await ready();
   assert.equal(text(), 'IQSearch Companion+');
   assert.equal(looked.length, 1);
+});
+
+test('what I cannot see is not asked: a tab in the background, a narrow window, a page without its place', async (t) => {
+  const tab = await results(t, { hidden: true });
+  await tab.ready();
+  assert.deepEqual([tab.looked, tab.asked], [[], []]);
+  tab.see(false);
+  await tab.ready();
+  assert.deepEqual([tab.looked.length, tab.asked.length], [1, 1]);
+
+  const narrow = await results(t, { width: 900, off: ['search-tags'] });
+  await narrow.ready();
+  assert.deepEqual([narrow.looked, narrow.asked], [[], []]);
+  Object.assign(narrow.window, { innerWidth: 1400 });
+  narrow.window.dispatchEvent(new narrow.window.Event('resize'));
+  await narrow.ready();
+  assert.deepEqual([narrow.looked.length, narrow.asked.length], [1, 1]);
+
+  const other = await results(t, { noPlace: true, off: ['search-tags'] });
+  await other.ready();
+  assert.deepEqual([other.host(), other.looked, other.asked], [null, [], []]);
+});
+
+test('new results leave the keyboard where it is', async (t) => {
+  const { ready, root, doc, window, stats } = await results(t);
+  await ready();
+  root().querySelector<HTMLElement>('.channels a')!.focus();
+  doc.querySelector('ytd-video-renderer')!.remove();
+  doc.dispatchEvent(new window.Event('scroll'));
+  await ready();
+  assert.equal(stats()['In title'], '1 of 2', 'drawn anew');
+  assert.equal(root().activeElement?.textContent, 'Loud one');
 });
 
 test('no answer: it says so once and asks again only on a click', async (t) => {

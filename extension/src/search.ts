@@ -3,7 +3,7 @@ import type { Found, Results, Searched } from '../../server/extension-search.ts'
 import { createCards, RESULTS } from './cards.ts';
 import { PLACES, READY, type Page } from './page.ts';
 import type { Acts as PanelActs } from './panel-view.ts';
-import { drawCompanion, makeTags, type Acts, type Shown, type Sort } from './search-view.ts';
+import { drawCompanion, makeTags, NARROW, type Acts, type Shown, type Sort } from './search-view.ts';
 import type { Settings } from './settings.ts';
 import { createTip } from './tip.ts';
 
@@ -63,11 +63,13 @@ export function createSearch({ doc, page, look, scoreTerm, results: ask, onPause
     const mine: Visit = now = { term, end: () => {} };
     const known = new Map<string, Found>(), asked = new Set<string>(), waiting = new Set<string>();
     const shown: Shown = { closed: true, settings: on, about: 'loading', results: [], waiting: true, failed: false, paused: null, sort };
-    let timer: ReturnType<typeof setTimeout> | undefined, settled = false, running = 0, looking = false, drawn = '', root: ShadowRoot | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined, settled = false, running = 0, looking = false, placed = false, drawn = '', root: ShadowRoot | null = null;
 
     const cards = createCards(doc, { on: () => now === mine, kinds: RESULTS, make, looked: () => { if (cards.ids().join() !== drawn) draw(); } });
-    const wantsNumbers = () => tags || (companion && !shown.closed && (on['search-stats'] || on['search-channels']));
-    const wantsAbout = () => companion && !shown.closed && (on['search-score'] || on['search-related']);
+    /** Whether I can see the companion's numbers: what nobody sees is not asked. */
+    const isOpen = () => placed && !shown.closed && doc.defaultView!.innerWidth > NARROW;
+    const wantsNumbers = () => tags || (isOpen() && (on['search-stats'] || on['search-channels']));
+    const wantsAbout = () => isOpen() && (on['search-score'] || on['search-related']);
 
     function draw() {
       if (now !== mine || !root) return;
@@ -107,6 +109,7 @@ export function createSearch({ doc, page, look, scoreTerm, results: ask, onPause
       draw();
     }
 
+    const askAll = () => { gather(); void askAbout(); };
     async function askAbout() {
       if (!settled || looking || !wantsAbout() || typeof shown.about !== 'string') return;
       looking = true;
@@ -124,8 +127,7 @@ export function createSearch({ doc, page, look, scoreTerm, results: ask, onPause
         shown.closed = closed;
         saveCompanionClosed(closed).catch(() => {}); // then only this search remembers it
         draw();
-        gather(); // while it is closed nothing is asked for it
-        void askAbout();
+        askAll(); // while it is closed nothing is asked for it
       },
       again() {
         shown.failed = false;
@@ -148,18 +150,19 @@ export function createSearch({ doc, page, look, scoreTerm, results: ask, onPause
     };
 
     let remove = () => {};
-    mine.end = () => { clearTimeout(timer); clearTimeout(first); clearTimeout(last); doc.removeEventListener(READY, onReady); remove(); cards.stop(); };
+    mine.end = () => { clearTimeout(timer); clearTimeout(first); clearTimeout(last); doc.removeEventListener(READY, onReady); doc.removeEventListener('visibilitychange', begin); doc.defaultView!.removeEventListener('resize', askAll); remove(); cards.stop(); };
     let rested = false;
     const begin = () => {
-      if (settled || !rested || !ready) return;
+      if (settled || !rested || !ready || doc.hidden) return;
       settled = true;
       cards.look();
-      gather();
-      void askAbout();
+      askAll();
       draw();
     };
     const onReady = () => { ready = true; begin(); };
     doc.addEventListener(READY, onReady);
+    doc.addEventListener('visibilitychange', begin); // a tab I don't look at waits
+    doc.defaultView!.addEventListener('resize', askAll);
     const first = setTimeout(() => { rested = true; begin(); }, settle), last = setTimeout(onReady, settle + PATIENCE);
     if (companion) void isCompanionClosed().catch(() => false).then((closed) => {
       if (now !== mine) return;
@@ -168,9 +171,7 @@ export function createSearch({ doc, page, look, scoreTerm, results: ask, onPause
       root = host.attachShadow({ mode: 'open' });
       for (const type of ['click', 'pointerdown', 'mousedown', 'mouseup', 'keydown', 'keyup', 'keypress']) host.addEventListener(type, (e) => e.stopPropagation()); // no shortcuts of YouTube
       draw();
-      remove = page.keep({ place: PLACES.results, where: 'beforeend', make: () => host });
-      gather();
-      void askAbout();
+      remove = page.keep({ place: PLACES.results, where: 'beforeend', make: () => { placed = true; askAll(); return host; } });
     });
   }
 

@@ -72,8 +72,8 @@ export function createExtensionUnits(deps: { store: Store; quota: Ledger; youtub
     return SEARCHES - (row?.searches ?? 0);
   }
 
-  /** Runs `ask`, which spends one of the extension's searches; given back when it fails. False: none is left. */
-  async function search(ask: () => Promise<unknown>): Promise<boolean> {
+  /** Runs `ask`, which spends one of the extension's searches; given back when it fails, unless YouTube did search (`spent`). False: none is left. */
+  async function search(ask: () => Promise<unknown>, spent: () => Promise<boolean>): Promise<boolean> {
     const day = pacificDay(deps.now());
     // One conditional statement, so two clicks at once can't both take the last one.
     const taken = await store.run(`INSERT INTO extension_units (day, units, searches) VALUES ($1, 0, 1)
@@ -82,7 +82,7 @@ export function createExtensionUnits(deps: { store: Store; quota: Ledger; youtub
     try {
       await ask();
     } catch (err) {
-      await store.run('UPDATE extension_units SET searches = searches - 1 WHERE day = $1 AND searches > 0', [day]);
+      if (!await spent()) await store.run('UPDATE extension_units SET searches = searches - 1 WHERE day = $1 AND searches > 0', [day]);
       throw err;
     }
     return true;

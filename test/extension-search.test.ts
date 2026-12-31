@@ -37,6 +37,14 @@ test('results of a search: numbers, tags, captions, and whether every word stand
   assert.equal(asked('videos'), 3);
 });
 
+test('a word counts only as a word of its own, but in scripts without spaces anywhere', async (t) => {
+  const titles = ['She said it again', 'My AI-agent, explained', 'C++ in an hour', '面白い猫動画'], videos = titles.map((title) => fakeVideo(stranger, ago(10), { title }));
+  const { results } = await searching(t, videos), named = async (term: string) => (await results(term, videos.map((v) => v.id))).videos.map((v) => v.inTitle);
+  assert.deepEqual(await named('ai'), [false, true, false, false]);
+  assert.deepEqual(await named('c++'), [false, false, true, false]);
+  assert.deepEqual(await named('猫'), [false, false, false, true]);
+});
+
 test('when the units are used, results we know still come', async (t) => {
   const [one, two] = [1, 2].map((i) => fakeVideo(stranger, ago(24 * i * 40), { views: 10 }));
   const { results, limit, units } = await searching(t, [one, two]);
@@ -73,6 +81,16 @@ test('a key gets 20 searches a day, however many clicks come at once; a failed o
   assert.deepEqual([await searchesUsed(), (await searched('more')).left], [20, 0]);
   h.clock.advance(24 * HOUR);
   assert.equal((await searched('more')).left, 20);
+});
+
+test('a search YouTube did stays spent when the units end right after it, and the next click costs none', async (t) => {
+  const { score, limit, searched, searchesUsed } = await searching(t, [fakeVideo(stranger, ago(24 * 60), { title: 'Claude Code', views: 90_000 })]);
+  await limit(1);
+  const first = await score('claude code');
+  assert.deepEqual([first.score, first.paused?.why, first.left, first.free], [null, 'limit', 19, true]);
+  await limit(100);
+  assert.ok((await score('claude code')).score);
+  assert.deepEqual([(await searched('x')).left, await searchesUsed()], [19, 1]);
 });
 
 test('without units left a click for the score spends no search', async (t) => {

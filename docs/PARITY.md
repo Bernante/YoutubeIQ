@@ -249,9 +249,9 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-28 Inline video badges (VPH, outlier score, subscriber count) | Own data | built (extension-youtube 02): home, search, subscriptions and next to a video, Shorts included; scores by themselves for channels we follow, on a click for others, from 2x to ">100x"; "Small channel" under 10,000 subscribers; not on Trending and playlists |
 | YT-30 Outlier score onboarding tooltip | Same | extension-youtube 18 |
 | YT-32 Shorts creation date chip | Same | built (extension-youtube 02): the day ("Dec 5"), on Shorts in search, home, subscriptions and next to a video |
-| YT-33 Per-result 'Keywords' chip on search results | Own data | extension-youtube 05 |
-| YT-34 Search Companion sidebar | Own data | extension-youtube 05 |
-| YT-35 Search page settings (gear) + inline keywords | Same | extension-youtube 05 |
+| YT-33 Per-result 'Keywords' chip on search results | Own data | built (extension-youtube 05): the video's tags under each result, each a link to its search, with Copy all |
+| YT-34 Search Companion sidebar | Own data | built (extension-youtube 05): keyword score on a click, statistics and top channels of the results on the page, related keywords; no views per hour over time and no trending videos |
+| YT-35 Search page settings (gear) + inline keywords | Same | built (extension-youtube 05): a switch for each section and for the Keywords chips, in the extension's settings |
 | YT-36 Ask YouTube integration (button, placeholder, chip, Ask Companion) | Own data | extension-youtube 14 |
 | YT-37 Ask YouTube citation analysis | Own data | extension-youtube 14 |
 | YT-40 Feed inline filters (incl. Hide Shorts) | Same | extension-youtube 06 |

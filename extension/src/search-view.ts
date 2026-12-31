@@ -8,6 +8,8 @@ import type { Settings } from './settings.ts';
 import type { Tip, Told } from './tip.ts';
 
 const DAY = 86_400_000, TOP = 5;
+/** Up to this width of the window the results need the room, and the companion hides. */
+export const NARROW = 1_000;
 export type Sort = 'views' | 'subscribers';
 /** `about`: 'loading', or 'failed' when no answer came. `scoring`: how the score I clicked for is doing. `failed`: some results got no answer. `waiting`: some are still asked. */
 export type Shown = { closed: boolean; settings: Settings; about: Searched | 'loading' | 'failed'; scoring?: 'busy' | 'failed'; results: Found[]; waiting: boolean; failed: boolean; paused: Results['paused']; sort: Sort };
@@ -15,13 +17,13 @@ export type Acts = { close: (closed: boolean) => void; again: () => void; score:
 
 /* Fixed, because YouTube's search page is a box that scrolls by itself: `sticky` does nothing in it. */
 const MORE_CSS = `:host{flex:none;width:360px;margin:0 0 0 24px}section{position:fixed;top:128px;width:360px;max-height:calc(100vh - 144px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}.stats{display:grid;grid-template-columns:1fr 1fr;margin-bottom:6px}a{color:#f2f5f8;text-decoration:none}a:hover{text-decoration:underline}.pills{max-height:none}
-.channels{display:grid;gap:8px}.verdict{font-size:13px;padding:2px 8px;border-radius:999px;background:#1c2430}@media(max-width:1300px){:host,section{width:300px}:host{margin-left:16px}}@media(max-width:1000px){:host{display:none}}`; // in a narrow window the results need the room
+.channels{display:grid;gap:8px}.verdict{font-size:13px;padding:2px 8px;border-radius:999px;background:#1c2430}@media(max-width:1300px){:host,section{width:300px}:host{margin-left:16px}}@media(max-width:${NARROW}px){:host{display:none}}`;
 
 const average = (all: number[]) => all.reduce((sum, x) => sum + x, 0) / all.length;
 const searchLink = (term: string) => '/results?search_query=' + encodeURIComponent(term);
 
-/** The words for an overall keyword score, by our own rule. */
-export function verdict({ overall, rare }: { overall: number; rare: boolean }): { text: string; tone: string } {
+/** The words for a keyword score as it is shown, by our own rule. */
+function verdict(overall: number, rare: boolean): { text: string; tone: string } {
   if (rare) return { text: 'Rarely searched', tone: 'grey' };
   return overall >= 60 ? { text: 'Great opportunity', tone: 'mint' } : overall >= 40 ? { text: 'Solid pick', tone: 'amber' } : { text: 'Hard to rank', tone: 'red' };
 }
@@ -40,21 +42,21 @@ function channelsOf(results: Found[], sort: Sort) {
 /** What makes the companion's inside, anew for each change. */
 export function drawCompanion(doc: Document, root: ShadowRoot, tip: Tip, { closed, settings, about, scoring, results, waiting, failed, paused, sort }: Shown, acts: Acts) {
   const el = (tag: string, set?: Record<string, string>, ...children: Child[]) => part(doc, tag, set, ...children), hint = (...text: Child[]) => el('p', { class: 'hint' }, ...text);
-  const again = () => button(doc, 'Try again', acts.again, { class: 'small' });
+  const again = (key: string) => button(doc, 'Try again', acts.again, { class: 'small', 'data-key': 'again ' + key });
   const time = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const NO_ANSWER = "YouTube or youtubeIQ didn't answer just now.";
 
   function score(): HTMLElement {
     const box = (...inside: Child[]) => el('div', {}, el('h3', {}, 'Keyword score'), ...inside);
     if (about === 'loading') return box(hint('Loading…'));
-    if (about === 'failed') return box(hint(NO_ANSWER), again());
+    if (about === 'failed') return box(hint(NO_ANSWER), again('score'));
     const { term, score: its, free, left, trouble, paused: waits } = about;
     if (its) {
-      const { text, tone } = verdict(its), says = el('button', { type: 'button', class: `verdict ${tone}`, 'data-key': 'verdict', 'aria-description': RULE }, text);
+      const shows = Math.round(its.overall), { text, tone } = verdict(shows, its.rare), says = el('button', { type: 'button', class: `verdict ${tone}`, 'data-key': 'verdict', 'aria-description': RULE }, text);
       tip.on(says, { title: text, text: RULE });
-      return box(el('div', { class: 'line' }, el('span', { class: 'score' }, String(Math.round(its.overall))), el('span', { class: 'hint' }, '/ 100'), says),
+      return box(el('div', { class: 'line' }, el('span', { class: 'score' }, String(shows)), el('span', { class: 'hint' }, '/ 100'), says),
         el('p', {}, `Demand: ${its.rare ? 'Very low' : level(its.volume)} · Competition: ${level(its.competition)}`), hint(`The top 10 results get ${full(its.demand)} views a month. Our own estimate, not a number of searches: YouTube shares that with nobody.`),
-        el('a', { class: 'go', href: `${SITE}/${keywordLink(term)}`, target: '_blank', rel: 'noopener noreferrer' }, 'Open in youtubeIQ'));
+        el('a', { class: 'go', 'data-key': 'open', href: `${SITE}/${keywordLink(term)}`, target: '_blank', rel: 'noopener noreferrer' }, 'Open in youtubeIQ'));
     }
     const why = waits ? `The score waits until ${time(waits.resetsAt)}: today's YouTube units for the extension are used.` : trouble === 'limit' ? "The extension's searches for today are used." : trouble === 'failed' || scoring === 'failed' ? NO_ANSWER : null;
     if (scoring === 'busy') return box(hint('Working…'));
@@ -91,19 +93,19 @@ export function drawCompanion(doc: Document, root: ShadowRoot, tip: Tip, { close
   function channels(): HTMLElement {
     const by = (name: string, its: Sort) => button(doc, name, () => acts.sort(its), { class: 'small', 'aria-pressed': String(sort === its) });
     return el('div', {}, el('div', { class: 'line' }, el('h3', {}, 'Top channels'), ...(results.length ? [by('Views', 'views'), by('Subscribers', 'subscribers')] : [])), !results.length ? nothing()
-      : el('ul', { class: 'channels' }, ...channelsOf(results, sort).slice(0, TOP).map((c) => el('li', {}, el('a', { href: '/channel/' + c.id }, c.title),
+      : el('ul', { class: 'channels' }, ...channelsOf(results, sort).slice(0, TOP).map((c) => el('li', {}, el('a', { href: '/channel/' + c.id, 'data-key': c.id }, c.title),
         hint(`${c.subscribers === null ? '' : `${shortNumber(c.subscribers)} subscribers · `}${shortNumber(c.views)} views with ${c.videos} result${c.videos === 1 ? '' : 's'}`)))));
   }
 
   function related(): HTMLElement {
     const its = typeof about === 'string' ? null : about.related;
     return el('div', {}, el('h3', {}, 'Related keywords'), about === 'loading' ? hint('Loading…') : !its ? hint("YouTube's suggestions didn't come just now.") : !its.length ? hint('YouTube suggests nothing for this term.')
-      : el('ul', { class: 'pills related' }, ...its.map(({ keyword, score: known }) => el('li', {}, el('a', { href: searchLink(keyword) }, keyword, known && el('b', { class: 'mint', title: 'Keyword score' }, ` ${Math.round(known.overall)}`))))));
+      : el('ul', { class: 'pills related' }, ...its.map(({ keyword, score: known }) => el('li', {}, el('a', { href: searchLink(keyword), 'data-key': 'related ' + keyword }, keyword, known && el('b', { class: 'mint', title: 'Keyword score' }, ` ${Math.round(known.overall)}`))))));
   }
 
   const numbers = settings['search-stats'] || settings['search-channels'];
   const body = () => el('div', { class: 'body' }, settings['search-score'] && score(), settings['search-stats'] && stats(), settings['search-channels'] && channels(),
-    numbers && failed && el('div', {}, results.length > 0 && hint('Some results got no answer.'), again()), numbers && paused && results.length > 0 && hint(`The rest waits until ${time(paused.resetsAt)}: today's YouTube units for the extension are used.`), settings['search-related'] && related());
+    numbers && failed && el('div', {}, results.length > 0 && hint('Some results got no answer.'), again('results')), numbers && paused && results.length > 0 && hint(`The rest waits until ${time(paused.resetsAt)}: today's YouTube units for the extension are used.`), settings['search-related'] && related());
   const fold = button(doc, closed ? '+' : '–', () => acts.close(!closed), { class: 'fold', 'data-key': 'fold', 'aria-expanded': String(!closed), 'aria-label': `${closed ? 'Open' : 'Close'} the Search Companion` });
   const scrolled = root.querySelector('section')?.scrollTop ?? 0;
   refill(root, fold, el('style', {}, CSS + MORE_CSS), el('section', { 'aria-label': 'youtubeIQ Search Companion' }, el('header', {}, el('span', { class: 'mark', 'aria-hidden': 'true' }, 'IQ'), el('span', { class: 'name' }, 'Search Companion'), fold), !closed && body()));
