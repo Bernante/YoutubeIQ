@@ -10,7 +10,7 @@ import { newVideo, type Tracker } from './tracker.ts';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 /** Kept for a day at most, like the badges (searches.ts, pruneYouTubeData). */
-const SUMMARY = 'badge-uploads:', NAMES = 'badge-similar:';
+const SUMMARY = 'badge-uploads:', ALIKE = 'badge-similar:';
 /** What is best now changes faster than that, so it is read again after this. */
 const FRESH = 6 * HOUR;
 const BEST = 10, KEYWORDS = 50, SIMILAR = 10, PACE_DAYS = 90;
@@ -40,6 +40,7 @@ function channelId(sent: unknown): string {
 }
 
 type Summed = Omit<Video, 'score'> & { tags: string[]; likelyAd: boolean };
+const summed = (v: ReturnType<typeof newVideo> & { tags: string[] }): Summed => ({ id: v.id, title: v.title, short: v.isShort, views: v.views, vph: v.vph, publishedAt: v.publishedAt, seconds: v.durationSec, tags: v.tags, likelyAd: v.likelyAd });
 function summaryOf(videos: Summed[], channel: string, videoCount: number, now: number): Summary {
   const scores = outlierScores(videos.map((v) => ({ ...v, channelId: channel, isShort: v.short })));
   const all = videos.map(({ tags, likelyAd, ...v }): Video => ({ ...v, score: scores.get(v.id) ?? null }));
@@ -54,7 +55,7 @@ function summaryOf(videos: Summed[], channel: string, videoCount: number, now: n
   const counts = new Map<string, number>();
   for (const { tags } of videos) for (const tag of new Set(tags.map((it) => it.trim().toLowerCase()).filter(Boolean))) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   return {
-    of: all.length, perWeek: Math.round((70 * recent) / days) / 10, averageSeconds: { video: average(false), short: average(true) },
+    of: all.length, perWeek: Math.round((700 * recent) / days) / 100, averageSeconds: { video: average(false), short: average(true) },
     vph: best('vph'), views: best('views'), outliers: best('score'),
     keywords: [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count).slice(0, KEYWORDS),
   };
@@ -76,14 +77,14 @@ export function createExtensionChannel(deps: {
   async function summary(id: string, videoCount: number): Promise<Kept<Summary> & { checkedAt: string }> {
     const now = deps.now(), ours = await tracker.videos(id);
     if (ours.length) {
-      const videos = (await tracker.withTags(ours)).map((v) => ({ id: v.id, title: v.title, short: v.isShort, views: v.views, vph: v.vph, publishedAt: v.publishedAt, seconds: v.durationSec, tags: v.tags, likelyAd: v.likelyAd }));
+      const videos = (await tracker.withTags(ours)).map(summed);
       const checkedAt = ours.map((v) => v.checkedAt).sort().at(-1)!;
       return { it: summaryOf(videos, id, videoCount, now.getTime()), updatedAt: checkedAt, checkedAt };
     }
     return searches.once(SUMMARY + id, async () => {
       const { ids, videos } = await readPage(id), checkedAt = now.toISOString();
       await badges.learnVideos(ids, videos); // the same answer, so their badges cost nothing more
-      const its = videos.map((v) => ({ ...newVideo(v, null, checkedAt), tags: v.tags })).map((v) => ({ id: v.id, title: v.title, short: v.isShort, views: v.views, vph: v.vph, publishedAt: v.publishedAt, seconds: v.durationSec, tags: v.tags, likelyAd: v.likelyAd }));
+      const its = videos.map((v) => summed({ ...newVideo(v, null, checkedAt), tags: v.tags }));
       return { it: summaryOf(its, id, videoCount, now.getTime()), checkedAt, updatedAt: new Date(now.getTime() - DAY + FRESH).toISOString() };
     });
   }
@@ -133,7 +134,7 @@ export function createExtensionChannel(deps: {
       const best = [...found].filter(([other]) => other !== id && !channels.isMine({ id: other })).sort(([, a], [, b]) => b.searches.size - a.searches.size || b.tags.length - a.tags.length).slice(0, SIMILAR);
       const names = new Map(mine.map((c) => [c.id, c] as const as [string, Pick<About, 'id' | 'title' | 'handle' | 'subscribers'>])), tracked = new Set(names.keys()), missing = best.map(([other]) => other).filter((other) => !tracked.has(other)).sort();
       const paused = !missing.length ? null : await ifPossible(async () => {
-        const { its } = await searches.once(NAMES + missing.join(), async () => {
+        const { its } = await searches.once(ALIKE + missing.join(), async () => {
           const those = await youtube.getChannels(missing);
           await badges.learnChannels(missing, those);
           return { its: those.map(({ id: its, title, handle, subscribers }) => ({ id: its, title, handle, subscribers })), updatedAt: deps.now().toISOString() };

@@ -33,7 +33,8 @@ export function clock(seconds: number): string {
 }
 export function paceText(perWeek: number): string {
   if (!perWeek) return 'None lately';
-  return perWeek >= 1 ? `${perWeek} a week` : `${Math.max(1, Math.round((perWeek * 30) / 7))} a month`;
+  const perMonth = Math.round((perWeek * 30) / 7);
+  return perWeek >= 1 ? `${Math.round(perWeek * 10) / 10} a week` : perMonth ? `${perMonth} a month` : 'Under 1 a month';
 }
 export function countryName(code: string): string {
   try { return new Intl.DisplayNames('en', { type: 'region' }).of(code) ?? code; } catch { return code; }
@@ -55,7 +56,7 @@ export function statsOf({ channel: c, videos, days, followed }: ChannelPage & { 
       week ? "From youtubeIQ's own daily counts." : 'youtubeIQ counts this channel once a day. The number comes with the second count.');
   }
   if (c.subscribers !== null) add('stat-subscribers', 'Subscribers', shortNumber(c.subscribers), `${full(c.subscribers)} subscribers`, `As YouTube shows it, rounded. ${read}`);
-  add('stat-videos', 'Videos', shortNumber(c.videoCount), `${full(c.videoCount)} public videos`, read);
+  add('stat-videos', 'Videos', full(c.videoCount), `${full(c.videoCount)} public videos`, read);
   if (videos) {
     const { video, short } = videos.averageSeconds, each = [video !== null && `Videos: ${clock(video)}`, short !== null && `Shorts: ${clock(short)}`].filter(Boolean).join('. ');
     if (each) add('stat-length', video === null ? 'Avg Short' : 'Avg length', clock(video ?? short!), 'Average length', `${each}. From ${basis(videos, followed)}.`);
@@ -150,7 +151,13 @@ export function makeWindow(doc: Document, acts: WindowActs) {
     return [row, plot, read, about];
   }
 
+  let guessed: { days: DayTotals[]; rpm: Rpm; it: HTMLElement } | null = null;
+  /** The same part again while nothing in it changed, so that what I am typing stays. */
   function guess(days: DayTotals[], rpm: Rpm): HTMLElement {
+    if (guessed?.days !== days || guessed.rpm !== rpm) guessed = { days, rpm, it: makeGuess(days, rpm) };
+    return guessed.it;
+  }
+  function makeGuess(days: DayTotals[], rpm: Rpm): HTMLElement {
     const money = earnings(days, rpm), field = (name: string, value: number) => el('input', { type: 'number', min: '0', max: String(MAX_RPM), step: 'any', value: String(value), 'aria-label': name, 'data-key': name }) as HTMLInputElement;
     const low = field('Lowest', rpm.low), high = field('Highest', rpm.high), wrong = el('p', { class: 'red', role: 'alert' });
     const form = el('form', { novalidate: '' }, el('label', {}, 'Lowest, $ per 1,000 views', low), el('label', {}, 'Highest, $ per 1,000 views', high), el('button', { type: 'submit', class: 'small', 'data-key': 'save range' }, 'Save'));
@@ -177,10 +184,10 @@ export function makeWindow(doc: Document, acts: WindowActs) {
 
   function bestVideos(videos: NonNullable<ChannelPage['videos']>, followed: boolean): Child[] {
     const list = el('ul', { class: 'list' }), about = hint(), now = Date.now();
-    const about_ = { vph: 'What gets the most views per hour now.', views: 'The most views in total.', outliers: `${ABOUT_SCORE}` };
+    const abouts = { vph: followed ? "The most views per hour between youtubeIQ's last two counts, or since it came out for a video counted once." : 'The most views per hour, on average since each video came out.', views: 'The most views in total.', outliers: ABOUT_SCORE };
     const row = choices(doc, [['vph', 'Trending'], ['views', 'Most viewed'], ['outliers', 'Strongest outliers']] as const, best, (by) => {
       best = by;
-      about.textContent = `${about_[by]} From ${basis(videos, followed)}, read ${timeOf(videos.checkedAt)}.`;
+      about.textContent = `${abouts[by]} From ${basis(videos, followed)}, read ${timeOf(videos.checkedAt)}.`;
       list.replaceChildren(...videos[by].map((v) => el('li', {}, el('div', {}, out(linkOf(v), v.title), hint([v.short && 'Short', `${shortNumber(v.views)} views`, agoFrom(v.publishedAt, now), v.vph !== null && v.vph >= 1 && by !== 'vph' && vphText(v.vph), v.score !== null && by !== 'outliers' && outlierText(v.score)].filter(Boolean).join(' · '))),
         el('b', { class: by === 'outliers' ? badgeTone(v.score!) : 'mint' }, by === 'vph' ? `${shortNumber(v.vph!)} VPH` : by === 'views' ? shortNumber(v.views) : outlierText(v.score!)))));
       if (!videos[by].length) list.append(el('li', {}, by === 'outliers' ? 'Too few videos of one kind to say what is usual.' : 'Nothing to show.'));
@@ -209,7 +216,7 @@ export function makeWindow(doc: Document, acts: WindowActs) {
       el('p', {}, `${full(channel.videoCount)} videos cost about ${full(cost)} of today's YouTube units. The extension had ${full(left)} left when this page was read.`),
       cost > left && el('p', { class: 'amber' }, 'That is more than what is left: the file will stop where the units end.'),
       el('div', {}, running ? button(doc, 'Stop and save', acts.stop, { class: 'small', 'data-key': 'export' }) : button(doc, `Get the file (about ${full(cost)} units)`, acts.start, { class: 'go', 'data-key': 'export' })),
-      el('p', { role: 'status' }, running ? `${full(got)} of about ${full(channel.videoCount)} videos read… Keep this window open.` : end && (got ? words : none)[end]),
+      el('p', { role: 'status' }, running ? `${full(got)} of about ${full(channel.videoCount)} videos read… Closing this window stops it and saves those.` : end && (got ? words : none)[end]),
     ];
   }
 

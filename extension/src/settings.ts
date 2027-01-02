@@ -81,7 +81,8 @@ export const saveAiMode = (mode: AiMode, { area } = inChrome()) => area.set({ [A
 /** What I think a channel earns per 1,000 views, in dollars: the range for the guess of its earnings. */
 export type Rpm = { low: number; high: number };
 export const MAX_RPM = 100;
-const RPM = 'rpm', STANDARD_RPM: Rpm = { low: 1, high: 5 };
+export const STANDARD_RPM: Rpm = { low: 1, high: 5 };
+const RPM = 'rpm';
 export const isRpm = (it: unknown): it is Rpm => {
   const { low, high } = (it ?? {}) as Rpm;
   return [low, high].every((x) => typeof x === 'number' && x >= 0 && x <= MAX_RPM) && low <= high;

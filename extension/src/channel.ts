@@ -3,7 +3,7 @@ import type { Paused } from '../../server/extension-units.ts';
 import { cardText, drawStrip, exportName, makeWindow, videosCsv, type Answer, type WindowShown } from './channel-view.ts';
 import { PLACES, READY, type Page } from './page.ts';
 import type { Acts as Files } from './panel-view.ts';
-import type { Rpm, Settings } from './settings.ts';
+import { STANDARD_RPM, type Rpm, type Settings } from './settings.ts';
 import { createTip } from './tip.ts';
 
 /** A channel I only pass by costs nothing: the line waits this long; the small card, this long with the mouse at rest. */
@@ -68,15 +68,16 @@ export function createChannel({ doc, page, channel: ask, similar, channelVideos,
 
   function start(key: string, ready: boolean) {
     const mine: Visit = now = { key, redraw: () => {}, end: () => {} };
-    let rested = false, started = false, remove = () => {};
+    let rested = false, started = false, late = false, remove = () => {};
     const begin = () => {
       if (started || !rested || !ready || doc.hidden) return; // a tab I don't look at waits
       started = true;
-      const name = nameIn(channelPath(doc.location.pathname)) ?? nameOnPage();
+      const name = nameIn(channelPath(doc.location.pathname)) ?? (late ? null : nameOnPage()); // late: the channel before may still stand there
       if (name) remove = strip(mine, name);
     };
     const onReady = () => { ready = true; begin(); };
-    const first = setTimeout(() => { rested = true; begin(); }, settle), last = setTimeout(onReady, settle + PATIENCE);
+    const onLate = () => { late = !ready; onReady(); };
+    const first = setTimeout(() => { rested = true; begin(); }, settle), last = setTimeout(onLate, settle + PATIENCE);
     doc.addEventListener(READY, onReady);
     doc.addEventListener('visibilitychange', begin);
     mine.end = () => { clearTimeout(first); clearTimeout(last); doc.removeEventListener(READY, onReady); doc.removeEventListener('visibilitychange', begin); remove(); };
@@ -88,12 +89,12 @@ export function createChannel({ doc, page, channel: ask, similar, channelVideos,
     let answer: Answer = 'loading', rpm: Rpm | null = null, asked = false;
     const draw = () => {
       if (now !== mine || !settings || !rpm) return;
-      drawStrip(doc, root, tip, answer, settings, rpm, { again: () => void load(), open: () => openWindow(name, answer) });
+      drawStrip(doc, root, tip, answer, settings, rpm, { again: () => void load(), open: () => openWindow(name, answer, () => root.querySelector<HTMLElement>('.go')) });
       tip.check();
     };
     async function load() {
       answer = 'loading';
-      rpm = await readRpm().catch(() => ({ low: 1, high: 5 }));
+      rpm = await readRpm().catch(() => STANDARD_RPM);
       draw();
       const got = await read(name, false);
       if (now !== mine) return;
@@ -105,11 +106,11 @@ export function createChannel({ doc, page, channel: ask, similar, channelVideos,
     return page.keep({ place: PLACES.channel, where: 'afterbegin', make: () => { if (!asked) { asked = true; void load(); } return host; } });
   }
 
-  function openWindow(name: string, known: Answer) {
+  /** `back`: what gets the keyboard when the window closes. */
+  function openWindow(name: string, known: Answer, back: () => HTMLElement | null) {
     closeWindow();
     tip.hide();
-    const back = doc.activeElement as HTMLElement | null;
-    const shown: WindowShown = { page: typeof known === 'string' ? 'loading' : known, tab: 'stats', rpm: { low: 1, high: 5 }, similar: 'loading', export: { got: 0, running: false, end: null } };
+    const shown: WindowShown = { page: typeof known === 'string' ? 'loading' : known, tab: 'stats', rpm: STANDARD_RPM, similar: 'loading', export: { got: 0, running: false, end: null } };
     let open = true, lookedFor = false;
     const draw = () => { if (open) view.draw(shown); };
     async function load() {
@@ -117,6 +118,7 @@ export function createChannel({ doc, page, channel: ask, similar, channelVideos,
       draw();
       shown.page = await read(name, false) ?? 'failed';
       draw();
+      if (open && shown.tab === 'similar') void findSimilar(); // it waited for the channel
     }
     const idNow = () => (typeof shown.page === 'string' ? null : shown.page.channel);
     async function findSimilar() {
@@ -139,7 +141,6 @@ export function createChannel({ doc, page, channel: ask, similar, channelVideos,
       draw();
       do {
         const batch = await channelVideos(channel.id, next).catch(() => undefined);
-        if (!open) return;
         if (!batch?.ok) {
           its.end ??= batch?.paused ? 'paused' : 'failed';
           if (batch?.paused) onPaused(batch.paused);
@@ -150,7 +151,7 @@ export function createChannel({ doc, page, channel: ask, similar, channelVideos,
         next = batch.next ?? undefined;
         if (!next) its.end = 'done';
         draw();
-      } while (!its.end);
+      } while (!its.end && open); // a closed window asks no more, but what was paid for is saved
       its.running = false;
       if (videos.size) save(videosCsv([...videos.values()]), exportName(channel));
       draw();
@@ -165,7 +166,7 @@ export function createChannel({ doc, page, channel: ask, similar, channelVideos,
       open = false;
       closeWindow = () => {};
       view.remove();
-      back?.focus?.();
+      back()?.focus();
     };
     draw();
     view.open();
@@ -195,7 +196,7 @@ export function createChannel({ doc, page, channel: ask, similar, channelVideos,
     const [answer, rpm] = await Promise.all([seen.get(name) ?? read(name, true), readRpm().catch(() => null)]), channel = answer?.channel;
     if (!channel || !rpm || at !== link || !link.isConnected || !settings?.['channel-card']) return; // I moved on
     seen.set(name, answer);
-    tip.at(link, { title: channel.title, text: cardText({ ...answer, channel }, rpm), button: { text: 'Channel stats', act: () => openWindow(name, 'loading') } });
+    tip.at(link, { title: channel.title, text: cardText({ ...answer, channel }, rpm), button: { text: 'Channel stats', act: () => openWindow(name, 'loading', () => link) } });
   }
   doc.addEventListener('mouseover', over, { capture: true, passive: true });
 

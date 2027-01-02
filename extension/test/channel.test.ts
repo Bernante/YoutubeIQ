@@ -182,6 +182,27 @@ test('similar channels are looked up only when I open them, with the reason', as
   assert.match(win()!.querySelector<HTMLAnchorElement>('.list a.small')!.href, new RegExp(`add=${OTHER}`));
 });
 
+test('Similar opened before the channel is there, and a range half typed when something else arrives', async (t) => {
+  const it = await visit(t, { page: 'search', path: '/results?search_query=x', answer: full({ ...tracked, videos: null }), similar: { channels: [], paused: null }, batches: [{ videos: [], next: null, ok: true, paused: null }] });
+  const link = it.doc.querySelector('ytd-video-renderer ytd-channel-name')!.appendChild(it.doc.createElement('a'));
+  link.setAttribute('href', '/@somebody');
+  link.dispatchEvent(new it.window.Event('mouseover', { bubbles: true }));
+  await after(40);
+  let free = () => {};
+  it.net.wait = new Promise<void>((done) => { free = done; });
+  await it.press('Channel stats', it.doc.querySelector('youtubeiq-tip')!.shadowRoot!.querySelector('div'));
+  await it.press('Similar');
+  assert.deepEqual(it.likes, []);
+  free();
+  await after(20);
+  assert.match(it.text(), /None yet/);
+  await it.press('Stats');
+  it.win()!.querySelector('input')!.value = '3.5';
+  await it.press('Export');
+  await it.press('Stats');
+  assert.equal(it.win()!.querySelector('input')!.value, '3.5');
+});
+
 const listed = (n: number) => ({ id: 'video' + String(n).padStart(6, '0'), title: n === 1 ? '=1+1' : `Video ${n}`, short: n === 2, publishedAt: AT, seconds: 60, views: n, likes: null, comments: 3, tags: ['a', 'b'] });
 test('all videos as a file: the cost first, then page by page', async (t) => {
   const { press, strip, text, pages, files } = await visit(t, { batches: [{ videos: [listed(1), listed(2)], next: 'p2', ok: true, paused: null }, { videos: [listed(3)], next: null, ok: true, paused: null }] });
@@ -199,7 +220,7 @@ test('all videos as a file: the cost first, then page by page', async (t) => {
   assert.match(text(), /Done: 3 videos/);
 });
 
-test('a file that ends early keeps what came and says why; closing the window asks no more', async (t) => {
+test('a file that ends early keeps what came and says why; closing the window asks no more but saves too', async (t) => {
   const some: Batch = { videos: [listed(1)], next: 'p2', ok: true, paused: null }, resetsAt = '2099-01-01T08:00:00Z';
   const ends: [Batch | undefined, RegExp][] = [[{ videos: [], next: null, ok: false, paused: { why: 'limit', limit: 2_000, resetsAt } }, /units for the extension are used\. The file has the 1/], [undefined, /didn't answer\. The file has the 1/]];
   for (const [last, says] of ends) {
@@ -221,13 +242,13 @@ test('a file that ends early keeps what came and says why; closing the window as
     await it.press(how);
     free();
     await after(20);
-    assert.deepEqual([it.pages.length, it.files.length], [1, how === 'Close' ? 0 : 1], how);
+    assert.deepEqual([it.pages.length, it.files.length], [1, 1], how);
   }
 });
 
 test('resting the mouse on a channel name shows its card, passing by asks nothing, and a second time it is free', async (t) => {
   const { doc, window, asked, press, win, turn } = await visit(t, { page: 'search', path: '/results?search_query=x', answer: full({ videos: null }) });
-  const link = doc.querySelector('ytd-video-renderer ytd-channel-name a') ?? doc.querySelector('ytd-video-renderer ytd-channel-name')!.appendChild(doc.createElement('a'));
+  const link = doc.querySelector('ytd-video-renderer #channel-info ytd-channel-name')!.appendChild(doc.createElement('a'));
   link.setAttribute('href', '/@somebody');
   const move = (to: Element, type = 'mouseover') => to.dispatchEvent(new window.Event(type, { bubbles: type === 'mouseover' })), tip = () => doc.querySelector('youtubeiq-tip')?.shadowRoot!.querySelector('div') ?? null;
   move(link);
@@ -249,6 +270,7 @@ test('resting the mouse on a channel name shows its card, passing by asks nothin
   assert.match(win()!.textContent!, /Some <b>Channel/);
   assert.deepEqual(asked.at(-1), ['@somebody', false]);
   await press('Close');
+  assert.equal(doc.activeElement, link, 'the keyboard is back where it was');
   await turn('channel-card', false);
   await after(20);
   move(doc.body);
@@ -259,7 +281,7 @@ test('resting the mouse on a channel name shows its card, passing by asks nothin
 
 test('numbers in words', () => {
   assert.deepEqual([clock(5), clock(725), clock(3_729)], ['0:05', '12:05', '1:02:09']);
-  assert.deepEqual([paceText(0), paceText(0.2), paceText(1), paceText(12.5)], ['None lately', '1 a month', '1 a week', '12.5 a week']);
+  assert.deepEqual([paceText(0), paceText(0.08), paceText(0.2), paceText(1.17), paceText(12.5)], ['None lately', 'Under 1 a month', '1 a month', '1.2 a week', '12.5 a week']);
   assert.deepEqual([countryName('US'), countryName('??')], ['United States', '??']);
   assert.deepEqual([exportCost(0), exportCost(50), exportCost(51), exportCost(5_000)], [2, 2, 4, 200]);
   assert.deepEqual(earnings(DAYS, { low: 1, high: 5 }), { low: 30, high: 150, views: 30_000 });

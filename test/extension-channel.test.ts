@@ -23,7 +23,7 @@ test('a channel nobody follows: its numbers, pace, best videos and tags for 3 un
   const found = await page('@Stranger'), its = found.videos!;
   assert.deepEqual([found.channel!.id, found.channel!.title, found.channel!.subscribers, found.channel!.views, found.channel!.videoCount, found.channel!.country], [stranger.id, 'Channel 3', 3_000, 150_000, 30, null]);
   assert.deepEqual([found.followed, found.mine, found.days, found.paused, found.units.used], [false, false, [], null, 3], 'no growth is made up');
-  assert.deepEqual([its.of, its.perWeek, its.averageSeconds], [13, 1.2, { video: 400, short: 40 }]);
+  assert.deepEqual([its.of, its.perWeek, its.averageSeconds], [13, 1.17, { video: 400, short: 40 }]);
   assert.deepEqual([its.views[0].title, its.views[0].views, its.outliers[0].title, its.outliers[0].score], ['Week 2', 10_000, 'Week 2', 10]);
   assert.deepEqual([its.vph[0].title, its.vph[0].vph], ['Week 0', 42], 'the newest gets the most an hour');
   assert.deepEqual(its.keywords[0], { tag: 'claude code', count: 12, score: null });

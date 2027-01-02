@@ -342,6 +342,17 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Sorting and hiding are only looks:** YouTube's own parts stay where they are, and YouTube's ads are left alone.
    - **Not built:** presets of my own, a compact view, and the bar on the history, trending and next to a video.
 
+70. **Channel pages on YouTube (2027-01-02, extension-youtube 07, adds to #7, #12, #31, #36, #64, #65 and #69):**
+   - **One line of numbers on every tab of a channel, and a window behind its button.** Each number has its own switch in the extension's settings.
+   - **At most 3 YouTube units for a channel** (the channel, its newest 50 videos, their numbers). The channel is kept for a day, its best videos for 6 hours. A channel I track costs 1. Nothing is asked for a channel I leave within a second, or in a tab I don't look at.
+   - **The card at a channel's name costs 1 unit** once a day, after the mouse rests there for 0.6 seconds. That is the one thing pointing may cost; an outlier score still takes a click (#65).
+   - **Growth, charts and earnings only for channels I track,** from our own daily counts. Others get a **Track** link to our site: a key still changes nothing (#64).
+   - **Earnings are a guess and say so:** the views of a month, from at least 7 counted days, times a range I set (1 to 5 dollars per 1,000 views until I do). The range stays in Chrome.
+   - **Best videos and keywords rest on the newest 50 videos,** for a tracked channel on all we count, and the window says which. For a channel nobody tracks, "views per hour" is the average since the video came out.
+   - **The CSV file of all videos names its cost first** (about 2 units for 50 videos). When it ends early, by Stop, closing the window or the day's limit, what was read is saved. Nothing of it is kept on our server.
+   - **Similar channels:** those that came up in the same searches of mine in 30 days, and those I track with at least 3 of the same tags. Each says why. The window shows my search words for that, inside YouTube's page; they went to YouTube as searches before.
+   - **Not built:** ranks and categories (YouTube gives none), other date ranges than our 30 days of counts, comparing inside the window (a link opens our page), keywords of a playlist, and private videos in the file.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.
