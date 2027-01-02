@@ -7,6 +7,7 @@ import { compare, lacks, type Audits, type Compared, type Fix } from './channel-
 import type { Channels } from './channels.ts';
 import type { Competitors } from './competitors.ts';
 import { MIN_BASE } from './compare.ts';
+import { InputError } from './input-error.ts';
 import { answerOf, isQuestion } from './comment-text.ts';
 import { OVER, UNDER } from './feed-rules.ts';
 import { manilaDay, plus, type createMilestones, type Milestones } from './milestones.ts';
@@ -32,6 +33,8 @@ const MAX_WAITING = 50; // comments on a card
 const TOP = 5; // search terms and related videos on a card
 /** Settings: the last day in Manila the once-a-day cards of the hourly job were tried, and whether with my Google connection. */
 const TRIED = 'feed_tried';
+/** Settings: when the newest card was made that I saw on the Feed. */
+const SEEN = 'feed_seen';
 /** My latest video is judged from this age on, against this many earlier ones of its kind. */
 const EARLY = DAY;
 const LATE = 3 * HOUR; // a check later than planned by more than this didn't find the video, or no job ran
@@ -289,12 +292,26 @@ export function createFeed(deps: {
   /** Takes one of my channel's cards away, or brings it back. False: there is no such card. */
   const dismiss = async (id: number, away: boolean) => (await store.run('UPDATE feed_cards SET dismissed_at = $1 WHERE id = $2 AND channel_id = $3', [away ? deps.now().toISOString() : null, id, myId()])) > 0;
 
+  /** How many cards came since I last looked at the Feed. */
+  async function newCards(): Promise<number> {
+    const seen = (await readMine<string>(store, SEEN)) ?? '';
+    return (await cards()).filter((c) => c.madeAt > seen).length;
+  }
+
+  /** The Feed showed me its cards up to the one made at `madeAt`. */
+  async function see({ madeAt }: Record<string, unknown>): Promise<void> {
+    const at = typeof madeAt === 'string' ? Date.parse(madeAt) : NaN;
+    if (!(at <= deps.now().getTime())) throw new InputError('madeAt must be the time a card was made.');
+    const now = new Date(at).toISOString();
+    if (now > ((await readMine<string>(store, SEEN)) ?? '')) await writeMine(store, SEEN, now);
+  }
+
   const forgetPrivate = (tx: Queries, channelId: string) => tx.run('DELETE FROM feed_cards WHERE private = 1 AND channel_id = $1', [channelId]);
 
   /** After I changed one of my videos on YouTube. */
   const changed = (id: string, now: Details) => recheck(id, lacks(now));
 
-  return { hourly, daily, read, dismiss, changed, answered, forgetPrivate };
+  return { hourly, daily, read, newCards, see, dismiss, changed, answered, forgetPrivate };
 }
 
 export type FeedMaker = ReturnType<typeof createFeed>;

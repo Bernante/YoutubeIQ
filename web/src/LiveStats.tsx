@@ -3,25 +3,12 @@ import { Settings2, X } from 'lucide-react';
 import { MIN_SHOWN, NUMBERS, type NumberName } from '../../server/live-numbers.ts';
 import type { LiveStats as Stats } from '../../server/live-stats.ts';
 import { api } from './api.ts';
-import { dayText } from './calendar.ts';
-import { about, LABELS, moment, SHORT, shown, valueOf } from './live-text.ts';
+import { about, amount, barsOf, LABELS, SHORT, shown, valueOf, type Bar } from './live-text.ts';
 import { videoLink } from './route.ts';
 import { useDismiss } from './use-dismiss.ts';
 import { niceMax } from './ViewsChart.tsx';
 
 const RELOAD_MS = 5 * 60_000; // reads our own checks, not YouTube
-
-type Bar = { from: number; to: number; value: number; label: string };
-
-const DAY = 86_400_000;
-const dayBar = (day: string, value: number): Bar => ({ from: Date.parse(day), to: Date.parse(day) + DAY, value, label: dayText(day, { weekday: 'short', month: 'short', day: 'numeric' }) });
-
-function barsOf(name: NumberName, { numbers }: Stats): Bar[] {
-  if (name === 'subscribers') return numbers.subscribers.days.filter((d) => d.count !== null).map((d) => dayBar(d.day, d.count!));
-  if (name === 'watch7d') return 'days' in numbers.watch7d ? numbers.watch7d.days.map((d) => dayBar(d.day, d.minutes)) : [];
-  const period = numbers[name];
-  return period.views === null ? [] : period.bars.map((b) => ({ from: Date.parse(b.from), to: Date.parse(b.to), value: b.views, label: `${moment(b.from)} to ${moment(b.to)}` }));
-}
 
 const W = 340, H = 132, PAD = { l: 38, r: 4, t: 10, b: 20 };
 
@@ -31,7 +18,6 @@ function Bars({ name, bars }: { name: NumberName; bars: Bar[] }) {
   const t0 = bars[0].from, t1 = bars.at(-1)!.to, top = niceMax(Math.max(...bars.map((b) => b.value)));
   const x = (ms: number) => PAD.l + ((ms - t0) / (t1 - t0)) * (W - PAD.l - PAD.r);
   const y = (v: number) => H - PAD.b - (Math.max(v, 0) / top) * (H - PAD.t - PAD.b);
-  const text = (b: Bar) => shown(name, b.value, true) + (name === 'watch7d' ? '' : name === 'subscribers' ? ' subscribers' : b.value === 1 ? ' view' : ' views');
   const tip = hover === null ? null : bars[hover], middle = tip && x((tip.from + tip.to) / 2);
   return (
     <figure className="chart live-chart">
@@ -55,7 +41,7 @@ function Bars({ name, bars }: { name: NumberName; bars: Bar[] }) {
             );
           })}
         </svg>
-        {tip && <div className="chart-tip" style={{ left: `${Math.min(75, Math.max(25, (middle! / W) * 100))}%`, top: `${(y(tip.value) / H) * 100}%` }}><strong>{text(tip)}</strong><span>{tip.label}</span></div>}
+        {tip && <div className="chart-tip" style={{ left: `${Math.min(75, Math.max(25, (middle! / W) * 100))}%`, top: `${(y(tip.value) / H) * 100}%` }}><strong>{amount(name, tip.value)}</strong><span>{tip.label}</span></div>}
       </div>
       <details className="chart-table">
         <summary>Show as table</summary>

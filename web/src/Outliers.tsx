@@ -42,7 +42,7 @@ export function Chip({ label, value, children, onClear, align, icon, done = true
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); } };
     addEventListener('mousedown', away);
     addEventListener('keydown', esc);
     return () => { removeEventListener('mousedown', away); removeEventListener('keydown', esc); };

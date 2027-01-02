@@ -54,3 +54,20 @@ export function about(name: NumberName, stats: LiveStats): string[] {
     how,
   ];
 }
+
+/** One step of a number's chart. */
+export type Bar = { from: number; to: number; value: number; label: string };
+
+const DAY = 86_400_000;
+const dayBar = (day: string, value: number): Bar => ({ from: Date.parse(day), to: Date.parse(day) + DAY, value, label: dayText(day, { weekday: 'short', month: 'short', day: 'numeric' }) });
+
+/** The steps `name` is made of, for its chart. */
+export function barsOf(name: NumberName, { numbers }: LiveStats): Bar[] {
+  if (name === 'subscribers') return numbers.subscribers.days.filter((d) => d.count !== null).map((d) => dayBar(d.day, d.count!));
+  if (name === 'watch7d') return 'days' in numbers.watch7d ? numbers.watch7d.days.map((d) => dayBar(d.day, d.minutes)) : [];
+  const period = numbers[name];
+  return period.views === null ? [] : period.bars.map((b) => ({ from: Date.parse(b.from), to: Date.parse(b.to), value: b.views, label: `${moment(b.from)} to ${moment(b.to)}` }));
+}
+
+/** A value of one step, with what it counts. */
+export const amount = (name: NumberName, x: number) => shown(name, x, true) + (name === 'watch7d' ? '' : name === 'subscribers' ? ' subscribers' : x === 1 ? ' view' : ' views');

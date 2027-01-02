@@ -43,7 +43,7 @@ import { createJobs } from './jobs.ts';
 import { createKeywords } from './keywords.ts';
 import { createFrameNotes, TooManyNotesError } from './frame-notes.ts';
 import { sendSharedChat, sendSharedReview } from './shared-page.ts';
-import { createLiveStats } from './live-stats.ts';
+import { createLiveStats, type Toolbar } from './live-stats.ts';
 import { createLife } from './life.ts';
 import { createMcp } from './mcp.ts';
 import { createMcpTools } from './mcp-tools.ts';
@@ -139,7 +139,7 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
 
 /** All that a key of the Chrome extension opens; every other route refuses it (DECISIONS #64). What a feature of the extension reads goes here. */
 const EXTENSION_MAY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
-  ['GET', /^\/api\/extension\/me$/],
+  ['GET', /^\/api\/extension\/(me|toolbar)$/],
   ['POST', /^\/api\/extension\/(videos|video|score|results|search|search\/score|channel|channel\/videos|channel\/similar)$/], // cost YouTube units and searches, within the extension's own daily limits
 ];
 
@@ -522,6 +522,7 @@ export function createApp(deps: AppDeps) {
     if (app) return await appAccess.remove(user.email ?? '', Number(app[1])) ? void res.writeHead(204).end() : notFound(res);
     if (req.method === 'GET' && path === '/api/extension') return sendJson(res, 200, { version: VERSION, keys: await extensionKeys.list(user.email ?? ''), badges: await extensionUnits.units() });
     if (req.method === 'GET' && path === '/api/extension/me') return sendJson(res, 200, { email: user.email, channel: await channels.shown(), version: VERSION, badges: await extensionUnits.units() });
+    if (req.method === 'GET' && path === '/api/extension/toolbar') return sendJson(res, 200, { stats: await liveStats.read(), newCards: await feed.newCards() } satisfies Toolbar);
     if (req.method === 'POST' && path === '/api/extension/videos') return sendJson(res, 200, await extensionBadges.videos(await readJson(req)));
     if (req.method === 'POST' && path === '/api/extension/video') return sendJson(res, 200, await extensionPanel.video(await readJson(req)));
     if (req.method === 'POST' && path === '/api/extension/channel') return sendJson(res, 200, await extensionChannel.page(await readJson(req)));
@@ -602,12 +603,17 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'POST' && myVideo?.[2] === '/schedule') return sendJson(res, 200, await videoEditor.reschedule(myVideo[1], await readJson(req)));
     const oldPicture = req.method === 'GET' && path.match(/^\/api\/optimize\/videos\/([\w-]{11})\/history\/(\d{1,15})\/picture$/);
     if (oldPicture) return sendPicture(res, await videoEditor.oldPicture(oldPicture[1], Number(oldPicture[2])));
-    if (req.method === 'GET' && path === '/api/live-stats') return sendJson(res, 200, await liveStats.read()); // the extension reads it too
+    if (req.method === 'GET' && path === '/api/live-stats') return sendJson(res, 200, await liveStats.read());
     if (req.method === 'POST' && path === '/api/settings/live-stats') return sendJson(res, 200, await liveStats.setDisplay(await readJson(req)));
     if (req.method === 'GET' && path === '/api/best-time') return sendJson(res, 200, await postingTimes.read()); // the extension reads it too
     if (req.method === 'GET' && path === '/api/milestones') return sendJson(res, 200, await milestones.read()); // the Feed and the extension read it too
     if (req.method === 'GET' && path === '/api/year') return sendJson(res, 200, await yearInReview.read(url.searchParams));
-    if (req.method === 'GET' && path === '/api/feed') return sendJson(res, 200, await feed.read()); // the extension reads it too
+    if (req.method === 'GET' && path === '/api/feed') return sendJson(res, 200, await feed.read());
+    if (req.method === 'POST' && path === '/api/feed/seen') {
+      await feed.see(await readJson(req));
+      res.writeHead(204).end();
+      return;
+    }
     const card = (req.method === 'POST' || req.method === 'DELETE') && path.match(/^\/api\/feed\/cards\/(\d{1,15})\/dismissed$/);
     if (card) {
       if (!(await feed.dismiss(Number(card[1]), req.method === 'POST'))) return notFound(res);

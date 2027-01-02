@@ -6,6 +6,7 @@ import { VERSION } from '../src/about.ts';
 import { createLabels } from '../src/labels.ts';
 import { createLink } from '../src/link.ts';
 import { createMessages } from '../src/messages.ts';
+import type { ToolWindow } from '../src/tool-window.ts';
 import { fakeStorage } from './fake-chrome.ts';
 
 const SITE = 'https://yiq.example', ID = 'a'.repeat(32), MINUTE = 60_000;
@@ -25,7 +26,7 @@ async function extension(t: TestContext) {
     await net.wait;
     return globalThis.fetch(url.replace(SITE, h.url), init);
   };
-  const make = () => createMessages({ link: createLink({ local: local.area, session: session.area, fetch: fetch as typeof globalThis.fetch, now: () => h.clock.now().getTime(), site: SITE }), labels: createLabels(local.area), id: ID, site: SITE });
+  const make = () => createMessages({ link: createLink({ local: local.area, session: session.area, fetch: fetch as typeof globalThis.fetch, now: () => h.clock.now().getTime(), site: SITE }), labels: createLabels(local.area), tools: {} as ToolWindow, id: ID, site: SITE });
   let messages = make();
   /** What the Connect button on our page does. */
   const connect = async () => {
@@ -288,4 +289,41 @@ test("YouTube's pages can add a video with the label “made with AI” and read
   await ask('ai-video', YOUTUBE, { id: 'abcdefghijk' });
   const all = await ask('ai-videos', YOUTUBE);
   assert.deepEqual([all.length, all[0], all.at(-1)], [2_000, '00000000001', 'abcdefghijk'], 'the oldest goes');
+});
+
+test("the numbers at the top of YouTube come once for all tabs, for 5 minutes; anew when I want it, and never another account's", async (t) => {
+  const { ask, connect, net, h } = await extension(t), asked = () => net.asked.filter(({ url }) => url.endsWith('/toolbar')).length;
+  assert.equal(await ask('toolbar', YOUTUBE), undefined);
+  await connect();
+  const first = await ask('toolbar', YOUTUBE);
+  assert.deepEqual([first.newCards, first.stats.show.length], [0, 5]);
+  assert.deepEqual(await ask('toolbar', YOUTUBE), first);
+  assert.equal(asked(), 1);
+  await ask('toolbar', YOUTUBE, { fresh: true });
+  assert.equal(asked(), 2);
+  h.clock.advance(5 * MINUTE);
+  await ask('toolbar', YOUTUBE);
+  assert.equal(asked(), 3);
+  await ask('disconnect');
+  assert.equal(await ask('toolbar', YOUTUBE), undefined);
+  await connect();
+  await ask('toolbar', YOUTUBE);
+  assert.equal(asked(), 4);
+});
+
+test('numbers that come back after the key changed are not kept', async (t) => {
+  const { ask, connect, net } = await extension(t), asked = () => net.asked.filter(({ url }) => url.endsWith('/toolbar')).length;
+  await connect();
+  let go = () => {};
+  net.wait = new Promise((done) => { go = done; });
+  const late = ask('toolbar', YOUTUBE);
+  await new Promise((done) => setTimeout(done, 30));
+  const gone = ask('disconnect');
+  go();
+  assert.equal(await late, undefined);
+  await gone;
+  net.wait = null;
+  await connect();
+  await ask('toolbar', YOUTUBE);
+  assert.equal(asked(), 2);
 });

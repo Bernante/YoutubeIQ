@@ -58,7 +58,7 @@ export function Competitors({ add, versus }: { add?: string; versus?: string }) 
   useEffect(() => {
     if (!picking) return;
     const away = (e: MouseEvent) => { if (!tools.current?.contains(e.target as Node)) setPicking(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicking(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setPicking(false); } };
     addEventListener('mousedown', away);
     addEventListener('keydown', esc);
     return () => { removeEventListener('mousedown', away); removeEventListener('keydown', esc); };
