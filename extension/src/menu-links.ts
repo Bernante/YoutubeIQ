@@ -28,12 +28,11 @@ export function toolLink(doc: Document, tool: Tool, open: (tool: Tool) => void, 
 export const keepToUs = (host: Element) => { for (const type of ['click', 'keydown', 'keyup', 'keypress']) host.addEventListener(type, (e) => e.stopPropagation()); };
 
 /** Links to our pages in YouTube's menu on the left and in its Create menu. */
-export function createMenuLinks({ doc, page, open }: { doc: Document; page: Page; open: (tool: Tool) => Promise<unknown> }) {
-  const go = (tool: Tool) => void open(tool).catch(() => {});
+export function createMenuLinks({ doc, page, open }: { doc: Document; page: Page; open: (tool: Tool) => void }) {
   function list(name: string, tools: Tool[], css: string) {
     const host = doc.createElement(name), root = host.attachShadow({ mode: 'open' });
     keepToUs(host);
-    root.append(part(doc, 'style', {}, css), ...tools.map((tool) => toolLink(doc, tool, go, {}, part(doc, 'span', { 'aria-hidden': 'true' }, 'IQ'), TOOLS[tool].label)));
+    root.append(part(doc, 'style', {}, css), ...tools.map((tool) => toolLink(doc, tool, open, {}, part(doc, 'span', { 'aria-hidden': 'true' }, 'IQ'), TOOLS[tool].label)));
     return host;
   }
   /** Keeps one list of links in its place, and makes it anew when others are wanted. */
@@ -43,7 +42,11 @@ export function createMenuLinks({ doc, page, open }: { doc: Document; page: Page
       if (tools.join() === now) return;
       now = tools.join();
       remove();
-      remove = tools.length ? page.keep({ place: where, where: 'beforeend', make: () => list(name, tools, css) }) : () => {};
+      remove = tools.length ? page.keep({ place: where, where: 'beforeend', make: () => {
+        const host = list(name, tools, css);
+        setTimeout(() => host.dispatchEvent(new (doc.defaultView!.Event)('iron-resize', { bubbles: true }))); // YouTube sized the Create menu before ours came: it measures it again
+        return host;
+      } }) : () => {};
     };
   }
   const left = place(PLACES.guide, 'youtubeiq-guide', CSS), create = place(PLACES.create, 'youtubeiq-create', CSS + CREATE_CSS);

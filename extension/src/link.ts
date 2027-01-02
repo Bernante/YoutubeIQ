@@ -142,6 +142,7 @@ export function createLink(deps: { local: Area; session: Area; fetch: typeof fet
       const key = await inTurn(async () => {
         const old = await keyNow();
         await local.remove(['key', 'known']);
+        await session.remove('kept');
         return old;
       });
       const answer = key ? await send('DELETE', '/api/extension/key', { key }) : null;

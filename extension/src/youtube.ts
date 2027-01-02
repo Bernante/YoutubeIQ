@@ -9,7 +9,7 @@ import { createPanel } from './panel.ts';
 import { createSearch } from './search.ts';
 import { createMenuLinks } from './menu-links.ts';
 import { createToolbar } from './toolbar.ts';
-import type { AiMode, SettingId, Settings } from './settings.ts';
+import { SETTINGS, type AiMode, type SettingId, type Settings } from './settings.ts';
 
 type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'turn'> & Pick<Parameters<typeof createPanel>[0], 'panel' | 'isClosed' | 'saveClosed' | 'copy' | 'save'> & Pick<Parameters<typeof createSearch>[0], 'look' | 'scoreTerm' | 'results' | 'isCompanionClosed' | 'saveCompanionClosed'> & Pick<Parameters<typeof createFilters>[0], 'saveAi' | 'hideShorts' | 'labelled' | 'saw'> & Pick<Parameters<typeof createChannel>[0], 'channel' | 'similar' | 'channelVideos' | 'rpm' | 'saveRpm'> & Pick<Parameters<typeof createToolbar>[0], 'toolbar' | 'open'> & {
   numbers: Parameters<typeof createNumbers>[0]['ask'];
@@ -39,7 +39,7 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
 
   const channel = createChannel({ doc, page, channel: aboutChannel, similar, channelVideos, rpm, saveRpm, onPaused, copy: panelNeeds.copy, save: panelNeeds.save }, times.channel);
 
-  const toolbar = createToolbar({ doc, page, toolbar: ownNumbers, open }, times.toolbar), links = createMenuLinks({ doc, page, open });
+  const toolbar = createToolbar({ doc, page, toolbar: ownNumbers, open }, times.toolbar), links = createMenuLinks({ doc, page, open: toolbar.open });
 
   async function look() {
     const mine = ++latest;
@@ -47,7 +47,7 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
     let on: Settings, stands: State, ai: AiMode;
     try {
       [on, ai] = await Promise.all([settings(), aiMode()]);
-      const ours = (Object.keys(on) as SettingId[]).some((id) => on[id] && /^(toolbar|guide|create)-/.test(id));
+      const ours = (Object.keys(on) as SettingId[]).some((id) => on[id] && ['toolbar', 'menus'].includes(SETTINGS[id].category));
       stands = on.notice || any(on) || ours ? (await state()) ?? 'ok' : 'ok';
     } catch {
       return stop(); // this copy of the extension is gone; the new one starts when I reload the page

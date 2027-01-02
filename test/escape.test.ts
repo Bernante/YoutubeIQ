@@ -5,7 +5,7 @@ import { closeWithEscape } from '../web/src/extension-link.ts';
 import { leaving } from '../web/src/route.ts';
 
 test('in the window over YouTube Escape closes it, but never while something in it is open or a text would be lost', async (t) => {
-  const { window } = new JSDOM('<input id="typed" value="my idea"><input id="empty"><dialog></dialog>'), { document: doc } = window, told: string[] = [], here = { over: true };
+  const { window } = new JSDOM('<input id="typed" value="my idea"><input id="empty"><textarea></textarea><details class="row-menu"></details><dialog></dialog>'), { document: doc } = window, told: string[] = [], here = { over: true };
   const chrome = { runtime: { sendMessage: (_: string, { type }: { type: string }, answer: (it?: unknown) => void) => { if (type === 'close') told.push(type); answer(type === 'over' ? here.over : undefined); } } };
   const g = globalThis as Record<string, unknown>, before = ['chrome', 'document', 'addEventListener', 'removeEventListener'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
   Object.assign(g, { chrome, document: doc, addEventListener: window.addEventListener.bind(window), removeEventListener: window.removeEventListener.bind(window) });
@@ -26,6 +26,13 @@ test('in the window over YouTube Escape closes it, but never while something in 
   doc.querySelector('dialog')!.setAttribute('open', '');
   assert.equal(await press(), 0, 'a dialog takes it');
   doc.querySelector('dialog')!.removeAttribute('open');
+  const text = doc.querySelector('textarea')!, menuOf = doc.querySelector('details')!;
+  text.value = 'a long question';
+  assert.equal(await press(), 0, 'a text I typed, though I clicked beside it since');
+  text.value = '';
+  menuOf.setAttribute('open', '');
+  assert.equal(await press(), 0, 'the small menu of a row');
+  menuOf.removeAttribute('open');
   const menu = (e: Event) => e.preventDefault();
   window.addEventListener('keydown', menu);
   assert.equal(await press(), 0, 'an open menu takes it');

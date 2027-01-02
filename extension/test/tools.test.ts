@@ -50,6 +50,12 @@ test('a tool opens our page in one window over YouTube, and the next tool uses t
   assert.deepEqual([open.size, open.get(3)!.tabs[0].url], [2, SITE + '/#/feed']);
 });
 
+test('a double click opens one window, not two', async () => {
+  const { fromYouTube, open } = desk();
+  await Promise.all([fromYouTube({ type: 'open', tool: 'feed' }), fromYouTube({ type: 'open', tool: 'feed' })]);
+  assert.equal(open.size, 2);
+});
+
 test('YouTube half outside the screen: Chrome takes no window there, so it chooses the place itself', async () => {
   const { fromYouTube, open } = desk();
   open.get(1)!.left = 1_700;

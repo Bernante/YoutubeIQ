@@ -33,7 +33,7 @@ export function closeWithEscape(): () => void {
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
     const at = document.activeElement as HTMLInputElement | null, typing = Boolean(at?.matches('input, textarea') && at.value && !['checkbox', 'radio', 'button'].includes(at.type));
-    if (typing || document.querySelector('dialog[open]')) return;
+    if (typing || document.querySelector('dialog[open], details.row-menu[open]') || [...document.querySelectorAll('textarea')].some((t) => t.value.trim())) return;
     setTimeout(async () => { // what is open had its turn
       if (!e.defaultPrevented && await tell('over') && mayLeave()) await tell('close');
     });

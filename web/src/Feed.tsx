@@ -38,7 +38,13 @@ export function Feed() {
     setError(null);
     if (d.cards[0]) api('POST', '/api/feed/seen', { madeAt: d.cards[0].madeAt }).catch(() => {}); // the extension counts the ones after it
   }, (e: Error) => setError(e.message));
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    let last = 0;
+    const look = () => { if (Date.now() - last > 60_000) { last = Date.now(); void load(); } };
+    look();
+    addEventListener('focus', look); // this page stays open behind others, and the extension says there is something new
+    return () => removeEventListener('focus', look);
+  }, []);
 
   /** Takes `card` away, or brings it back. */
   async function dismiss(card: Card, away: boolean) {

@@ -13,27 +13,34 @@ const WIDE = 0.85, HIGH = 0.83;
 export function createToolWindow({ chrome, session, site = SITE }: { chrome: Chrome; session: Pick<chrome.storage.StorageArea, 'get' | 'set'>; site?: string }) {
   const ours = async () => (await session.get('tool-window'))['tool-window'] as number | undefined;
 
+  let turn: Promise<unknown> = Promise.resolve(); // one after the other: a double click would open two
   const isOurs = async (id?: number) => id !== undefined && id === await ours();
+
+  async function openNow(tool: Tool, over?: number): Promise<void> {
+    const url = site + TOOLS[tool].path, id = await ours();
+    try {
+      const tab = id === undefined ? undefined : (await chrome.windows.get(id, { populate: true })).tabs?.[0]?.id;
+      if (tab !== undefined) {
+        await chrome.tabs.update(tab, { url });
+        await chrome.windows.update(id!, { focused: true });
+        return;
+      }
+    } catch { /* I closed it */ }
+    const { left = 0, top = 0, width = 1280, height = 800 } = over === undefined ? {} : await chrome.windows.get(over);
+    const w = Math.round(width * WIDE), h = Math.round(height * HIGH);
+    const wanted = { url, type: 'popup' as const, width: w, height: h };
+    const made = await chrome.windows.create({ ...wanted, left: Math.round(left + (width - w) / 2), top: Math.round(top + (height - h) / 2) })
+      .catch(() => chrome.windows.create(wanted)); // mostly outside the screen: Chrome refuses that, and finds a place itself
+    if (made?.id !== undefined) await session.set({ 'tool-window': made.id });
+  }
 
   return {
     isOurs,
     /** `over`: the window of YouTube it goes over. */
-    async open(tool: Tool, over?: number): Promise<void> {
-      const url = site + TOOLS[tool].path, id = await ours();
-      try {
-        const tab = id === undefined ? undefined : (await chrome.windows.get(id, { populate: true })).tabs?.[0]?.id;
-        if (tab !== undefined) {
-          await chrome.tabs.update(tab, { url });
-          await chrome.windows.update(id!, { focused: true });
-          return;
-        }
-      } catch { /* I closed it */ }
-      const { left = 0, top = 0, width = 1280, height = 800 } = over === undefined ? {} : await chrome.windows.get(over);
-      const w = Math.round(width * WIDE), h = Math.round(height * HIGH);
-      const wanted = { url, type: 'popup' as const, width: w, height: h };
-      const made = await chrome.windows.create({ ...wanted, left: Math.round(left + (width - w) / 2), top: Math.round(top + (height - h) / 2) })
-        .catch(() => chrome.windows.create(wanted)); // mostly outside the screen: Chrome refuses that, and finds a place itself
-      if (made?.id !== undefined) await session.set({ 'tool-window': made.id });
+    open(tool: Tool, over?: number): Promise<void> {
+      const mine = turn.then(() => openNow(tool, over));
+      turn = mine.catch(() => {});
+      return mine;
     },
     settings: () => chrome.runtime.openOptionsPage(),
     /** Closes `id` if it is ours. */

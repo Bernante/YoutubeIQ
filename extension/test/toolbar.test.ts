@@ -18,9 +18,9 @@ const stats: LiveStats = {
 };
 const CREATE = '<ytd-popup-container><tp-yt-iron-dropdown><ytd-multi-page-menu-renderer menu-style="multi-page-menu-style-type-creation"><div id="sections"></div></ytd-multi-page-menu-renderer></tp-yt-iron-dropdown></ytd-popup-container>';
 
-type Opts = { page?: string; answer?: Toolbar; on?: SettingId[]; off?: SettingId[]; state?: 'signed-out' | 'unreachable'; every?: number; hidden?: boolean };
+type Opts = { page?: string; answer?: Toolbar; on?: SettingId[]; off?: SettingId[]; state?: 'signed-out' | 'unreachable'; every?: number; hidden?: boolean; change?: (html: string) => string };
 async function visit(t: TestContext, opts: Opts = {}) {
-  const { window } = new JSDOM(readFileSync(new URL(`pages/${opts.page ?? 'home'}.html`, import.meta.url), 'utf8'), { url: 'https://www.youtube.com/', virtualConsole: new VirtualConsole() }), doc = window.document, look = { hidden: opts.hidden ?? false };
+  const { window } = new JSDOM((opts.change ?? String)(readFileSync(new URL(`pages/${opts.page ?? 'home'}.html`, import.meta.url), 'utf8')), { url: 'https://www.youtube.com/', virtualConsole: new VirtualConsole() }), doc = window.document, look = { hidden: opts.hidden ?? false };
   Object.defineProperty(doc, 'hidden', { get: () => look.hidden, configurable: true });
   const store = fakeStorage('sync'), at = { area: store.area, changed: store.changed }, asked: boolean[] = [], opened: string[] = [];
   for (const id of ['badges', 'filters', 'panel', 'companion', 'search-tags', 'channel', 'channel-card', 'notice', ...(opts.off ?? [])] as SettingId[]) await saveSetting(id, false, at);
@@ -127,6 +127,12 @@ test('a tab I do not look at asks nothing until I do; without a connection there
   assert.deepEqual([out.root(), out.asked.length, out.links('youtubeiq-guide').length], [null, 0, 0]);
 });
 
+test('without its place at the top of YouTube nothing is asked, however long it waits', async (t) => {
+  const { asked } = await visit(t, { every: 20, page: 'watch', change: (html) => html.replaceAll('id="end"', 'id="other"') });
+  await after(100);
+  assert.equal(asked.length, 0);
+});
+
 test('numbers and menu have a switch each; with both off nothing is asked', async (t) => {
   const { turn, numbers, by, root, asked } = await visit(t);
   await turn('toolbar-stats', false);
@@ -150,11 +156,14 @@ test('new numbers leave an open menu open', async (t) => {
 });
 
 test("links in YouTube's menu on the left, each with its own switch", async (t) => {
-  const { doc, links, opened, turn } = await visit(t), names = () => links('youtubeiq-guide').map((a) => a.textContent!.slice(2));
+  const { doc, links, opened, turn, asked, window } = await visit(t), names = () => links('youtubeiq-guide').map((a) => a.textContent!.slice(2));
   assert.equal(doc.querySelector('youtubeiq-guide')!.parentElement, doc.querySelector('ytd-guide-section-renderer #items'));
   assert.deepEqual(names(), ['Daily Ideas', 'Keywords', 'Competitors']);
   links('youtubeiq-guide')[1].click();
   assert.deepEqual(opened, ['keywords']);
+  window.dispatchEvent(new window.Event('focus'));
+  await after(10);
+  assert.deepEqual(asked, [false, true], 'from here too I may have gone on to the Feed');
   await turn('guide-keywords', false);
   await turn('guide-audit', true);
   assert.deepEqual(names(), ['Daily Ideas', 'Competitors', 'Channel Audit']);
@@ -167,7 +176,10 @@ test('menus YouTube builds only on a click get their links then: the one on the 
   assert.equal(doc.querySelector('youtubeiq-guide, youtubeiq-create'), null);
   doc.querySelector<HTMLElement>('ytd-masthead #guide-button')!.click();
   doc.body.insertAdjacentHTML('beforeend', '<ytd-guide-renderer><div id="sections"><ytd-guide-section-renderer><div id="items"></div></ytd-guide-section-renderer></div></ytd-guide-renderer>' + CREATE);
+  let fitted = 0;
+  doc.addEventListener('iron-resize', (e) => { if ((e.target as Element).localName === 'youtubeiq-create') fitted++; });
   await after(250);
+  assert.equal(fitted, 1, 'YouTube gave the box its height before ours came: it measures it again');
   assert.equal(links('youtubeiq-guide').length, 3);
   assert.deepEqual(links('youtubeiq-create').map((a) => a.textContent!.slice(2)), ['Daily Ideas', 'Title Generator', 'Script Writer', 'New draft']);
   links('youtubeiq-create')[3].click();

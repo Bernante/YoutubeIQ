@@ -4,7 +4,7 @@ import { about, amount, barsOf, LABELS, shown, valueOf } from '../../web/src/liv
 import { drawChart } from './chart.ts';
 import { keepToUs, toolLink } from './menu-links.ts';
 import { PLACES, type Page } from './page.ts';
-import { button, CSS as PANEL_CSS, part, refillPart } from './panel-view.ts';
+import { button, CSS as PANEL_CSS, part, refillPart, type Child } from './panel-view.ts';
 import type { Settings } from './settings.ts';
 import { TOOLS, type Tool } from './tools.ts';
 
@@ -20,7 +20,7 @@ const CSS = `:host{flex:none;align-self:center;margin:0 8px 0 0}.bar{display:fle
 .iq{position:relative;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#2fe0a0;color:#0b0f14;font-size:12px;line-height:1}.iq b{position:absolute;top:-6px;right:-6px;min-width:16px;padding:0 4px;border-radius:8px;background:#ffb547;color:#0b0f14;font:700 10px/16px Inter,Roboto,Arial,sans-serif}
 .pop{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:320px;max-width:calc(100vw - 16px);max-height:calc(100vh - 72px);overflow:auto;padding:12px;border:1px solid #232c38;border-radius:12px;background:#151b23;color:#f2f5f8;font:400 13px/19px Inter,Roboto,Arial,sans-serif;box-shadow:0 8px 24px rgb(0 0 0/.4)}.pop:not(.open){display:none}.pop.menu{width:220px;padding:8px}
 .pop>*+*{margin-top:8px}.pop.menu>*+*{margin-top:0}.big{font:700 22px/28px Inter,Roboto,Arial,sans-serif}.item{display:flex;justify-content:space-between;box-sizing:border-box;width:100%;padding:8px 10px;border-radius:8px;color:#f2f5f8;font:500 13px/20px Inter,Roboto,Arial,sans-serif;text-align:left;text-decoration:none}.item:hover{background:#252f3d}.item b{color:#ffb547}.last{margin-top:4px!important;border-top:1px solid #232c38;border-radius:0 0 8px 8px}
-.top li{display:flex;gap:8px;justify-content:space-between;font-size:12px;line-height:18px}.top a{color:#f2f5f8;text-decoration:none}.top a:hover{text-decoration:underline}@media(max-width:1180px){.number{display:none}}`;
+.top li{display:flex;gap:8px;justify-content:space-between;font-size:12px;line-height:18px}.top a{color:#f2f5f8;text-decoration:none}.top a:hover{text-decoration:underline}@media(max-width:1000px){.number{display:none}}`;
 
 type Deps = {
   doc: Document;
@@ -32,7 +32,7 @@ type Deps = {
 
 /** My channel's live numbers and our menu in YouTube's bar at the top. Nothing happens before `show` gives the settings. */
 export function createToolbar({ doc, page, toolbar: ask, open: openTool }: Deps, { every = 5 * MINUTE, wait = WAIT, leave = LEAVE }: { every?: number; wait?: number; leave?: number } = {}) {
-  const view = doc.defaultView!, el = (...[tag, set, ...children]: Parameters<typeof part> extends [Document, ...infer Rest] ? Rest : never) => part(doc, tag, set, ...children);
+  const view = doc.defaultView!, el = (tag: string, set?: Record<string, string>, ...children: Child[]) => part(doc, tag, set, ...children);
   let settings: Settings | null = null, remove: (() => void) | null = null, known: Toolbar | undefined, asked = -Infinity, latest = 0, went = false;
   let opened: { what: NumberName | 'menu'; by: HTMLElement } | null = null, timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -41,7 +41,7 @@ export function createToolbar({ doc, page, toolbar: ask, open: openTool }: Deps,
   keepToUs(host);
 
   async function load(fresh = false) {
-    if (!remove || doc.hidden) return; // a tab I don't look at waits
+    if (!host.isConnected || doc.hidden) return; // a tab I don't look at waits
     asked = Date.now();
     const mine = ++latest, answer = await ask(fresh).catch(() => undefined);
     if (mine !== latest || !remove) return;
@@ -53,7 +53,7 @@ export function createToolbar({ doc, page, toolbar: ask, open: openTool }: Deps,
 
   function go(tool: Tool | 'settings') {
     close();
-    went = tool !== 'settings';
+    went ||= tool !== 'settings';
     void openTool(tool).catch(() => {});
   }
   /** Back from our window: I may have seen the Feed there, or chosen other numbers. */
@@ -135,8 +135,7 @@ export function createToolbar({ doc, page, toolbar: ask, open: openTool }: Deps,
     // What is open stays open, at its new button and with the new numbers.
     const by = what && inside.find((it) => it.dataset.key === what);
     if (!what) return;
-    const at = pop.contains(root.activeElement);
-    if (at) { opened = { what, by: by ?? iq }; by?.setAttribute('aria-expanded', 'true'); return; } // not under my fingers
+    if (by && pop.contains(root.activeElement)) { opened = { what, by }; by.setAttribute('aria-expanded', 'true'); return; } // not under my fingers
     close();
     if (by) show(what, by);
   }
@@ -160,6 +159,8 @@ export function createToolbar({ doc, page, toolbar: ask, open: openTool }: Deps,
   }
   page.onMove(close);
   return {
+    /** Opens a tool, from wherever on YouTube I asked for it. */
+    open: go,
     /** null: nothing now. */
     show(next: Settings | null) {
       settings = next;
