@@ -320,8 +320,8 @@ export function createYouTube(deps: { fetch: (url: URL, init?: RequestInit) => P
   }
 
   /** channels.list (1 unit): a channel together with those keywords. */
-  async function getChannelWithKeywords(id: string): Promise<(ChannelInfo & { keywords: string }) | null> {
-    const c = (await call('channels', { part: 'snippet,statistics,contentDetails,brandingSettings', id }, 1))?.items?.[0];
+  async function getChannelWithKeywords(ref: ChannelRef): Promise<(ChannelInfo & { keywords: string }) | null> {
+    const c = (await call('channels', { part: 'snippet,statistics,contentDetails,brandingSettings', ...('id' in ref ? { id: ref.id } : { forHandle: ref.handle }) }, 1))?.items?.[0];
     return c ? { ...toChannelInfo(c), keywords: c.brandingSettings?.channel?.keywords ?? '' } : null;
   }
 

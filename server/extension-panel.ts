@@ -10,19 +10,21 @@ import { seoScore, type SeoScore } from './seo-score.ts';
 import { splitKeywords } from './tags.ts';
 import type { Tracker } from './tracker.ts';
 import type { Looks, VideoLooks } from './video-looks.ts';
-import type { ChannelInfo } from './youtube.ts';
+import type { ChannelInfo, ChannelRef } from './youtube.ts';
 
 const HOUR = 3_600_000;
 /** Kept for a day, like the badges (searches.ts, pruneYouTubeData). */
-const TEXTS = 'badge-texts:', ABOUT = 'badge-about:';
+const TEXTS = 'badge-texts:', ABOUT = 'badge-about:', NAMED = 'badge-named:';
 
 /** `score`: our overall keyword score, null when nobody searched the tag here in the last 24 hours. */
 export type Tag = { tag: string; score: number | null };
 type Texts = { channelId: string; tags: string[]; seo: SeoScore; risks: Risk[] };
-type About = Pick<ChannelInfo, 'id' | 'title' | 'handle' | 'subscribers' | 'views' | 'videoCount' | 'createdAt'> & { tags: string[] };
-type Shown<T extends { tags: string[] }> = Omit<T, 'tags'> & { tags: Tag[]; checkedAt: string };
+export type About = Pick<ChannelInfo, 'id' | 'title' | 'handle' | 'subscribers' | 'views' | 'videoCount' | 'createdAt' | 'country'> & { tags: string[] };
+export type Shown<T extends { tags: string[] }> = Omit<T, 'tags'> & { tags: Tag[]; checkedAt: string };
 /** Our counts of a video, 30 days at most. `age`: its age then, in ms; `usual`: what the channel's earlier videos usually had at that age; `times`: the newest count against it. */
 export type History = { points: { age: number; views: number; usual: number | null }[]; times: number | null };
+
+export type Kept<T> = { it: T | null; updatedAt: string };
 
 /** What the panel next to a video shows. Null: YouTube doesn't give it, or it must wait for tomorrow's units (`paused`). `history` is null for a channel I don't follow, `looks` also for a video we haven't counted yet. */
 export type Panel = { video: Badge | null; texts: Omit<Shown<Texts>, 'channelId'> | null; channel: Shown<About> | null; followed: boolean; history: History | null; looks: Looks | null; paused: Paused | null };
@@ -33,7 +35,6 @@ export type Panel = { video: Badge | null; texts: Omit<Shown<Texts>, 'channelId'
  */
 export function createExtensionPanel(deps: { searches: Searches; tracker: Tracker; keywords: Pick<Keywords, 'scoreTags'>; badges: ExtensionBadges; units: ExtensionUnits; looks: Pick<VideoLooks, 'changes'>; now: () => Date }) {
   const { searches, tracker, badges } = deps, { youtube, ifPossible } = deps.units;
-  type Kept<T> = { it: T | null; updatedAt: string };
   /** What YouTube doesn't show may be there soon, so it is kept for an hour and not for a day. */
   const kept = <T>(it: T | null): Kept<T> => ({ it, updatedAt: new Date(deps.now().getTime() - (it ? 0 : 23 * HOUR)).toISOString() });
 
@@ -43,13 +44,26 @@ export function createExtensionPanel(deps: { searches: Searches; tracker: Tracke
     return kept(v ? { channelId: v.channelId, tags: v.tags, seo: seoScore(v, v.durationSec), risks: riskWords(v) } : null);
   });
 
-  const aboutOf = (channelId: string) => searches.once<Kept<About>>(ABOUT + channelId, async () => {
-    const c = await youtube.getChannelWithKeywords(channelId);
-    await badges.learnChannels([channelId], c ? [c] : []);
+  async function readAbout(ref: ChannelRef): Promise<Kept<About>> {
+    const c = await youtube.getChannelWithKeywords(ref);
+    if (c || 'id' in ref) await badges.learnChannels([c?.id ?? (ref as { id: string }).id], c ? [c] : []);
     if (!c) return kept<About>(null);
-    const { id, title, handle, subscribers, views, videoCount, createdAt, keywords } = c;
-    return kept({ id, title, handle, subscribers, views, videoCount, createdAt, tags: splitKeywords(keywords) });
-  });
+    const { id, title, handle, subscribers, views, videoCount, createdAt, country, keywords } = c;
+    return kept({ id, title, handle, subscribers, views, videoCount, createdAt, country, tags: splitKeywords(keywords) });
+  }
+  const aboutOf = (id: string) => searches.once<Kept<About>>(ABOUT + id, () => readAbout({ id }));
+  /** The same by its @handle, which YouTube answers together with the rest. */
+  async function aboutNamed(handle: string): Promise<Kept<About>> {
+    const { it: id, updatedAt } = await searches.once<Kept<string>>(NAMED + handle.toLowerCase(), async () => {
+      const about = await readAbout({ handle });
+      if (about.it) await searches.keepAll(new Map([[ABOUT + about.it.id, about]]));
+      return { it: about.it?.id ?? null, updatedAt: about.updatedAt };
+    });
+    return id ? aboutOf(id) : { it: null, updatedAt };
+  }
+
+  /** With our scores for its tags. */
+  const shown = async <T extends { tags: string[] }>(from: Kept<T> | null) => (from?.it ? { ...from.it, tags: await deps.keywords.scoreTags(from.it.tags), checkedAt: from.updatedAt } : null);
 
   /** What our own checks say about a video of a channel I follow. */
   async function ownOf(id: string, channelId: string): Promise<{ history: History; looks: Looks | null }> {
@@ -65,6 +79,8 @@ export function createExtensionPanel(deps: { searches: Searches; tracker: Tracke
   }
 
   return {
+    aboutOf, aboutNamed, shown,
+
     async video(sent: Record<string, unknown>): Promise<Panel> {
       const id = videoId(sent.id), got: { texts: Kept<Texts> | null; about: Kept<About> | null } = { texts: null, about: null };
       const waits = [await ifPossible(async () => { got.texts = await textsOf(id); })];
@@ -72,9 +88,6 @@ export function createExtensionPanel(deps: { searches: Searches; tracker: Tracke
       if (theirs) waits.push(await ifPossible(async () => { got.about = await aboutOf(theirs); }));
       const { videos: [video = null], paused } = await badges.badges([id]); // last, because it learned from the two
       const channelId = theirs ?? video?.channelId, followed = channelId !== undefined && (await tracker.followed([channelId])).length > 0;
-
-      /** With our scores for its tags. */
-      const shown = async <T extends { tags: string[] }>(from: Kept<T> | null) => (from?.it ? { ...from.it, tags: await deps.keywords.scoreTags(from.it.tags), checkedAt: from.updatedAt } : null);
       const texts = await shown(got.texts);
       return {
         video, texts: texts && { tags: texts.tags, seo: texts.seo, risks: texts.risks, checkedAt: texts.checkedAt }, channel: await shown(got.about),
@@ -83,3 +96,4 @@ export function createExtensionPanel(deps: { searches: Searches; tracker: Tracke
     },
   };
 }
+export type ExtensionPanel = ReturnType<typeof createExtensionPanel>;

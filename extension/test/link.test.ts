@@ -240,6 +240,22 @@ test('the panel asks about one video, by its ID and nothing else', async (t) => 
   assert.equal(net.asked.length, before);
 });
 
+test('a page asks about a channel by its handle or ID, and nothing else', async (t) => {
+  const { ask, connect, net } = await extension(t), id = 'UC' + '3'.repeat(22);
+  await connect();
+  const sent = () => [net.asked.at(-1)!.url.slice(SITE.length), net.asked.at(-1)!.init.body];
+  assert.equal((await ask('channel', YOUTUBE, { channel: '@nobody', path: '/api/me' })).channel, null);
+  assert.deepEqual(sent(), ['/api/extension/channel', JSON.stringify({ channel: '@nobody', brief: false })]);
+  assert.deepEqual(await ask('similar', YOUTUBE, { channel: id }), { channels: [], paused: null });
+  assert.equal((await ask('channel-videos', YOUTUBE, { channel: id, page: 'CDIQAA==' })).ok, false);
+  assert.deepEqual(sent(), ['/api/extension/channel/videos', JSON.stringify({ channel: id, page: 'CDIQAA==' })]);
+  const before = net.asked.length;
+  for (const channel of [undefined, 7, '', '@', '@a/b', 'UC1', '../../me', [id]]) for (const type of ['channel', 'similar', 'channel-videos']) assert.equal(await ask(type, YOUTUBE, { channel }), undefined);
+  assert.equal(await ask('channel-videos', YOUTUBE, { channel: id, page: 'a b' }), undefined);
+  for (const sender of [POPUP, { id: ID, origin: 'https://evil.example' }]) assert.equal(await ask('channel', sender, { channel: id }), undefined);
+  assert.equal(net.asked.length, before);
+});
+
 test('our server gone: a page full of videos does not ask it again and again', async (t) => {
   const { ask, connect, net } = await extension(t), ids = ['abcdefghijk'];
   await connect();

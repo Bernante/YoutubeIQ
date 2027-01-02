@@ -118,7 +118,7 @@ export function createCompetitors(deps: { store: Store; channels: Channels; topi
   const restore = async (id: string | null) => (id === null ? store.run('DELETE FROM settings WHERE key = $1', [mineKey(DISMISSED)])
     : store.run('UPDATE settings SET value = (value::jsonb - $2::text)::text WHERE key = $1', [mineKey(DISMISSED), id]));
 
-  return { compared, pair, suggested, dismissedIds, dismiss, restore, setup, skipSetup };
+  return { compared, pair, pastSearches, suggested, dismissedIds, dismiss, restore, setup, skipSetup };
 }
 
 export type Competitors = ReturnType<typeof createCompetitors>;

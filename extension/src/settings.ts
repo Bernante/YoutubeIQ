@@ -1,5 +1,5 @@
 /** Where a setting stands on the settings page. Add one here when the first setting of a new part comes. */
-const CATEGORIES = { badges: 'Badges', search: 'On search results', filters: 'Filters above videos', youtube: 'On YouTube', popup: 'In the popup' };
+const CATEGORIES = { badges: 'Badges', search: 'On search results', filters: 'Filters above videos', channel: 'On channel pages', youtube: 'On YouTube', popup: 'In the popup' };
 
 type Setting = { category: keyof typeof CATEGORIES; label: string; about: string; /** While I never touched it. */ standard: boolean };
 
@@ -26,6 +26,16 @@ export const SETTINGS = {
   'filters-channel': { category: 'filters', label: 'On channel pages', about: "The bar on a channel's videos, Shorts and live streams, with presets such as outliers and evergreens.", standard: true },
   'filters-playlist': { category: 'filters', label: 'On playlists', about: 'The bar above the videos of a playlist.', standard: true },
   'hide-shorts': { category: 'filters', label: 'Hide Shorts', about: 'No Shorts on the pages with the bar, except where there is nothing else. The bar has this switch too.', standard: false },
+  channel: { category: 'channel', label: 'Channel numbers', about: "A line of numbers on every channel's page, with a window for charts, best videos, tags, similar channels and a CSV file.", standard: true },
+  'stat-views': { category: 'channel', label: 'Total views', about: 'All views of the channel.', standard: true },
+  'stat-gained': { category: 'channel', label: 'Views gained', about: 'Views of the last 7 days, for channels you track.', standard: true },
+  'stat-subscribers': { category: 'channel', label: 'Subscribers of the channel', about: 'As YouTube shows them, rounded.', standard: true },
+  'stat-videos': { category: 'channel', label: 'Number of videos', about: 'All public videos of the channel.', standard: true },
+  'stat-length': { category: 'channel', label: 'Average length', about: 'Of its newest videos.', standard: true },
+  'stat-frequency': { category: 'channel', label: 'Upload frequency', about: 'Videos a week in the last 90 days.', standard: true },
+  'stat-country': { category: 'channel', label: 'Country', about: 'The country the channel names.', standard: true },
+  'stat-earnings': { category: 'channel', label: 'Earnings, a guess', about: 'Views of a month times the range you set in the window, for channels you track.', standard: true },
+  'channel-card': { category: 'channel', label: 'Card at channel names', about: 'Rest the mouse on a channel name next to a video or in a list to see its numbers.', standard: true },
   panel: { category: 'youtube', label: 'Panel next to a video', about: 'Performance, views over time, SEO score, tags and words that can limit ads, for the video you watch.', standard: true },
   notice: { category: 'youtube', label: 'Notice at the top', about: "A small line at the top of YouTube when the extension isn't connected, youtubeIQ can't be reached, or the numbers pause for the day.", standard: true },
   'youtube-links': { category: 'popup', label: 'YouTube shortcuts', about: 'Links to YouTube and to the pages of your channel in YouTube Studio.', standard: true },
@@ -67,6 +77,21 @@ export async function readAiMode({ area } = inChrome()): Promise<AiMode> {
   return typeof saved === 'string' && Object.hasOwn(AI_MODES, saved) ? saved as AiMode : 'show';
 }
 export const saveAiMode = (mode: AiMode, { area } = inChrome()) => area.set({ [AI]: mode });
+
+/** What I think a channel earns per 1,000 views, in dollars: the range for the guess of its earnings. */
+export type Rpm = { low: number; high: number };
+export const MAX_RPM = 100;
+export const STANDARD_RPM: Rpm = { low: 1, high: 5 };
+const RPM = 'rpm';
+export const isRpm = (it: unknown): it is Rpm => {
+  const { low, high } = (it ?? {}) as Rpm;
+  return [low, high].every((x) => typeof x === 'number' && x >= 0 && x <= MAX_RPM) && low <= high;
+};
+export async function readRpm({ area } = inChrome()): Promise<Rpm> {
+  const saved = (await area.get(RPM))[RPM];
+  return isRpm(saved) ? saved : STANDARD_RPM;
+}
+export const saveRpm = ({ low, high }: Rpm, { area } = inChrome()) => area.set({ [RPM]: { low, high } });
 
 /** Calls `then` whenever a switch changes, here, in another tab or on another computer. Returns how to stop. */
 export function onSettings(then: () => void, { changed } = inChrome()): () => void {

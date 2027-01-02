@@ -4,6 +4,8 @@ export const PLACES = {
   topBar: ['ytd-masthead #end', '#masthead-container #end'],
   /** Above the recommendations next to a video. In a narrow window YouTube moves this whole part under the video, and ours with it. */
   beside: ['ytd-watch-flexy #related'],
+  /** Above what a tab of a channel shows, under the channel's name and tabs. */
+  channel: ['ytd-browse ytd-two-column-browse-results-renderer > #primary'],
   /** The row that holds the search results. Its own second column is empty and hidden. */
   results: ['ytd-search ytd-two-column-search-results-renderer'],
   /** The list of videos on the home page, Subscriptions and a channel's tabs; of the search results; and of a playlist. */

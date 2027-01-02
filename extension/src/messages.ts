@@ -1,5 +1,6 @@
 import { PAGES, SITE, VERSION, type SiteAsks, type State } from './about.ts';
 import type { Badges } from '../../server/extension-badges.ts';
+import type { Batch, ChannelPage, Similar } from '../../server/extension-channel.ts';
 import type { Panel } from '../../server/extension-panel.ts';
 import type { Results, Searched } from '../../server/extension-search.ts';
 import type { Labels } from './labels.ts';
@@ -18,6 +19,10 @@ export type Asks = {
   look: Searched | undefined;
   'score-term': Searched | undefined;
   results: Results | undefined;
+  /** A channel by its @handle or ID, 3 units at most, or 1 for the small card (`brief`); channels like it; and 50 of its videos for a file, 2 units. */
+  channel: ChannelPage | undefined;
+  similar: Similar | undefined;
+  'channel-videos': Batch | undefined;
   /** Videos I opened that YouTube labels as made with AI, and one more of them. Both stay in this browser. */
   'ai-videos': string[];
   'ai-video': void;
@@ -28,7 +33,7 @@ export type Asks = {
 };
 
 /** What a question brings along. */
-export type Brings = { badges: { ids: string[] }; score: { id: string }; panel: { id: string }; look: { term: string }; 'score-term': { term: string }; results: { term: string; ids: string[] }; 'ai-video': { id: string } };
+export type Brings = { badges: { ids: string[] }; score: { id: string }; panel: { id: string }; look: { term: string }; 'score-term': { term: string }; results: { term: string; ids: string[] }; 'ai-video': { id: string }; channel: { channel: string; brief: boolean }; similar: { channel: string }; 'channel-videos': { channel: string; page?: string } };
 
 type Sender = Pick<chrome.runtime.MessageSender, 'id' | 'origin' | 'url' | 'frameId'>;
 
@@ -38,6 +43,9 @@ const VIDEO_ID = /^[\w-]{11}$/;
 const isVideo = (id: unknown): id is string => typeof id === 'string' && VIDEO_ID.test(id);
 const areVideos = (ids: unknown): ids is string[] => Array.isArray(ids) && ids.length > 0 && ids.length <= 50 && ids.every(isVideo);
 const isTerm = (term: unknown): term is string => typeof term === 'string' && term.trim() !== '' && term.length <= 100;
+
+const isChannel = (id: unknown): id is string => typeof id === 'string' && /^UC[\w-]{22}$/.test(id);
+const isNamed = (name: unknown): name is string => typeof name === 'string' && /^@[^\s/?#]{2,60}$/.test(name);
 
 /** Answers messages by who sends them; `undefined`: refused, and the sender gets nothing. */
 export function createMessages({ link, labels, id, site = SITE }: { link: Link; labels: Labels; /** The extension's own ID. */ id: string; site?: string }) {
@@ -50,6 +58,9 @@ export function createMessages({ link, labels, id, site = SITE }: { link: Link; 
     look: async ({ term }) => (isTerm(term) ? numbers('/api/extension/search', { term }) : undefined),
     'score-term': async ({ term }) => (isTerm(term) ? numbers('/api/extension/search/score', { term }) : undefined),
     results: async ({ term, ids }) => (isTerm(term) && areVideos(ids) ? numbers('/api/extension/results', { term, ids }) : undefined),
+    channel: async ({ channel, brief }) => (isChannel(channel) || isNamed(channel) ? numbers('/api/extension/channel', { channel, brief: brief === true }) : undefined),
+    similar: async ({ channel }) => (isChannel(channel) ? numbers('/api/extension/channel/similar', { channel }) : undefined),
+    'channel-videos': async ({ channel, page }) => (isChannel(channel) && (page === undefined || (typeof page === 'string' && /^[\w=-]{1,200}$/.test(page))) ? numbers('/api/extension/channel/videos', { channel, page }) : undefined),
     'ai-videos': labels.all,
     'ai-video': async ({ id }) => (isVideo(id) ? labels.add(id) : undefined),
   };

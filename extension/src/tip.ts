@@ -4,7 +4,7 @@ export type Told = { title: string; text: string; button?: { text: string; act: 
 /* Its own small world, as in notice.ts. Colours: web/src/styles.css. */
 const CSS = `:host{all:initial}
 div{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:max-content;max-width:min(280px,calc(100vw - 16px));padding:12px;border:1px solid #232c38;border-radius:12px;background:#151b23;color:#f2f5f8;font:400 12px/18px Inter,Roboto,Arial,sans-serif;box-shadow:0 8px 24px rgb(0 0 0/.4)}
-strong{display:block;margin-bottom:4px;font-weight:600}p{margin:0;color:#c5ccd6}button{margin:8px 0 -4px -8px;padding:4px 8px;border:0;border-radius:6px;background:none;color:#2fe0a0;font:600 12px/18px Inter,Roboto,Arial,sans-serif;cursor:pointer}
+strong{display:block;margin-bottom:4px;font-weight:600}p{margin:0;color:#c5ccd6;white-space:pre-line}button{margin:8px 0 -4px -8px;padding:4px 8px;border:0;border-radius:6px;background:none;color:#2fe0a0;font:600 12px/18px Inter,Roboto,Arial,sans-serif;cursor:pointer}
 button:hover{background:#1c2430}:focus-visible{outline:2px solid #2fe0a0;outline-offset:1px}`;
 const WAIT = 250, LEAVE = 200;
 
@@ -71,6 +71,11 @@ export function createTip(doc: Document) {
     /** A note at a place on the screen, open until I click elsewhere. */
     note(at: DOMRect, told: Told) { show(at, told, { stay: true }); },
     hide,
+    /** Opens it at a part of YouTube's own that I point at, until I leave both. */
+    at(by: HTMLElement, told: Told) {
+      show(by.getBoundingClientRect(), told, { by });
+      by.addEventListener('mouseleave', () => later(() => { if (anchor === by) hide(); }, LEAVE), { once: true });
+    },
     /** Closes it, unless it is a note. */
     leave() { if (!staying || !host) hide(); },
     /** Closes it when its badge is no longer on the page. */
