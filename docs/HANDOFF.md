@@ -4,9 +4,17 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
+- 2027-01-02: extension-youtube 08 is live (merge `47ba00f`): **the bar at the top of YouTube** with my live numbers and their charts, **the IQ menu** with the number of new Feed cards, **our pages in a window over YouTube** that Escape closes, and **links in YouTube's menu on the left and under Create**; version 1.7 of the extension. No migration. Details: "Built" in `tickets/extension-youtube/issues/08-toolbar-live-stats-menu-and-shortcuts.md`; rules: DECISIONS #71. Not checked: YouTube while signed in (also the real Create menu), the owner's own Chrome, and the bar with real numbers of the live site (it needs a sign-in).
+- **What later rows can reuse from the toolbar:**
+  - **One of our pages in the window over YouTube:** one entry in `TOOLS` of `extension/src/tools.ts`, then the question `open` with its name, or `toolLink` of `menu-links.ts` for a link. Escape works by itself; a menu of ours on the site must call `preventDefault` on its Escape (`useDismiss` does), and a page with unsaved work sets `leaving.allowed`.
+  - **An answer all tabs share for a while:** `link.kept(path, ms, fresh)` in `extension/src/link.ts`. It goes when the key changes.
+  - **Parts YouTube builds only on a click** (menus): `PLACES.guide`, `PLACES.create`, and `page.again()` looks for places once more. YouTube's pop-up boxes keep the size they had: send them `iron-resize` after putting something in, as `menu-links.ts` does.
+  - **YouTube's menus while signed out:** `tryToolbar` in `extension/try/try.ts` lets YouTube's own code build them.
+  - **Tests of the page in jsdom** have a window 1,024 px wide and follow CSS: what a media query hides there can't get the focus.
+  - **To try only this:** the second word `toolbar` for `extension/try/try.ts`, and a third word `menus` for the menus alone; both can run at the same time.
 - 2027-01-02: extension-youtube 07 is live (merge `f280ae8`): **channel pages**: a line of numbers, the window **Channel stats** (charts, best videos, keywords, similar channels, CSV of all videos) and a card at channel names; version 1.6 of the extension. No migration. Details: "Built" in `tickets/extension-youtube/issues/07-channel-pages-stats-trending-and-export.md`; rules: DECISIONS #70. Not checked: YouTube while signed in, the owner's own Chrome, real daily counts of a tracked channel in the window, and the line against the live site itself (it needs a sign-in).
 - **The owner lifted the pause of 2026-12-31** ("continue youtubeiq", 2027-01-02).
-- **Next: row 45 of `tickets/ORDER.md`, extension-youtube 08** (Toolbar: live stats, menu and shortcuts): `tickets/extension-youtube/issues/08-toolbar-live-stats-menu-and-shortcuts.md`.
+- **Next: row 46 of `tickets/ORDER.md`, extension-youtube 09** (Transcript, screenshots and downloads): `tickets/extension-youtube/issues/09-transcript-screenshots-and-downloads.md`.
 - **What later rows can reuse from the channel pages:**
   - **A channel by @handle or ID for a key:** `panel.aboutOf` and `aboutNamed` in `server/extension-panel.ts` (1 unit, kept a day); with best videos, pace and tags: `page` in `server/extension-channel.ts`.
   - **A window over YouTube's page:** `makeWindow` in `extension/src/channel-view.ts`, a `<dialog>`; `refillPart` of `panel-view.ts` draws a part of it anew and keeps the keyboard's place.
@@ -180,7 +188,7 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 - Live site: https://youtube-iq-azure.vercel.app (Vercel project `youtube-iq`). A push to `main` goes live after the GitHub check `check`. Every pushed branch gets a preview.
 - `gh` is at `C:\Program Files\GitHub CLI`. Settings are in the gitignored `server.env`; never print them. The live database is `DATABASE_URL_PRODUCTION` there, the preview one `DATABASE_URL_PREVIEW`; `npm run migrate` reads `DATABASE_URL`. In Git Bash put `MSYS_NO_PATHCONV=1` before `vercel curl "/api/..."`, or the path gets rewritten.
-- Next database migration number: 040, next decision: #71. Run it on the preview database first, then on the live one before merging. Migrations only add.
+- Next database migration number: 040, next decision: #72. Run it on the preview database first, then on the live one before merging. Migrations only add.
 - Tests: 4 shards with `--test-concurrency=1`. More at once runs the laptop out of memory and gives false failures.
 - YouTube searches: 100 a day, counted apart from the 10,000 units (1 each). The live site and a local app with the same key share Google's real limit but not our counter.
 - The databases are reached through Supabase's pooler, which shares connections: a plain `SET` stays on for the next program. For a read-only look use `BEGIN READ ONLY` ... `COMMIT`, never `SET default_transaction_read_only`: on 2026-12-23 that made the live daily job fail once (run again the same hour, see the Jobs log on GitHub).
@@ -202,7 +210,8 @@ Nothing blocks the next ticket.
   8. Reload the YouTube tabs that were open.
   - Now search for something on YouTube: small dark badges stand under each video. Point at one to read what it means.
   - Open a video: a panel stands next to it, above the recommendations. The **–** at its top right closes it, for the next videos too.
-  - **Did you install an older version already (1.0 to 1.5)?** The popup says that 1.6 is ready. Get it with these clicks: live site > **Install extension** > **Get a newer version**, 5 short steps. You stay connected.
+  - **Did you install an older version already (1.0 to 1.6)?** The popup says that 1.7 is ready. Get it with these clicks: live site > **Install extension** > **Get a newer version**, 5 short steps. You stay connected.
+  - At the top right of YouTube a dark bar shows your live numbers: point at one for its chart. Click the green **IQ** for the tools; they open in a window over YouTube, and **Escape** closes it. The switches for the links on the left are in the extension's **Settings**.
   - On a channel's **Videos** tab a dark bar stands above the videos: click **Outliers 2x+** to see only what did far better than usual, **Reset** to see all again.
   - On any channel a dark line with its numbers stands under the tabs: click **Channel stats** for charts, best videos, keywords, similar channels and a file of all videos. Charts need a channel you track.
   - Badges, panel, filters and channel numbers use at most 2,000 of YouTube's 10,000 units a day. To change that: live site > **Install extension** > **YouTube units for the extension**.

@@ -353,6 +353,17 @@ Settled in a grilling session on 2026-12-07. These override PLAN.md where they d
    - **Similar channels:** those that came up in the same searches of mine in 30 days, and those I track with at least 3 of the same tags. Each says why. The window shows my search words for that, inside YouTube's page; they went to YouTube as searches before.
    - **Not built:** ranks and categories (YouTube gives none), other date ranges than our 30 days of counts, comparing inside the window (a link opens our page), keywords of a playlist, and private videos in the file.
 
+71. **The bar at the top of YouTube, our menu and our links (2027-01-02, extension-youtube 08, adds to #31, #40, #44, #62 and #64):**
+   - **Our pages open in a real window of Chrome over YouTube, not in a frame inside its page.** In a frame my sign-in would have to be loosened for other websites, and a page could lay something over our buttons. The window needs no new permission of Chrome.
+   - **One window for all tools.** A page of YouTube only names a tool; the addresses stand in the extension.
+   - **Escape closes it,** but never while a menu or a dialog in it is open, or a text I typed would be lost.
+   - **The numbers and how they look are one choice for site and extension** (#40), made on the site: a key still changes nothing (#64). The extension only switches the bar on or off.
+   - **No old number passes for now:** when our server gives no answer, the numbers go and the menu stays.
+   - **New Feed cards are those made after the newest one the Feed showed me.** Only our own page says what I saw; an app or the extension that reads cards changes nothing. It counts for the channel, as dismissing does.
+   - **Links on the left have a switch each:** Daily Ideas, Keywords and Competitors are on from the start, the other four off, so that YouTube's own menu stays short.
+   - **It costs no YouTube units,** and all tabs share one answer for 5 minutes, because the free plan's CPU time is small.
+   - **Not built:** choosing the numbers on YouTube itself, a frame with a list of tools inside the window (our site has its own menu), and links in YouTube's narrow menu of icons.
+
 ## Order of work from 2026-12-18
 
 1. Create `C:\Users\HUAWEI\Downloads\youtubeiq` + `git init`, copy PLAN.md, FEATURES.md, DECISIONS.md into `docs/`.

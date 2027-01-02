@@ -164,7 +164,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | PO-16 Options redesign: settings search | Same | built (extension-youtube 01) |
 | PO-17 Options header language picker + 'Personalize your experience' intro | Same | extension-youtube 16; live 2026-12-20 |
 | PO-18 Options language toast | Same | extension-youtube 16 |
-| PO-19 Options: Toolbar group (Toolbar Stats Dropdown, Filters Button) | Same | Filters: built (extension-youtube 06); the other switch comes with extension-youtube 08 |
+| PO-19 Options: Toolbar group (Toolbar Stats Dropdown, Filters Button) | Same | built (extension-youtube 06 and 08): filters, live numbers and our menu have a switch each |
 | PO-20 Options: Inline Filters per page | Same | built (extension-youtube 06): one switch for all, and one each for home, search, subscriptions, channels and playlists |
 | PO-21 Options: Video Settings (Thumbnail Collections, Subscriber Count, Channel Info on Hover, VPH, Outlier score, Remix Button, Shorts Creation Date) | Same | built (extension-youtube 02): badges, views per hour, outlier score, subscribers, date on Shorts; the other switches come with extension-youtube 07, 10 and 12 |
 | PO-22 Options: Watch Page Settings (Remix Button, Video Actions) | Same | its switches come with extension-youtube 09 and 12 |
@@ -174,7 +174,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | PO-26 Options: Engaged Views settings | Same | extension-youtube 15 |
 | PO-27 Options: Comment Tools (Comment Actions, Reply Actions) | Same | its switches come with extension-youtube 11 |
 | PO-28 Options: Comment Insights (video / community) | Same | its switches come with extension-youtube 11 |
-| PO-29 Options: Sidebar shortcuts (YouTube home + Studio) | Same | extension-youtube 08 |
+| PO-29 Options: Sidebar shortcuts (YouTube home + Studio) | Same | YouTube: built (extension-youtube 08), a switch for each link; Studio: with extension-studio |
 | PO-30 Options: Instagram settings (Speed, Outlier/VPH badges, Download) | Same | other-sites 02 |
 | PO-31 Options: AI toolkits (Claude / ChatGPT toolkit toggles) | Same | other-sites 05 |
 | PO-32 Options: toolkit snooze reset ('Hidden for one week?' - Show again) | Same | other-sites 05 |
@@ -183,18 +183,18 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | PO-35 Hidden settings with no options UI | Not copied | no setting is shown anywhere |
 | PO-36 Settings change tracking + live sync | Not copied | tracking part: reports to vidIQ, nothing a user sees; live settings: built (extension-youtube 01) |
 | PO-37 Options-redesign bundle (styling only) | Not copied | a style file, not a feature |
-| YT-01 Toolbar real-time channel stats bar | Own data | built in the app (your-channel 07): views 60 min, 48 h, 7 days, watch time, subscribers, from our checks every 15 minutes; on YouTube's own page: extension-youtube 08 |
+| YT-01 Toolbar real-time channel stats bar | Own data | built in the app (your-channel 07): views 60 min, 48 h, 7 days, watch time, subscribers, from our checks every 15 minutes; on YouTube's own page: built (extension-youtube 08) |
 | YT-02 Toolbar stats settings modal | Same | built in the app (your-channel 07): which numbers show (at least 3), exact or rounded; no choice of refresh times |
-| YT-03 Monetization progress card | Own data | built in the app (your-channel 09, `/api/milestones`); on YouTube's own page: extension-youtube 08 |
-| YT-04 vidIQ toolbar menu (logo button) | Same | extension-youtube 08 |
+| YT-03 Monetization progress card | Own data | built in the app (your-channel 09, `/api/milestones`); not on YouTube's own page, a click on the menu's Feed leads there |
+| YT-04 vidIQ toolbar menu (logo button) | Same | built (extension-youtube 08): Feed, Competitors, Most Viewed, Channel Audit, Keywords, Daily Ideas, AI Coach, Settings |
 | YT-05 Credits balance in toolbar menu | Dropped | no plans, credits or affiliate program (DECISIONS #31) |
 | YT-06 UI language switcher + translation issue report (YouTube menu) | Same | extension-youtube 16 |
 | YT-07 Channel switcher / connect-channel gate | Same | extension-youtube 17 |
-| YT-08 Notifications feed (Your feed / For You) | Own data | data built (your-channel 10, `/api/feed`); in the extension: not yet |
+| YT-08 Notifications feed (Your feed / For You) | Own data | data built (your-channel 10, `/api/feed`); in the extension: how many cards are new, and the Feed in a window (extension-youtube 08) |
 | YT-09 Google Search profile promo card (YouTube feed) | Same | extension-youtube 18 (not shown to this account; 2026-12-14 report only; Google's program for larger channels) |
 | YT-10 Connect-channel prompt (YouTube) | Same | extension-youtube 17 (not shown to this account; 2026-12-14 report only) |
 | YT-11 Achievements | Same | milestones with their days and a picture to download built in the app (your-channel 09); nothing is posted; no "top N% of creators": YouTube gives no such number; top months and videos: your-channel 12 |
-| YT-12 Tools modal (full-screen vidIQ tools) | Same | extension-youtube 08 |
+| YT-12 Tools modal (full-screen vidIQ tools) | Same | built (extension-youtube 08): our pages in a window of Chrome over YouTube |
 | YT-13 Keyword Inspector | Own data | page and its Related, Matching terms and Questions lists built (keyword-extras 01); Compare built (keyword-extras 02); views per hour over time built (keyword-extras 03) |
 | YT-14 Competitors tool | Same | on our Competitors page: suggested competitors and indexed growth built (your-channel 11) |
 | YT-15 Most Viewed (trending videos) tool | Own data | own-data 01: YouTube's US charts; Trending videos and Trending Shorts score the 60 fastest with our outlier rule |
@@ -213,7 +213,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-39 AI content filter (Show / Blur / Hide Made with AI) | Own data | built (extension-youtube 06): for videos I opened in this browser, because YouTube shows the label only on a video's own page |
 | YT-42 Channel hover card | Same | built (extension-youtube 07): numbers, country, growth of tracked channels and a button for the window; next to a video, in search and in lists |
 | YT-51 Account switcher badge | Same | extension-youtube 17 (not seen) |
-| YT-52 vidIQ items in YouTube Create menu | Same | extension-youtube 08 |
+| YT-52 vidIQ items in YouTube Create menu | Same | built (extension-youtube 08) |
 | YT-53 'Generate video' in YouTube Create menu | Own data | thumbnails-video 06 |
 | YT-55 Daily Ideas | Own data | built in the app (ai-tools 06), `#/ideas`; the shortcut on youtube.com comes with the extension |
 | YT-65 Remix Video modal (title ideas) + card Remix button | Own data | built in the app (ai-tools 04): "Remix title" on Research's video cards and in Video Details opens the Title Generator with that video; the button on youtube.com itself: extension-youtube 12 |
@@ -255,7 +255,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-36 Ask YouTube integration (button, placeholder, chip, Ask Companion) | Own data | extension-youtube 14 |
 | YT-37 Ask YouTube citation analysis | Own data | extension-youtube 14 |
 | YT-40 Feed inline filters (incl. Hide Shorts) | Same | built (extension-youtube 06): on home, search, subscriptions and playlists, with four presets; not on the history, trending or next to a video |
-| YT-54 Left guide (sidebar) shortcuts | Same | extension-youtube 08 |
+| YT-54 Left guide (sidebar) shortcuts | Same | built (extension-youtube 08) |
 | YT-56 vidIQ section in YouTube three-dot menu | Same | extension-youtube 09 |
 | YT-79 Hover-preview player tools | Same | extension-youtube 09 |
 | YT-31 Engaged views badges on channel pages | Own data | extension-youtube 15 |

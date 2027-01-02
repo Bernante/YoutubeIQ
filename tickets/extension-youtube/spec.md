@@ -64,8 +64,8 @@ Each ticket's acceptance list adds the details.
 | 04 | Title and thumbnail history | 03 (Video panel) | done |
 | 05 | Search Companion | 02 (Badges on video cards), keyword-extras 01 (Related keywords) | done |
 | 06 | Filters on YouTube pages | 02 (Badges on video cards) | done |
-| 07 | Channel pages: stats, trending and export | 02 (Badges on video cards) | ready-for-agent |
-| 08 | Toolbar: live stats, menu and shortcuts | 01 (Extension foundation), your-channel 07 (Real-time stats) | ready-for-agent |
+| 07 | Channel pages: stats, trending and export | 02 (Badges on video cards) | done |
+| 08 | Toolbar: live stats, menu and shortcuts | 01 (Extension foundation), your-channel 07 (Real-time stats) | done |
 | 09 | Transcript, screenshots and downloads | 01 (Extension foundation) | ready-for-agent |
 | 10 | Thumbnail collections and preview | 09 (Transcript, screenshots and downloads) | ready-for-agent |
 | 11 | Comment tools on YouTube | 01 (Extension foundation), your-channel 13 (Comments inbox) | ready-for-agent |
