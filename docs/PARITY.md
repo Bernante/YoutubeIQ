@@ -211,7 +211,7 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-29 In-page Hide badges (turns off VPH + Outlier) | Same | built (extension-youtube 02): in the small window of each badge; hides all badges, says where to turn them on, with "Show them again" |
 | YT-38 Video filters button + modal | Same | built (extension-youtube 06): **Filters** in our bar above the videos, not at the top of YouTube: title, type, views, subscribers, views per hour, outlier score, length, date, sorting, loading more and CSV; no presets of my own and no compact view |
 | YT-39 AI content filter (Show / Blur / Hide Made with AI) | Own data | built (extension-youtube 06): for videos I opened in this browser, because YouTube shows the label only on a video's own page |
-| YT-42 Channel hover card | Same | extension-youtube 07 |
+| YT-42 Channel hover card | Same | built (extension-youtube 07): numbers, country, growth of tracked channels and a button for the window; next to a video, in search and in lists |
 | YT-51 Account switcher badge | Same | extension-youtube 17 (not seen) |
 | YT-52 vidIQ items in YouTube Create menu | Same | extension-youtube 08 |
 | YT-53 'Generate video' in YouTube Create menu | Own data | thumbnails-video 06 |
@@ -260,13 +260,13 @@ Our extension is not started. Each row names the ticket that builds it (`tickets
 | YT-79 Hover-preview player tools | Same | extension-youtube 09 |
 | YT-31 Engaged views badges on channel pages | Own data | extension-youtube 15 |
 | YT-41 Channel inline filters + outlier sort | Same | built (extension-youtube 06): six presets on a channel's videos, Shorts and live streams, scored by the videos on the page |
-| YT-43 Channel stats modal | Own data | extension-youtube 07 |
-| YT-44 Channel header buttons (View channel stats, Analyze, trending, CSV) | Same | extension-youtube 07 |
-| YT-45 Channel trending / popular videos | Own data | extension-youtube 07 |
-| YT-46 Quick channel stats strip | Own data | extension-youtube 07 |
-| YT-47 Channel workspace ('vidIQ channel tools') | Own data | extension-youtube 07 |
-| YT-49 Top Keywords button (channel & playlist) | Own data | extension-youtube 07 |
-| YT-50 Channel video CSV export | Same | tags CSV built, rest extension-youtube 07 |
+| YT-43 Channel stats modal | Own data | built (extension-youtube 07): window with charts of our daily counts for tracked channels, a guess of the earnings, tags; no ranks, 30 days at most |
+| YT-44 Channel header buttons (View channel stats, Analyze, trending, CSV) | Same | built (extension-youtube 07): in our own line under the channel's tabs: Channel stats, Track; the rest is in the window |
+| YT-45 Channel trending / popular videos | Own data | built (extension-youtube 07): trending by VPH, most viewed, strongest outliers, of the newest 50 videos or all we count |
+| YT-46 Quick channel stats strip | Own data | built (extension-youtube 07): each number has a switch in the settings |
+| YT-47 Channel workspace ('vidIQ channel tools') | Own data | built (extension-youtube 07): tabs Stats, Best videos, Keywords, Similar, Export; comparing opens our site |
+| YT-49 Top Keywords button (channel & playlist) | Own data | built for channels (extension-youtube 07): tags with counts, Copy and CSV; not for playlists |
+| YT-50 Channel video CSV export | Same | built (extension-youtube 07): all public videos, the cost shown first |
 | YT-75 Community tab comment templates | Same | extension-youtube 11 |
 | YT-77 Shorts scorecard overlay | Own data | extension-youtube 13 |
 | YT-78 Shorts playback speed button | Same | extension-youtube 09 |

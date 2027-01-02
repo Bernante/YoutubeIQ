@@ -4,9 +4,16 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 ## Now
 
+- 2027-01-02: extension-youtube 07 is live (merge `f280ae8`): **channel pages**: a line of numbers, the window **Channel stats** (charts, best videos, keywords, similar channels, CSV of all videos) and a card at channel names; version 1.6 of the extension. No migration. Details: "Built" in `tickets/extension-youtube/issues/07-channel-pages-stats-trending-and-export.md`; rules: DECISIONS #70. Not checked: YouTube while signed in, the owner's own Chrome, real daily counts of a tracked channel in the window, and the line against the live site itself (it needs a sign-in).
+- **The owner lifted the pause of 2026-12-31** ("continue youtubeiq", 2027-01-02).
+- **Next: row 45 of `tickets/ORDER.md`, extension-youtube 08** (Toolbar: live stats, menu and shortcuts): `tickets/extension-youtube/issues/08-toolbar-live-stats-menu-and-shortcuts.md`.
+- **What later rows can reuse from the channel pages:**
+  - **A channel by @handle or ID for a key:** `panel.aboutOf` and `aboutNamed` in `server/extension-panel.ts` (1 unit, kept a day); with best videos, pace and tags: `page` in `server/extension-channel.ts`.
+  - **A window over YouTube's page:** `makeWindow` in `extension/src/channel-view.ts`, a `<dialog>`; `refillPart` of `panel-view.ts` draws a part of it anew and keeps the keyboard's place.
+  - **A chart:** `drawChart` and `choices` in `extension/src/chart.ts`. **Tags with Copy and CSV:** `tagList` in `panel-view.ts`. **A small window at one of YouTube's own parts:** `tip.at`.
+  - **What a total gained from our daily counts:** `gained` in `server/compare.ts`; it says over how many days.
+  - **To try only this:** the second word `channel` or `card` for `extension/try/try.ts`.
 - 2026-12-31: extension-youtube 06 is live (merge `27ee6aa`): **filters above YouTube's videos** on home, search, subscriptions, channel pages and playlists, with presets, sorting, CSV, Hide Shorts, and blur or hide for videos made with AI; version 1.5 of the extension. No migration. Details: "Built" in `tickets/extension-youtube/issues/06-filters-on-youtube-pages.md`; rules: DECISIONS #69. Not checked: the home page and Subscriptions on the real YouTube, YouTube while signed in, the owner's own Chrome, and the bar against the live site itself (it needs a sign-in).
-- **Paused by the owner on 2026-12-31 after row 43:** start row 44 only when the owner says so.
-- **Next: row 44 of `tickets/ORDER.md`, extension-youtube 07** (Channel pages: stats, trending and export): `tickets/extension-youtube/issues/07-channel-pages-stats-trending-and-export.md`.
 - **What later rows can reuse from the filters:**
   - **Numbers of videos on a page:** `of(id)` and `onChange` of `extension/src/numbers.ts`, shared by badges and filters: never ask `badges` past it, or the units are spent twice. A badge now has the length, the channel's name and `ad` too.
   - **Channel pages** (row 44): the filters have presets, sorting and CSV there already. `pageScores` in `extension/src/filter-rules.ts` gives outlier scores from the videos on the page, `PLACES.videos` is the place above the list. Pages for tests: `channel-videos.html`, `channel-shorts.html`, `playlist.html`.
@@ -173,7 +180,7 @@ Read first: `CLAUDE.md`, `docs/DECISIONS.md` (#31 and #32 are the direction and 
 
 - Live site: https://youtube-iq-azure.vercel.app (Vercel project `youtube-iq`). A push to `main` goes live after the GitHub check `check`. Every pushed branch gets a preview.
 - `gh` is at `C:\Program Files\GitHub CLI`. Settings are in the gitignored `server.env`; never print them. The live database is `DATABASE_URL_PRODUCTION` there, the preview one `DATABASE_URL_PREVIEW`; `npm run migrate` reads `DATABASE_URL`. In Git Bash put `MSYS_NO_PATHCONV=1` before `vercel curl "/api/..."`, or the path gets rewritten.
-- Next database migration number: 040, next decision: #70. Run it on the preview database first, then on the live one before merging. Migrations only add.
+- Next database migration number: 040, next decision: #71. Run it on the preview database first, then on the live one before merging. Migrations only add.
 - Tests: 4 shards with `--test-concurrency=1`. More at once runs the laptop out of memory and gives false failures.
 - YouTube searches: 100 a day, counted apart from the 10,000 units (1 each). The live site and a local app with the same key share Google's real limit but not our counter.
 - The databases are reached through Supabase's pooler, which shares connections: a plain `SET` stays on for the next program. For a read-only look use `BEGIN READ ONLY` ... `COMMIT`, never `SET default_transaction_read_only`: on 2026-12-23 that made the live daily job fail once (run again the same hour, see the Jobs log on GitHub).
@@ -195,9 +202,10 @@ Nothing blocks the next ticket.
   8. Reload the YouTube tabs that were open.
   - Now search for something on YouTube: small dark badges stand under each video. Point at one to read what it means.
   - Open a video: a panel stands next to it, above the recommendations. The **–** at its top right closes it, for the next videos too.
-  - **Did you install an older version already (1.0 to 1.4)?** The popup says that 1.5 is ready. Get it with these clicks: live site > **Install extension** > **Get a newer version**, 5 short steps. You stay connected.
+  - **Did you install an older version already (1.0 to 1.5)?** The popup says that 1.6 is ready. Get it with these clicks: live site > **Install extension** > **Get a newer version**, 5 short steps. You stay connected.
   - On a channel's **Videos** tab a dark bar stands above the videos: click **Outliers 2x+** to see only what did far better than usual, **Reset** to see all again.
-  - Badges, panel and filters use at most 2,000 of YouTube's 10,000 units a day. To change that: live site > **Install extension** > **YouTube units for the extension**.
+  - On any channel a dark line with its numbers stands under the tabs: click **Channel stats** for charts, best videos, keywords, similar channels and a file of all videos. Charts need a channel you track.
+  - Badges, panel, filters and channel numbers use at most 2,000 of YouTube's 10,000 units a day. To change that: live site > **Install extension** > **YouTube units for the extension**.
   - A newer version later: the popup tells you. Click **How to update** there.
   - To end it: live site > account menu > **Channel Settings** > **Browsers with the extension** > **Remove**. It works at once.
 
