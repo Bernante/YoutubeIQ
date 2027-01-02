@@ -29,6 +29,7 @@ import { createHub } from './create-hub.ts';
 import { toCsv } from './csv.ts';
 import { createDrafts } from './drafts.ts';
 import { VERSION } from '../extension/src/about.ts';
+import { createExtensionChannel } from './extension-channel.ts';
 import { createExtensionBadges } from './extension-badges.ts';
 import { createExtensionKeys } from './extension-keys.ts';
 import { createExtensionPanel } from './extension-panel.ts';
@@ -139,7 +140,7 @@ const OWNER_ONLY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
 /** All that a key of the Chrome extension opens; every other route refuses it (DECISIONS #64). What a feature of the extension reads goes here. */
 const EXTENSION_MAY: ReadonlyArray<readonly [method: string, path: RegExp]> = [
   ['GET', /^\/api\/extension\/me$/],
-  ['POST', /^\/api\/extension\/(videos|video|score|results|search|search\/score)$/], // cost YouTube units and searches, within the extension's own daily limits
+  ['POST', /^\/api\/extension\/(videos|video|score|results|search|search\/score|channel|channel\/videos|channel\/similar)$/], // cost YouTube units and searches, within the extension's own daily limits
 ];
 
 /**
@@ -276,6 +277,7 @@ export function createApp(deps: AppDeps) {
   const extensionUnits = createExtensionUnits({ store, quota, youtube: (its) => createYouTube({ fetch: deps.fetch, apiKey: config.YOUTUBE_API_KEY, quota: its }), stopAt: quotaWarnLevel(deps.env), now: deps.now });
   const extensionBadges = createExtensionBadges({ store, searches, tracker, units: extensionUnits, now: deps.now });
   const extensionPanel = createExtensionPanel({ searches, tracker, keywords, badges: extensionBadges, units: extensionUnits, looks, now: deps.now });
+  const extensionChannel = createExtensionChannel({ searches, tracker, channels, competitors, badges: extensionBadges, panel: extensionPanel, units: extensionUnits, now: deps.now });
   const extensionSearch = createExtensionSearch({
     searches, badges: extensionBadges, units: extensionUnits, now: deps.now,
     keywords: createKeywords({ store, youtube: extensionUnits.youtube, searches, fetch: deps.fetch, now: deps.now }), // its own, so that a score is paid from the extension's units
@@ -522,6 +524,9 @@ export function createApp(deps: AppDeps) {
     if (req.method === 'GET' && path === '/api/extension/me') return sendJson(res, 200, { email: user.email, channel: await channels.shown(), version: VERSION, badges: await extensionUnits.units() });
     if (req.method === 'POST' && path === '/api/extension/videos') return sendJson(res, 200, await extensionBadges.videos(await readJson(req)));
     if (req.method === 'POST' && path === '/api/extension/video') return sendJson(res, 200, await extensionPanel.video(await readJson(req)));
+    if (req.method === 'POST' && path === '/api/extension/channel') return sendJson(res, 200, await extensionChannel.page(await readJson(req)));
+    if (req.method === 'POST' && path === '/api/extension/channel/videos') return sendJson(res, 200, await extensionChannel.batch(await readJson(req)));
+    if (req.method === 'POST' && path === '/api/extension/channel/similar') return sendJson(res, 200, await extensionChannel.similar(await readJson(req)));
     if (req.method === 'POST' && path === '/api/extension/score') return sendJson(res, 200, await extensionBadges.score(await readJson(req)));
     if (req.method === 'POST' && path === '/api/extension/results') return sendJson(res, 200, await extensionSearch.results(await readJson(req)));
     if (req.method === 'POST' && path === '/api/extension/search') return sendJson(res, 200, await extensionSearch.look(await readJson(req)));

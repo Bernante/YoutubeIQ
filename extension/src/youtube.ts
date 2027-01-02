@@ -1,5 +1,6 @@
 import type { State } from './about.ts';
 import { createBadges } from './badges.ts';
+import { createChannel } from './channel.ts';
 import { makeNotice, type Trouble } from './notice.ts';
 import { createNumbers } from './numbers.ts';
 import { createFilters } from './filters.ts';
@@ -8,7 +9,7 @@ import { createPanel } from './panel.ts';
 import { createSearch } from './search.ts';
 import type { AiMode, Settings } from './settings.ts';
 
-type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'turn'> & Pick<Parameters<typeof createPanel>[0], 'panel' | 'isClosed' | 'saveClosed' | 'copy' | 'save'> & Pick<Parameters<typeof createSearch>[0], 'look' | 'scoreTerm' | 'results' | 'isCompanionClosed' | 'saveCompanionClosed'> & Pick<Parameters<typeof createFilters>[0], 'saveAi' | 'hideShorts' | 'labelled' | 'saw'> & {
+type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'turn'> & Pick<Parameters<typeof createPanel>[0], 'panel' | 'isClosed' | 'saveClosed' | 'copy' | 'save'> & Pick<Parameters<typeof createSearch>[0], 'look' | 'scoreTerm' | 'results' | 'isCompanionClosed' | 'saveCompanionClosed'> & Pick<Parameters<typeof createFilters>[0], 'saveAi' | 'hideShorts' | 'labelled' | 'saw'> & Pick<Parameters<typeof createChannel>[0], 'channel' | 'similar' | 'channelVideos' | 'rpm' | 'saveRpm'> & {
   numbers: Parameters<typeof createNumbers>[0]['ask'];
   score: Parameters<typeof createNumbers>[0]['askScore'];
   /** What happens to videos made with AI: `show` unless I chose something else. */
@@ -20,7 +21,7 @@ type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'turn'> & Pick<Para
 };
 
 /** Everything the extension does on a page of YouTube. Returns how to stop it. */
-export function onYouTube({ doc, state, settings, onSettings, numbers, turn, score, look: lookUp, scoreTerm, results, isCompanionClosed, saveCompanionClosed, aiMode, saveAi, hideShorts, labelled, saw, ...panelNeeds }: Deps, times: Parameters<typeof createPanel>[1] & { filters?: Parameters<typeof createFilters>[1]; searchSettle?: number } = {}): () => void {
+export function onYouTube({ doc, state, settings, onSettings, numbers, turn, score, look: lookUp, scoreTerm, results, isCompanionClosed, saveCompanionClosed, aiMode, saveAi, hideShorts, labelled, saw, channel: aboutChannel, similar, channelVideos, rpm, saveRpm, ...panelNeeds }: Deps, times: Parameters<typeof createPanel>[1] & { filters?: Parameters<typeof createFilters>[1]; searchSettle?: number; channel?: Parameters<typeof createChannel>[1] } = {}): () => void {
   const page = createPage(doc);
   type Kind = State | 'paused';
   let shown: Kind = 'ok', closed: Kind | null = null, remove = () => {}, latest = 0, paused: Exclude<Trouble, string> | null = null;
@@ -34,12 +35,15 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
   const search = createSearch({ doc, page, look: lookUp, scoreTerm, results, isCompanionClosed, saveCompanionClosed, onPaused, copy: panelNeeds.copy }, { settle: times.searchSettle });
   const filters = createFilters({ doc, page, numbers: known, saveAi, hideShorts, labelled, saw, save: panelNeeds.save }, times.filters);
 
+  const channel = createChannel({ doc, page, channel: aboutChannel, similar, channelVideos, rpm, saveRpm, onPaused, copy: panelNeeds.copy, save: panelNeeds.save }, times.channel);
+
   async function look() {
     const mine = ++latest;
+    const any = (on: Settings) => on.badges || on.panel || on.companion || on['search-tags'] || on.filters || on.channel || on['channel-card'];
     let on: Settings, stands: State, ai: AiMode;
     try {
       [on, ai] = await Promise.all([settings(), aiMode()]);
-      stands = on.notice || on.badges || on.panel || on.companion || on['search-tags'] || on.filters ? (await state()) ?? 'ok' : 'ok';
+      stands = on.notice || any(on) ? (await state()) ?? 'ok' : 'ok';
     } catch {
       return stop(); // this copy of the extension is gone; the new one starts when I reload the page
     }
@@ -48,8 +52,9 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
     panel.show(on.panel && stands !== 'signed-out');
     search.show(stands !== 'signed-out' ? on : null);
     filters.show(stands !== 'signed-out' ? on : null, ai);
+    channel.show(stands !== 'signed-out' ? on : null);
     if (paused && Date.now() >= Date.parse(paused.resetsAt)) paused = null;
-    const now: Kind = !on.notice ? 'ok' : stands === 'ok' && (on.badges || on.panel || on.companion || on['search-tags'] || on.filters) && paused ? 'paused' : stands;
+    const now: Kind = !on.notice ? 'ok' : stands === 'ok' && any(on) && paused ? 'paused' : stands;
     if (now === shown) return;
     remove();
     remove = () => {};
@@ -72,6 +77,7 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
     panel.stop();
     search.stop();
     filters.stop();
+    channel.stop();
     page.stop();
     try { forget(); } catch { /* it is gone already */ }
   }

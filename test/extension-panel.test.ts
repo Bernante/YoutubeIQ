@@ -14,7 +14,7 @@ test('a video nobody follows: its numbers, texts and channel for 2 units, and fr
   assert.deepEqual(found.texts!.tags, [{ tag: 'claude code', score: null }, { tag: 'habits', score: null }]);
   assert.deepEqual([found.texts!.seo.score, found.texts!.seo.checks.length], [35, 7]);
   assert.deepEqual(found.texts!.risks.map((r) => [r.name, r.found]), [['Violence', [{ word: 'kill', fields: ['description'] }]], ['Tragedies and self-harm', [{ word: 'massacre', fields: ['title'] }]]]);
-  assert.deepEqual(found.channel, { id: stranger.id, title: 'Channel 3', handle: '@stranger', subscribers: 3_000, views: 150_000, videoCount: 30, createdAt: '2020-01-01T00:00:00Z', tags: [], checkedAt: ago(0) });
+  assert.deepEqual(found.channel, { id: stranger.id, title: 'Channel 3', handle: '@stranger', subscribers: 3_000, views: 150_000, videoCount: 30, createdAt: '2020-01-01T00:00:00Z', country: null, tags: [], checkedAt: ago(0) });
   assert.deepEqual([found.followed, found.history, found.looks, found.paused, (await units()).used], [false, null, null, null, 2]);
   assert.ok(!JSON.stringify(found).includes('to-do list'), 'the description stays on our server');
 

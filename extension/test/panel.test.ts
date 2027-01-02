@@ -15,7 +15,7 @@ const VIDEO: Badge = { id: ONE, channelId: CHANNEL, vph: 1234, since: 'published
 const full = (extra: Partial<Panel> = {}): Panel => ({
   video: VIDEO, followed: false, history: null, looks: null, paused: null,
   texts: { tags: [{ tag: 'claude code', score: 61.4 }, { tag: '=HYPERLINK("x")', score: null }], seo: { score: 65, checks: [{ ok: true, of: 20, text: 'One of its tags in the title' }, { ok: false, of: 15, text: 'Chapters that YouTube accepts' }] }, risks: [{ category: 'violence', name: 'Violence', why: 'YouTube limits ads for it.', found: [{ word: 'kill', fields: ['title', 'tags'] }] }], checkedAt: '2026-12-29T12:00:00Z' },
-  channel: { id: CHANNEL, title: 'Some <b>Channel</b>', handle: '@some', subscribers: 45_600, views: 1_000_000, videoCount: 100, createdAt: '2020-01-15T12:00:00Z', tags: [{ tag: 'ai', score: null }], checkedAt: '2026-12-29T12:00:00Z' },
+  channel: { id: CHANNEL, title: 'Some <b>Channel</b>', handle: '@some', subscribers: 45_600, views: 1_000_000, videoCount: 100, createdAt: '2020-01-15T12:00:00Z', country: null, tags: [{ tag: 'ai', score: null }], checkedAt: '2026-12-29T12:00:00Z' },
   ...extra,
 });
 

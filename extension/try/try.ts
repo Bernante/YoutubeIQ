@@ -1,7 +1,7 @@
 // Tries the extension on the real YouTube, signed out, with a local youtubeIQ in memory and a temporary browser profile:
 //   npm run build && node --disable-warning=ExperimentalWarning extension/try/try.ts <empty folder for pictures>
 // Needs Playwright installed globally and its Chromium on this computer: nothing is downloaded, and nobody's own Chrome is touched.
-// A second word, `panel`, tries only the panel next to a video; `search` only the Search Companion and the Keywords chips; `filters` only the bar above the videos.
+// A second word, `panel`, tries only the panel next to a video; `search` only the Search Companion and the Keywords chips; `filters` only the bar above the videos; `channel` only what is on channel pages.
 // With YIQ_REAL_YOUTUBE=1 the numbers come from the real YouTube API (key from server.env; about 20 units a run), else they are made up.
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -65,6 +65,7 @@ try {
   if (process.argv[3] === 'panel') await tryPanel();
   else if (process.argv[3] === 'search') await trySearch();
   else if (process.argv[3] === 'filters') await tryFilters();
+  else if (process.argv[3] === 'channel') await tryChannel();
   else await tryBadges();
 
   /** Through a video and the next one, in every shape of the page. */
@@ -270,6 +271,61 @@ try {
         console.log('labelled', JSON.stringify(await ctx.serviceWorkers()[0].evaluate(() => chrome.storage.local.get('ai-seen'))));
       }),
     ]);
+  }
+
+  /** The line on a channel's tabs, its window, the next channel, and the card at a name. */
+  async function tryChannel() {
+    const look = async (name: string, wait = 1200) => {
+      await yt.waitForTimeout(wait);
+      await yt.screenshot({ path: join(here, name + '.png'), timeout: 60_000 }).catch(() => console.log('no picture of', name));
+      console.log(name, JSON.stringify(await yt.evaluate(() => {
+        const all = [...document.querySelectorAll('youtubeiq-channel')].filter((e) => !e.closest('[hidden]')), box = all[0]?.getBoundingClientRect(), under = all[0]?.nextElementSibling?.getBoundingClientRect(), win = document.querySelector('youtubeiq-channel-window')?.shadowRoot!.querySelector('dialog');
+        return { lines: all.length, at: box && [box.x, box.y, box.width, box.height].map(Math.round), under: under && [under.x, under.y, under.width].map(Math.round), wide: document.documentElement.scrollWidth - innerWidth, text: (all[0]?.shadowRoot!.querySelector('section') as HTMLElement | null)?.innerText.replace(/\s+/g, ' ').slice(0, 260), window: (win as HTMLElement | null)?.innerText.replace(/\s+/g, ' ').slice(0, 400), card: (document.querySelector('youtubeiq-tip')?.shadowRoot!.querySelector('div') as HTMLElement | null)?.innerText };
+      })), 'units', await units());
+    };
+    const press = (name: string) => yt.locator(`youtubeiq-channel-window button:text-is("${name}")`).click();
+    await yt.goto('https://www.youtube.com/@MrBeast/videos', { waitUntil: 'domcontentloaded' });
+    await yt.getByRole('button', { name: /^Reject/ }).first().click({ timeout: 4_000 }).catch(() => {});
+    await yt.waitForSelector('youtubeiq-channel', { timeout: 20_000 }).catch(() => console.log('no line'));
+    await look('channel', 3000);
+    await yt.locator('youtubeiq-channel button:text-is("Channel stats")').click();
+    await look('window');
+    for (const tab of ['Best videos', 'Keywords', 'Similar', 'Export']) { await press(tab); await look('window-' + tab.split(' ')[0].toLowerCase()); }
+    const [file] = await Promise.all([yt.waitForEvent('download', { timeout: 30_000 }), yt.locator('youtubeiq-channel-window button.go').click()]);
+    console.log('file', file.suggestedFilename());
+    await yt.keyboard.press('Escape');
+    await look('closed', 500);
+    await yt.locator('ytd-browse:not([hidden]) yt-tab-shape').first().click(); // its home
+    await look('channel-home', 4000);
+    await yt.setViewportSize({ width: 760, height: 900 });
+    await look('channel-narrow');
+    await yt.locator('youtubeiq-channel button:text-is("Channel stats")').click();
+    await look('window-narrow');
+    await yt.keyboard.press('Escape');
+    await yt.setViewportSize({ width: 1440, height: 900 });
+    // A channel I track, with made-up counts.
+    const id = (await (await globalThis.fetch(h.url + '/api/channels/lookup?input=@MrBeast')).json()).channel?.id, { store } = h.app, DAY = 86_400_000;
+    if (id) {
+      await h.send('POST', '/api/channels', { input: id });
+      for (let i = 1; i < 25; i++) await store.run('INSERT INTO channel_snapshots (channel_id, day, taken_at, subscribers, views, video_count) VALUES ($1, $2, $2, $3, $4, 900) ON CONFLICT DO NOTHING', [id, new Date(Date.now() - i * DAY).toISOString().slice(0, 10), 400_000_000 - i * 100_000, 90_000 - i * (2_000 + 300 * Math.sin(i))]);
+      await yt.evaluate(() => document.documentElement.setAttribute('dark', ''));
+      await yt.reload({ waitUntil: 'domcontentloaded' });
+      await yt.waitForSelector('youtubeiq-channel', { timeout: 20_000 });
+      await look('tracked', 3000);
+      await yt.locator('youtubeiq-channel button:text-is("Channel stats")').click();
+      await look('window-tracked');
+    }
+    await yt.goto('https://www.youtube.com/results?search_query=funny+cats', { waitUntil: 'domcontentloaded' });
+    await yt.waitForTimeout(4000);
+    await yt.locator('ytd-video-renderer:visible #channel-info ytd-channel-name a').first().hover();
+    await look('card', 2500);
+    await yt.locator('ytd-video-renderer:visible #channel-info ytd-channel-name a').first().click(); // to the channel, without loading the page again
+    await look('channel-next', 7000);
+    await yt.locator('ytd-browse:not([hidden]) yt-lockup-view-model a.ytLockupMetadataViewModelTitle').first().click({ timeout: 8000 }).catch(() => console.log('no video to open'));
+    await yt.waitForTimeout(6000);
+    await yt.mouse.move(5, 5);
+    await yt.locator('ytd-video-owner-renderer ytd-channel-name a').first().hover({ timeout: 5000 }).catch(() => console.log('no owner'));
+    await look('card-watch', 2500);
   }
 
   async function tryBadges() {

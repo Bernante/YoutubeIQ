@@ -58,6 +58,12 @@ export function gainPct(totals: DayTotals[], metric: Metric, days: number): numb
   return Math.abs(from.t - start) > tolerance(days) || from.total <= 0 ? null : round1(((last.total - from.total) / from.total) * 100);
 }
 
+/** What a total gained over the last `days`, or over the fewer we counted; `days` of the answer says which. Null without two counts. */
+export function gained(totals: DayTotals[], metric: Metric, days: number): { value: number; days: number } | null {
+  const points = pointsOf(totals, metric), last = points.at(-1), from = last && points.find((p) => p.t >= last.t - days * DAY)!;
+  return last && from !== last ? { value: last.total - from!.total, days: Math.round((last.t - from!.t) / DAY) } : null;
+}
+
 /** A total under this gives no percentage: 3 views more on 4 would be +75% (DECISIONS #39). */
 export const MIN_BASE = 10;
 type Side = { total: number; gained: number; perDay: number; growthPct: number | null };

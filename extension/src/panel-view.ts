@@ -6,6 +6,7 @@ import { competitorsLink } from '../../web/src/route.ts';
 import { ABOUT_CHANGES, changeName, effect, noChanges, placeText, thumbnails, timeOf } from '../../web/src/looks.ts';
 import { badgeTone, outlierText, shortNumber, vphText } from '../../web/src/score.ts';
 import { SITE } from './about.ts';
+import { choices, drawChart } from './chart.ts';
 import { ABOUT_SCORE, NO_SCORE, SCORE_COST, full, sinceText } from './badges.ts';
 import type { Tip, Told } from './tip.ts';
 
@@ -57,71 +58,20 @@ const views = (x: number) => `${full(x)} view${x === 1 ? '' : 's'}`;
 const PERIODS = [['First day', 1], ['7 days', 7], ['28 days', 28]] as const;
 /** Changes shown before I ask for all of them. */
 const FEW = 3;
-const W = 360, H = 130, TOP = 14, BOTTOM = 16;
 
 /** Our counts of a video, and what was usual for its channel at the same age. */
 function chart(doc: Document, points: History['points']): HTMLElement {
   const box = part(doc, 'div'), plot = part(doc, 'div'), read = part(doc, 'p', { class: 'hint', 'aria-live': 'polite' }), last = points.at(-1)!;
-  const svg = (tag: string, set: Record<string, string | number>, text?: string) => {
-    const it = doc.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const [name, value] of Object.entries(set)) it.setAttribute(name, String(value));
-    if (text !== undefined) it.textContent = text;
-    return it;
-  };
-  const say = ({ age, views: its, usual }: History['points'][number]) => { read.textContent = `At ${ageText(age)}: ${views(its)}${usual === null ? '' : `, usually ${full(usual)}`}`; };
-
-  function draw(some: History['points']) {
-    const from = some[0].age, to = some.at(-1)!.age, top = Math.max(1, ...some.map((p) => Math.max(p.views, p.usual ?? 0)));
-    const x = (age: number) => ((age - from) / (to - from)) * W, y = (v: number) => H - BOTTOM - (v / top) * (H - TOP - BOTTOM);
-    const line = (of: (p: History['points'][number]) => number | null) => {
-      let open = false;
-      return some.map((p) => { const v = of(p), move = open ? 'L' : 'M'; open = v !== null; return v === null ? '' : `${move}${x(p.age).toFixed(1)},${y(v).toFixed(1)}`; }).join('');
-    };
-    const picture = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: 0, 'aria-label': `Views over time, from ${views(some[0].views)} at ${ageText(from)} to ${views(some.at(-1)!.views)} at ${ageText(to)}. The arrow keys read it.` });
-    const mark = svg('line', { y1: TOP, y2: H - BOTTOM, stroke: '#99a3b1', visibility: 'hidden' });
-    picture.append(
-      svg('line', { x1: 0, x2: W, y1: TOP, y2: TOP, stroke: '#232c38' }), svg('line', { x1: 0, x2: W, y1: H - BOTTOM, y2: H - BOTTOM, stroke: '#232c38' }),
-      svg('text', { x: 0, y: TOP - 4 }, shortNumber(top)), svg('text', { x: 0, y: H - 4 }, ageText(from)), svg('text', { x: W, y: H - 4, 'text-anchor': 'end' }, ageText(to)),
-      svg('path', { d: line((p) => p.usual), fill: 'none', stroke: '#99a3b1', 'stroke-width': 2, 'stroke-dasharray': '4 4' }), svg('path', { d: line((p) => p.views), fill: 'none', stroke: '#2fe0a0', 'stroke-width': 2 }), mark,
-    );
-    let at = some.length - 1;
-    const point = (i: number) => {
-      at = i;
-      for (const end of ['x1', 'x2']) mark.setAttribute(end, String(x(some[i].age)));
-      mark.setAttribute('visibility', 'visible');
-      say(some[i]);
-    };
-    picture.addEventListener('pointermove', (e) => {
-      const { left, width } = picture.getBoundingClientRect(), age = from + (((e as PointerEvent).clientX - left) / width) * (to - from);
-      const near = some.reduce((best, p) => (Math.abs(p.age - age) < Math.abs(best.age - age) ? p : best));
-      point(some.indexOf(near));
-    });
-    const away = () => { at = some.length - 1; mark.setAttribute('visibility', 'hidden'); say(some[at]); };
-    picture.addEventListener('pointerleave', away);
-    picture.addEventListener('blur', away);
-    picture.addEventListener('keydown', (e) => {
-      const step = { ArrowLeft: -1, ArrowRight: 1 }[(e as KeyboardEvent).key];
-      if (!step) return;
-      e.preventDefault();
-      point(Math.min(some.length - 1, Math.max(0, at + step)));
-    });
-    say(some.at(-1)!);
-    plot.replaceChildren(picture);
-  }
-
+  const draw = (some: History['points']) => drawChart(doc, plot, read, some.map((p) => ({ at: p.age, value: p.views, usual: p.usual })), {
+    at: ageText, say: ({ at, value, usual }) => `At ${ageText(at)}: ${views(value)}${usual === null || usual === undefined ? '' : `, usually ${full(usual)}`}`,
+    label: `Views over time, from ${views(some[0].views)} at ${ageText(some[0].age)} to ${views(some.at(-1)!.views)} at ${ageText(some.at(-1)!.age)}.`,
+  });
   // Only periods that show something else than all of it.
-  const choices = [...PERIODS.map(([name, days]) => [name, points.filter((p) => p.age <= days * DAY)] as const).filter(([, some]) => some.length > 1 && some.at(-1)!.age < last.age), ['All', points] as const];
-  if (choices.length > 1) {
-    const row = part(doc, 'div', { class: 'line' });
-    row.append(...choices.map(([name, some]) => button(doc, name, (it) => {
-      for (const other of row.children) other.setAttribute('aria-pressed', String(other === it));
-      draw(some);
-    }, { class: 'small', 'aria-pressed': String(name === 'All') })));
-    box.append(row);
-  }
+  const periods = [...PERIODS.map(([name, days]) => [name, points.filter((p) => p.age <= days * DAY)] as const).filter(([, some]) => some.length > 1 && some.at(-1)!.age < last.age), ['All', points] as const];
+  if (periods.length > 1) box.append(choices<string>(doc, periods.map(([name]) => [name, name] as const), 'All', (name) => draw(periods.find(([its]) => its === name)![1])));
+  else draw(points);
   const known = points.some((p, i) => i > 0 && p.usual !== null && points[i - 1].usual !== null); // two in a row make a line
   box.append(plot, read, part(doc, 'p', { class: 'hint' }, part(doc, 'span', { class: 'key' }), 'This video', ...(known ? [part(doc, 'span', { class: 'key usual' }), 'Usual for this channel'] : [])));
-  draw(points);
   return box;
 }
 
@@ -171,9 +121,23 @@ export function copyButton(doc: Document, name: string, text: string, copy: Acts
 }
 /** Puts a new inside in place of the old one. The button I was on keeps the focus; when it is gone, `or` gets it. */
 export function refill(root: ShadowRoot, or: HTMLElement, ...inside: Node[]) {
-  const focused = (root.activeElement as HTMLElement | null)?.dataset.key;
-  root.replaceChildren(...inside);
+  refillPart(root, root, or, ...inside);
+}
+/** The same for a part of `root`. */
+export function refillPart(root: ShadowRoot, into: ParentNode, or: HTMLElement, ...inside: Node[]) {
+  const at = root.activeElement as HTMLElement | null, focused = at && into.contains(at) ? at.dataset.key : undefined;
+  into.replaceChildren(...inside);
   if (focused) ([...root.querySelectorAll<HTMLElement>('[data-key]')].find((it) => it.dataset.key === focused) ?? or).focus();
+}
+
+/** Tags with their score, and with `count` in how many videos they are, to copy and to save as `file`-`kind`-tags.csv. */
+export function tagList(doc: Document, { copy: toCopy, save }: Pick<Acts, 'copy' | 'save'>, file: string, title: string, kind: string, tags: (Tag & { count?: number })[], none: string): HTMLElement {
+  const el = (tag: string, set?: Record<string, string>, ...children: Child[]) => part(doc, tag, set, ...children), counted = tags.some((t) => t.count !== undefined);
+  const copy = copyButton(doc, 'Copy', tags.map((t) => t.tag).join(', '), toCopy, { 'aria-label': `Copy ${title.toLowerCase()}`, 'data-key': 'copy ' + kind });
+  const rows = tags.map((t) => [t.tag, ...(counted ? [String(t.count)] : []), t.score === null ? '' : String(t.score)]);
+  const csv = button(doc, 'CSV', () => save(toCsv([['tag', ...(counted ? ['videos'] : []), 'keyword score'], ...rows]), `${file}-${kind}-tags.csv`), { class: 'small', 'aria-label': `Save ${title.toLowerCase()} as a CSV file`, 'data-key': 'csv ' + kind });
+  return el('div', {}, el('div', { class: 'line' }, el('h3', {}, tags.length ? `${title} (${tags.length})` : title), ...(tags.length ? [copy, csv] : [])),
+    tags.length ? el('ul', { class: 'pills', tabindex: '0', 'aria-label': title }, ...tags.map(({ tag, score, count }) => el('li', {}, tag, count !== undefined && el('b', { class: 'grey', title: 'Videos with this tag' }, ` ×${count}`), score !== null && el('b', { class: 'mint', title: 'Keyword score' }, ` ${Math.round(score)}`)))) : el('p', { class: 'hint' }, none));
 }
 
 /** What makes the panel's inside, anew for each change. */
@@ -222,13 +186,6 @@ export function drawPanel(doc: Document, root: ShadowRoot, tip: Tip, { id, close
     return [stats.childElementCount > 0 && stats, over, looks && lookHistory(doc, id, looks), video && hint(`${views(video.views)}, counted ${timeOf(video.checkedAt)}.`)];
   }
 
-  function tagList(title: string, kind: string, tags: Tag[], none: string) {
-    const copy = copyButton(doc, 'Copy', tags.map((t) => t.tag).join(', '), acts.copy, { 'aria-label': `Copy ${title.toLowerCase()}`, 'data-key': 'copy ' + kind });
-    const csv = button(doc, 'CSV', () => acts.save(toCsv([['tag', 'keyword score'], ...tags.map((t) => [t.tag, t.score === null ? '' : String(t.score)])]), `${id}-${kind}-tags.csv`), { class: 'small', 'aria-label': `Save ${title.toLowerCase()} as a CSV file`, 'data-key': 'csv ' + kind });
-    return el('div', {}, el('div', { class: 'line' }, el('h3', {}, tags.length ? `${title} (${tags.length})` : title), ...(tags.length ? [copy, csv] : [])),
-      tags.length ? el('ul', { class: 'pills', tabindex: '0', 'aria-label': title }, ...tags.map(({ tag, score }) => el('li', {}, tag, score !== null && el('b', { class: 'mint', title: 'Keyword score' }, ` ${Math.round(score)}`)))) : hint(none));
-  }
-
   function overview({ texts, channel, paused }: Panel): Child[] {
     const month = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
     return [
@@ -240,8 +197,8 @@ export function drawPanel(doc: Document, root: ShadowRoot, tip: Tip, { id, close
         hint("youtubeIQ's own count of what helps a video to be found. Not a forecast of views."),
         el('ul', { class: 'checks' }, ...texts.seo.checks.map((c) => el('li', {}, el('span', { class: c.ok ? 'mint' : 'red', role: 'img', 'aria-label': c.ok ? 'Yes' : 'No' }, c.ok ? '✓' : '✗'), el('span', {}, c.text), el('span', { class: 'grey' }, `${c.ok ? c.of : 0}/${c.of}`))))),
       texts && el('div', {}, el('h3', {}, 'Words that can limit ads'), ...(texts.risks.length ? texts.risks.map((r) => el('p', {}, el('b', { class: 'amber' }, r.name), `: ${r.found.map((f) => `${f.word} (${f.fields.join(', ')})`).join(', ')}`, hint(r.why))) : [hint('None of the words on our own list, in title, description or tags.')])),
-      texts && tagList('Video tags', 'video', texts.tags, 'This video has no tags.'),
-      channel && tagList('Channel tags', 'channel', channel.tags, 'This channel has no tags.'),
+      texts && tagList(doc, acts, id, 'Video tags', 'video', texts.tags, 'This video has no tags.'),
+      channel && tagList(doc, acts, id, 'Channel tags', 'channel', channel.tags, 'This channel has no tags.'),
       (texts || channel) && hint(`${[...(texts?.tags ?? []), ...(channel?.tags ?? [])].some((t) => t.score !== null) ? 'The number at a tag is our keyword score. ' : ''}Read ${timeOf((texts ?? channel)!.checkedAt)}, kept for a day.`),
       !paused && !(texts && channel) && el('div', {}, hint("YouTube didn't give all of this just now."), again()),
     ];

@@ -151,6 +151,17 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
   /** Which of these channels I follow, my own included. */
   const followed = async (channelIds: string[]) => (await store.all<{ id: string }>(`SELECT v.channel_id AS id FROM (SELECT jsonb_array_elements_text($2::text::jsonb) AS channel_id) v WHERE ${FOLLOWED}`, [myId(), JSON.stringify(channelIds)])).map((r) => r.id);
 
+  /** The tags of all stored videos of my channel and its competitors, by channel, in small letters. */
+  async function tagSets(): Promise<Map<string, Set<string>>> {
+    const all = new Map<string, Set<string>>();
+    for (const r of await store.all<{ id: string; tags: string }>(`SELECT v.channel_id AS id, v.tags FROM videos v WHERE ${FOLLOWED}`, [myId()])) {
+      const its = all.get(r.id) ?? new Set<string>();
+      for (const tag of JSON.parse(r.tags) as string[]) its.add(tag.trim().toLowerCase());
+      all.set(r.id, its);
+    }
+    return all;
+  }
+
   const followedIds = async () => new Set((await store.all<{ id: string }>(`SELECT v.id FROM videos v WHERE ${FOLLOWED}`, [myId()])).map((r) => r.id));
 
   /** `channelIds` and `since` narrow the list before it is cut to `limit`. */
@@ -186,7 +197,7 @@ export function createTracker(deps: { store: Store; youtube: YouTube; looks: Pic
     return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => ({ tag, videos: count }));
   }
 
-  return { pollUploads, snapshotDue, videos, withTags, gains, channelsOf, followed, followedIds, listVideos, getVideo, viewChecks, channelTags };
+  return { pollUploads, snapshotDue, videos, withTags, gains, channelsOf, followed, followedIds, listVideos, getVideo, viewChecks, channelTags, tagSets };
 }
 
 export type Tracker = ReturnType<typeof createTracker>;
