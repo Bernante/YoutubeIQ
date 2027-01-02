@@ -1,7 +1,7 @@
 // Tries the extension on the real YouTube, signed out, with a local youtubeIQ in memory and a temporary browser profile:
 //   npm run build && node --disable-warning=ExperimentalWarning extension/try/try.ts <empty folder for pictures>
 // Needs Playwright installed globally and its Chromium on this computer: nothing is downloaded, and nobody's own Chrome is touched.
-// A second word, `panel`, tries only the panel next to a video; `search` only the Search Companion and the Keywords chips; `filters` only the bar above the videos; `channel` only what is on channel pages; `card` only the card at channel names.
+// A second word, `panel`, tries only the panel next to a video; `search` only the Search Companion and the Keywords chips; `filters` only the bar above the videos; `channel` only what is on channel pages; `card` only the card at channel names; `toolbar` only the bar at the top, the links in YouTube's menus and the window with our pages (a third word, `menus`: only the links in the menus that YouTube builds on a click).
 // With YIQ_REAL_YOUTUBE=1 the numbers come from the real YouTube API (key from server.env; about 20 units a run), else they are made up.
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -75,6 +75,7 @@ try {
   else if (process.argv[3] === 'filters') await tryFilters();
   else if (process.argv[3] === 'channel') await tryChannel();
   else if (process.argv[3] === 'card') await tryCard();
+  else if (process.argv[3] === 'toolbar') await tryToolbar();
   else await tryBadges();
 
   /** Through a video and the next one, in every shape of the page. */
@@ -333,6 +334,75 @@ try {
     await yt.mouse.move(5, 5);
     await yt.locator('ytd-video-owner-renderer ytd-channel-name a').first().hover({ timeout: 5000 }).catch(() => console.log('no owner'));
     await lookAt('card-watch', 2500);
+  }
+
+  /** The bar at the top with made-up counts, its charts and menu, our window over YouTube, and the links on the left. */
+  async function tryToolbar() {
+    const { store } = h.app, now = Date.now(), at = (ms: number) => new Date(now - ms).toISOString(), MIN = 60_000, mine = (await h.get('/api/me')).body.channel.id;
+    await store.run("INSERT INTO channels (id, title, handle, uploads_playlist, added_at, stats_at, subscribers, views, video_count) VALUES ($1, 'Made up', '@madeup', 'UU', $2, $2, 1234, 90000, 9) ON CONFLICT DO NOTHING", [mine, at(0)]);
+    await store.run("INSERT INTO videos (id, channel_id, title, published_at, duration_sec, is_short, tags, first_seen_at) VALUES ('madeupvid01', $1, 'Made up cats: 5 that kill time', $2, 600, 0, '[]', $2)", [mine, at(20 * 1440 * MIN)]);
+    for (let i = 7 * 96 + 8; i >= 0; i--) await store.run('INSERT INTO live_checks (channel_id, taken_at, previous_at, day, units, counts, gained, found, subscribers, subscribers_asked) VALUES ($1, $2, $3, $4, 1, $5, $6, $5, $7, 1)', [mine, at(i * 15 * MIN), at((i + 1) * 15 * MIN), at(i * 15 * MIN).slice(0, 10), '{}', JSON.stringify({ madeupvid01: 20 + (i % 9) * 4 }), 1_234]);
+    for (let i = 0; i < 3; i++) await store.run("INSERT INTO feed_cards (event, kind, made_at, data, channel_id) VALUES ($1, 'milestone', $2, $3, $4)", ['milestone:m' + i, at((i + 1) * 60 * MIN), JSON.stringify({ channel: 'Made up', metric: 'subscribers', at: 1_000 + i, on: '2027-01-01' }), mine]);
+    const look = async (name: string, wait = 700) => {
+      await yt.waitForTimeout(wait);
+      await yt.screenshot({ path: join(here, name + '.png'), timeout: 60_000 }).catch(() => console.log('no picture of', name));
+      console.log(name, JSON.stringify(await yt.evaluate(() => {
+        const host = document.querySelector('youtubeiq-toolbar'), box = (e?: Element | null) => { const r = e?.getBoundingClientRect(); return r && [r.x, r.y, r.width, r.height].map(Math.round); }, left = document.querySelector('youtubeiq-guide');
+        return { bar: box(host), search: box(document.querySelector('ytd-masthead #center')), end: box(document.querySelector('ytd-masthead #end')), pop: box(host?.shadowRoot!.querySelector('.pop.open')), text: (host?.shadowRoot!.querySelector('.bar') as HTMLElement | null)?.innerText.replace(/\s+/g, ' '), open: (host?.shadowRoot!.querySelector('.pop.open') as HTMLElement | null)?.innerText.replace(/\s+/g, ' ').slice(0, 300), left: box(left), links: left && [...left.shadowRoot!.querySelectorAll('a')].map((a) => a.textContent), create: [...document.querySelectorAll('youtubeiq-create')].map(box), wide: document.documentElement.scrollWidth - innerWidth };
+      })));
+    };
+    if (process.argv[4] === 'menus') return menus();
+    await yt.goto('https://www.youtube.com/', { waitUntil: 'domcontentloaded' });
+    await yt.getByRole('button', { name: /^Reject/ }).first().click({ timeout: 3_000 }).catch(() => {});
+    await yt.waitForSelector('youtubeiq-toolbar', { timeout: 15_000 });
+    await look('toolbar', 2500);
+    await yt.locator('youtubeiq-toolbar [data-key=views48h]').hover();
+    await look('chart');
+    await yt.locator('youtubeiq-toolbar .pop svg').hover();
+    await look('chart-point');
+    await yt.mouse.move(700, 600);
+    await look('chart-left');
+    await yt.locator('youtubeiq-toolbar [data-key=menu]').click();
+    await look('menu');
+    const [win] = await Promise.all([ctx.waitForEvent('page', { timeout: 10_000 }), yt.locator('youtubeiq-toolbar [data-key=feed]').click()]);
+    await win.waitForSelector('.feed-cards li', { timeout: 10_000 }).catch(() => console.log('no cards in the window'));
+    await win.screenshot({ path: join(here, 'window.png') });
+    console.log('window', win.url(), JSON.stringify(await ctx.serviceWorkers()[0].evaluate(async () => (await chrome.windows.getAll()).map((w) => [w.type, w.left, w.top, w.width, w.height]))));
+    await yt.locator('youtubeiq-guide a').nth(1).click();
+    await win.waitForURL(/keywords/, { timeout: 5_000 });
+    console.log('the same window', win.url(), ctx.pages().length, 'pages');
+    await win.locator('h1').click();
+    await Promise.all([win.waitForEvent('close', { timeout: 5_000 }), win.keyboard.press('Escape').catch(() => {})]);
+    console.log('Escape closed it:', win.isClosed(), ctx.pages().length, 'pages');
+    await yt.bringToFront();
+    await yt.evaluate(() => dispatchEvent(new Event('focus')));
+    await look('seen', 1500);
+    await yt.evaluate(() => document.documentElement.setAttribute('dark', ''));
+    for (const width of [1250, 1100, 760]) { await yt.setViewportSize({ width, height: 800 }); await look('toolbar-' + width); }
+
+    /** The menus YouTube builds only on a click. */
+    async function menus() {
+      await yt.goto('https://www.youtube.com/watch?v=jNQXAC9IVRw', { waitUntil: 'domcontentloaded' });
+      await yt.waitForSelector('youtubeiq-toolbar', { timeout: 15_000 });
+      await yt.waitForTimeout(3000);
+      await yt.locator('ytd-masthead #guide-button').click();
+      await look('watch-guide', 2000);
+      // Signed out there is no Create button: YouTube's own code builds the menu from a button that is there, and then another menu in the same box.
+      await yt.goto('https://www.youtube.com/', { waitUntil: 'domcontentloaded' });
+      await yt.waitForSelector('youtubeiq-toolbar', { timeout: 15_000 });
+      await yt.waitForTimeout(2000);
+      for (const [name, style] of [['create', 'CREATION'], ['other-menu', 'ACCOUNT']]) {
+        await yt.evaluate((its: string) => {
+          const by = document.querySelector('ytd-masthead ytd-topbar-menu-button-renderer') as HTMLElement & { data: object }, item = (text: string) => ({ compactLinkRenderer: { title: { simpleText: text }, icon: { iconType: 'UPLOAD' }, navigationEndpoint: { urlEndpoint: { url: '/upload' } } } });
+          by.data = { ...by.data, menuRequest: undefined, menuRenderer: { multiPageMenuRenderer: { style: 'MULTI_PAGE_MENU_STYLE_TYPE_' + its, sections: [{ multiPageMenuSectionRenderer: { items: [item('Upload video'), item('Go live')] } }] } } };
+        }, style);
+        await yt.waitForTimeout(300);
+        await yt.locator('ytd-masthead ytd-topbar-menu-button-renderer button').click();
+        await look(name, 1500);
+        await yt.keyboard.press('Escape');
+        await yt.waitForTimeout(300);
+      }
+    }
   }
 
   async function tryBadges() {

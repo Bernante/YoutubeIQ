@@ -9,6 +9,10 @@ export const PLACES = {
   /** The row that holds the search results. Its own second column is empty and hidden. */
   results: ['ytd-search ytd-two-column-search-results-renderer'],
   /** The list of videos on the home page, Subscriptions and a channel's tabs; of the search results; and of a playlist. */
+  /** The first part of YouTube's menu on the left: Home, Shorts. Built when the menu opens for the first time. */
+  guide: ['ytd-guide-renderer #sections > ytd-guide-section-renderer #items'],
+  /** YouTube's Create menu, only there for who is signed in; built on a click on Create. */
+  create: ['ytd-popup-container ytd-multi-page-menu-renderer[menu-style="multi-page-menu-style-type-creation"] #sections'],
   videos: ['ytd-rich-grid-renderer > #contents', 'ytd-search ytd-section-list-renderer > #contents', 'ytd-browse yt-section-list-renderer > .ytSectionListRendererContents'],
 };
 
@@ -88,6 +92,8 @@ export function createPage(doc: Document, { giveUpAfter = 10_000, pause = 200 } 
         kept.delete(thing);
       };
     },
+    /** Looks for the places once more: YouTube may just build a part of its page. */
+    again: look,
     /** Calls `then` when YouTube goes to another page. `ready`: what is on it is the new page's already; else `READY` comes later. */
     onMove(then: (ready: boolean) => void) { moved.add(then); },
     /** Takes everything away and listens to nothing any more. */

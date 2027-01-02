@@ -199,3 +199,5 @@ export function createLiveStats(deps: {
 }
 
 export type LiveStats = Awaited<ReturnType<ReturnType<typeof createLiveStats>['read']>>;
+/** What stands at the top of YouTube: my channel's numbers, and how many cards of the Feed I haven't seen. */
+export type Toolbar = { stats: LiveStats; newCards: number };

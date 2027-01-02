@@ -1,5 +1,5 @@
 /** Raise it with every change to the extension: the popup and the page tell me when there is a newer one. */
-export const VERSION = '1.6';
+export const VERSION = '1.7';
 
 /** Set while building a copy for tests against another address (extension/build.ts). */
 declare const __SITE__: string | undefined;
@@ -27,4 +27,8 @@ export type SiteAsks = {
   hello: { version: string; state: State; /** Left out: not known yet. */ email?: string | null };
   begin: string;
   finish: boolean;
+  /** Closes the window this page is in, if it is the one the extension opened over YouTube. */
+  close: undefined;
+  /** Whether it is. */
+  over: boolean;
 };

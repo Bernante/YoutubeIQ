@@ -17,6 +17,7 @@ import { Coach } from './Coach.tsx';
 import { CreateHub } from './CreateHub.tsx';
 import { DailyIdeas } from './DailyIdeas.tsx';
 import { ExtensionPage } from './Extension.tsx';
+import { closeWithEscape } from './extension-link.ts';
 import { Feed } from './Feed.tsx';
 import { KeywordBox } from './KeywordBox.tsx';
 import { LiveStats } from './LiveStats.tsx';
@@ -199,6 +200,7 @@ export function App() {
   const route = useRoute();
   const me = useMe();
   const [moreOpen, setMoreOpen] = useState(true);
+  useEffect(() => closeWithEscape(), []);
   const item = [...NAV, ...MORE, SETTINGS, CHANNEL_SETTINGS, APPS, EXTENSION].find((i) => i.page === route.page)!;
 
   return (

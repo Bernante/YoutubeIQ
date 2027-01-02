@@ -1,5 +1,5 @@
 /** Where a setting stands on the settings page. Add one here when the first setting of a new part comes. */
-const CATEGORIES = { badges: 'Badges', search: 'On search results', filters: 'Filters above videos', channel: 'On channel pages', youtube: 'On YouTube', popup: 'In the popup' };
+const CATEGORIES = { toolbar: 'At the top of YouTube', menus: "Links in YouTube's menus", badges: 'Badges', search: 'On search results', filters: 'Filters above videos', channel: 'On channel pages', youtube: 'On YouTube', popup: 'In the popup' };
 
 type Setting = { category: keyof typeof CATEGORIES; label: string; about: string; /** While I never touched it. */ standard: boolean };
 
@@ -8,6 +8,16 @@ type Setting = { category: keyof typeof CATEGORIES; label: string; about: string
  * `isOn` and `onChange` give it to the code. Only for what exists: no switch for something that isn't built.
  */
 export const SETTINGS = {
+  'toolbar-stats': { category: 'toolbar', label: 'Live numbers', about: 'Views, watch time and subscribers of your channel, with charts. Which numbers show, and exact or rounded, you choose on youtubeIQ: the button at the end of the same numbers there.', standard: true },
+  'toolbar-menu': { category: 'toolbar', label: 'youtubeIQ menu', about: 'The IQ button with our tools, and how many Feed cards are new.', standard: true },
+  'guide-feed': { category: 'menus', label: 'Feed on the left', about: "In YouTube's menu on the left.", standard: false },
+  'guide-ideas': { category: 'menus', label: 'Daily Ideas on the left', about: "In YouTube's menu on the left.", standard: true },
+  'guide-keywords': { category: 'menus', label: 'Keywords on the left', about: "In YouTube's menu on the left.", standard: true },
+  'guide-competitors': { category: 'menus', label: 'Competitors on the left', about: "In YouTube's menu on the left.", standard: true },
+  'guide-most-viewed': { category: 'menus', label: 'Most Viewed on the left', about: "In YouTube's menu on the left.", standard: false },
+  'guide-audit': { category: 'menus', label: 'Channel Audit on the left', about: "In YouTube's menu on the left.", standard: false },
+  'guide-coach': { category: 'menus', label: 'AI Coach on the left', about: "In YouTube's menu on the left.", standard: false },
+  'create-menu': { category: 'menus', label: 'Links under Create', about: "Daily Ideas, Title Generator, Script Writer and a new draft in YouTube's Create menu.", standard: true },
   badges: { category: 'badges', label: 'Badges on videos', about: 'Numbers on the video cards of the home page, search, subscriptions and next to a video. Off hides all of them.', standard: true },
   'badge-vph': { category: 'badges', label: 'Views per hour', about: 'How fast a video gets views (VPH).', standard: true },
   'badge-outlier': { category: 'badges', label: 'Outlier score', about: "A video's views against the usual views of its channel, from 2x on.", standard: true },

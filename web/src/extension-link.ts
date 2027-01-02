@@ -1,5 +1,6 @@
 import { EXTENSION_ID, type SiteAsks } from '../../extension/src/about.ts';
 import { api } from './api.ts';
+import { mayLeave } from './route.ts';
 
 /** Chrome gives our page this only when an extension that lets our address talk to it was there as the page opened. */
 type Runtime = { sendMessage?: (id: string, message: object, answer: (answer?: unknown) => void) => void; lastError?: unknown };
@@ -25,4 +26,18 @@ export async function connectExtension(): Promise<void> {
   if (!challenge) throw new Error("The extension doesn't answer. Reload this page and try again.");
   const { code } = await api<{ code: string }>('POST', '/api/extension/connect', { challenge });
   if (!await tell('finish', { code })) throw new Error("The extension couldn't fetch its key. Check your internet and click Connect again.");
+}
+
+/** In the window the extension opened over YouTube, Escape closes it: not while something in it is open, or a text I type would be lost. */
+export function closeWithEscape(): () => void {
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    const at = document.activeElement as HTMLInputElement | null, typing = Boolean(at?.matches('input, textarea') && at.value && !['checkbox', 'radio', 'button'].includes(at.type));
+    if (typing || document.querySelector('dialog[open]')) return;
+    setTimeout(async () => { // what is open had its turn
+      if (!e.defaultPrevented && await tell('over') && mayLeave()) await tell('close');
+    });
+  };
+  addEventListener('keydown', onKey);
+  return () => removeEventListener('keydown', onKey);
 }

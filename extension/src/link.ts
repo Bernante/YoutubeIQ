@@ -5,6 +5,8 @@ import { SITE, type State } from './about.ts';
 export type Known = { state: State; at: number; email?: string | null; channel?: { id: string; title: string; thumbnail: string | null } | null; /** The newest extension there is. */ version?: string; /** Today's YouTube units for badges. */ badges?: Units };
 export type Answer = { status: number; body: unknown };
 
+/** Answers that all tabs share for a while, by path. */
+type Kept = Record<string, { at: number; body: unknown }>;
 type Area = Pick<chrome.storage.StorageArea, 'get' | 'set' | 'remove' | 'setAccessLevel'>;
 
 const MINUTE = 60_000;
@@ -69,6 +71,19 @@ export function createLink(deps: { local: Area; session: Area; fetch: typeof fet
     return answer;
   }
 
+  /** The answer of `path`, asked again only after `ms` or when I want it `fresh`: all tabs share it. */
+  async function kept(path: string, ms: number, fresh: boolean): Promise<unknown> {
+    const key = await keyNow(), had = (await stored<Kept>(session, 'kept'))?.[path];
+    if (had && !fresh && now() - had.at < ms) return had.body;
+    const answer = await ask('GET', path);
+    if (answer?.status !== 200) return undefined;
+    return inTurn(async () => {
+      if (await keyNow() !== key) return undefined; // another account by now, or none
+      await session.set({ kept: { ...await stored<Kept>(session, 'kept'), [path]: { at: now(), body: answer.body } } });
+      return answer.body;
+    });
+  }
+
   let checking: Promise<Known> | null = null, disconnects = 0;
   async function checkNow(): Promise<Known> {
     const key = await keyNow();
@@ -83,6 +98,7 @@ export function createLink(deps: { local: Area; session: Area; fetch: typeof fet
 
   return {
     ask,
+    kept,
     /** What we know, without asking. */
     last,
     check,
@@ -112,6 +128,7 @@ export function createLink(deps: { local: Area; session: Area; fetch: typeof fet
       const over = await inTurn(async () => {
         if (disconnects !== before) return key;
         const old = await keyNow();
+        await session.remove('kept'); // the account before
         await local.set({ key, known: { state: 'ok', at: 0 } satisfies Known });
         return old;
       });

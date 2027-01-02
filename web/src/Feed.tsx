@@ -33,7 +33,11 @@ export function Feed() {
   const [failed, setFailed] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const { data: miles, error: noMiles } = useApi<Milestones>('/api/milestones');
-  const load = () => api<Data>('GET', '/api/feed').then((d) => { setFeed(d); setError(null); }, (e: Error) => setError(e.message));
+  const load = () => api<Data>('GET', '/api/feed').then((d) => {
+    setFeed(d);
+    setError(null);
+    if (d.cards[0]) api('POST', '/api/feed/seen', { madeAt: d.cards[0].madeAt }).catch(() => {}); // the extension counts the ones after it
+  }, (e: Error) => setError(e.message));
   useEffect(() => { load(); }, []);
 
   /** Takes `card` away, or brings it back. */

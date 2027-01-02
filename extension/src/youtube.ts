@@ -7,9 +7,11 @@ import { createFilters } from './filters.ts';
 import { createPage, PLACES } from './page.ts';
 import { createPanel } from './panel.ts';
 import { createSearch } from './search.ts';
-import type { AiMode, Settings } from './settings.ts';
+import { createMenuLinks } from './menu-links.ts';
+import { createToolbar } from './toolbar.ts';
+import type { AiMode, SettingId, Settings } from './settings.ts';
 
-type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'turn'> & Pick<Parameters<typeof createPanel>[0], 'panel' | 'isClosed' | 'saveClosed' | 'copy' | 'save'> & Pick<Parameters<typeof createSearch>[0], 'look' | 'scoreTerm' | 'results' | 'isCompanionClosed' | 'saveCompanionClosed'> & Pick<Parameters<typeof createFilters>[0], 'saveAi' | 'hideShorts' | 'labelled' | 'saw'> & Pick<Parameters<typeof createChannel>[0], 'channel' | 'similar' | 'channelVideos' | 'rpm' | 'saveRpm'> & {
+type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'turn'> & Pick<Parameters<typeof createPanel>[0], 'panel' | 'isClosed' | 'saveClosed' | 'copy' | 'save'> & Pick<Parameters<typeof createSearch>[0], 'look' | 'scoreTerm' | 'results' | 'isCompanionClosed' | 'saveCompanionClosed'> & Pick<Parameters<typeof createFilters>[0], 'saveAi' | 'hideShorts' | 'labelled' | 'saw'> & Pick<Parameters<typeof createChannel>[0], 'channel' | 'similar' | 'channelVideos' | 'rpm' | 'saveRpm'> & Pick<Parameters<typeof createToolbar>[0], 'toolbar' | 'open'> & {
   numbers: Parameters<typeof createNumbers>[0]['ask'];
   score: Parameters<typeof createNumbers>[0]['askScore'];
   /** What happens to videos made with AI: `show` unless I chose something else. */
@@ -21,7 +23,7 @@ type Deps = Pick<Parameters<typeof createBadges>[0], 'doc' | 'turn'> & Pick<Para
 };
 
 /** Everything the extension does on a page of YouTube. Returns how to stop it. */
-export function onYouTube({ doc, state, settings, onSettings, numbers, turn, score, look: lookUp, scoreTerm, results, isCompanionClosed, saveCompanionClosed, aiMode, saveAi, hideShorts, labelled, saw, channel: aboutChannel, similar, channelVideos, rpm, saveRpm, ...panelNeeds }: Deps, times: Parameters<typeof createPanel>[1] & { filters?: Parameters<typeof createFilters>[1]; searchSettle?: number; channel?: Parameters<typeof createChannel>[1] } = {}): () => void {
+export function onYouTube({ doc, state, settings, onSettings, numbers, turn, score, look: lookUp, scoreTerm, results, isCompanionClosed, saveCompanionClosed, aiMode, saveAi, hideShorts, labelled, saw, channel: aboutChannel, similar, channelVideos, rpm, saveRpm, toolbar: ownNumbers, open, ...panelNeeds }: Deps, times: Parameters<typeof createPanel>[1] & { filters?: Parameters<typeof createFilters>[1]; searchSettle?: number; channel?: Parameters<typeof createChannel>[1]; toolbar?: Parameters<typeof createToolbar>[1] } = {}): () => void {
   const page = createPage(doc);
   type Kind = State | 'paused';
   let shown: Kind = 'ok', closed: Kind | null = null, remove = () => {}, latest = 0, paused: Exclude<Trouble, string> | null = null;
@@ -37,13 +39,16 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
 
   const channel = createChannel({ doc, page, channel: aboutChannel, similar, channelVideos, rpm, saveRpm, onPaused, copy: panelNeeds.copy, save: panelNeeds.save }, times.channel);
 
+  const toolbar = createToolbar({ doc, page, toolbar: ownNumbers, open }, times.toolbar), links = createMenuLinks({ doc, page, open });
+
   async function look() {
     const mine = ++latest;
     const any = (on: Settings) => on.badges || on.panel || on.companion || on['search-tags'] || on.filters || on.channel || on['channel-card'];
     let on: Settings, stands: State, ai: AiMode;
     try {
       [on, ai] = await Promise.all([settings(), aiMode()]);
-      stands = on.notice || any(on) ? (await state()) ?? 'ok' : 'ok';
+      const ours = (Object.keys(on) as SettingId[]).some((id) => on[id] && /^(toolbar|guide|create)-/.test(id));
+      stands = on.notice || any(on) || ours ? (await state()) ?? 'ok' : 'ok';
     } catch {
       return stop(); // this copy of the extension is gone; the new one starts when I reload the page
     }
@@ -53,6 +58,8 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
     search.show(stands !== 'signed-out' ? on : null);
     filters.show(stands !== 'signed-out' ? on : null, ai);
     channel.show(stands !== 'signed-out' ? on : null);
+    toolbar.show(stands !== 'signed-out' ? on : null);
+    links.show(stands !== 'signed-out' ? on : null);
     if (paused && Date.now() >= Date.parse(paused.resetsAt)) paused = null;
     const now: Kind = !on.notice ? 'ok' : stands === 'ok' && any(on) && paused ? 'paused' : stands;
     if (now === shown) return;
@@ -78,6 +85,8 @@ export function onYouTube({ doc, state, settings, onSettings, numbers, turn, sco
     search.stop();
     filters.stop();
     channel.stop();
+    toolbar.stop();
+    links.stop();
     page.stop();
     try { forget(); } catch { /* it is gone already */ }
   }
